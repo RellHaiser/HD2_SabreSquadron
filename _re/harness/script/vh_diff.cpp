@@ -419,6 +419,8 @@ struct S_VhCase {
     bool destroy = false;                               // (the end: the destructor, not Release)
     bool skidFails = false;                             // (the skid marks' models fail to load)
     bool bumpSound = false;                             // (both groups given a bump sound)
+    bool lampParts = false;                             // (the lamps moved under a deform visual, a light part's first)
+    bool groupDoors = false;                            // (with groups: the doors in one group, the first its main part)
     float pos[3] = {};
     float rot[4] = {1, 0, 0, 0};
     std::vector<S_VhOp> ops;
@@ -551,8 +553,35 @@ void BuildVhModel(const S_VhCase &c)
     Name(texture, "model texture");
     Mut<uint8_t *>(g_modelMaterial[g_side], 0xC) = texture;
     g_meshesMade[g_side] = 0;
+    // (No shipped car has a lamp on a damage part: with lampParts each lamp goes under an earlier deform visual, a
+    // "[DEFORM LIGHT" one if there is one, the lamps in turn over the candidates.)
+    int lampsMoved = 0;
+    const auto lampParent = [&](size_t at) -> uint8_t * {
+        const std::string name = Upper(m.frames[at].name);
+        static const char *const lamps[] = {"LIGHTRE", "LIGHTIN", "LIGHTBI", "LIGHTLI", "LIGHTBR", "LIGHTBA"};
+        bool lamp = false;
+        for (const char *l : lamps)
+            lamp = lamp || name.compare(0, 7, l) == 0;
+        if (!c.lampParts || !lamp)
+            return nullptr;
+        std::vector<size_t> any, lights;
+        for (size_t k = 0; k < at && k < made.size(); ++k) {
+            const S_VhFrame &d = m.frames[k];
+            if (d.type != 1 || d.vertices.empty() || d.props.compare(0, 8, "[DEFORM ") != 0)
+                continue;
+            any.push_back(k);
+            if (d.props.compare(0, 13, "[DEFORM LIGHT") == 0)
+                lights.push_back(k);
+        }
+        const std::vector<size_t> &from = !lights.empty() && lampsMoved % 3 != 2 ? lights : any;
+        if (from.empty())
+            return nullptr;
+        return made[from[size_t(lampsMoved++) % from.size()]];
+    };
     for (const S_VhFrame &f : m.frames) {
         uint8_t *parent = f.parent > 0 && size_t(f.parent) <= made.size() ? made[size_t(f.parent - 1)] : model;
+        if (uint8_t *moved = lampParent(made.size()))
+            parent = moved;
         // (Named "<model>.<name>", as a loaded model's frames; linked after their siblings, as the engine adds them.)
         uint8_t *x = NewFrame(f.type == 1 ? FRAME_VISUAL : FRAME_DUMMY, "car." + f.name);
         S_FakeFrame &ff = W().frames.back();
@@ -571,11 +600,14 @@ void BuildVhModel(const S_VhCase &c)
         // (No shipped car groups its deform visuals: with the case's groups a third of them "[+DEFORM <type> <group><slot>]",
         // groups 1..2, each group's slots in order from 0 (the original crashes on a group with an empty slot).)
         std::string props = f.props;
+        // (With groupDoors every door visual joins group 1: the first door its main part, the glass on it then a
+        // part on a group's frame.)
+        const bool door = c.groupDoors && props.compare(0, 12, "[DEFORM DOOR") == 0;
         if (c.groups >= 0 && props.compare(0, 8, "[DEFORM ") == 0 && props.find(']') != std::string::npos &&
-            (made.size() + size_t(c.groups)) % 3 == 0) {
+            ((made.size() + size_t(c.groups)) % 3 == 0 || door)) {
             const size_t close = props.find(']');
             const std::string type = props.substr(1, close - 1);
-            const int group = int(made.size() % 2) + 1;
+            const int group = door ? 1 : int(made.size() % 2) + 1;
             int &next = slots[type + F("%d", group)];
             if (next <= 9) {
                 props = "[+" + type + F(" %d", group * 10 + next) + props.substr(close);
@@ -867,14 +899,18 @@ uint32_t VhSphereTest(const S_vector &from, const S_vector &dir, float r, S_vect
             continue;
         if (!(t >= 0.0f) || !(t <= 1.0f) || !(t < best))
             continue;
-        const S_vector centre(from.x + dir.x * t, from.y + dir.y * t, from.z + dir.z * t);
+        S_vector centre(from.x + dir.x * t, from.y + dir.y * t, from.z + dir.z * t);
         const S_vector at(centre.x - p.n.x * r, centre.y - p.n.y * r, centre.z - p.n.z * r);
         if (!Within(p, at))
             continue;
         best = t;
         hit = HitVolume(p, at);
+        // (The engine's hit position: the centre where the sphere touches, one already in moved out to the surface:
+        // the body's contact takes the surface r below it.)
+        if (t == 0.0f)
+            centre = S_vector(from.x + p.n.x * (r - start), from.y + p.n.y * (r - start), from.z + p.n.z * (r - start));
         if (hitPos)
-            *hitPos = at;
+            *hitPos = centre;
         if (hitNormal)
             *hitNormal = p.n;
     }
@@ -1126,10 +1162,14 @@ bool VH_FC CbActorResponse(void *vehicle, S_CollisionVolume *hit, const S_vector
 {
     g_log[g_side].push_back("callback ActorResponse " + NameOf(Ptr(hit)) + " " + VP(point) + " " + VP(normal));
     const int n = ++g_callbackCalls[g_side];
-    if (n % 3 == 0)
+    // (A refusal still answers the push, as C_Car's does: the original reads it either way, unset otherwise.)
+    if (n % 3 == 0) {
+        *push = n % 2 == 0;
         return false;
+    }
     *arm = {point->x * 0.1f, 0.5f, point->z * -0.1f, 0.0f};
-    *velocity = {0.5f, 0.0f, -0.25f, 0.0f};
+    // (Every seventh sinking faster than the car: the contact moving apart.)
+    *velocity = {0.5f, n % 7 == 0 ? -2.0f : 0.0f, -0.25f, 0.0f};
     *mass = n % 2 ? 1500.0f : 80.0f;
     *turn = {0.0001f, 0.0002f, -0.0001f, 0.0f};
     *scale = n % 4 ? -1.2f : 0.5f;
@@ -1348,6 +1388,18 @@ std::vector<std::string> VhFrameState()
 // ---- the cases ----
 int g_vhCases, g_opCounts[OP_KINDS];
 float RF(int lo, int hi, float scale) { return float(I(lo, hi)) * scale; }
+// (Part 3's knobs from a sequence of their own: the cases' other draws stay as they were.)
+uint32_t g_seed2 = 0x9E3779B9u;
+uint32_t U32b()
+{
+    g_seed2 ^= g_seed2 << 13;
+    g_seed2 ^= g_seed2 >> 17;
+    g_seed2 ^= g_seed2 << 5;
+    return g_seed2;
+}
+int Ib(int lo, int hi) { return lo + int(U32b() % uint32_t(hi - lo + 1)); }
+bool Pb(double p) { return (U32b() & 0xFFFFFF) < uint32_t(p * 0x1000000); }
+float RFb(int lo, int hi, float scale) { return float(Ib(lo, hi)) * scale; }
 S_VhCase RandomVhCase()
 {
     S_VhCase c;
@@ -1499,6 +1551,33 @@ S_VhCase RandomVhCase()
             op.a = P(0.3) ? 1 : 0;
         c.ops.push_back(op);
     }
+    // (Part 3: lamps on damage parts, the doors grouped, the car started in the ground (0.3..1 m below it, the body's
+    // spheres in it) or the wall through it.)
+    c.lampParts = Pb(0.25);
+    c.groupDoors = Pb(0.5);
+    const int start = Ib(0, 99);
+    if (start < 6) {
+        c.pos[1] = GroundHeight(c.pos[0], c.pos[2]) - RFb(30, 100, 0.01f);
+    } else if (start < 12) {
+        c.ground.wall = true;
+        c.ground.wallX = c.pos[0] + RFb(-20, 30, 0.1f);
+    }
+    // (A third of the cases end in a crash: the damage and the dents on (as near the camera), then hard car hits, each
+    // with a step or two after it (Update clears a part's hit-this-step), a state saved and loaded or a door now and
+    // then: parts and groups worn down to nothing, their lamps and the parts on their frames.)
+    if (Pb(0.33)) {
+        c.ops.push_back({OP_OPTIONS, 0, 1, 2, 1});
+        for (int k = Ib(6, 25); k > 0; --k) {
+            c.ops.push_back({OP_CAR_HIT, Ib(0, 100000), Ib(0, 100000), Ib(0, 100000), Ib(0, 99) < 70 ? 3 : 2});
+            for (int t = Ib(1, 2); t > 0; --t)
+                c.ops.push_back({OP_TICK, 0, 0, 0, 0});
+            const int extra = Ib(0, 9);
+            if (extra == 0)
+                c.ops.push_back({OP_STATE, Ib(0, 100000), Ib(0, 100000), Ib(0, 100000), 0});
+            else if (extra == 1)
+                c.ops.push_back({OP_DOOR, Ib(0, 100000), Ib(0, 100000), Ib(0, 100000), Ib(0, 100000)});
+        }
+    }
     return c;
 }
 // A float from an op's number: a fraction of the range lo..hi in steps of 0.01 of it, its ends now and then.
@@ -1514,6 +1593,7 @@ S_vector OpV(int n, float range)
 
 using T_VhVoid = void(TC *)(void *);
 bool g_started[2];
+std::vector<uint8_t> g_vhSaved[2];                      // (the case's last state saved, for a later OP_STATE)
 std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
 {
     const bool o = g_side != 0;
@@ -1937,6 +2017,15 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
         if (!state.empty())
             saved = o ? OriginalAt<bool(TC *)(void *, void *)>(O_VH_SAVE_STATE)(v, state.data()) : p->SaveState(state.data());
         std::string s = F("State size %u saved %d ", size, int(saved)) + Hex(std::string(state.begin(), state.end()));
+        // (Half of them load the case's state saved before instead, from a car since moved on: every field it sets
+        // differs.)
+        std::vector<uint8_t> &earlier = g_vhSaved[g_side];
+        if (op.c % 2 == 1 && !earlier.empty() && saved) {
+            std::swap(state, earlier);
+            s += " earlier";
+        } else if (saved) {
+            earlier = state;
+        }
         if (op.a % 5 != 0 && state.size() >= 0x24) {
             if (op.b % 4 == 0) {
                 // (Upside down: the turn 180 degrees about z.)
@@ -1944,6 +2033,16 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
                 std::memcpy(state.data() + 0x14, flipped, sizeof flipped);
             } else if (op.b % 9 == 1) {
                 state[0] = 9;                           // (another version)
+            } else if (op.b % 9 == 2 && state.size() > 0x170) {
+                state[0x170] = 0;                       // (+0x2292 off: no light level, the struts on option changes)
+            }
+            // (A third of them repaired in between, as a mission's restart: the dented parts' originals made anew.)
+            if (op.c % 3 == 0) {
+                if (o)
+                    OriginalAt<void(TC *)(void *, float, int)>(O_VH_RESTART)(v, 0.0f, 1);
+                else
+                    p->Restart(0.0f, true);
+                s += " repaired";
             }
             loaded = o ? OriginalAt<bool(TC *)(void *, const void *)>(O_VH_LOAD_STATE)(v, state.data()) : p->LoadState(state.data());
             s += F(" loaded %d", int(loaded));
@@ -2124,6 +2223,7 @@ void RunVhCase(const S_VhCase &c)
         g_vehicle[side] = v;
         g_framesMade[side] = 0;
         g_started[side] = false;
+        g_vhSaved[side].clear();
         g_vhClock[side] = 1000;
         // (The case's skid marks per wheel and +0xF74.)
         Mut<int>(v, side ? 0x678 : uint32_t(offsetof(C_Vehicle, m_unknown678))) = c.skidMarks;
@@ -2178,10 +2278,14 @@ void RunVhCase(const S_VhCase &c)
             g_log[side].clear();
             // (Every field after the setup's operations, every fourth and the last; the rest the compact state.)
             static const bool everyOp = std::getenv("HD2_VH_FULL") != nullptr;
-            const bool full = everyOp || c.ops[k].kind == OP_APPLY_PARAMS || c.ops[k].kind == OP_START || c.ops[k].kind == OP_SOLVE || c.ops[k].kind == OP_VOLUMES || k % g_fullEvery == g_fullEvery - 1 || k + 1 == c.ops.size();
+            const bool full = everyOp || c.ops[k].kind == OP_APPLY_PARAMS || c.ops[k].kind == OP_START || c.ops[k].kind == OP_SOLVE || c.ops[k].kind == OP_VOLUMES || c.ops[k].kind == OP_STATE || k % g_fullEvery == g_fullEvery - 1 || k + 1 == c.ops.size();
             g_showConstant = c.ops[k].kind == OP_APPLY_PARAMS || k + 1 == c.ops.size();
             for (const std::string &s : full ? VhState() : VhCompactState())
                 out.push_back("  " + s);
+            // (And the rig's frames: the damage's visuals switched on and off, moved.)
+            if (full)
+                for (const std::string &s : VhFrameState())
+                    out.push_back("  " + s);
             g_showConstant = true;
         }
         // The end: released, or destroyed (Release then) half the time.
@@ -2278,6 +2382,7 @@ int main()
     _controlfp(0x00020000u, 0x00030000u);                       // _PC_24, _MCW_PC: the game's precision
     if (const char *s = std::getenv("HD2_VH_SEED"))
         g_seed = uint32_t(std::strtoul(s, nullptr, 10)) | 1;
+    g_seed2 = (g_seed * 0x9E3779B9u) | 1;
     if (const char *s = std::getenv("HD2_VH_FULL_EVERY"))
         g_fullEvery = std::max(1, std::atoi(s));
     if (const char *s = std::getenv("HD2_VH_SHOW"))
@@ -2324,7 +2429,9 @@ int main()
     SetMission("AFRICA1");
     DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &g_mainThread, 0, FALSE, DUPLICATE_SAME_ACCESS);
     CreateThread(nullptr, 0, Watchdog, nullptr, 0, nullptr);
-    for (int n = 0; n < cases; ++n)
+    // (HD2_VH_FIRST_FAIL: stop at the first failing case, for the mutation runs.)
+    const bool firstFail = std::getenv("HD2_VH_FIRST_FAIL") != nullptr;
+    for (int n = 0; n < cases && !(firstFail && failures); ++n)
         RunVhCase(RandomVhCase());
     std::string ops;
     for (int i = 0; i < OP_KINDS; ++i)

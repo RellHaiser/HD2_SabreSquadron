@@ -7544,3 +7544,32 @@ came from. From this part on the network code is compared with the original exec
   before the tyre types: 6 shipped blocks left out); Start twice without a Stop (reads special collision records
   past the end); a negative seat (writes before the seats); a window on a door without one (UpdateWindows reads
   through it); a deform group with an empty slot; a huge value in a block (the car runs into NaNs).
+
+## Vehicle physics part 3 (the body against the world, the update, the saved state and the damage, `vehicle_collide.cpp`, `vehicle_update.cpp`, `vehicle_state.cpp`, `vehicle_damage.cpp`, 2026-11-29)
+
+- **The build:** part 2's (`script/build_vh.bat`, `script/vh_diff.cpp`, suite `vehicle.orig`), extended.
+- **The cases:** part 2's, plus knobs from a second random sequence (so the cases' other draws stay as they were): a
+  quarter of the cases move the lamps under an earlier deform visual (a "[DEFORM LIGHT" one first; no shipped car
+  has a lamp on a damage part); with deform groups, half put every door visual into one group (the glass on a door
+  then a part on a group's frame); a few cases start the car 0.3..1 m into the ground or with the wall through it;
+  a third end in a crash (the damage and the dents on, then 6..25 hard car hits, each with a step or two after it
+  and now and then a state saved and loaded or a door moved), so parts, groups, lamps and the parts on a gone
+  part's frame are worn down to nothing. A state op now gives a full state with the rig's frames, and half of the
+  loads take the case's earlier saved state (every field it sets differs); a third of those are repaired in
+  between (Restart, as a mission's restart). Fakes made as the game's: the actor-response callback answers the push
+  also when it refuses (C_Car's does; the original reads it either way, an unset stack byte otherwise); the
+  sphere test's hit position is the sphere's centre at contact, one already in moved out (the engine's), not the
+  touching point. `HD2_VH_FIRST_FAIL` stops at the first failing case (the mutation runs).
+- **The tests:** 1,500 cases (seeds 1, 2, 4, 6, 8). **Coverage:** of the four files' lines, collide 211 of 213,
+  update 343 of 354, state 510 of 523, damage 262 of 281 (every `vehicle*.cpp` 5,714 of 6,162). Not reached: a body
+  box on a part switched off (collide 112), child boxes (187: the original's recursion crashes; a Fix), the
+  missing-wheel and empty-slot skips (Fixes), the starter still turning at Update (update 56), a wheel on its rim
+  (only `car_net.cpp` sets it), a spinning wheel in reverse, a window's part broken while it moves, part names under
+  4 bytes, a lamp with a projector of its own in Replace (state 510-512), a saved part key not found, Deform without
+  wear (DEFORM_NO_WEAR is never passed), a shared lamp on a part that comes off, a group part on a gone part's
+  frame (damage 364-376). Not compared: the track strips' vertices (their calls are logged without contents).
+  **Mutants:** 1,372 of 1,706 building killed (the weak and rare-path survivors ran again on the 1,500 cases,
+  which killed 62); the rest in `mutate_vh3.py`.
+- **Port bugs found:** none in these four files. The two test fakes above were wrong, not the port.
+- **The original's weaknesses (not given):** child collision boxes (its work lists are function statics freed by
+  the recursion); a missing wheel (the state and the damage read through it).
