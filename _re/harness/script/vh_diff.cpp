@@ -161,7 +161,8 @@ constexpr uint32_t O_VH_CTOR = 0x004e2900, O_VH_DTOR = 0x004e7f10, O_VH_SETUP = 
                    O_VH_ADD_FORCE = 0x004f2a30, O_VH_SETTLE = 0x004f67b0, O_VH_RESET = 0x004e95b0, O_VH_RESTART = 0x004e9db0,
                    O_VH_SET_SEAT_LOAD = 0x004f3950, O_VH_STATE_SIZE = 0x004f7300, O_VH_SAVE_STATE = 0x004f7650,
                    O_VH_LOAD_STATE = 0x004f8510, O_VH_CAR_HIT = 0x004f2b60, O_VH_VOLUMES_IN_WORLD = 0x004f5840,
-                   O_VH_SPECIAL_VOLUMES = 0x004f5620, O_VH_CAMERA_OFFSET = 0x004f3630, O_VH_READ_MODEL_STATE = 0x004f5d10, O_VH_WHEEL_BURST = 0x0051a880, O_VH_DOOR_SOUND = 0x0051b660, O_VH_BEAM_SCALE = 0x004f4e40, O_CAR_EMITTERS = 0x0089bd50, O_VH_CONTACT_RESPONSE = 0x004f32a0, O_VH_ENGINE_TORQUE = 0x004f3840, O_VH_SOLVE = 0x0050de60, O_VH_GET_ENGINE_RPM = 0x004f4c50, O_VH_GET_SIZE = 0x004f4c80;
+                   O_VH_SPECIAL_VOLUMES = 0x004f5620, O_VH_CAMERA_OFFSET = 0x004f3630, O_VH_READ_MODEL_STATE = 0x004f5d10, O_VH_WHEEL_BURST = 0x0051a880, O_VH_DOOR_SOUND = 0x0051b660, O_VH_BEAM_SCALE = 0x004f4e40, O_CAR_EMITTERS = 0x0089bd50, O_VH_CONTACT_RESPONSE = 0x004f32a0, O_VH_ENGINE_TORQUE = 0x004f3840, O_VH_SOLVE = 0x0050de60, O_VH_GET_ENGINE_RPM = 0x004f4c50, O_VH_GET_SIZE = 0x004f4c80,
+                   O_WRITE_PARAMS = 0x004d6c50, O_READ_PARAMS = 0x004d7d80, O_PACK_BLOB = 0x004d0110, O_VH_GET_PARAMS = 0x004f2000;
 constexpr size_t VEHICLE_BYTES = 0x22D0;
 
 // ---- the car models ----
@@ -379,11 +380,11 @@ void SetUpCarTables()
 // ---- the case ----
 enum { OP_APPLY_PARAMS, OP_START, OP_STOP, OP_STEP, OP_UPDATE, OP_TICK, OP_GEAR, OP_THROTTLE, OP_BRAKE, OP_STEER,
        OP_HANDBRAKE, OP_ENGINE, OP_FUEL, OP_SET4F23B0, OP_SET4F2630, OP_SOUNDS, OP_IMPULSE, OP_FORCE, OP_SETTLE, OP_RESET,
-       OP_RESTART, OP_SEAT_LOAD, OP_GETTERS, OP_SOLVE, OP_OPTIONS, OP_FIELDS, OP_DRIVER, OP_CAR_HIT, OP_VOLUMES, OP_STATE, OP_DOOR, OP_LIGHTS, OP_SOUNDS2, OP_KINDS };
+       OP_RESTART, OP_SEAT_LOAD, OP_GETTERS, OP_SOLVE, OP_OPTIONS, OP_FIELDS, OP_DRIVER, OP_CAR_HIT, OP_VOLUMES, OP_STATE, OP_DOOR, OP_LIGHTS, OP_SOUNDS2, OP_BLOB, OP_KINDS };
 const char *const OP_KIND_NAMES[] = {"ApplyParams", "Start", "Stop", "Step", "Update", "Tick", "SetGear", "SetThrottle",
                                      "SetBrake", "SetSteering", "SetHandbrake", "SetEngine", "SetFuel", "Set4f23b0",
                                      "Set4f2630", "EnableSounds", "ApplyImpulse", "AddForce", "Settle", "Reset", "Restart",
-                                     "SetSeatLoad", "Getters", "Solve", "Options", "Fields", "Driver", "CarHit", "Volumes", "State", "Door", "Lights", "Sounds"};
+                                     "SetSeatLoad", "Getters", "Solve", "Options", "Fields", "Driver", "CarHit", "Volumes", "State", "Door", "Lights", "Sounds", "Blob"};
 // The ground: a tilted plane (its material, or stripes of materials along x), water above it now and then, a wall
 // across x.
 constexpr int GROUND_STRIPES = 4;
@@ -421,6 +422,12 @@ struct S_VhCase {
     bool bumpSound = false;                             // (both groups given a bump sound)
     bool lampParts = false;                             // (the lamps moved under a deform visual, a light part's first)
     bool groupDoors = false;                            // (with groups: the doors in one group, the first its main part)
+    int rig = -1;                                       // (>= 0: the rig's properties varied by this salt, RigProps)
+    std::vector<int> ballasts;                          // (ballast dummies added under the body: their numbers)
+    bool head = false;                                  // (a HEAD dummy added under the body)
+    bool glassWindows = false;                          // (the windows a glass part each)
+    bool setupCallbacks = false;                        // (the seat's and the collision's callbacks set before Setup)
+    bool spoilAll = false;                              // (ApplyParams' spoiled words from the whole block, its flags)
     float pos[3] = {};
     float rot[4] = {1, 0, 0, 0};
     std::vector<S_VhOp> ops;
@@ -522,6 +529,68 @@ void CopyMesh(uint8_t *to, const uint8_t *from)
     Mut<uint32_t>(to, 0x44) = levels;
 }
 
+// (Part 4: no shipped rig has these, so with the case's salt some frames' properties change: deform visuals made
+// mirrors and spare wheels, one an orphan group slot (group 9's slot 1 without its main part, a four-letter type:
+// the group's number is read 12 characters in; a later slot would leave the empty slots the original crashes on); the lamps a projected light's
+// texture of their own (CreateLamp), in its forms and broken ones, a lamp visual a light part of its own; the
+// projectors' texture lists with text before the '[', a texture that fails to load (FAIL) or one name short; the
+// doors' "I" item and its near misses.)
+std::string RigProps(const S_VhCase &c, const S_VhFrame &f, size_t index, const std::string &props)
+{
+    if (c.rig < 0)
+        return props;
+    const std::string name = Upper(f.name);
+    const size_t k = (index + size_t(c.rig)) % 6;
+    const size_t close = props.find(']');
+    const bool door = name.size() > 4 && name.compare(0, 4, "DOOR") == 0 && name[4] >= '0' && name[4] <= '9';
+    if (door && props.compare(0, 12, "[DEFORM DOOR") == 0 && close != std::string::npos && k < 4) {
+        static const char *const items[] = {",I", "I", ",X,I", ",2"};
+        return props.substr(0, close) + items[k] + props.substr(close);
+    }
+    if (props.compare(0, 8, "[DEFORM ") == 0 && close != std::string::npos) {
+        const std::string rest = props.substr(close);
+        if (k == 1)
+            return "[DEFORM MIRROR" + rest;
+        if (k == 3)
+            return "[DEFORM STEPNEY" + rest;
+        if (k == 5 && c.rig % 2)
+            return "[+DEFORM WING 91" + rest;
+        return props;
+    }
+    if (name.compare(0, 5, "LIGHT") == 0 && k < 4) {
+        static const char *const forms[] = {"[LAMP.BMP]", "x,[LAMP2.BMP]", "[]", "[LAMP", "LAMP]", "[FAIL.BMP]", "[DEFORM LIGHT]"};
+        const size_t form = (index / 6 + size_t(c.rig)) % 7;
+        if (form == 6 && (f.type != 1 || f.vertices.empty()))
+            return forms[0];
+        return forms[form];
+    }
+    if (name.compare(0, 9, "PROJECTOR") == 0 && k % 2 == 0) {
+        static const char *const forms[] = {"x[PA.BMP,PB.BMP,PC.BMP]", "[PA.BMP,FAIL.BMP,PC.BMP]", "[PA.BMP,PB.BMP]", "PA",
+                                            "[PA.BMP,PB.BMP,FAIL.BMP]"};
+        return forms[(index / 6 + size_t(c.rig)) % 5];
+    }
+    if (door && k < 4) {
+        static const char *const forms[] = {"[I]", "[X,I]", "A[BI]", "[2,I,3]"};
+        return forms[k];
+    }
+    return props;
+}
+// (A dummy of the test's under `parent`: a ballast or the head.)
+uint8_t *AddRigDummy(uint8_t *model, uint8_t *parent, const std::string &name, const float *local)
+{
+    uint8_t *x = NewFrame(FRAME_DUMMY, "car." + name);
+    S_FakeFrame &ff = W().frames.back();
+    I3D_frame *fx = AsFrame(x);
+    fx->m_name = ff.name.c_str();
+    fx->m_nameOffset = 4;
+    fx->m_ownerModel = reinterpret_cast<I3D_frame *>(model);
+    fx->m_frameFlags |= 1;
+    LinkLast(fx, AsFrame(parent));
+    static const float one[3] = {1, 1, 1};
+    SetLocal(x, local, one);
+    return x;
+}
+
 void BuildVhModel(const S_VhCase &c)
 {
     const S_VhModel &m = g_vhModels[size_t(c.model)];
@@ -599,7 +668,8 @@ void BuildVhModel(const S_VhCase &c)
         *link = fx;
         // (No shipped car groups its deform visuals: with the case's groups a third of them "[+DEFORM <type> <group><slot>]",
         // groups 1..2, each group's slots in order from 0 (the original crashes on a group with an empty slot).)
-        std::string props = f.props;
+        // (The rig's changes first: the groups then take a changed type.)
+        std::string props = RigProps(c, f, made.size(), f.props);
         // (With groupDoors every door visual joins group 1: the first door its main part, the glass on it then a
         // part on a group's frame.)
         const bool door = c.groupDoors && props.compare(0, 12, "[DEFORM DOOR") == 0;
@@ -616,7 +686,16 @@ void BuildVhModel(const S_VhCase &c)
         }
         if (!props.empty())
             fx->m_userProps = Text(props);
-        SetLocal(x, f.local, f.scale);
+        // (With the rig's salt now and then a door turned about y: its z axis backward.)
+        float local[16];
+        std::memcpy(local, f.local, sizeof local);
+        const std::string upper = Upper(f.name);
+        if (c.rig >= 0 && f.type == 1 && upper.size() > 4 && upper.compare(0, 4, "DOOR") == 0 &&
+            (made.size() + size_t(c.rig)) % 4 == 2)
+            for (int a : {0, 2})
+                for (int e = 0; e < 3; ++e)
+                    local[4 * a + e] = -local[4 * a + e];
+        SetLocal(x, local, f.scale);
         g_frameData[g_side][Ptr(x)] = &f;
         if (f.hasBox) {
             I3D_bbox &box = *reinterpret_cast<I3D_bbox *>(x + 0x120);
@@ -673,7 +752,27 @@ void BuildVhModel(const S_VhCase &c)
             Mut<uint8_t *>(w, 0x1E0) = mesh;
             const float mn[3] = {-0.3f, -0.2f, 0.0f}, mx[3] = {0.3f, 0.2f, 0.0f};
             SetVisualBox(w, mn, mx);
+            if (c.glassWindows)
+                fw->m_userProps = Text("[DEFORM GLASS]");
             made.push_back(w);
+        }
+    }
+    // (No shipped rig has ballasts or a head: the case's under the body, the ballasts' numbers in any order, each
+    // turned a little.)
+    uint8_t *body = nullptr;
+    for (size_t i = 0; i < made.size() && i < m.frames.size(); ++i)
+        if (Upper(m.frames[i].name) == "BODY")
+            body = made[i];
+    if (body) {
+        for (size_t i = 0; i < c.ballasts.size(); ++i) {
+            const float t = 0.3f * float(c.ballasts[i] % 5) - 0.6f;
+            const float local[16] = {std::cos(t), 0, -std::sin(t), 0, 0, 1, 0, 0, std::sin(t), 0, std::cos(t), 0,
+                                     0.4f * float(i % 3) - 0.4f, 0.2f + 0.1f * float(i), 1.5f - float(c.ballasts[i] % 4), 1};
+            made.push_back(AddRigDummy(model, body, F("BALLAST%d", c.ballasts[i]), local));
+        }
+        if (c.head) {
+            static const float local[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.35f, 1.1f, -0.2f, 1};
+            made.push_back(AddRigDummy(model, body, "HEAD", local));
         }
     }
 }
@@ -1092,6 +1191,9 @@ void SetUpVhAnswers()
         return Ptr(igraph[g_side]);
     };
     g_answers["IGraph::LoadTexture"] = [](const std::vector<uint32_t> &a) {
+        // (A name with FAIL in it is not found: the rig's lamps and projectors, part 4.)
+        if (a[1] && std::strstr(reinterpret_cast<const char *>(a[1]), "FAIL"))
+            return 0x80004005u;
         uint8_t *t = Block(0x40);
         *reinterpret_cast<void ***>(t) = EngineVtable("I3D_texture");
         Mut<int>(t, 4) = 1;
@@ -1219,6 +1321,15 @@ void VH_FC CbPartHit(void *context, I3D_frame *frame, int type, const S_vector4 
     g_log[g_side].push_back("callback PartHit " + NameOf(Ptr(frame)) + F(" %d ", type) + VP(point) + " " + VP(impulse) + F(" %d", int(dented)));
 }
 void VH_FC CbRepaired(void *context) { g_log[g_side].push_back("callback Repaired"); }
+// (Part 4: the seat's and the collision's, set before Setup in some cases: the collision's changes the descriptor.)
+void VH_FC CbSeat(void *context, I3D_frame *seat) { g_log[g_side].push_back("callback Seat " + NameOf(Ptr(seat))); }
+void VH_FC CbCollision(void *context, I3D_frame *frame, S_VehicleCollisionDesc *desc, int index)
+{
+    uint8_t *d = reinterpret_cast<uint8_t *>(desc);
+    g_log[g_side].push_back("callback Collision " + NameOf(Ptr(frame)) + F(" %08x %d %d %d", At<uint32_t>(d, 0), int(d[4]), int(d[5]), index));
+    Mut<uint32_t>(d, 0) = 0x41u + uint32_t(index + 1);
+    d[4] = uint8_t(index % 2 == 0);
+}
 // (As C_Car's: the effect set up on the emitter, every third refused; another emitter's slot reused now and then.)
 int EmitterIndex(const void *emitter)
 {
@@ -1578,6 +1689,27 @@ S_VhCase RandomVhCase()
                 c.ops.push_back({OP_DOOR, Ib(0, 100000), Ib(0, 100000), Ib(0, 100000), Ib(0, 100000)});
         }
     }
+    // (Part 4: the rig's properties varied, ballasts and a head, glass windows, the setup's callbacks; the whole
+    // block's words and flags spoiled, more spoiled blocks applied (with and without the fix) and a drive after
+    // them; the block's mission-file form.)
+    c.rig = Pb(0.4) ? Ib(0, 1000) : -1;
+    if (Pb(0.3))
+        for (int k = Ib(1, 4); k > 0; --k)
+            c.ballasts.push_back(Ib(0, 9));
+    c.head = Pb(0.3);
+    c.glassWindows = c.windows && Pb(0.5);
+    c.setupCallbacks = Pb(0.3);
+    c.spoilAll = Pb(0.5);
+    if (c.spoilAll && Pb(0.5))
+        for (int k = Ib(2, 6); k > 0; --k) {
+            c.ops.push_back({OP_APPLY_PARAMS, k % 2, 0, Ib(0, 100000), Ib(0, 100000)});
+            for (int t = Ib(0, 2); t > 0; --t)
+                c.ops.push_back({OP_TICK, 0, 0, 0, 0});
+        }
+    for (int k = Pb(0.4) ? Ib(1, 3) : 0; k > 0; --k) {
+        const S_VhOp op = {OP_BLOB, Ib(0, 100000), Ib(0, 100000), Ib(0, 100000), Ib(0, 100000)};
+        c.ops.insert(c.ops.begin() + Ib(0, int(c.ops.size())), op);
+    }
     return c;
 }
 // A float from an op's number: a fraction of the range lo..hi in steps of 0.01 of it, its ends now and then.
@@ -1610,45 +1742,147 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
             std::strcpy(params.sounds1_9E4[6], "BUMP.WAV");
             std::strcpy(params.sounds2_E80[6], "BUMP.WAV");
         }
+        const S_VehicleParams unspoiled = params;
+        const auto apply = [&](S_VehicleParams &block, int flags) {
+            return o ? OriginalAt<bool(TC *)(void *, S_VehicleParams *, int)>(O_VH_APPLY_PARAMS)(v, &block, flags)
+                     : p->ApplyParams(block, uint8_t(flags));
+        };
         // (Now and then one word of the block spoiled: below 0, just over 0, 0 or one past a likely range: the checks'
         // and the fix's ways.)
-        std::string spoiled;
-        if (op.b % 3 == 0) {
-            const uint32_t word = uint32_t(op.c) % (0x6B8 / 4);   // (the checked fields: up to +0x6B4)
-            uint8_t *at = reinterpret_cast<uint8_t *>(&params) + 4 * word;
+        // (The words ApplyParams checks, for half the spoilAll rounds: the first 0x15C bytes, every per-axle array's
+        // first four axles, +0x66C..+0x6B4, and the sounds' checked words.)
+        static const std::vector<uint32_t> checked = [] {
+            std::vector<uint32_t> w;
+            for (uint32_t k = 0; k < 0x15C / 4; ++k)
+                w.push_back(k);
+            for (uint32_t base = 0x15C; base < 0x66C; base += 0x30)
+                for (uint32_t a = 0; a < 4; ++a)
+                    w.push_back(base / 4 + a);
+            for (uint32_t k = 0x66C / 4; k < 0x6B8 / 4; ++k)
+                w.push_back(k);
+            for (uint32_t k = 0xCF4 / 4; k < 0xD10 / 4; ++k)
+                w.push_back(k);
+            for (uint32_t k = 0xFB0 / 4; k < 0xFC0 / 4; ++k)
+                w.push_back(k);
+            for (uint32_t k = 0x11A0 / 4; k < 0x11DC / 4; ++k)
+                w.push_back(k);
+            return w;
+        }();
+        const auto spoil = [&](S_VehicleParams &block, uint32_t sc, uint32_t sd, bool target = false) -> std::string {
+            if (c.spoilAll && sc % 4 == 3 && !target) {
+                // (Part 4: a byte of the flags at the block's end: 0, 1, 2 or 0xFF.)
+                static const uint8_t flags[] = {0, 1, 2, 0xFF};
+                const uint32_t at = 0x11EC + (sc / 4) % (0x1240 - 0x11EC);
+                reinterpret_cast<uint8_t *>(&block)[at] = flags[sd % 4];
+                return F(" spoiled byte +0x%x", at);
+            }
+            // (The checked fields: up to +0x6B4; with the case's spoilAll (part 4) any value word of the block, the
+            // names left as they are.)
+            static const uint32_t ranges[][2] = {{0, 0x780}, {0x7A0, 0x894}, {0xB14, 0xD20}, {0xFB0, 0x11EC}};
+            // (With spoilAll the odd draws take the wide pick: the narrow one then uses sc / 2, every word.)
+            uint32_t word = (c.spoilAll ? sc / 2 : sc) % (0x6B8 / 4);
+            if (c.spoilAll && sc % 2) {
+                uint32_t n = (sc / 4) % ((0x780 + 0xF4 + 0x20C + 0x23C) / 4);
+                for (const auto &r : ranges) {
+                    if (n < (r[1] - r[0]) / 4) {
+                        word = r[0] / 4 + n;
+                        break;
+                    }
+                    n -= (r[1] - r[0]) / 4;
+                }
+            }
+            if (target)
+                word = checked[sc % checked.size()];
+            uint8_t *at = reinterpret_cast<uint8_t *>(&block) + 4 * word;
             float f;
             std::memcpy(&f, at, 4);
-            // (No huge value: the checks are lower bounds and ranges, and a huge accepted one runs the car into NaNs.)
-            static const float bad[] = {-5.0f, 0.005f, 0.0f, 101.0f};
-            const float value = bad[op.d % 4];
+            // (No huge value: the checks are lower bounds and ranges, and a huge accepted one runs the car into NaNs.
+            // With spoilAll also the checks' own bounds, for their ties.)
+            static const float bad[] = {-5.0f, 0.005f, 0.0f, 101.0f, 1.0f, 10.0f, -10.0f, 90.0f, 1.001f, 100.001f,
+                                        0.009f, 0.029f, 1.331f, 50.0f, 2.01f, 100.0001f};
+            const float value = bad[c.spoilAll ? sd % 16 : sd % 4];
+            // (A zero word takes the value on odd draws; with spoilAll on odd sd / 16, so every value can.)
+            const bool overZero = (c.spoilAll ? sd / 16 : sd) % 2 != 0;
             // (A tyre id only -1, which the check refuses: another id unknown to tables\tyres.bin is the original's
             // weakness, see the blocks left out.)
             if (4 * word >= 0x2DC && 4 * word < 0x30C) {
                 const int32_t none = -1;
                 std::memcpy(at, &none, 4);
-            } else if (f == f && std::fabs(f) < 1e7f && (f != 0.0f || op.d % 2))
+            } else if (f == f && std::fabs(f) < 1e7f && (f != 0.0f || overZero))
                 std::memcpy(at, &value, 4);
             else {
-                const int32_t ivalue = op.d % 2 ? -1 : 100;
+                // (A zero word 100, never -1: as a float -1 is a NaN, which most checks let through.)
+                const int32_t ivalue = f != 0.0f && sd % 2 ? -1 : 100;
                 std::memcpy(at, &ivalue, 4);
             }
-            spoiled = F(" spoiled +0x%x", 4 * word);
-        }
-        const bool r = o ? OriginalAt<bool(TC *)(void *, S_VehicleParams *, int)>(O_VH_APPLY_PARAMS)(v, &params, op.a)
-                         : p->ApplyParams(params, uint8_t(op.a));
+            return F(" spoiled +0x%x", 4 * word);
+        };
+        // (A block's words the fix restored: its words now unlike the ones given.)
+        const auto restored = [](const S_VehicleParams &given, const S_VehicleParams &now) {
+            std::string s;
+            const uint32_t *a = reinterpret_cast<const uint32_t *>(&given);
+            const uint32_t *b = reinterpret_cast<const uint32_t *>(&now);
+            for (size_t k = 0; k < sizeof(S_VehicleParams) / 4; ++k)
+                if (a[k] != b[k])
+                    s += F(" [+0x%x %08x]", unsigned(4 * k), b[k]);
+            return s;
+        };
+        // (The car's state after a spoiled block, before the clean one is applied over it: an FNV-1a hash of every
+        // field; HD2_VH_SPOIL_STATE shows the fields themselves.)
+        const auto stateHash = [&]() {
+            static const bool show = std::getenv("HD2_VH_SPOIL_STATE") != nullptr;
+            uint64_t h = 1469598103934665603ull;
+            for (const std::string &s : VhState()) {
+                if (show)
+                    g_log[g_side].push_back("spoiled state " + s);
+                for (const char ch : s)
+                    h = (h ^ uint8_t(ch)) * 1099511628211ull;
+                h = (h ^ 10u) * 1099511628211ull;
+            }
+            return F(" state %08x%08x", unsigned(h >> 32), unsigned(h));
+        };
+        const auto cleanAgain = [&]() {
+            S_VehicleParams clean = unspoiled;
+            // (With the fix: a clean block can still be refused after a spoiled one, its values taken against the
+            // spoiled ones.)
+            const bool again = apply(clean, 1);
+            return F(" clean again -> %d", int(again));
+        };
+        std::string spoiled;
+        if (op.b % 3 == 0)
+            spoiled = spoil(params, uint32_t(op.c), uint32_t(op.d));
+        const S_VehicleParams given = params;
+        const bool r = apply(params, op.a);
         // (A spoiled block, refused part way or taken (a 5 g car), leaves values the car runs on into NaNs with: the
         // clean one applied again.)
         if (!spoiled.empty()) {
-            S_VehicleParams clean = g_vhParams[size_t(c.params)].params;
-            if (bump) {
-                std::strcpy(clean.sounds1_9E4[6], "BUMP.WAV");
-                std::strcpy(clean.sounds2_E80[6], "BUMP.WAV");
+            if (c.spoilAll)
+                spoiled += restored(given, params) + stateHash();
+            spoiled += cleanAgain();
+            // (spoilAll: seven more blocks (HD2_VH_ROUNDS), each with one word spoiled (every other one a checked
+            // word), applied with the op's flags then cleanly.)
+            if (c.spoilAll) {
+                uint32_t x = uint32_t(op.c) * 2654435761u + uint32_t(op.d) + 1;
+                static const int rounds = std::getenv("HD2_VH_ROUNDS") ? std::atoi(std::getenv("HD2_VH_ROUNDS")) : 7;
+                for (int round = 0; round < rounds; ++round) {
+                    x ^= x << 13;
+                    x ^= x >> 17;
+                    x ^= x << 5;
+                    const uint32_t sc = x % 100001;
+                    x ^= x << 13;
+                    x ^= x >> 17;
+                    x ^= x << 5;
+                    S_VehicleParams block = unspoiled;
+                    spoiled += " |" + spoil(block, sc, x % 100001, round % 2 == 0);
+                    const S_VehicleParams before = block;
+                    // (One statement each: in a + chain g++ may take the hash before the apply.)
+                    const bool taken = apply(block, op.a);
+                    spoiled += F(" -> %d", int(taken));
+                    spoiled += restored(before, block);
+                    spoiled += stateHash();
+                    spoiled += cleanAgain();
+                }
             }
-            // (With the fix: a clean block can still be refused after a spoiled one, its values taken against the
-            // spoiled ones.)
-            const bool again = o ? OriginalAt<bool(TC *)(void *, S_VehicleParams *, int)>(O_VH_APPLY_PARAMS)(v, &clean, 1)
-                                 : p->ApplyParams(clean, 1);
-            spoiled += F(" clean again -> %d", int(again));
         }
         return F("ApplyParams %s flags %d -> %d", g_vhParams[size_t(c.params)].file.c_str(), op.a, int(r)) + spoiled;
     }
@@ -2016,7 +2250,23 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
         bool saved = false, loaded = false;
         if (!state.empty())
             saved = o ? OriginalAt<bool(TC *)(void *, void *)>(O_VH_SAVE_STATE)(v, state.data()) : p->SaveState(state.data());
-        std::string s = F("State size %u saved %d ", size, int(saved)) + Hex(std::string(state.begin(), state.end()));
+        // (Denormal floats shown as "tt" bytes, as Fl's "tiny": the original's x87 rounds them twice, the harness's SSE
+        // once. The aligned words (every record's float is); only words no small int looks like: the sign set, or at
+        // least 0x10000 with a zero exponent.)
+        std::vector<bool> tiny(state.size(), false);
+        for (size_t k = 0; k + 4 <= state.size(); k += 4) {
+            uint32_t w;
+            std::memcpy(&w, state.data() + k, 4);
+            const uint32_t mantissa = w & 0x7FFFFFu;
+            if ((w & 0x7F800000u) == 0 && mantissa && ((w & 0x80000000u) || mantissa >= 0x10000u))
+                for (size_t j = k; j < k + 4; ++j)
+                    tiny[j] = true;
+        }
+        std::string hex = Hex(std::string(state.begin(), state.end()));
+        for (size_t k = 0; k < state.size(); ++k)
+            if (tiny[k])
+                hex[2 * k] = hex[2 * k + 1] = 't';
+        std::string s = F("State size %u saved %d ", size, int(saved)) + hex;
         // (Half of them load the case's state saved before instead, from a car since moved on: every field it sets
         // differs.)
         std::vector<uint8_t> &earlier = g_vhSaved[g_side];
@@ -2138,6 +2388,112 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
         Mut<uint8_t>(v, o ? 0x2297 : uint32_t(offsetof(C_Vehicle, m_unknown2297))) = uint8_t(op.b % 2);
         return F("Sound group %d", op.b % 2);
     }
+    case OP_BLOB: {
+        // (Part 4: the block's mission-file form, as C_Car's properties keep it: written (tyre ids or their indices
+        // in tables\tyres.bin, the axles' tyres now and then other types or an id the table lacks), then bytes of
+        // the blob changed (a run of one byte, runs past 255, bytes set), packed (all of it or a part) and unpacked,
+        // read back; and GetParams.)
+        const bool tyre = op.a % 2 != 0;
+        S_VehicleParams params;
+        std::memset(&params, 0, sizeof params);
+        if (c.params >= 0)
+            params = g_vhParams[size_t(c.params)].params;
+        if (op.a % 4 >= 2)
+            for (int k = 0; k < VEHICLE_AXLES; ++k)
+                params.axleTyreType[k] = (op.b + k) % 5 == 4 || g_tyreTypes.empty()
+                                             ? 900 + k
+                                             : g_tyreTypes[size_t(op.b / 5 + k) % g_tyreTypes.size()].id;
+        std::vector<uint8_t> blob(VEHICLE_PARAMS_BLOB_SIZE, 0);
+        if (o)
+            OriginalAt<void(__stdcall *)(uint8_t *, const S_VehicleParams *, int)>(O_WRITE_PARAMS)(blob.data(), &params, tyre);
+        else
+            WriteVehicleParams(blob.data(), params, tyre);
+        const auto hex = [](const uint8_t *b, size_t n) { return Hex(std::string(reinterpret_cast<const char *>(b), n)); };
+        // (The port's Fix writes unknown11A0[5] and unknown11B8[8], which the original leaves unwritten (it stores [4]
+        // and [7] twice): the port's words shown against the block's values, then both sides' bytes cleared.)
+        float fixed[2] = {params.unknown11A0[5], params.unknown11B8[8]};
+        if (!o) {
+            std::memcpy(&fixed[0], &blob[0x10BF], 4);
+            std::memcpy(&fixed[1], &blob[0x10F3], 4);
+        }
+        std::memset(&blob[0x10BF], 0, 4);
+        std::memset(&blob[0x10F3], 0, 4);
+        std::string out = F("Blob %d fixed words ", int(tyre)) + Fl(fixed[0]) + " " + Fl(fixed[1]) + " written " +
+                          hex(blob.data(), blob.size());
+        const std::vector<uint8_t> written = blob;
+        // (The changes: from the op's numbers, the same on both sides.)
+        uint32_t x = uint32_t(op.c) * 2654435761u + 1;
+        const auto next = [&x] {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            return x;
+        };
+        for (int k = int(next() % 4); k > 0; --k) {
+            const uint32_t at = next() % VEHICLE_PARAMS_BLOB_SIZE;
+            const uint32_t n = next() % 4 == 0 ? next() % 700 : next() % 8;
+            const uint8_t value = uint8_t(next() % 3 == 0 ? 0 : next());
+            for (uint32_t i = at; i < at + n && i < VEHICLE_PARAMS_BLOB_SIZE; ++i)
+                blob[i] = value;
+        }
+        // (A changed name slot left without a terminator ends its last byte: the original's reader copies such a
+        // name on past its slot (lstrcpyA), which the port's Fix stops. The slots: where the writer puts the names of
+        // a block whose names are all 'A's.)
+        static std::vector<uint32_t> slots;
+        if (slots.empty()) {
+            S_VehicleParams marked;
+            std::memset(&marked, 0, sizeof marked);
+            std::vector<uint8_t> mark(VEHICLE_PARAMS_BLOB_SIZE, 0);
+            uint8_t *const m = reinterpret_cast<uint8_t *>(&marked);
+            std::memset(m + offsetof(S_VehicleParams, glassTexture), 'A', 2 * VEHICLE_SOUND_NAME);
+            std::memset(m + offsetof(S_VehicleParams, sounds1), 'A',
+                        offsetof(S_VehicleParams, layers1AValues) - offsetof(S_VehicleParams, sounds1));
+            std::memset(m + offsetof(S_VehicleParams, sounds2), 'A',
+                        offsetof(S_VehicleParams, unknownFB0) - offsetof(S_VehicleParams, sounds2));
+            WriteVehicleParams(mark.data(), marked, false);
+            for (uint32_t i = 0; i + VEHICLE_SOUND_NAME <= VEHICLE_PARAMS_BLOB_SIZE; ++i)
+                if (std::all_of(&mark[i], &mark[i] + VEHICLE_SOUND_NAME, [](uint8_t b) { return b == 'A'; })) {
+                    slots.push_back(i);
+                    i += VEHICLE_SOUND_NAME - 1;
+                }
+        }
+        for (uint32_t at : slots)
+            if (std::memcmp(&blob[at], &written[at], VEHICLE_SOUND_NAME) != 0 &&
+                std::find(&blob[at], &blob[at] + VEHICLE_SOUND_NAME, uint8_t(0)) == &blob[at] + VEHICLE_SOUND_NAME)
+                blob[at + VEHICLE_SOUND_NAME - 1] = 0;
+        const uint32_t size = op.d % 3 == 0 ? uint32_t(op.d / 3) % (VEHICLE_PARAMS_BLOB_SIZE + 1) : VEHICLE_PARAMS_BLOB_SIZE;
+        std::vector<uint8_t> packed, unpacked;
+        using T_Pack = bool(__fastcall *)(const uint8_t *, uint32_t, uint8_t **, uint32_t *, int);
+        bool packedOk, unpackedOk;
+        if (o) {
+            uint8_t *data = nullptr;
+            uint32_t n = 0;
+            packedOk = OriginalAt<T_Pack>(O_PACK_BLOB)(blob.data(), size, &data, &n, 0);
+            packed.assign(data, data + (data ? n : 0));
+            uint8_t *back = nullptr;
+            uint32_t m = 0;
+            unpackedOk = OriginalAt<T_Pack>(O_PACK_BLOB)(packed.data(), uint32_t(packed.size()), &back, &m, 1);
+            unpacked.assign(back, back + (back ? m : 0));
+        } else {
+            packedOk = PackVehicleBlob(blob.data(), size, packed);
+            unpackedOk = UnpackVehicleBlob(packed.data(), uint32_t(packed.size()), unpacked);
+        }
+        out += F(" packed %u -> %d ", size, int(packedOk)) + hex(packed.data(), packed.size()) +
+               F(" unpacked %d ", int(unpackedOk)) + hex(unpacked.data(), unpacked.size());
+        S_VehicleParams read;
+        std::memset(&read, 0, sizeof read);
+        if (o)
+            OriginalAt<void(__stdcall *)(const uint8_t *, S_VehicleParams *, int)>(O_READ_PARAMS)(blob.data(), &read, tyre);
+        else
+            ReadVehicleParams(blob.data(), read, tyre);
+        out += " read " + hex(reinterpret_cast<const uint8_t *>(&read), sizeof read);
+        S_VehicleParams got;
+        std::memset(&got, 0, sizeof got);
+        using T_Get = bool(TC *)(void *, S_VehicleParams *);
+        const bool gotOk = o ? OriginalAt<T_Get>(O_VH_GET_PARAMS)(v, &got) : p->GetParams(&got);
+        const bool nullOk = o ? OriginalAt<T_Get>(O_VH_GET_PARAMS)(v, nullptr) : p->GetParams(nullptr);
+        return out + F(" GetParams %d %d ", int(gotOk), int(nullOk)) + hex(reinterpret_cast<const uint8_t *>(&got), sizeof got);
+    }
     default:
         return "?";
     }
@@ -2240,6 +2596,15 @@ void RunVhCase(const S_VhCase &c)
         for (const std::string &s : VhState())
             out.push_back(s);
         uint8_t *model = g_modelFrame[side];
+        // (Part 4: now and then the seat's and the collision's callbacks before Setup, which calls them.)
+        if (c.setupCallbacks) {
+            void *const seat = reinterpret_cast<void *>(&CbSeat), *const collision = reinterpret_cast<void *>(&CbCollision);
+            Mut<void *>(v, side ? 0x680 + 4 * VEHICLE_CALLBACK_SEAT : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * VEHICLE_CALLBACK_SEAT)) = seat;
+            Mut<void *>(v, side ? 0x680 + 4 * VEHICLE_CALLBACK_COLLISION
+                                : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * VEHICLE_CALLBACK_COLLISION)) = collision;
+            Name(seat, "callback seat");
+            Name(collision, "callback collision");
+        }
         const bool ok = side ? OriginalAt<bool(TC *)(void *, void *)>(O_VH_SETUP)(v, model) : Vehicle()->Setup(AsFrame(model));
         out.push_back(F("Setup -> %d", int(ok)));
         if (ok)

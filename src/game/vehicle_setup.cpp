@@ -132,18 +132,6 @@ void SortByNumber(std::vector<I3D_frame *> &frames, size_t numberAt)
     }
 }
 
-// The capacity the original's frame lists (MSVC 6 std::vector) have after `count` push_backs
-// (0x004f9cc0 grows a full list by its size, at least 1).
-size_t PushBackCapacity(size_t count)
-{
-    size_t capacity = 0;
-    for (size_t size = 0; size < count; ++size) {
-        if (size == capacity)
-            capacity = size + (size < 2 ? 1 : size);
-    }
-    return capacity;
-}
-
 // --- EnumFrames callbacks ----------------------------------------------------------------------
 
 uint32_t __stdcall StoreFoundFrame(I3D_frame *frame, void *found)              // 0x004f9cb0
@@ -641,18 +629,14 @@ bool C_Vehicle::Setup(I3D_frame *model)                                         
     std::vector<I3D_frame *> ballasts;
     m_body->EnumFrames(CollectFrame, &ballasts, ENUMF_WILDMASK | FRAME_MASK_DUMMY, "BALLAST*");
     numberAt = m_modelName.size() + 1 + 7;
-    size_t capacity = PushBackCapacity(ballasts.size());
     for (size_t i = 1; i < ballasts.size(); ++i) {
         const int number = std::atoi(Suffix(ballasts[i]->GetName(), numberAt));
         for (size_t j = 0; j < i; ++j) {
             if (number < std::atoi(Suffix(ballasts[j]->GetName(), numberAt))) {
-                // Quirk kept: the original inserts through a reference to ballasts[i]; with spare
-                // capacity its vector shifts first, so the copy is of ballasts[i - 1] (a frame
-                // is lost, another doubled). It then moves the last frame over the old place.
-                I3D_frame *moved = ballasts.size() < capacity ? ballasts[i - 1] : ballasts[i];
-                if (ballasts.size() >= capacity)
-                    capacity = ballasts.size() * 2;
-                ballasts.insert(ballasts.begin() + j, moved);
+                // Quirk kept: the original inserts a copy of ballasts[i] at i itself (not at j),
+                // then moves the last frame over the copy: the last frame comes to i + 1, the
+                // ones from there shift up by one, and nothing is sorted.
+                ballasts.insert(ballasts.begin() + static_cast<std::ptrdiff_t>(i), ballasts[i]);
                 ballasts[i + 1] = ballasts.back();
                 ballasts.pop_back();
                 break;

@@ -7573,3 +7573,45 @@ came from. From this part on the network code is compared with the original exec
 - **Port bugs found:** none in these four files. The two test fakes above were wrong, not the port.
 - **The original's weaknesses (not given):** child collision boxes (its work lists are function statics freed by
   the recursion); a missing wheel (the state and the damage read through it).
+
+## Vehicle physics part 4 (the parameter block, the setup, the start and the parts, `vehicle.cpp` ApplyParams, `vehicle_params.cpp`, `vehicle_setup.cpp`, `vehicle_start.cpp`, `vehicle_parts.cpp`, 2026-11-30)
+
+- **The build:** part 3's (`script/build_vh.bat`, `script/vh_diff.cpp`, suite `vehicle.orig`), extended.
+- **The cases:** part 3's, plus: the rig's properties varied with the case's salt (no shipped rig has these): deform
+  visuals made mirrors and spare wheels, an orphan group slot (group 9's slot 1 without its main part), lamps with a
+  projected light's texture of their own in good and broken forms, projector texture lists with text before the
+  '[', a texture that fails to load or a name one short, the doors' "I" item and its near misses, a door turned
+  about y; ballasts (numbered in any order) and a head under the body; glass windows; the seat's and the
+  collision's setup callbacks, now and then called before Setup. Parameter blocks: a half of the cases spoil the
+  whole block (any value word, the checks' own bounds for their ties, a flags byte at the block's end), apply it
+  with and without the fix, then seven more rounds (`HD2_VH_ROUNDS`) of one word spoiled (every other one of the
+  240 words ApplyParams checks), each followed by the clean block; each shows the return, the words the fix
+  restored and an FNV-1a hash of the car's state (`HD2_VH_SPOIL_STATE` shows the fields), and a drive follows. The
+  block's mission-file form (as C_Car's properties keep it): written with tyre ids or indices (now and then a type
+  or id the table lacks), bytes of the blob changed, packed and unpacked, read back; and GetParams. Denormal state
+  words are shown as "tiny" (the original's x87 rounds them twice, the harness's SSE once).
+- **A harness bug fixed:** the spoilAll rounds built their line as `F(" -> %d", apply()) + restored() +
+  stateHash()`, and g++ evaluated the hash and the restored words before the apply, so every round compared the
+  previous clean state. Found when a should-be-killed mutant (A 387 del: the shift-up clamp dropped) survived 1,500
+  cases although its spoil came up six times in the first 300; now one statement each. It killed 20 more mutants
+  at 300 cases.
+- **The tests:** 1,500 cases (seeds 1, 2, 4, 6, 8). **Coverage:** of the files' lines, ApplyParams (vehicle.cpp to
+  line 730) 487 of 502, params 172 of 173, setup 642 of 656, start 657 of 677, parts 301 of 308 (every
+  `vehicle*.cpp` 5,922 of 6,153). Not reached: the Fixes' skips (a missing wheel, a group's empty slot, a projector
+  without a spot light), child collision boxes, a tyre id the table lacks in ApplyParams (the case's unknown ids are
+  refused first), a block naming sound1_9C4 (none does), the fix and refusal paths of sounds2[3] (only
+  car101_CZECH5 names it; vehicle.cpp 549-566), an inverted +0x7A0[0x36] / [0x37] (446-447),
+  VEHICLE_PARAMS_LOAD_SOUNDS (728), a strut on an axle past the table, a wheel name without a side letter, a model
+  or mesh copy that fails to load (start 415-421, parts 250), a lamp on a light part, an exhaust still running at
+  Stop, the light sectors' adds and removes (the harness has none), a blob that fails to pack (params 329).
+  **Mutants:** 3,138 of 3,769 building killed (the survivors ran again after each harness addition, and the weak
+  and rare-path ones on the 1,500 cases, which killed 109); the rest in `mutate_vh4.py`.
+- **Port bugs found:** the ballast sort: the port copied the MSVC 6 vector's insert-through-a-reference aliasing as
+  if the vector shifted before the copy (taking ballasts[i - 1] with spare capacity). The original's insert copies
+  ballasts[i] and puts it at i itself, not at j, then moves the last frame over the copy, so nothing is sorted and
+  no frame is lost; the port now does the same.
+- **The original's weaknesses (not given):** an empty group slot (a later slot without the ones before it) crashes
+  SetupParts; a block name without a terminator is copied on past its slot by the reader's lstrcpyA (the port's
+  Fix stops it); the block writer stores unknown11A0[4] and unknown11B8[7] twice and leaves [5] and [8] unwritten
+  in the mission-file blob (the port's Fix writes them; the harness shows the port's words against the block's,
+  then clears both sides' bytes).
