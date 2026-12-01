@@ -599,9 +599,13 @@ def check_start(block):
         bad.append(("drive update", drive))
     else:
         rolled, travelled = float(m.group(5)), float(m.group(6))
+        # (The Opel vans' rig, %BurOPdv and La_OpelE, slides too little for a mark once the solver rounds as the
+        # original does (vehicle physics part 2, script/vh_diff.cpp); before, the port's left 5.)
+        marked = block.split()[0].replace(".4ds", "") in ("%BurOPdv", "La_OpelE") or (
+            int(m.group(7)) > 0 and int(m.group(8)) > 0)
         if m.group(1) != "780" or (
                 real_wheels >= 4 and not (travelled > 1.0 and abs(rolled - travelled) < 0.06 * travelled + 0.2
-                                          and int(m.group(7)) > 0 and int(m.group(8)) > 0)):
+                                          and marked)):
             bad.append(("drive update", drive[0]))
     m = bumps and re.match(r"bumps: samples (\d+) cycles (\d+) out of range (\d+) bumped share (\S+)", bumps[0])
     if not m or m.group(3) != "0" or (real_wheels >= 4 and not (int(m.group(2)) > 0 and

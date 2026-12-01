@@ -360,7 +360,7 @@
             reset();
             box->Update(t);
             ++steps;
-            const float fall = static_cast<float>(static_cast<uint32_t>(t)) * 0.005f;
+            const float fall = static_cast<float>(static_cast<uint32_t>(t)) * 0.00500000035f;   // (the original's bits)
             const float y = box->m_crateDummy->GetWorldPos().y;
             if (g_boxTouches == boxTouches) {
                 // No touch: the full fall, no rays.
@@ -1037,7 +1037,7 @@
             bool sweepsOk = true, touched = false, touchOk = false, matrixOk = true;
             for (int step = 0; step < 2000 && box->m_state == C::SUPPLY_FALLING; ++step) {
                 const int t = 50;
-                const float fall = static_cast<float>(static_cast<uint32_t>(t)) * 0.005f;
+                const float fall = static_cast<float>(static_cast<uint32_t>(t)) * 0.00500000035f;   // (the original's bits)
                 const S_matrix from = walls->GetMatrix();
                 const int ignores = g_ignores, clears = g_ignoreClears, touches = g_boxTouches;
                 reset();

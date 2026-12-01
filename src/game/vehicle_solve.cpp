@@ -443,10 +443,15 @@ bool C_Vehicle::Solve(float timeDelta, float drag, float frontDownforce, float r
 
         if (w->flags & (WHEEL_DRIVEN | WHEEL_TRACKED)) {
             // Wheelspin: the drive asks more than the tyre passes along, the engine's speed over
-            // 2 m/s off the car's.
+            // 2 m/s off the car's. (The force along the wheel as the x87 sums it: the mantissas
+            // rounded, the exponent's range kept, so denormal forces (a load near 0) keep their
+            // bits; float products of them underflow and can tie the drive.)
+            const S_vector &along = w->unknown0B0;
+            const double passed = Mantissa24(Mantissa24(Mantissa24(double(f.z) * along.z) + Mantissa24(double(f.y) * along.y)) +
+                                             Mantissa24(double(f.x) * along.x));
             if (m_gear == 0 || ((m_unknown600 & VEHICLE_PHYSICS_4) && m_throttle == 0.0f && m_unknown700 == 0.0f) ||
                 !m_engineOn || std::fabs(engineSpeed - m_speed) <= 2.0f ||
-                std::fabs(driveForce) <= std::fabs(DotZYX(f, w->unknown0B0))) {
+                !(std::fabs(passed) < std::fabs(double(driveForce)))) {
                 m_unknown229F = 0;
             } else {
                 if (w->unknown0A0.Square() > 1.0f)

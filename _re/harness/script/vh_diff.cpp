@@ -307,11 +307,12 @@ void SetUpCarTables()
         const size_t types = side ? OrigCount(OriginalAt<const uint8_t *>(O_TYRE_TYPES), 0x28) : g_tyreTypes.size();
         std::printf("vh_diff: %s tyre types %d (%d)\n", SIDE_NAMES[side], int(types), int(ok));
     }
-    // The car effects' definitions (eight, the first an empty one as in tables\effects_car.def): the same bytes on
-    // both sides.
+    // The car effects' definitions (72, the first an empty one as in tables\effects_car.def; the shipped blocks'
+    // exhausts use 12, 15, 22, 23 and 71): the same bytes on both sides.
     {
-        static S_CarEffectDef defs[8];
-        for (int k = 0; k < 8; ++k) {
+        constexpr int DEFS = 72;
+        static S_CarEffectDef defs[DEFS];
+        for (int k = 0; k < DEFS; ++k) {
             S_CarEffectDef &d = defs[k];
             std::memset(&d, 0, sizeof d);
             if (k == 0)
@@ -335,11 +336,11 @@ void SetUpCarTables()
             d.unknownC8 = 2.0f;
         }
         g_carEffects = defs;
-        g_carEffectCount = 8;
+        g_carEffectCount = DEFS;
         uint8_t *copy = static_cast<uint8_t *>(_aligned_malloc(sizeof defs, 16));
         std::memcpy(copy, defs, sizeof defs);
         *OriginalAt<uint8_t **>(0x0097b9ac) = copy;
-        *OriginalAt<uint32_t *>(0x0097b9b0) = 8;
+        *OriginalAt<uint32_t *>(0x0097b9b0) = DEFS;
     }
     // The surfaces: a default entry, then one per material of SURFACE_MATERIALS (the rest the default's).
     std::vector<S_CarSurface> surfaces(1 + sizeof SURFACE_MATERIALS / sizeof *SURFACE_MATERIALS);
@@ -428,6 +429,7 @@ struct S_VhCase {
     bool glassWindows = false;                          // (the windows a glass part each)
     bool setupCallbacks = false;                        // (the seat's and the collision's callbacks set before Setup)
     bool spoilAll = false;                              // (ApplyParams' spoiled words from the whole block, its flags)
+    int fillSounds = -1;                                // (>= 0: the block's empty sound slots named, by this salt)
     float pos[3] = {};
     float rot[4] = {1, 0, 0, 0};
     std::vector<S_VhOp> ops;
@@ -575,6 +577,25 @@ std::string RigProps(const S_VhCase &c, const S_VhFrame &f, size_t index, const 
     }
     return props;
 }
+// (Part 5: no rig of the suite's has LIGHTLI, LIGHTBR or LIGHTBA lamps: with the rig's salt some lamps take those
+// kinds. And now and then a lamp scaled, its z axis then not of length 1: 1.5, 1e-5 or 0.)
+std::string RigName(const S_VhCase &c, const std::string &name, size_t index)
+{
+    if (c.rig < 0 || name.size() < 7 || Upper(name).compare(0, 5, "LIGHT") != 0)
+        return name;
+    static const char *const kinds[] = {"LI", "BR", "BA"};
+    const size_t k = (index * 7 + size_t(c.rig)) % 5;
+    return k < 3 ? name.substr(0, 5) + kinds[k] + name.substr(7) : name;
+}
+// (The factor on the local matrix's axes: the engine's world matrix takes them as they are.)
+float RigScale(const S_VhCase &c, const std::string &name, size_t index)
+{
+    if (c.rig < 0 || Upper(name).compare(0, 5, "LIGHT") != 0)
+        return 1.0f;
+    static const float scales[3] = {1.5f, 1e-5f, 0.0f};
+    const size_t k = (index + size_t(c.rig) / 5) % 8;
+    return k < 3 ? scales[k] : 1.0f;
+}
 // (A dummy of the test's under `parent`: a ballast or the head.)
 uint8_t *AddRigDummy(uint8_t *model, uint8_t *parent, const std::string &name, const float *local)
 {
@@ -652,7 +673,7 @@ void BuildVhModel(const S_VhCase &c)
         if (uint8_t *moved = lampParent(made.size()))
             parent = moved;
         // (Named "<model>.<name>", as a loaded model's frames; linked after their siblings, as the engine adds them.)
-        uint8_t *x = NewFrame(f.type == 1 ? FRAME_VISUAL : FRAME_DUMMY, "car." + f.name);
+        uint8_t *x = NewFrame(f.type == 1 ? FRAME_VISUAL : FRAME_DUMMY, "car." + RigName(c, f.name, made.size()));
         S_FakeFrame &ff = W().frames.back();
         if (f.type == 1)
             ff.visualType = I3DVISUAL_OBJECT;
@@ -695,6 +716,11 @@ void BuildVhModel(const S_VhCase &c)
             for (int a : {0, 2})
                 for (int e = 0; e < 3; ++e)
                     local[4 * a + e] = -local[4 * a + e];
+        const float lampScale = RigScale(c, f.name, made.size());
+        if (lampScale != 1.0f)
+            for (int a = 0; a < 3; ++a)
+                for (int e = 0; e < 3; ++e)
+                    local[4 * a + e] *= lampScale;
         SetLocal(x, local, f.scale);
         g_frameData[g_side][Ptr(x)] = &f;
         if (f.hasBox) {
@@ -1031,6 +1057,9 @@ bool VhBoxSweep(const I3D_bbox &box, const S_matrix &to, uint32_t excludeFlags)
 }
 
 // A frame the engine makes (CreateFrame, the skid marks' models' children): outside the world's list, at the origin.
+// (Part 5: each side's kept in the order made, for the frame dump: the code places them with inlines.)
+std::vector<uint8_t *> g_looseFrames[2];
+extern int g_vhCases;
 uint8_t *LooseFrame(int type, const std::string &name)
 {
     uint8_t *b = Block(0x600);
@@ -1044,12 +1073,33 @@ uint8_t *LooseFrame(int type, const std::string &name)
     f->m_scale = S_vector(1.0f, 1.0f, 1.0f);
     f->m_frameFlags = 1u | FRMFLAGS_LMATRIX_VALID | FRMFLAGS_ROT_VALID;
     Name(b, "frame " + name);
+    g_looseFrames[g_side].push_back(b);
     return b;
 }
 int g_framesMade[2];
+int g_soundCalls[2];                                    // (the case's sound queries so far, each side's)
 bool g_skidFails;                                       // (the case's: the skid marks' second model not found)
 void SetUpVhAnswers()
 {
+    // (Part 5: the sounds' answers from a count of the side's queries: playing now and then, lengths 0..1,200 ms
+    // with a position in them.)
+    g_answers["I3D_sound::IsPlaying"] = [](const std::vector<uint32_t> &) {
+        return uint32_t(++g_soundCalls[g_side] % 3 == 0);
+    };
+    g_answers["I3D_sound::GetLength"] = [](const std::vector<uint32_t> &) {
+        return uint32_t(++g_soundCalls[g_side] % 5 * 300);
+    };
+    g_answers["I3D_sound::GetPosition"] = [](const std::vector<uint32_t> &) {
+        return uint32_t(++g_soundCalls[g_side] % 4 * 200);
+    };
+    // (The sound cache: a name in five not found (by its hash with the case's number), the rest opened; the fake's
+    // default answer opened one in five.)
+    g_answers["C_ResourceCache<I3D_sound>::OpenInto"] = [](const std::vector<uint32_t> &a) {
+        uint32_t h = 2166136261u ^ uint32_t(g_vhCases) * 2654435761u;
+        for (const char *s = a[2] ? reinterpret_cast<const char *>(a[2]) : ""; *s; ++s)
+            h = (h ^ uint8_t(*s)) * 16777619u;
+        return h % 5 == 0 ? 0x80004005u : 0u;
+    };
     // A particle visual's render state: the colours (0x1D, 0x1E) passed by their address, the rest by value.
     g_extraQuiet.insert("I3D_particle_visual::SetRenderState");
     g_answers["I3D_particle_visual::SetRenderState"] = [](const std::vector<uint32_t> &a) {
@@ -1353,7 +1403,7 @@ int VH_FC CbReuseEmitter(int slot, uint32_t effect)
     return ++g_callbackCalls[g_side] % 4 == 0 ? slot : -1;
 }
 // The pool on each side (the original's at O_CAR_EMITTERS: data, capacity, count, growth): the case's emitters, their
-// particle visuals, every fourth taken already, effects 0..4.
+// particle visuals, every fourth taken already, effects 0..7 and the exhausts' 12, 15, 23.
 void BuildEmitters(int count)
 {
     std::vector<S_CarEmitter> pool(static_cast<size_t>(count));
@@ -1363,7 +1413,8 @@ void BuildEmitters(int count)
         uint8_t *visual = LooseFrame(FRAME_VISUAL, F("Car_particle %d", i));
         *reinterpret_cast<void ***>(visual) = EngineVtable("I3D_particle_visual");
         e.visual = reinterpret_cast<I3D_particle_visual *>(visual);
-        e.effect = i % 8;
+        static const int effects[] = {0, 1, 2, 3, 4, 5, 6, 7, 12, 15, 23};
+        e.effect = effects[i % 11];
         e.active = i % 4 == 3;
         e.velocity = {float(i), 1.0f, 0.0f, 0.0f};
     }
@@ -1492,6 +1543,14 @@ std::vector<std::string> VhFrameState()
         const I3D_frame *f = AsFrame(b);
         out.push_back(F("frame %s flags %08x parent %s local ", f->m_name, f->m_frameFlags, NameOf(Ptr(f->m_parent)).c_str()) +
                       VN(&f->m_localMatrix, 16) + " scale " + V3(&f->m_scale));
+    }
+    // (The engine's frames: the sounds, the lamps' lights and projectors, the effects', the skid marks'.)
+    for (uint8_t *b : g_looseFrames[g_side]) {
+        const I3D_frame *f = AsFrame(b);
+        out.push_back(F("loose %s flags %08x refs %d parent %s local ", f->m_name, f->m_frameFlags, f->m_refCount,
+                        NameOf(Ptr(f->m_parent)).c_str()) +
+                      VN(&f->m_localMatrix, 16) + " rot " + VN(&f->m_rot, 4) + " scale " + V3(&f->m_scale) + " world " +
+                      VN(&f->m_worldMatrix, 16));
     }
     return out;
 }
@@ -1710,6 +1769,19 @@ S_VhCase RandomVhCase()
         const S_VhOp op = {OP_BLOB, Ib(0, 100000), Ib(0, 100000), Ib(0, 100000), Ib(0, 100000)};
         c.ops.insert(c.ops.begin() + Ib(0, int(c.ops.size())), op);
     }
+    // (Part 5: the block's empty sound slots named now and then (no shipped block names most of group 1's), and
+    // blocks applied with VEHICLE_PARAMS_LOAD_SOUNDS (unspoiled), half of them with the names the other way (bit 2,
+    // the harness's), so loaded sounds are kept, swapped or released.)
+    c.fillSounds = Pb(0.4) ? Ib(0, 1000) : -1;
+    for (int k = Pb(0.4) ? Ib(1, 3) : 0; k > 0; --k) {
+        const S_VhOp op = {OP_APPLY_PARAMS, 2 | Ib(0, 1) | (Pb(0.5) ? 4 : 0), 1, 0, 0};
+        c.ops.insert(c.ops.begin() + Ib(0, int(c.ops.size())), op);
+    }
+    // (And group 1's sounds wanted now and then: the op is rare otherwise.)
+    if (Pb(0.3)) {
+        const S_VhOp op = {OP_SOUNDS2, 2, 1, 0, 0};
+        c.ops.insert(c.ops.begin() + Ib(0, int(c.ops.size())), op);
+    }
     return c;
 }
 // A float from an op's number: a fraction of the range lo..hi in steps of 0.01 of it, its ends now and then.
@@ -1742,8 +1814,55 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
             std::strcpy(params.sounds1_9E4[6], "BUMP.WAV");
             std::strcpy(params.sounds2_E80[6], "BUMP.WAV");
         }
+        // (Part 5: the slots ApplyParams does not check (it reads the layers' values only for named engine sounds),
+        // a quarter of them left empty by the salt.)
+        if ((c.fillSounds >= 0) != ((op.a & 4) != 0)) {
+            const int salt = c.fillSounds >= 0 ? c.fillSounds : 7;
+            int n = 0;
+            const auto name = [&](char *slot) {
+                if (!*slot && (n + salt) % 4 != 0)
+                    std::snprintf(slot, VEHICLE_SOUND_NAME, "S%d_%d.WAV", n, salt % 10);
+                ++n;
+            };
+            for (auto &s : params.sounds1)
+                name(s);
+            name(params.sound1_9D4);
+            for (auto &s : params.sounds1_9E4)
+                name(s);
+            for (int k = 0; k < VEHICLE_CRASH_SOUNDS; ++k) {
+                name(params.crash1A[k]);
+                name(params.crash1B[k]);
+            }
+            name(params.sound1_AF4);
+            name(params.sound1_B04);
+            for (int k = 0; k < 3; ++k)
+                name(params.sounds2[k]);
+            name(params.sound2_E70);
+            for (auto &s : params.sounds2_E80)
+                name(s);
+            for (int k = 0; k < VEHICLE_CRASH_SOUNDS; ++k) {
+                name(params.crash2A[k]);
+                name(params.crash2B[k]);
+            }
+            name(params.sound2_F90);
+            name(params.sound2_FA0);
+            // (And now and then the two engine slots ApplyParams checks, which almost no block names: group 2's
+            // single loop, with its values good or the block's own; group 1's rolling loop with the block's.)
+            if (salt % 6 == 0 && !params.sounds2[3][0]) {
+                std::snprintf(params.sounds2[3], VEHICLE_SOUND_NAME, "L2_%d.WAV", salt % 10);
+                if (salt % 12 == 0) {
+                    params.unknownFB0[0] = 0.5f + float(salt % 7) * 0.1f;
+                    params.unknownFB0[1] = 1.4f + float(salt % 5) * 0.15f;
+                    params.unknownFB0[2] = float(salt % 101);
+                    params.unknownFB0[3] = float(salt % 11) * 0.1f;
+                }
+            }
+            if (salt % 6 == 3 && !params.sound1_9C4[0])
+                std::snprintf(params.sound1_9C4, VEHICLE_SOUND_NAME, "R1_%d.WAV", salt % 10);
+        }
         const S_VehicleParams unspoiled = params;
         const auto apply = [&](S_VehicleParams &block, int flags) {
+            flags &= 3;
             return o ? OriginalAt<bool(TC *)(void *, S_VehicleParams *, int)>(O_VH_APPLY_PARAMS)(v, &block, flags)
                      : p->ApplyParams(block, uint8_t(flags));
         };
@@ -2118,13 +2237,16 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
         }
         if (op.d % 5 == 0)
             options |= VEHICLE_SIM_GROUND_FIRST_SUBSTEP;
+        // (Part 5: now and then without the detailed sounds, which nothing in the car's code clears.)
+        if (!wrecked && op.c / 10 % 4 == 0)
+            options &= ~uint32_t(VEHICLE_SIM_DETAIL_SOUNDS);
         Mut<uint32_t>(v, o ? 0xF6C : uint32_t(offsetof(C_Vehicle, m_unknownF6C))) = options;
         return F("Options %x", options);
     }
     case OP_FIELDS: {
         // A field the other game code (or a loaded state) sets: the drive's mode, the steering target, the solver's
         // longest substep, the physics' state bits, the frozen count, the body's own friction.
-        const int which = op.a % 15;
+        const int which = op.a % 16;
         switch (which) {
         case 0:
             Mut<int>(v, o ? 0x550 : uint32_t(offsetof(C_Vehicle, m_unknown550))) = op.b % 3;
@@ -2193,6 +2315,11 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
         case 13:
             Mut<uint8_t>(v, o ? 0x2290 : uint32_t(offsetof(C_Vehicle, m_unknown2290))) = uint8_t(op.b % 2);
             return F("Fields stability brake %d", op.b % 2);
+        // (Part 5: the two switched loops' flags, which only the car's code sets.)
+        case 14:
+            Mut<uint8_t>(v, o ? 0x2294 : uint32_t(offsetof(C_Vehicle, m_unknown2294))) = uint8_t(op.b % 2);
+            Mut<uint8_t>(v, o ? 0x2295 : uint32_t(offsetof(C_Vehicle, m_unknown2295))) = uint8_t(op.c % 2);
+            return F("Fields loops %d %d", op.b % 2, op.c % 2);
         default: {
             const S_matrix &m = AsFrame(g_modelFrame[g_side])->m_localMatrix;
             const S_vector target = S_vector(m.m[3][0], m.m[3][1], m.m[3][2]) + OpV(op.b, 3.0f);
@@ -2578,6 +2705,7 @@ void RunVhCase(const S_VhCase &c)
             new (v) C_Vehicle();
         g_vehicle[side] = v;
         g_framesMade[side] = 0;
+        g_looseFrames[side].clear();
         g_started[side] = false;
         g_vhSaved[side].clear();
         g_vhClock[side] = 1000;
@@ -2589,6 +2717,7 @@ void RunVhCase(const S_VhCase &c)
         Name(car, "car");
         Mut<uint8_t *>(v, side ? 0xF78 : uint32_t(offsetof(C_Vehicle, m_callbackContext))) = car;
         g_callbackCalls[side] = 0;
+        g_soundCalls[side] = 0;
         Name(v, "vehicle");
         for (const std::string &s : g_log[side])
             out.push_back("call " + s);

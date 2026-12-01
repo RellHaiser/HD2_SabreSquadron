@@ -7615,3 +7615,43 @@ came from. From this part on the network code is compared with the original exec
   Fix stops it); the block writer stores unknown11A0[4] and unknown11B8[7] twice and leaves [5] and [8] unwritten
   in the mission-file blob (the port's Fix writes them; the harness shows the port's words against the block's,
   then clears both sides' bytes).
+
+## Vehicle physics part 5 (the sounds, the effects, the lamps and the skid marks, `vehicle_sounds.cpp`, `vehicle_effects.cpp`, `vehicle_lamps.cpp`, `vehicle_skid_marks.cpp`, 2026-12-01)
+
+- **The build:** part 3's (`script/build_vh.bat`, `script/vh_diff.cpp`, suite `vehicle.orig`), extended.
+- **The cases:** part 4's, plus: 72 effect definitions (the shipped blocks' exhausts use ids 0, 12, 15, 22, 23 and 71;
+  with the 8 before, no exhaust ever started) and the rig's emitters on the shipped ids; the rig's lamps now and then
+  renamed to the kinds no suite rig has (LIGHTLI, LIGHTBR, LIGHTBA) and some scaled (a large, a tiny and a flat axis);
+  the fake sound's answers (playing now and then, lengths and positions from a count of the side's queries); the sound
+  cache's answer (a name in five not found, by its hash with the case's number; the fake's default answer opened one
+  in five); the block's empty sound slots named in 40 % of the cases (a quarter left empty), now and then group 2's
+  single loop (sounds2[3], with good values or the block's) and group 1's rolling loop (sound1_9C4), which almost no
+  block names; extra ApplyParams ops with and without VEHICLE_PARAMS_LOAD_SOUNDS (the sounds kept, swapped or
+  released); the switched loops' bytes (+0x2294, +0x2295, set only by C_Car); the detailed sounds cleared now and then
+  in the options op (nothing in the car's code clears them); an extra "Sound group 1" op in 30 % of the cases. The new
+  draws come from part 3's second sequence, after the others.
+- **A harness gap closed:** the frames the engine makes (CreateFrame and CreateVisual: the sounds, the lamps' spot
+  lights and projectors, the effects' visuals, the skid marks' models and their children) were never dumped, and the
+  code places them with inlines (SetPosInline, SetScale, SetLocalDir3), so their places, scales and directions were
+  not compared. The full dumps now show each one's local matrix, rotation, scale, world matrix, flags, references and
+  parent. It killed most of the 59 the additions killed (the skid marks' places and corners, the sounds' places, the
+  beams' scales).
+- **The tests:** 1,500 cases (seeds 1, 2, 4, 6, 8 and the default seed, which the mutation runs use and the earlier
+  parts' seed runs left out: it found the port bug below). **Coverage:** effects 163 of 163, lamps 119 of 121, skid
+  marks 117 of 121, sounds 439 of 451; vehicle.cpp 499 of 506 (every `vehicle*.cpp` 6,001 of 6,155). Not reached: the
+  sound sectors' adds and removes (nothing in this exe fills s_soundSectors), UpdateEngineSound with the engine off
+  (its callers test it first), the idle loop playing and turned quiet, group 1's rolling and rim loops (a group 1
+  block with them loaded), lamps' WorldDir with a zero z axis and a lamp object's link to a parent (the harness's
+  model has none), the skid marks' tiny-direction branches and a stretch over 5 m; in ApplyParams the clamps after
+  the checks (a value the check let through above its clamp) and the damage table's default.
+  **Mutants:** 1,071 of 1,217 building killed (the survivors ran again on the 1,500 cases, which killed 52, after
+  the harness's additions, which killed 59, and the 25 weakest of those left again on the 1,500 cases, which killed
+  18); the rest in `mutate_vh5.py`.
+- **Port bug fixed:** the wheelspin test in `vehicle_solve.cpp` (part 2's) summed the force along the wheel in float,
+  where the original's x87 rounds each step's mantissa but keeps the exponent's range: a denormal force (a load near
+  0) underflowed to 0 and tied the drive, so the wheel did not spin where the original's did (a Tiger's wheel flags,
+  case 1486 of the default seed). Now summed as the x87 does (`Mantissa24`), in the original's order (z, y, x).
+- **Older suites mended:** `vehicle` (check.py) wanted skid marks from every four-wheeled car's drive; the Opel vans'
+  rig (%BurOPdv, La_OpelE) has left none since part 2's solver fixes, the drive otherwise the same (the old 5 came
+  from the port's rounding), so check.py excuses them. `vehicle.item`'s supply box fall (prop_supply.inc) still used
+  0.005f, the speed the supply box part fixed to the original's bits.
