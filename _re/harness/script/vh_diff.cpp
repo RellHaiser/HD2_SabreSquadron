@@ -12,8 +12,10 @@
 // MinGW; build_vh.bat; runs vh_diff.exe ("vh_diff: N checks, 0 failures"). Env: HD2_VH_CASES (default 1,500;
 // HD2_VH_QUICK: 300), HD2_VH_SEED, HD2_VH_SHOW (1: the port's lines; 2: both), HD2_VH_ONLY (the case shown),
 // HD2_VH_TRACE (a case's operations as they start), HD2_VH_CARS (the dumps' folder).
+#ifndef HARNESS_NAME                                    // (cr_diff.cpp includes this file with its own)
 #define HARNESS_NAME "vh_diff"
 #define CMD_CALLS_INC "vh_calls.inc"
+#endif
 #define CMD_DIFF_NO_MAIN
 #include "cmd_diff.cpp"
 
@@ -32,7 +34,9 @@
 #undef private
 
 // ---- the port's side of what the vehicles call and the test provides ----
+#ifndef VH_DIFF_NO_MAIN
 uint32_t g_carEffectCount;                              // (car_effects.cpp's, not linked here)
+#endif
 // LS3DF.dll's math (the original's calls go there too; a struct answer's address after `this`).
 template <class T> T Ls3dfFn(const char *name) { return reinterpret_cast<T>(reinterpret_cast<void *>(Ls3df(name))); }
 bool __stdcall S_matrix::Inverse(const S_matrix &src)
@@ -2856,6 +2860,7 @@ DWORD VhTimeGetTime()
     return now;
 }
 
+#ifndef VH_DIFF_NO_MAIN
 int main()
 {
     using namespace H;
@@ -2940,3 +2945,4 @@ int main()
     }
     return failures != 0;
 }
+#endif  // VH_DIFF_NO_MAIN

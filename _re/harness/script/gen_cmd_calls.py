@@ -396,6 +396,35 @@ ORIG = {
     'C_Human::TestSightOfMeleeTracker(C_Actor*, int*, float*)': ("0x005a59a0", "thiscall", "v"),
     'C_ParticlesModule::CreateAt(int, S_vector const&, S_vector const&, I3D_frame*, bool, bool)':
         ("0x00445150", "thiscall", "i"),
+    # Car part 1 (cr_diff.cpp). (PeriodicLinks_*, GetFrameMaterialId and CreateActorMessageEx: RET 8 / 4, the stdcall
+    # shape.)
+    'PeriodicLinks_Add(C_Actor*, int)': ("0x006e0080", "stdcall", "i"),
+    'PeriodicLinks_Remove(int)': ("0x006e0220", "stdcall", "v"),
+    'PeriodicLinks_SetRate(int, int)': ("0x006e03a0", "stdcall", "v"),
+    'GetFrameMaterialId(I3D_frame const*)': ("0x00611090", "stdcall", "i"),
+    'CreateActorMessageEx(int, bool)': ("0x00475570", "stdcall", "p"),
+    'C_NetObject::GetProperty(int)': ("0x0073e690", "thiscall", "p"),
+    'C_NetObject::Tick(float)': ("0x0073eaf0", "thiscall", "v"),
+    'C_NetMessage::ReadDirection3D(S_vector&, int)': ("0x0073dae0", "thiscall", "v"),
+    'C_NetMessage::WriteDirection3D(S_vector const&, int)': ("0x0073da90", "thiscall", "v"),
+    'C_NetProperty::SetField(int, int)': ("0x0073e110", "thiscall", "v"),
+    'C_NetProperty::SetFlags(unsigned int)': ("0x0073e0e0", "thiscall", "v"),
+    'C_HumanLighting::Update(I3D_frame*, int, int)': ("0x0078a130", "thiscall", "v"),
+    'C_VersionMaster::DamageAll(int, E_VersionEffects)': ("0x0043c6a0", "thiscall", "b"),
+    'C_NetReplication::RemoveObject(C_NetObject*)': ("0x0073f900", "thiscall", "v"),
+    'S_NetQuantization::Setup(S_vector4 const&, S_vector4 const&, S_vector4 const&, int)': ("0x0073dbb0", "thiscall", "v"),
+    'C_NetObjectMessage::C_NetObjectMessage(int)': ("0x0073fb40", "thiscall", "v"),
+    'C_Mine::OnSteppedOn(C_Actor*, int)': ("0x005fefb0", "thiscall", "v"),
+    'C_Human::AddExperience(int)': ("0x005a9640", "thiscall", "v"),
+    'C_Human::RequestLeaveVehicle()': ("0x005a97b0", "thiscall", "v"),
+    'C_Human::GetRandomBonePos() const': ("0x005a3cc0", "thiscall", "p"),
+    'C_Debris::SetupWheel(S_WheelDebrisParams const&)': ("0x005fdc00", "thiscall", "v"),
+    'C_ItemDef::GetModel()': ("0x007dfbb0", "thiscall", "p"),
+    'C_NetGame::GetLocalHuman()': ("0x00730830", "thiscall", "p"),
+    'C_ItemsModule::GetItemDef(int) const': ("0x007df190", "thiscall", "p"),
+    'C_CollisionWorld::RayTestWater(S_vector const&, S_vector const&, S_vector*, S_vector*, unsigned int) const':
+        ("0x006fd170", "thiscall", "p"),
+    'C_CollisionWorld::GetWaterHeightRange(float&, float&) const': ("0x006fddd0", "thiscall", "v"),
 }
 # Static members (mangled like members: no `this`, the port's cdecl).
 STATIC_MEMBERS = {'C_HumanMovement::PlayDubbing(int, I3D_frame*, C_Human*, float, float)',
@@ -539,7 +568,8 @@ TESTS = {"cmd": ("build_cmd.bat", "cmd_diff", "the game command test's logged ca
          "cn": ("build_cn.bat", "cn_diff", "the checkpoint network test's logged calls"),
          "cs": ("build_cs.bat", "cs_diff", "the checkpoint search test's logged calls"),
          "rb": ("build_rb.bat", "rb_diff", "the rigid body test's logged calls"),
-         "vh": ("build_vh.bat", "vh_diff", "the vehicle test's logged calls")}
+         "vh": ("build_vh.bat", "vh_diff", "the vehicle test's logged calls"),
+         "cr": ("build_cr.bat", "cr_diff", "the car test's logged calls")}
 
 
 def main():

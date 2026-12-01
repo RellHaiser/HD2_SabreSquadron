@@ -67,7 +67,12 @@ void C_Car::MarkCheckpoints()                           // 0x004db060
         std::vector<uint16_t> points;
         network->GetNeighbours(nearest, 15.0f, &points);
         points.push_back(static_cast<uint16_t>(nearest));
-        // (The original also moves each point into the body's space and does nothing with it.)
+        // The original also moves each point into the body's space and does nothing with it; but
+        // its body's world matrix read for that stays in the frame's cache (the engine's Update
+        // marks a child stale only when its parent moved since), and the next step's body
+        // collision sweeps its boxes from it. So the read is kept (the port had dropped it, and its
+        // sweeps then started from the pose after the step).
+        (void)m_vehicle.m_body->GetMatrix();
         for (size_t i = points.size(); i-- > 0;) {
             m_marks.push_back({points[i], true});
             network->Get(m_marks.back().checkpoint)->flags |= CHECKPOINT_FLAG_CAR_0200;

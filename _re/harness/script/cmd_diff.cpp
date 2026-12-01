@@ -151,6 +151,7 @@ void SetUpVirtuals()
         {"C_GEffectsModule::SetTimeScale", 0x98, PortSlot(&G::SetTimeScale), "ff", 'v'},
         {"C_GEffectsModule::SwitchFaceTexture", 0xAC, PortSlot(&G::SwitchFaceTexture), "ps", 'b'},
         {"C_GEffectsModule::SetCameraAnimation", 0xB0, PortSlot(&G::SetCameraAnimation), "ps", 'v'},
+        {"C_GEffectsModule::ShatterGlass", 0xB4, PortSlot(&G::ShatterGlass), "pf", 'v'},   // (the car test's)
         {"C_GEffectsModule::SetCloudsOn", 0xB8, PortSlot(&G::SetCloudsOn), "b", 'v'},
         {"C_GEffectsModule::DressUniform", 0xA8, PortSlot(&G::DressUniform), "pi", 'b'},
         {"C_MeleeTrackerController::SetAlarm", 0x38, PortSlot(&C_MeleeTrackerController::SetAlarm), "i", 'v'},
@@ -160,6 +161,10 @@ void SetUpVirtuals()
         {"C_Actor::GetSeatCamera", 0x90, PortSlot(&C_Actor::GetSeatCamera), "i", 'p'},
         {"C_Actor::ShowSeatView", 0xC4, PortSlot(&C_Actor::ShowSeatView), "ib", 'v'},
         {"C_Actor::IsSeatFirstPersonOnly", 0xCC, PortSlot(&C_Actor::IsSeatFirstPersonOnly), "i", 'b'},
+        // (The car test's: its vehicle's impulses on the actors it meets. Their ints: vectors' addresses, a float's bits
+        // (the mass), a frame or the driver.)
+        {"C_Actor::OnCollision", 0x58, PortSlot(&C_Actor::OnCollision), "pvvvfp", 'v'},
+        {"C_Actor::OnCollisionEx", 0x5C, PortSlot(&C_Actor::OnCollisionEx), "pvvvfip", 'b'},
         {"C_Formation::AddMember", 0x08, PortSlot(&C_Formation::AddMember), "p", 'b'},
     };
 }
@@ -1402,10 +1407,14 @@ FARPROC Ls3df(const char *name)
     return p;
 }
 }  // namespace
+// (A test that follows the world matrices' refreshes sets this: called before each, the port's; cr_diff.cpp.)
+void (*g_onWMatrixRefresh)(I3D_frame *);
 void I3D_frame::UpdateWMatrixProc()
 {
     using T = void(__attribute__((thiscall)) *)(I3D_frame *);
     static const T update = reinterpret_cast<T>(reinterpret_cast<void *>(Ls3df("?UpdateWMatrixProc@I3D_frame@@AAEXXZ")));
+    if (g_onWMatrixRefresh)
+        g_onWMatrixRefresh(this);
     update(this);
 }
 void __stdcall S_quat::Make(const S_matrix &m)

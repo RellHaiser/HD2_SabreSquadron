@@ -1,0 +1,1483 @@
+// Car part 1 on: the car actor (game/car*.cpp, the original's C_Car 0x004d04f0..0x004e2880) against the original
+// executable's. vh_diff.cpp is included (VH_DIFF_NO_MAIN): its rigs (the shipped cars' dumps), parameter blocks, ground,
+// fakes and answers, over cmd_diff.cpp's world and call logger; the car's calls go through cr_calls.s / cr_calls.inc
+// (gen_cmd_calls.py cr). The vehicle inside the car is the port's and the original's own on each side; the seat weapons,
+// the seats' camera keepers and the texts are the test's on both sides (the original's redirected), as are the inline
+// accessors of the net objects (network games: later parts).
+// MinGW; build_cr.bat; runs cr_diff.exe ("cr_diff: N checks, 0 failures").
+#define HARNESS_NAME "cr_diff"
+#define CMD_CALLS_INC "cr_calls.inc"
+#define VH_DIFF_NO_MAIN
+#include "vh_diff.cpp"
+
+#include <cfloat>
+#include <functional>
+
+#define private public
+#define protected public
+#include "common/chunk.h"
+#include "game/camera_module.h"
+#include "game/car.h"
+#include "game/game_texts.h"
+#include "game/perf_timer.h"
+#include "game/seat_weapon.h"
+#include "net/bitstream.h"
+#include "net/net_game.h"
+#include "net/net_object.h"
+#undef protected
+#undef private
+
+// The actors' creators (the car's registers itself before main: a table of the test's, set up as the program loads).
+static C_ActorCreator *g_creatorTable[ACTOR_TYPE_COUNT];
+C_ActorCreator **g_actorCreators = g_creatorTable;
+
+// ---- the base's virtuals the car's vtable holds but the test never reaches (C_Actor::SetFrame is logged) ----
+void C_Actor::Init() {}
+void C_Actor::Done() {}
+int C_Actor::GetSeatAmmoCount(int) { return 0; }
+void C_Actor::GetBoxCorners(S_vector4 *) {}
+
+// ---- the texts: logged, "T<id>" on both sides ----
+namespace H {
+std::string TextOf(int id) { return F("T%X", id); }
+}  // namespace H
+C_str C_GameTexts::Get(int id) const
+{
+    H::g_log[H::g_side].push_back(H::F("texts %d", id));
+    return C_str(H::TextOf(id).c_str());
+}
+
+// ---- the LS3DF rotation's axis and angle (LS3DF.dll's on both sides) ----
+void __stdcall S_quat::Inverse(S_vector &axis, float &angle) const
+{
+    static const auto f = Ls3dfFn<void(__stdcall *)(const S_quat *, S_vector &, float &)>("?Inverse@S_quat@@QBGXAAUS_vector@@AAM@Z");
+    f(this, axis, angle);
+}
+
+// ---- the seats' camera keepers: logged on both sides (the original's constructor, Restore and Update redirected; its
+// StopMission restores and frees the keeper inline, the port's destructor restores) ----
+namespace H {
+void KeeperLog(const void *k, const std::string &what) { g_log[g_side].push_back(NameOf(reinterpret_cast<uint32_t>(k)) + " " + what); }
+int g_keepers[2];
+void KeeperMade(void *k, const void *owner, const void *frame)
+{
+    Name(k, F("keeper %d", g_keepers[g_side]++));
+    KeeperLog(k, "made(" + NameOf(reinterpret_cast<uint32_t>(owner)) + ", " + NameOf(reinterpret_cast<uint32_t>(frame)) + ")");
+}
+}  // namespace H
+C_CameraFrameKeeper::C_CameraFrameKeeper(C_Actor *owner, I3D_frame *frame) : m_frame(frame), m_owner(owner)
+{
+    H::KeeperMade(this, owner, frame);
+}
+C_CameraFrameKeeper::~C_CameraFrameKeeper() { Restore(); }
+bool C_CameraFrameKeeper::Restore()
+{
+    H::KeeperLog(this, "Restore");
+    return m_frame != nullptr;
+}
+bool C_CameraFrameKeeper::Update(int time)
+{
+    H::KeeperLog(this, H::F("Update(%d)", time));
+    return m_frame && m_owner;
+}
+
+// ---- the seat weapons: the test's on both sides (the original's redirected; the fields its car reads inline set
+// alike: the limits +0x128.., the sender +0x16C, the refill +0x174 / +0x178) ----
+namespace H {
+int g_seatWeapons[2];
+void SwLog(const void *w, const std::string &what) { g_log[g_side].push_back(NameOf(reinterpret_cast<uint32_t>(w)) + " " + what); }
+void SwMade(void *w)
+{
+    Name(w, F("seat weapon %d", g_seatWeapons[g_side]++));
+    SwLog(w, "made");
+}
+// (Its name forgotten: its block may come back as another object.)
+void SwDestroyed(void *w)
+{
+    SwLog(w, "destroyed");
+    g_names[g_side].erase(reinterpret_cast<uint32_t>(w));
+}
+// The limits Init sets (the same on both sides).
+float SwLimit() { return NextFake() % 3 == 0 ? 1e6f : float(NextFake() % 200) * 0.01f; }
+bool SwInit(void *w, void *owner, void *frame, void *seatFrame, int seat, float *limits)
+{
+    const bool ok = NextFake() % 4 != 0;
+    for (int k = 0; k < 4; ++k)
+        limits[k] = SwLimit();
+    SwLog(w, F("Init(%s, %s, %s, %d) -> %d", NameOf(reinterpret_cast<uint32_t>(owner)).c_str(),
+               NameOf(reinterpret_cast<uint32_t>(frame)).c_str(), NameOf(reinterpret_cast<uint32_t>(seatFrame)).c_str(),
+               seat, int(ok)));
+    return ok;
+}
+int SwRounds(void *w)
+{
+    const int r = FakeInt();
+    SwLog(w, F("GetRounds -> %d", r));
+    return r;
+}
+int SwText(void *w)
+{
+    const int r = FakeInt();
+    SwLog(w, F("GetItemText -> %d", r));
+    return r;
+}
+uint8_t g_swDefs[2][0x100];
+void *SwItemDef(void *w)
+{
+    Name(g_swDefs[g_side], "seat item def");
+    SwLog(w, "GetItemDef");
+    return g_swDefs[g_side];
+}
+S_vector SwVector(void *w, const char *what)
+{
+    const S_vector v(FakeFloat(), FakeFloat(), FakeFloat());
+    SwLog(w, std::string(what) + " -> " + VectorText(reinterpret_cast<uint32_t>(&v.x), 3));
+    return v;
+}
+bool SwC8(void *w, int *a, int *b, int *c)
+{
+    const bool ok = NextFake() % 2 != 0;
+    const int x = FakeInt(), y = FakeInt(), z = FakeInt();
+    if (a)
+        *a = x;
+    if (b)
+        *b = y;
+    if (c)
+        *c = z;
+    SwLog(w, F("UnknownC8 -> %d %d %d %d", int(ok), x, y, z));
+    return ok;
+}
+bool SwCanAim(void *w, const float *pos)
+{
+    const bool ok = NextFake() % 2 != 0;
+    SwLog(w, "CanAim(" + VectorText(reinterpret_cast<uint32_t>(pos), 3) + F(") -> %d", int(ok)));
+    return ok;
+}
+bool SwChunk(void *w, const char *what)
+{
+    const bool ok = NextFake() % 4 != 0;
+    SwLog(w, F("%s -> %d", what, int(ok)));
+    return ok;
+}
+bool SwFire(void *w, const S_vector4 *pos, const S_vector4 *dir, int barrel, int unused)
+{
+    const bool ok = NextFake() % 2 != 0;
+    SwLog(w, "FireShot(" + VectorText(reinterpret_cast<uint32_t>(pos), 3) + ", " + VectorText(reinterpret_cast<uint32_t>(dir), 3) +
+                 F(", %d, %d) -> %d", barrel, unused, int(ok)));
+    return ok;
+}
+std::string Axes(const float *axes, const float *buttons)
+{
+    return "(" + (axes ? VectorText(reinterpret_cast<uint32_t>(axes), 4) : std::string("null")) + ", " +
+           (buttons ? VectorText(reinterpret_cast<uint32_t>(buttons), 4) : std::string("null")) + ")";
+}
+}  // namespace H
+C_SeatWeapon::C_SeatWeapon() { H::SwMade(this); }
+C_SeatWeapon::~C_SeatWeapon() { H::SwDestroyed(this); }
+bool C_SeatWeapon::Init(C_Actor *owner, I3D_frame *frame, I3D_frame *seatFrame, int seat)
+{
+    return H::SwInit(this, owner, frame, seatFrame, seat, &m_upLimit);
+}
+void C_SeatWeapon::Stop() { H::SwLog(this, "Stop"); }
+void C_SeatWeapon::Restart() { H::SwLog(this, "Restart"); }
+bool C_SeatWeapon::FireShot(const S_vector4 *pos, const S_vector4 *dir, int barrel, int unused)
+{
+    return H::SwFire(this, pos, dir, barrel, unused);
+}
+void C_SeatWeapon::PlayShot(int barrel) { H::SwLog(this, H::F("PlayShot(%d)", barrel)); }
+void C_SeatWeapon::Reload(C_ItemContainer *store) { H::SwLog(this, "Reload(" + H::NameOf(reinterpret_cast<uint32_t>(store)) + ")"); }
+void C_SeatWeapon::ShowReload(C_ItemContainer *store) { H::SwLog(this, "ShowReload(" + H::NameOf(reinterpret_cast<uint32_t>(store)) + ")"); }
+void C_SeatWeapon::SetRounds(int rounds) { H::SwLog(this, H::F("SetRounds(%d)", rounds)); }
+bool C_SeatWeapon::SaveGame(C_chunk &) { return H::SwChunk(this, "SaveGame"); }
+bool C_SeatWeapon::LoadGame(C_chunk &) { return H::SwChunk(this, "LoadGame"); }
+void C_SeatWeapon::SetGunner(C_Human *gunner) { H::SwLog(this, "SetGunner(" + H::NameOf(reinterpret_cast<uint32_t>(gunner)) + ")"); }
+int C_SeatWeapon::GetRounds() { return H::SwRounds(this); }
+C_ItemDef *C_SeatWeapon::GetItemDef() { return static_cast<C_ItemDef *>(H::SwItemDef(this)); }
+int C_SeatWeapon::GetItemText() { return H::SwText(this); }
+S_vector C_SeatWeapon::GetAim() { return H::SwVector(this, "GetAim"); }
+S_vector C_SeatWeapon::GetOrigin() { return H::SwVector(this, "GetOrigin"); }
+void C_SeatWeapon::GetLimits(float *up, float *down, float *left, float *right) const
+{
+    *up = m_upLimit;
+    *down = m_downLimit;
+    *left = m_leftLimit;
+    *right = m_rightLimit;
+}
+bool C_SeatWeapon::CanAim(float *pos) { return H::SwCanAim(this, pos); }
+void C_SeatWeapon::ApplyControls(float *axes, float *buttons) { H::SwLog(this, "ApplyControls" + H::Axes(axes, buttons)); }
+void C_SeatWeapon::ShowView(bool on) { H::SwLog(this, H::F("ShowView(%d)", int(on))); }
+bool C_SeatWeapon::UnknownC8(int *a, int *b, int *c) { return H::SwC8(this, a, b, c); }
+void C_SeatWeapon::Update(int time) { H::SwLog(this, H::F("Update(%d)", time)); }
+void C_SeatWeapon::Tick(int time) { H::SwLog(this, H::F("Tick(%d)", time)); }
+uint32_t C_SeatWeapon::GetRefillTime() const { return m_refillTime; }
+void C_SeatWeapon::SetRefillTime(uint32_t time) { m_refillTime = time; }
+int C_SeatWeapon::GetRefillBelow() const { return m_refillBelow; }
+void C_SeatWeapon::SetRefillBelow(int rounds) { m_refillBelow = rounds; }
+void C_SeatWeapon::SetMessageSender(T_MessageSender sender, C_Actor *context)
+{
+    m_sender = sender;
+    m_senderContext = context;
+}
+
+// ---- the net objects' inline accessors (network games; later parts): unexpected here ----
+namespace H {
+[[noreturn]] void Unexpected(const char *what)
+{
+    std::printf("cr_diff: unexpected %s in %s\n", what, g_current.c_str());
+    std::fflush(stdout);
+    ExitProcess(5);
+}
+}  // namespace H
+C_NetPositionTrack &C_NetProperty::GetTrack() { H::Unexpected("C_NetProperty::GetTrack"); }
+C_NetDirTrack &C_NetProperty::GetDirTrack() { H::Unexpected("C_NetProperty::GetDirTrack"); }
+uint32_t C_NetProperty::GetFlags() const { H::Unexpected("C_NetProperty::GetFlags"); }
+void C_NetObject::SetStateHandlers(NetStateHandler, NetStateHandler, void *) { H::Unexpected("C_NetObject::SetStateHandlers"); }
+void C_NetObject::SetMessageFactory(NetMessageFactory, void *) { H::Unexpected("C_NetObject::SetMessageFactory"); }
+void C_NetObject::SetSendMask(int) { H::Unexpected("C_NetObject::SetSendMask"); }
+void C_NetObject::SetLive(int) { H::Unexpected("C_NetObject::SetLive"); }
+int C_NetObject::GetLive() const { H::Unexpected("C_NetObject::GetLive"); }
+void C_NetObject::SetForwarding(bool) { H::Unexpected("C_NetObject::SetForwarding"); }
+int C_NetReplication::GetLocalId() const { H::Unexpected("C_NetReplication::GetLocalId"); }
+void C_NetReplication::SetWriteEpoch(int) { H::Unexpected("C_NetReplication::SetWriteEpoch"); }
+void C_NetReplication::SetReadEpoch(int) { H::Unexpected("C_NetReplication::SetReadEpoch"); }
+// A position with the sender's quantisations: inline in the original's messages (GetSender(-1), then the quantised
+// write or read with mask 7; the read through a 4-float temporary), its calls logged alike.
+void C_NetMessage::WritePosition(const S_vector &pos)
+{
+    S_NetPlayer *sender = GetSender(-1);
+    WriteQuantized(&pos.x, sender, 7);
+}
+void C_NetMessage::ReadPosition(S_vector &pos)
+{
+    S_NetPlayer *sender = GetSender(-1);
+    float values[4] = {};
+    ReadQuantized(values, sender, 7);
+    pos = S_vector(values[0], values[1], values[2]);
+}
+
+// ---- the performance counter: milliseconds of each side's game time (cr_fakes.h) ----
+namespace H {
+int64_t g_perfMs[2];
+}  // namespace H
+BOOL WINAPI CrQueryPerformanceCounter(LARGE_INTEGER *count)
+{
+    count->QuadPart = H::g_perfMs[H::g_side];
+    return TRUE;
+}
+BOOL WINAPI CrQueryPerformanceFrequency(LARGE_INTEGER *frequency)
+{
+    frequency->QuadPart = 1000;
+    return TRUE;
+}
+
+// ---- the chunks' files (the port's C_chunk on both sides: the original's chunk code writes through its imports) ----
+int RW_DATA_CALL dtaOpenWrite(const char *name, int) { return H::FileOpenWrite(name); }
+int RW_DATA_CALL dtaSeek(int h, int offset, int origin) { return H::FileSeek(h, offset, origin); }
+int RW_DATA_CALL dtaWrite(int h, const void *data, int size) { return H::FileWrite(h, data, size); }
+
+// ---- the multiplayer settings (both sides' blocks; the original's pointer set to its own; the play mode is cmd_diff's) ----
+alignas(16) static uint8_t g_mpSettingsBlock[2][0x400];
+static S_MultiplayerSettings *g_mpSettingsPointer = reinterpret_cast<S_MultiplayerSettings *>(g_mpSettingsBlock[0]);
+S_MultiplayerSettings *&g_mpSettings = g_mpSettingsPointer;
+int g_localPlayerSlot;                                  // (the original's at 0x00982104)
+
+namespace H {
+
+#include "cr_fields.inc"
+
+// ---- the original's cars ----
+constexpr uint32_t O_CR_CTOR = 0x004d0b60, O_CR_DTOR = 0x004d0f20, O_CR_SET_FRAME = 0x004d10a0, O_CR_WRITE_PROPS = 0x004d1280,
+                   O_CR_READ_PROPS = 0x004d55c0, O_CR_COPY = 0x004d1220, O_CR_START = 0x004d16a0, O_CR_STOP = 0x004d25c0,
+                   O_CR_RESTART = 0x004dd0d0, O_CR_UPDATE = 0x004d3110, O_CR_TICK = 0x004d2790, O_CR_SET_INPUT = 0x004d9280,
+                   O_CR_CONTROLS = 0x004d9050, O_CR_DRIVABLE = 0x004d5430, O_CR_ENV = 0x004dd090, O_CR_FOOTPRINT = 0x004dac00,
+                   O_CR_DESTROYED = 0x004ddcf0, O_CR_MARKED = 0x004dab20, O_CR_SEAT_COUNT = 0x004d0e30, O_CR_HIT_POINTS = 0x004d0e20,
+                   O_CR_ENGINE_NOISE = 0x004d2dc0;
+constexpr uint32_t O_G_CARS = 0x0089bd34, O_CAR_CREATOR = 0x0089bd44, O_CAR_CREATOR_VTABLE = 0x00810758, O_MP_SETTINGS = 0x008aea30, O_NET_GAME = 0x0097d070,
+                   O_LOCAL_PLAYER_SLOT = 0x00982104;
+constexpr uint32_t CAR_BYTES = 0x25C0, CAR_VEHICLE = 0x90;
+
+uint8_t *g_car[2];
+bool g_carReady[2];                                     // (SetFrame set the car up)
+C_Car *Car() { return reinterpret_cast<C_Car *>(g_car[g_side]); }
+// The car's field `off` (the original's) or the port's member.
+#define CR_FIELD(off, member) (g_side ? static_cast<void *>(g_car[1] + (off)) : static_cast<void *>(&Car()->member))
+
+// ---- the compared state ----
+// The calls made since the last time, taken off the log, sound requests' position w masked. (Not
+// C_CheckpointNetwork::Get, a lookup: the original's
+// MarkCheckpoints looks each point up twice more to move it into the body's space and drops the result; the port
+// leaves that out. The points' flags are compared instead.)
+std::vector<std::string> Calls()
+{
+    std::vector<std::string> out;
+    for (const std::string &s : g_log[g_side]) {
+        if (s.compare(0, 25, "C_CheckpointNetwork::Get(") == 0)
+            continue;
+        // (A sound request's position's w, +0x0C: the original's is a stack word, the port's 0.)
+        if (s.compare(0, 20, "C_SoundModule::Play(") == 0) {
+            const size_t open = s.find('{'), close = s.find('}', open);
+            if (open != std::string::npos && close != std::string::npos) {
+                const size_t last = s.rfind(' ', close);
+                out.push_back(s.substr(0, last + 1) + "-" + s.substr(close));
+                continue;
+            }
+        }
+        out.push_back(s);
+    }
+    g_log[g_side].clear();
+    return out;
+}
+std::string CStrText(uint32_t rep) { return rep ? std::string(reinterpret_cast<const char *>(rep + 8)) : std::string(); }
+std::vector<std::string> CarState()
+{
+    std::vector<std::string> out;
+    const uint8_t *o = g_side ? g_car[1] : nullptr;
+    const C_Car *p = g_side ? nullptr : Car();
+    Fields_C_Actor(o, p, "actor", out);
+    out.push_back("actor.m_name " + (g_side ? CStrText(At<uint32_t>(o, 0x80)) : std::string(p->m_name.c_str())));
+    Fields_C_Car(o, p, "car", out);
+    // The damage parts' zones (0x0C bytes each: the frame, the hit points, the material).
+    {
+        const uint8_t *v = o ? o + 0x24E0 + 0x44 : nullptr;
+        const size_t count = g_side ? OrigCount(v, 0xC) : p->m_parts.zones.size();
+        out.push_back(F("car.m_parts.zones size %d", int(count)));
+        for (size_t k = 0; k < count && k < 64; ++k) {
+            const uint8_t *z = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>(v, 4)) + 0xC * k : nullptr;
+            const S_CarZone *pz = g_side ? nullptr : &p->m_parts.zones[k];
+            out.push_back(F("car.m_parts.zones[%d] ", int(k)) + NameOf(g_side ? At<uint32_t>(z, 0) : Ptr(pz->frame)) +
+                          F(" hp %d material %d", g_side ? At<int>(z, 4) : pz->hp, g_side ? At<int>(z, 8) : pz->material));
+        }
+    }
+    // The marks (the original's: pointers to 4-byte records, the point's index +0, flagged +2).
+    {
+        const uint8_t *v = o ? o + 0x2598 : nullptr;
+        const size_t count = g_side ? OrigCount(v, 4) : p->m_marks.size();
+        std::string s = F("car.m_marks size %d:", int(count));
+        for (size_t k = 0; k < count && k < 64; ++k) {
+            if (g_side) {
+                const uint32_t r = reinterpret_cast<const uint32_t *>(At<uint32_t>(v, 4))[k];
+                s += F(" %d/%d", int(At<uint16_t>(reinterpret_cast<const void *>(r), 0)), int(At<uint8_t>(reinterpret_cast<const void *>(r), 2)));
+            } else {
+                s += F(" %d/%d", int(p->m_marks[k].checkpoint), int(p->m_marks[k].flagged));
+            }
+        }
+        out.push_back(s);
+    }
+    // The walking network's points: their flags (+0x14) and +0x1A.
+    {
+        std::string s = "points";
+        for (int i = 0; i < CHECKPOINT_NAME_COUNT; ++i)
+            s += F(" %x/%d", int(At<uint16_t>(W().points[0], 0x24 * uint32_t(i) + 0x14)), int(At<uint8_t>(W().points[0], 0x24 * uint32_t(i) + 0x1A)));
+        out.push_back(s);
+    }
+    // (HD2_CR_MESH: the damage parts' meshes' vertices, hashed per level.)
+    if (std::getenv("HD2_CR_MESH")) {
+        const uint8_t *v = g_vehicle[g_side];
+        const size_t count = g_side ? OrigCount(v + 0x664, 60) : Vehicle()->m_parts.size();
+        std::string s = "meshes";
+        for (size_t k = 0; k < count && k < 64; ++k) {
+            const uint32_t mesh = g_side ? At<uint32_t>(reinterpret_cast<const uint8_t *>(At<uint32_t>(v + 0x664, 4)) + 60 * k, 8)
+                                         : Ptr(Vehicle()->m_parts[k].mesh);
+            s += F(" %d:", int(k));
+            if (!mesh)
+                continue;
+            for (int l = 0; l < 2 && l < At<int>(reinterpret_cast<void *>(mesh), 0x44); ++l) {
+                const uint8_t *level = MeshLevel(reinterpret_cast<uint8_t *>(mesh), l);
+                uint32_t h = 2166136261u;
+                for (int x = 0; level && x < At<int>(level, 0x54) * 0x20; ++x)
+                    h = (h ^ At<uint8_t>(At<uint8_t *>(level, 0x60), uint32_t(x))) * 16777619u;
+                s += F("%08x/", h);
+            }
+        }
+        out.push_back(s);
+    }
+    // The random sequence (std::rand on both sides, the original's redirected): its next number, which shows at once
+    // a side that drew more.
+    out.push_back(F("rand %d", std::rand()));
+    // The getters, after every operation: IsDrivable with each mask, the environment flags, the wreck, the engine's
+    // noise, the marked checkpoints. (Once SetFrame set the vehicle up: the original reads its wheels unchecked.)
+    if (g_carReady[g_side]) {
+        uint8_t *b = g_car[g_side];
+        C_Car *p2 = Car();
+        std::string s = "getters drivable";
+        for (uint32_t checks = 0; checks < 8; ++checks)
+            s += F(" %d", int(g_side ? OriginalAt<bool(TC *)(void *, uint32_t)>(O_CR_DRIVABLE)(b, checks) : p2->IsDrivable(checks)));
+        s += F(" env %x destroyed %d", g_side ? OriginalAt<uint32_t(TC *)(void *)>(O_CR_ENV)(b) : p2->GetEnvironmentFlags(),
+               int(g_side ? OriginalAt<bool(TC *)(void *)>(O_CR_DESTROYED)(b) : p2->IsDestroyed()));
+        float volume = -1.0f, range = -1.0f;
+        if (g_side)
+            OriginalAt<void(TC *)(void *, float *, float *)>(O_CR_ENGINE_NOISE)(b, &volume, &range);
+        else
+            p2->GetEngineNoise(&volume, &range);
+        s += " noise " + Fl(volume) + " " + Fl(range) + " marked";
+        for (int point = 0; point < CHECKPOINT_NAME_COUNT; ++point)
+            if (g_side ? OriginalAt<bool(TC *)(void *, int)>(O_CR_MARKED)(b, point) : p2->IsCheckpointMarked(point))
+                s += F(" %d", point);
+        out.push_back(s);
+    }
+    // The list of cars.
+    {
+        std::string s = "cars";
+        if (g_side) {
+            const uint8_t *v = OriginalAt<uint8_t *>(O_G_CARS);
+            const size_t count = OrigCount(v, 4);
+            for (size_t k = 0; k < count && k < 16; ++k)
+                s += " " + NameOf(reinterpret_cast<const uint32_t *>(At<uint32_t>(v, 4))[k]);
+        } else {
+            for (const C_Car *x : g_cars)
+                s += " " + NameOf(Ptr(x));
+        }
+        out.push_back(s);
+    }
+    return out;
+}
+
+// ---- the case ----
+enum { CR_UPDATE, CR_TICK, CR_START, CR_STOP, CR_RESTART, CR_INPUT, CR_CONTROLS, CR_DRIVER, CR_GETTERS, CR_WRITE_PROPS,
+       CR_READ_PROPS, CR_RESTRICT, CR_VEHICLE, CR_COPY, CR_CREATOR, CR_CAMERA, CR_FUEL, CR_KINDS };
+const char *const CR_KIND_NAMES[] = {"Update", "Tick", "StartMission", "StopMission", "RestartMission", "SetInput", "ApplyControls",
+                                     "Driver", "Getters", "WriteProperties", "ReadProperties", "Restrict", "Vehicle",
+                                     "CopyFrom", "Creator", "Camera", "Fuel"};
+// The vehicle's own operations run on the car's (vh_diff's).
+const int VEHICLE_OPS[] = {OP_GEAR, OP_THROTTLE, OP_BRAKE, OP_STEER, OP_HANDBRAKE, OP_ENGINE, OP_FUEL, OP_IMPULSE, OP_FORCE,
+                           OP_FIELDS, OP_DOOR, OP_LIGHTS, OP_APPLY_PARAMS};
+struct S_CrOp {
+    int kind = 0;
+    int a = 0, b = 0, c = 0, d = 0;
+    S_VhOp vh;
+};
+struct S_CrCase {
+    S_VhCase vh;                                        // (the rig, the ground, the parameter block)
+    bool readProps = false;                             // (the block read as the mission file's properties first)
+    bool started = true;                                // (StartMission first)
+    bool server = true;                                 // (its argument)
+    bool allowVehicles = true;
+    int fileDir = 0;                                    // (the model's file name: 0 bare, 1 under a directory, 2 none)
+    bool wreckLoads = true;                             // (the wreck's model "C<file>" found)
+    uint32_t groundEnv = 0;                             // (HUMAN_ENV_DEADLY / RESTRICTED on the ground's volumes)
+    int driver = -1;                                    // (>= 0: a living human of the world the driver from the start)
+    int camera = 0;                                     // (the camera placed at the start: PlaceCamera(camera, camera / 13))
+    float actorOffset[3] = {};                          // (the actor's place off its model's)
+    bool actorTurned = false;                           // (its direction another than the model's)
+    int netId = 0;
+    std::vector<S_CrOp> ops;
+};
+int g_crCases, g_crOpCounts[CR_KINDS];
+int g_periodicLinks[2];
+bool g_wreckLoads;                                      // (the case's: the wreck's model found)
+std::string g_modelFile;                                // (the case's model file, lower case, without a directory)
+const int FRAME_TIMES[] = {0, 10, 16, 33, 60, 83, 84, 85, 100, 250};   // (83: Update's most)
+
+S_CrCase RandomCrCase()
+{
+    S_CrCase c;
+    c.vh = RandomVhCase();
+    c.readProps = P(0.5);
+    c.started = P(0.9);
+    c.server = P(0.5);
+    c.allowVehicles = P(0.8);
+    c.netId = I(0, 60);
+    c.fileDir = P(0.6) ? 0 : P(0.8) ? 1 : 2;
+    c.wreckLoads = P(0.7);
+    c.groundEnv = P(0.7) ? 0u : P(0.5) ? 0x2000u : P(0.5) ? 0x4000u : 0x6000u;
+    c.driver = P(0.7) ? I(0, 1000) : -1;
+    c.camera = I(0, 100000);
+    if (P(0.3)) {
+        c.actorOffset[0] = RF(-30, 30, 0.1f);
+        c.actorOffset[1] = RF(-10, 10, 0.1f);
+        c.actorOffset[2] = RF(-30, 30, 0.1f);
+    }
+    c.actorTurned = P(0.2);
+    // (Not started at once: now and then lights set first, which the start's light setup changes.)
+    if (!c.started && P(0.5)) {
+        S_CrOp op;
+        op.kind = CR_VEHICLE;
+        op.vh.kind = OP_LIGHTS;
+        op.vh.a = I(0, 100000);
+        op.vh.b = I(0, 100000);
+        op.vh.c = I(0, 100000);
+        op.vh.d = I(0, 100000);
+        c.ops.insert(c.ops.begin(), op);
+        S_CrOp start;
+        start.kind = CR_START;
+        start.a = I(0, 1);
+        c.ops.insert(c.ops.begin() + 1, start);
+    }
+    const int count = P(0.1) ? I(60, 150) : I(10, 50);
+    for (int i = 0; i < count; ++i) {
+        S_CrOp op;
+        const int r = I(0, 99);
+        op.kind = r < 30 ? CR_UPDATE : r < 45 ? CR_TICK : r < 48 ? CR_START : r < 50 ? CR_STOP : r < 52 ? CR_RESTART
+                : r < 58 ? CR_INPUT : r < 64 ? CR_CONTROLS : r < 68 ? CR_DRIVER : r < 74 ? CR_GETTERS : r < 76 ? CR_WRITE_PROPS
+                : r < 78 ? CR_READ_PROPS : r < 81 ? CR_RESTRICT : r < 83 ? CR_COPY : r < 84 ? CR_CREATOR : r < 88 ? CR_CAMERA
+                : r < 90 ? CR_FUEL : CR_VEHICLE;
+        op.a = I(0, 100000);
+        op.b = I(0, 100000);
+        op.c = I(0, 100000);
+        op.d = I(0, 100000);
+        if (op.kind == CR_VEHICLE) {
+            op.vh.kind = VEHICLE_OPS[I(0, int(sizeof VEHICLE_OPS / sizeof *VEHICLE_OPS) - 1)];
+            op.vh.a = I(0, 100000);
+            op.vh.b = I(0, 100000);
+            op.vh.c = I(0, 100000);
+            op.vh.d = I(0, 100000);
+        }
+        c.ops.push_back(op);
+    }
+    return c;
+}
+
+void AdvanceTime(int t)
+{
+    g_perfMs[g_side] += t;
+    if (g_side)
+        Mut<uint32_t>(g_origGame, 0x2C) += uint32_t(t);
+    else
+        reinterpret_cast<C_game *>(g_portGameBuf)->m_time += uint32_t(t);
+}
+// A living human of the world (health over 0: the original's +0xEC; the port's member), else any.
+uint8_t *LivingHuman(int n)
+{
+    const auto &humans = W().humans;
+    for (size_t k = 0; k < humans.size(); ++k) {
+        uint8_t *a = W().actors[size_t(humans[(size_t(n) + k) % humans.size()])].bytes;
+        const int health = g_side ? At<int>(a, 0xEC) : reinterpret_cast<C_Human *>(a)->m_stats[STAT_HEALTH];
+        if (health > 0)
+            return a;
+    }
+    return humans.empty() ? nullptr : W().actors[size_t(humans[size_t(n) % humans.size()])].bytes;
+}
+uint8_t *HumanActor(int n)
+{
+    const auto &humans = W().humans;
+    return humans.empty() ? nullptr : W().actors[size_t(humans[size_t(n) % humans.size()])].bytes;
+}
+// The parameter block as the mission file keeps it (version, size, the packed blob), or a spoiled one.
+std::string PropsBytes(const S_CrCase &c, int salt)
+{
+    std::vector<uint8_t> blob(VEHICLE_PARAMS_BLOB_SIZE, 0);
+    if (c.vh.params >= 0)
+        WriteVehicleParams(blob.data(), g_vhParams[size_t(c.vh.params)].params, false);
+    std::vector<uint8_t> packed;
+    PackVehicleBlob(blob.data(), VEHICLE_PARAMS_BLOB_SIZE, packed);
+    int version = 3;
+    if (salt % 10 == 0)
+        version = 2;
+    std::string s(reinterpret_cast<const char *>(&version), 4);
+    const uint32_t size = uint32_t(packed.size());
+    s.append(reinterpret_cast<const char *>(&size), 4);
+    s.append(reinterpret_cast<const char *>(packed.data()), packed.size());
+    // (Now and then cut short: the blob, or the size itself.)
+    if (salt % 10 == 1)
+        s.resize(s.size() - std::min(s.size() - 8, size_t(salt / 10 % 200)));
+    else if (salt % 10 == 2)
+        s.resize(4 + size_t(salt / 10 % 4));
+    return s;
+}
+// The parameter block's name slots (16 bytes each: the glass textures, the sounds) with their tails after the name
+// cleared: ReadProperties reads the block into a stack copy, whose name tails the reader leaves as they were (the
+// original's: stack leftovers; the port zeroes its copy). Both sides' stored blocks (the vehicle's +0xFDC).
+void TidyParamNames()
+{
+    uint8_t *params = g_side ? g_vehicle[1] + 0xFDC : reinterpret_cast<uint8_t *>(&Vehicle()->m_params);
+    static const uint32_t runs[][2] = {{0x780, 0x7A0}, {0x894, 0xB14}, {0xD20, 0xFB0}};
+    for (const auto &run : runs)
+        for (uint32_t slot = run[0]; slot < run[1]; slot += VEHICLE_SOUND_NAME) {
+            char *name = reinterpret_cast<char *>(params + slot);
+            const size_t n = strnlen(name, VEHICLE_SOUND_NAME);
+            if (n < size_t(VEHICLE_SOUND_NAME))
+                std::memset(name + n, 0, size_t(VEHICLE_SOUND_NAME) - n);
+        }
+}
+// ReadProperties on a chunk of those bytes (its id 0xAE50, its size, the bytes).
+std::string ReadProps(const S_CrCase &c, int salt, int index)
+{
+    const std::string payload = PropsBytes(c, salt);
+    std::string bytes = "\x50\xAE";
+    const uint32_t size = uint32_t(payload.size() + 6);
+    bytes.append(reinterpret_cast<const char *>(&size), 4);
+    bytes += payload;
+    const std::string name = F("cr_props%d.bin", index);
+    g_overrides[Lower(name)] = bytes;
+    C_chunk chunk;
+    chunk.Open(name.c_str(), false);
+    uint16_t id;
+    chunk.Descend(id);
+    const bool r = g_side ? OriginalAt<bool(TC *)(void *, void *)>(0x004d55c0)(g_car[1], &chunk) : Car()->ReadProperties(chunk);
+    chunk.Close();
+    TidyParamNames();
+    return F(" %s salt %d -> %d", c.vh.params >= 0 ? g_vhParams[size_t(c.vh.params)].file.c_str() : "-", salt % 10, int(r));
+}
+
+// The active camera (the scene's +0x15C) placed at a distance from the car about UpdateDetail's thresholds (the squares
+// 400, 600, 900, 10000, 22500), in a direction by `b`; the car shown or not in the last frame (the scene's and the
+// model's render stamps, +0x11C).
+std::string PlaceCamera(int a, int b)
+{
+    static const float distances[] = {0.0f,  5.0f,  19.9f, 20.1f, 24.0f,  24.4f,  24.6f,  27.0f,  29.9f,  30.1f, 33.0f,
+                                      40.0f, 99.9f, 100.1f, 110.0f, 130.0f, 149.9f, 150.1f, 160.0f, 170.0f, 190.0f, 400.0f};
+    // (Every fourth: an offset whose square is a threshold exactly: 20, (10, 10, 20) = 600, 30, 100, 150.)
+    static const float exact[][3] = {{20.0f, 0.0f, 0.0f}, {10.0f, 10.0f, 20.0f}, {30.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 100.0f}, {0.0f, 150.0f, 0.0f}};
+    uint8_t *scene = W().scene;
+    uint8_t *camera = At<uint8_t *>(scene, 0x15C);
+    if (!camera)
+        return "Camera (none)";
+    I3D_frame *model = AsFrame(g_modelFrame[g_side]);
+    const S_vector at = model->GetMatrix()(3);
+    const float d = distances[a % 22];
+    const float angle = float(b % 628) * 0.01f;
+    S_vector pos(at.x + d * std::cos(angle), at.y + float(b % 7) - 3.0f, at.z + d * std::sin(angle));
+    if (b % 4 == 1) {
+        const float *e = exact[a % 5];
+        pos = S_vector(at.x + e[0], at.y + e[1], at.z + e[2]);
+    }
+    I3D_frame *c = AsFrame(camera);
+    c->m_localMatrix.m[3][0] = c->m_worldMatrix.m[3][0] = pos.x;
+    c->m_localMatrix.m[3][1] = c->m_worldMatrix.m[3][1] = pos.y;
+    c->m_localMatrix.m[3][2] = c->m_worldMatrix.m[3][2] = pos.z;
+    c->m_frameFlags |= 0x20;
+    const int stamp = 100 + a % 50;
+    Mut<int>(scene, 0x11C) = stamp;
+    Mut<int>(g_modelFrame[g_side], 0x11C) = b % 3 == 0 ? stamp : stamp - 1;
+    return "Camera " + V3(&pos.x) + F(" shown %d", int(b % 3 == 0));
+}
+
+using T_CrVoid = void(TC *)(void *);
+using T_CrBool = void(TC *)(void *, int);
+using T_CrInt = void(TC *)(void *, int);
+using T_CrChunk = bool(TC *)(void *, void *);
+
+// The original's StartMission; when it started the vehicle (+0x24A1 set now), the skid marks' "fresh" flags the
+// vehicle's Start leaves unset cleared (the port's 0), as vh_diff does after its Start.
+void OrigStartMission(uint8_t *b, bool server)
+{
+    const bool before = At<uint8_t>(b, 0x24A1) != 0;
+    OriginalAt<T_CrBool>(O_CR_START)(b, server);
+    if (before || !At<uint8_t>(b, 0x24A1))
+        return;
+    for (uint32_t w = At<uint32_t>(b + CAR_VEHICLE, 0xF60); w; w = At<uint32_t>(reinterpret_cast<void *>(w), 0x278)) {
+        uint8_t *wb = reinterpret_cast<uint8_t *>(w);
+        for (uint32_t m = At<uint32_t>(wb, 0x208); m && m < At<uint32_t>(wb, 0x20C); m += 12)
+            Mut<uint8_t>(reinterpret_cast<void *>(m), 9) = 0;
+    }
+}
+
+std::string RunCrOp(const S_CrCase &c, const S_CrOp &op, int index)
+{
+    const bool o = g_side != 0;
+    uint8_t *b = g_car[g_side];
+    C_Car *p = Car();
+    switch (op.kind) {
+    case CR_UPDATE:
+    case CR_TICK: {
+        const int t = FRAME_TIMES[op.a % 10];
+        AdvanceTime(t);
+        if (op.kind == CR_UPDATE) {
+            if (o)
+                OriginalAt<T_CrInt>(O_CR_UPDATE)(b, t);
+            else
+                p->Update(t);
+        } else if (o) {
+            OriginalAt<T_CrInt>(O_CR_TICK)(b, t);
+        } else {
+            p->Tick(t);
+        }
+        return F("%s %d", CR_KIND_NAMES[op.kind], t);
+    }
+    case CR_START:
+    case CR_STOP:
+    case CR_RESTART: {
+        const bool server = op.a % 2 != 0;
+        const uint32_t at = op.kind == CR_START ? O_CR_START : op.kind == CR_STOP ? O_CR_STOP : O_CR_RESTART;
+        if (o && op.kind == CR_START)
+            OrigStartMission(b, server);
+        else if (o)
+            OriginalAt<T_CrBool>(at)(b, server);
+        else if (op.kind == CR_START)
+            p->StartMission(server);
+        else if (op.kind == CR_STOP)
+            p->StopMission(server);
+        else
+            p->RestartMission(server);
+        return F("%s %d", CR_KIND_NAMES[op.kind], int(server));
+    }
+    case CR_INPUT: {
+        static const float values[] = {0.0f, 1.0f, -1.0f, 0.5f, -0.25f, 0.7f, 2.0f};
+        const float throttle = values[op.a % 7], steering = values[op.b % 7];
+        const bool r = o ? OriginalAt<bool(TC *)(void *, float, float)>(O_CR_SET_INPUT)(b, throttle, steering) : p->SetInput(throttle, steering);
+        return "SetInput " + Fl(throttle) + " " + Fl(steering) + F(" -> %d", int(r));
+    }
+    case CR_CONTROLS: {
+        static const float values[] = {0.0f, 1.0f, 0.5f, 0.25f, 0.9f};
+        float axes[64] = {}, buttons[64] = {};
+        axes[0] = values[op.a % 5];
+        axes[1] = values[op.a / 5 % 5] * float(op.a / 25 % 2);
+        axes[2] = values[op.b % 5] * float(op.b / 5 % 2);
+        axes[3] = values[op.b / 10 % 5] * float(op.b / 50 % 2);
+        axes[18] = float(op.c % 4 == 0);
+        axes[61] = values[op.c / 4 % 5];
+        if (o)
+            OriginalAt<void(TC *)(void *, float *, float *)>(O_CR_CONTROLS)(b, axes, buttons);
+        else
+            p->ApplyControls(axes, buttons);
+        return "ApplyControls " + Fl(axes[0]) + " " + Fl(axes[1]) + " " + Fl(axes[2]) + " " + Fl(axes[3]) + " " + Fl(axes[18]) + " " +
+               Fl(axes[61]);
+    }
+    case CR_DRIVER: {
+        // (The field set directly, as the seats would: a world human, or none.)
+        uint8_t *h = op.a % 4 == 0 ? nullptr : op.a % 4 == 1 ? HumanActor(op.b) : LivingHuman(op.b);
+        Mut<uint8_t *>(CR_FIELD(0x24AC, m_driver), 0) = h;
+        return "Driver " + NameOf(Ptr(h));
+    }
+    case CR_RESTRICT: {
+        const uint32_t r = uint32_t(op.a % 8);
+        Mut<uint32_t>(CR_FIELD(0x24A8, m_restrictions), 0) = r;
+        return F("Restrict %x", r);
+    }
+    case CR_GETTERS: {
+        const uint32_t checks = uint32_t(op.a % 8);
+        const bool drivable = o ? OriginalAt<bool(TC *)(void *, uint32_t)>(O_CR_DRIVABLE)(b, checks) : p->IsDrivable(checks);
+        const uint32_t env = o ? OriginalAt<uint32_t(TC *)(void *)>(O_CR_ENV)(b) : p->GetEnvironmentFlags();
+        const bool destroyed = o ? OriginalAt<bool(TC *)(void *)>(O_CR_DESTROYED)(b) : p->IsDestroyed();
+        const int point = op.b % 40;
+        const bool marked = o ? OriginalAt<bool(TC *)(void *, int)>(O_CR_MARKED)(b, point) : p->IsCheckpointMarked(point);
+        const int seats = o ? OriginalAt<int(TC *)(void *)>(O_CR_SEAT_COUNT)(b) : p->GetSeatCount();
+        const int hp = o ? OriginalAt<int(TC *)(void *)>(O_CR_HIT_POINTS)(b) : p->GetHitPoints();
+        I3D_frame *frame = nullptr;
+        float mn[2] = {}, mx[2] = {};
+        if (o)
+            OriginalAt<void(TC *)(void *, I3D_frame **, float *, float *)>(O_CR_FOOTPRINT)(b, &frame, mn, mx);
+        else
+            p->GetFootprint(&frame, mn, mx);
+        return F("Getters drivable(%x) %d env %x destroyed %d marked(%d) %d seats %d hp %d footprint %s ", checks, int(drivable), env,
+                 int(destroyed), point, int(marked), seats, hp, NameOf(Ptr(frame)).c_str()) +
+               Fl(mn[0]) + " " + Fl(mn[1]) + " " + Fl(mx[0]) + " " + Fl(mx[1]);
+    }
+    case CR_WRITE_PROPS: {
+        const std::string file = F("cr_write%d.bin", index);
+        C_chunk chunk;
+        chunk.Open(file.c_str(), true);
+        chunk.Begin(0xAE50);
+        const bool r = o ? OriginalAt<T_CrChunk>(O_CR_WRITE_PROPS)(b, &chunk) : p->WriteProperties(chunk);
+        chunk.Ascend();
+        chunk.Close();
+        std::string bytes;
+        FileText(file, bytes);
+        // The chunk: its id and size, the version, the packed size, the packed blob. Compared unpacked: the port's Fix
+        // writes unknown11A0[5] and unknown11B8[8] (blob +0x10BF, +0x10F3), which the original leaves unwritten (it
+        // stores [4] and [7] twice): the port's words shown against the block's, then both sides' bytes cleared.
+        if (bytes.size() < 14)
+            return F("WriteProperties -> %d ", int(r)) + Hex(bytes);
+        int version;
+        uint32_t packedSize;
+        std::memcpy(&version, &bytes[6], 4);
+        std::memcpy(&packedSize, &bytes[10], 4);
+        std::vector<uint8_t> blob;
+        const bool unpacked = UnpackVehicleBlob(reinterpret_cast<const uint8_t *>(bytes.data() + 14), uint32_t(bytes.size() - 14), blob);
+        std::string fixed;
+        if (blob.size() >= 0x10F7) {
+            float words[2];
+            std::memcpy(&words[0], &blob[0x10BF], 4);
+            std::memcpy(&words[1], &blob[0x10F3], 4);
+            if (!o) {
+                const S_VehicleParams &params = p->m_vehicle.m_params;
+                fixed = " fixed " + Fl(words[0]) + " " + Fl(words[1]) + " block " + Fl(params.unknown11A0[5]) + " " + Fl(params.unknown11B8[8]);
+            } else {
+                const uint8_t *params = g_vehicle[1] + 0xFDC;
+                fixed = " fixed " + Fl(At<float>(params, uint32_t(offsetof(S_VehicleParams, unknown11A0) + 20))) + " " +
+                        Fl(At<float>(params, uint32_t(offsetof(S_VehicleParams, unknown11B8) + 32))) + " block " +
+                        Fl(At<float>(params, uint32_t(offsetof(S_VehicleParams, unknown11A0) + 20))) + " " +
+                        Fl(At<float>(params, uint32_t(offsetof(S_VehicleParams, unknown11B8) + 32)));
+            }
+            std::memset(&blob[0x10BF], 0, 4);
+            std::memset(&blob[0x10F3], 0, 4);
+        }
+        uint32_t h = 2166136261u;
+        for (uint8_t x : blob)
+            h = (h ^ x) * 16777619u;
+        return F("WriteProperties -> %d chunk %02x%02x version %d unpacked %d size %d hash %08x", int(r), uint8_t(bytes[0]),
+                 uint8_t(bytes[1]), version, int(unpacked), int(blob.size()), h) +
+               fixed;
+    }
+    case CR_READ_PROPS: {
+        S_CrCase other = c;
+        if (op.b % 3 == 0 && !g_vhParams.empty())
+            other.vh.params = op.c % int(g_vhParams.size());
+        return "ReadProperties" + ReadProps(other, op.a, index);
+    }
+    case CR_VEHICLE:
+        return "Vehicle: " + RunVhOp(c.vh, op.vh, index);
+    case CR_COPY: {
+        // From the car itself (its block applied again) or from a world actor (not a car: only the frame taken).
+        const auto &actors = W().actors;
+        uint8_t *source = op.a % 3 == 0 || actors.empty() ? b : actors[size_t(op.b) % actors.size()].bytes;
+        if (o)
+            OriginalAt<void(TC *)(void *, void *)>(O_CR_COPY)(b, source);
+        else
+            p->CopyFrom(reinterpret_cast<C_Actor *>(source));
+        return "CopyFrom " + NameOf(Ptr(source));
+    }
+    case CR_CAMERA:
+        return PlaceCamera(op.a, op.b);
+    case CR_FUEL: {
+        static const float litres[] = {0.0f, 0.0009f, 0.001f, 0.0012f, 0.0014f, 0.0016f, 0.002f, 5.0f};
+        const float f = litres[op.a % 8];
+        Mut<float>(g_vehicle[g_side], o ? 0xF5C : uint32_t(offsetof(C_Vehicle, m_fuel))) = f;
+        return "Fuel " + Fl(f);
+    }
+    case CR_CREATOR: {
+        // The creator: a car made, the list of cars, its name, the car destroyed.
+        using T_Create = void *(TC *)(void *);
+        using T_Name = const char *(TC *)(void *);
+        using T_Destroy = void(TC *)(void *, void *);
+        void *creator = o ? OriginalAt<void *>(O_CAR_CREATOR) : static_cast<void *>(g_actorCreators[ACTOR_CAR]);
+        void **vt = *static_cast<void ***>(creator);
+        void *made = o ? reinterpret_cast<T_Create>(vt[0])(creator) : static_cast<void *>(g_actorCreators[ACTOR_CAR]->Create());
+        void *made2 = o ? reinterpret_cast<T_Create>(vt[0])(creator) : static_cast<void *>(g_actorCreators[ACTOR_CAR]->Create());
+        Name(made, "created car");
+        Name(made2, "created car 2");
+        if (op.b % 2)
+            std::swap(made, made2);
+        std::string s = "Creator " + NameOf(Ptr(made)) + " " +
+                        (o ? reinterpret_cast<T_Name>(vt[1])(creator) : g_actorCreators[ACTOR_CAR]->GetName());
+        for (const std::string &x : CarState())
+            if (x.compare(0, 4, "cars") == 0)
+                s += " " + x;
+        for (void *x : {made, made2}) {
+            if (o)
+                reinterpret_cast<T_Destroy>(vt[2])(creator, x);
+            else
+                g_actorCreators[ACTOR_CAR]->Destroy(static_cast<C_Actor *>(x));
+            for (const std::string &y : CarState())
+                if (y.compare(0, 4, "cars") == 0)
+                    s += " then " + y;
+            g_names[g_side].erase(Ptr(x));
+        }
+        return s;
+    }
+    }
+    return "?";
+}
+
+// ---- the original's side of the test's seat weapons, keepers and texts (thiscall; GetRounds, GetItemDef and
+// GetItemText __fastcall with `this` alone, the same; GetAim / GetOrigin through a hidden pointer after `this`) ----
+#define OT __attribute__((thiscall))
+void *OT O_SwCtor(void *w)
+{
+    SwMade(w);
+    return w;
+}
+void OT O_SwDtor(void *w) { SwDestroyed(w); }
+bool OT O_SwInit(uint8_t *w, void *owner, void *frame, void *seatFrame, int seat)
+{
+    return SwInit(w, owner, frame, seatFrame, seat, reinterpret_cast<float *>(w + 0x128));
+}
+void OT O_SwStop(void *w) { SwLog(w, "Stop"); }
+void OT O_SwRestart(void *w) { SwLog(w, "Restart"); }
+bool OT O_SwFire(void *w, const S_vector4 *pos, const S_vector4 *dir, int barrel, int unused) { return SwFire(w, pos, dir, barrel, unused); }
+void OT O_SwPlayShot(void *w, int barrel) { SwLog(w, F("PlayShot(%d)", barrel)); }
+void OT O_SwReload(void *w, void *store) { SwLog(w, "Reload(" + NameOf(Ptr(store)) + ")"); }
+void OT O_SwShowReload(void *w, void *store) { SwLog(w, "ShowReload(" + NameOf(Ptr(store)) + ")"); }
+void OT O_SwSetRounds(void *w, int rounds) { SwLog(w, F("SetRounds(%d)", rounds)); }
+bool OT O_SwSave(void *w, void *) { return SwChunk(w, "SaveGame"); }
+bool OT O_SwLoad(void *w, void *) { return SwChunk(w, "LoadGame"); }
+void OT O_SwSetGunner(void *w, void *gunner) { SwLog(w, "SetGunner(" + NameOf(Ptr(gunner)) + ")"); }
+int OT O_SwGetRounds(void *w) { return SwRounds(w); }
+void *OT O_SwGetItemDef(void *w) { return SwItemDef(w); }
+int OT O_SwGetItemText(void *w) { return SwText(w); }
+void *OT O_SwGetAim(void *w, S_vector *ret)
+{
+    *ret = SwVector(w, "GetAim");
+    return ret;
+}
+void *OT O_SwGetOrigin(void *w, S_vector *ret)
+{
+    *ret = SwVector(w, "GetOrigin");
+    return ret;
+}
+bool OT O_SwCanAim(void *w, float *pos) { return SwCanAim(w, pos); }
+void OT O_SwApplyControls(void *w, float *axes, float *buttons) { SwLog(w, "ApplyControls" + Axes(axes, buttons)); }
+void OT O_SwShowView(void *w, int on) { SwLog(w, F("ShowView(%d)", on & 0xFF)); }
+bool OT O_SwC8(void *w, int *a, int *b, int *c) { return SwC8(w, a, b, c); }
+void OT O_SwUpdate(void *w, int time) { SwLog(w, F("Update(%d)", time)); }
+void OT O_SwTick(void *w, int time) { SwLog(w, F("Tick(%d)", time)); }
+void *OT O_KeeperCtor(uint8_t *k, void *owner, void *frame)
+{
+    *reinterpret_cast<void **>(k + 0x40) = frame;
+    *reinterpret_cast<void **>(k + 0x44) = owner;
+    KeeperMade(k, owner, frame);
+    return k;
+}
+bool OT O_KeeperRestore(uint8_t *k)
+{
+    KeeperLog(k, "Restore");
+    return *reinterpret_cast<void **>(k + 0x40) != nullptr;
+}
+bool OT O_KeeperUpdate(uint8_t *k, int time)
+{
+    KeeperLog(k, F("Update(%d)", time));
+    return *reinterpret_cast<void **>(k + 0x40) && *reinterpret_cast<void **>(k + 0x44);
+}
+void *OT O_TextsGet(void *, void *ret, int id)
+{
+    g_log[g_side].push_back(F("texts %d", id));
+    *reinterpret_cast<uint32_t *>(ret) = 0;
+    OriginalAt<T_Fstr>(0x00405100)(ret, "%s", TextOf(id).c_str());
+    return ret;
+}
+
+int g_crTyreStops;
+// A wheel on the ground (WHEEL_ON_GROUND) with a tyre type (index past 0) and its surface's entry outside the type's
+// table (each side's wheel; the port's tables, the same as the original's).
+bool WheelOutsideTyreTable()
+{
+    const uint8_t *v = g_vehicle[g_side];
+    const int count = g_side ? At<int>(v, 0x7C0) : Vehicle()->m_wheelCount;
+    const uint32_t wheels = g_side ? At<uint32_t>(v, 0xF64) : Ptr(Vehicle()->m_wheels);
+    for (int k = 0; k < count && wheels; ++k) {
+        const uint8_t *w = reinterpret_cast<const uint8_t *>(reinterpret_cast<const uint32_t *>(wheels)[k]);
+        if (!w)
+            continue;
+        const S_VehicleWheel *pw = reinterpret_cast<const S_VehicleWheel *>(w);
+        const uint32_t flags = g_side ? At<uint32_t>(w, 0x1FC) : pw->flags;
+        const int index = g_side ? At<int>(w, 0x180) : pw->tyreIndex;
+        const int entry = g_side ? At<int>(w, 0x184) : pw->surfaceEntry;
+        if (!(flags & WHEEL_ON_GROUND) || index <= 0 || index >= int(g_tyreTypes.size()))
+            continue;
+        const std::vector<S_TyreSurface> *surfaces = g_tyreTypes[size_t(index)].surfaces;
+        if (!surfaces || entry < 0 || entry >= int(surfaces->size()))
+            return true;
+    }
+    return false;
+}
+
+void RunCrCase(const S_CrCase &c)
+{
+    g_caseStart = GetTickCount();
+    ++g_crCases;
+    ++g_vhCases;
+    g_holdFrees = true;
+    g_current = F("case %d (%s)", g_crCases, g_vhModels[size_t(c.vh.model)].file.c_str());
+    const uint32_t worldSeed = U32(), fakeBase = U32(), randSeed = U32();
+    static const int skipTo = std::getenv("HD2_CR_SKIP") && std::getenv("HD2_CR_ONLY") ? std::atoi(std::getenv("HD2_CR_ONLY")) : 0;
+    if (g_crCases < skipTo)
+        return;
+    g_ground = c.vh.ground;
+    g_skidFails = c.vh.skidFails;
+    S_Result r;
+    for (int side = 1; side >= 0; --side) {
+        g_side = side;
+        FreeWorld(side);
+        g_vhTexts[side].clear();
+        BuildWorld(side, worldSeed);
+        SetRole(GAME_ROLE_LOCAL);
+        BuildVhModel(c.vh);
+        BuildVhGround(c.vh.ground);
+        // (The moving actor's platform, a dynamic volume: its frame, without data, as the game's have one; the car's
+        // CarOnBodyGround reads its data.)
+        reinterpret_cast<S_CollisionVolume *>(g_groundVolume[side][VOLUME_PLATFORM])->frame = AsFrame(NewFrame(FRAME_DUMMY, "platform frame"));
+        BuildEmitters(c.vh.emitters);
+        // (The ground's stripes: the case's environment flags.)
+        for (int g = 0; g < GROUND_STRIPES; ++g)
+            reinterpret_cast<S_CollisionVolume *>(g_groundVolume[side][g])->flags |= c.groundEnv;
+        if (side)
+            *OriginalAt<uint8_t **>(O_CAR_SCENE) = W().scene;
+        else
+            g_carScene = reinterpret_cast<I3D_scene *>(W().scene);
+        // The multiplayer settings (vehicles allowed), each side's.
+        std::memset(g_mpSettingsBlock[side], 0, sizeof g_mpSettingsBlock[side]);
+        if (side) {
+            g_mpSettingsBlock[1][offsetof(S_MultiplayerSettings, allowVehicles)] = c.allowVehicles;
+            *OriginalAt<void **>(O_MP_SETTINGS) = g_mpSettingsBlock[1];
+            *OriginalAt<int *>(O_LOCAL_PLAYER_SLOT) = 0;
+            Name(OriginalAt<void *>(O_NET_GAME), "net game");
+        } else {
+            g_mpSettings->allowVehicles = c.allowVehicles;
+            g_localPlayerSlot = 0;
+            Name(&g_netGame, "net game");
+        }
+        // The performance counter (the car's timers): from the same count on each side, its base taken now.
+        g_perfMs[side] = 100000;
+        if (side)
+            OriginalAt<void(__cdecl *)()>(0x00748da0)();
+        else
+            InitPerfTime();
+        g_fakeBase = fakeBase;
+        g_fakeCount = 0;
+        g_nextHandle = 1;
+        std::srand(randSeed);
+        g_log[side].clear();
+        std::vector<std::string> &out = side ? r.orig : r.port;
+        g_case = SIDE_NAMES[side];
+        g_keepers[side] = 0;
+        g_periodicLinks[side] = 0;
+        g_seatWeapons[side] = 0;
+        uint8_t *b = Block((side ? CAR_BYTES : sizeof(C_Car)) + 16);
+        if (side) {
+            OriginalAt<T_CrVoid>(O_CR_CTOR)(b);
+            // (What the original's constructors leave unset: the port's defaults. The vehicle's effect slots and its
+            // body volume's descriptor as vh_diff sets them; the charge's and the attacker's -1.)
+            uint8_t *v = b + CAR_VEHICLE;
+            Mut<int>(v, 0x638) = -1;
+            for (int k = 0; k < 3; ++k)
+                Mut<int>(v, 0x7A8 + 4 * k) = -1;
+            Mut<uint32_t>(v, 0x2278) = 0x40;
+            Mut<uint8_t>(v, 0x227C) = 1;
+            Mut<int>(b, 0x24B0) = -1;
+            Mut<int>(b, 0x2550) = -1;
+            Mut<int>(b, 0x2554) = -1;
+        } else {
+            new (b) C_Car();
+        }
+        g_car[side] = b;
+        g_vehicle[side] = side ? b + CAR_VEHICLE : reinterpret_cast<uint8_t *>(&Car()->m_vehicle);
+        Name(b, "car");
+        Name(g_vehicle[side], "vehicle");
+        g_framesMade[side] = 0;
+        g_looseFrames[side].clear();
+        g_started[side] = false;
+        g_vhSaved[side].clear();
+        g_vhClock[side] = 1000;
+        g_callbackCalls[side] = 0;
+        g_soundCalls[side] = 0;
+        // (The case's skid marks per wheel and +0xF74, as vh_diff's.)
+        Mut<int>(g_vehicle[side], side ? 0x678 : uint32_t(offsetof(C_Vehicle, m_unknown678))) = c.vh.skidMarks;
+        Mut<uint32_t>(g_vehicle[side], side ? 0xF74 : uint32_t(offsetof(C_Vehicle, m_unknownF74))) = c.vh.f74;
+        // The actor's own (the base's constructor and SetFrame are logged): its type, net id, frame and place.
+        uint8_t *model = g_modelFrame[side];
+        // The model's file name (+0x134).
+        {
+            const std::string file = g_vhModels[size_t(c.vh.model)].file;
+            const std::string base = file.substr(0, file.find('.')) + ".i3d";
+            Mut<const char *>(model, 0x134) = c.fileDir == 2 ? nullptr : Text(c.fileDir == 1 ? "models\\cars\\" + base : base);
+            g_modelFile = c.fileDir == 2 ? std::string() : Lower(base);
+        }
+        g_wreckLoads = c.wreckLoads;
+        const I3D_frame *mf = AsFrame(model);
+        const S_vector4 pos = {mf->m_worldMatrix.m[3][0] + c.actorOffset[0], mf->m_worldMatrix.m[3][1] + c.actorOffset[1],
+                               mf->m_worldMatrix.m[3][2] + c.actorOffset[2], 0.0f};
+        const S_vector4 dir = c.actorTurned ? S_vector4{mf->m_worldMatrix.m[0][0], mf->m_worldMatrix.m[0][1], mf->m_worldMatrix.m[0][2], 0.0f}
+                                            : S_vector4{mf->m_worldMatrix.m[2][0], mf->m_worldMatrix.m[2][1], mf->m_worldMatrix.m[2][2], 0.0f};
+        if (side) {
+            Mut<int>(b, 0x18) = ACTOR_CAR;
+            Mut<int>(b, 0x10) = c.netId;
+            Mut<uint8_t *>(b, 0x20) = model;
+            Mut<S_vector4>(b, 0x30) = pos;
+            Mut<S_vector4>(b, 0x40) = dir;
+        } else {
+            C_Car *p = Car();
+            p->m_type = ACTOR_CAR;
+            p->m_netId = c.netId;
+            p->m_frame = AsFrame(model);
+            p->m_position = pos;
+            p->m_direction = dir;
+        }
+        for (const std::string &s : Calls())
+            out.push_back("call " + s);
+        g_log[side].clear();
+        for (const std::string &s : CarState())
+            out.push_back(s);
+        for (const std::string &s : VhState())
+            out.push_back(s);
+        const bool ok = side ? OriginalAt<bool(TC *)(void *, void *)>(O_CR_SET_FRAME)(b, model) : Car()->SetFrame(AsFrame(model));
+        out.push_back(F("SetFrame -> %d", int(ok)));
+        g_carReady[side] = ok;
+        // (The wheels' effect slots the original leaves unset until Start: the port's -1, as vh_diff sets them.)
+        if (side && ok)
+            for (uint32_t w = At<uint32_t>(g_vehicle[1], 0xF60); w; w = At<uint32_t>(reinterpret_cast<void *>(w), 0x278))
+                Mut<int>(reinterpret_cast<void *>(w), 0x270) = -1;
+        // The car's vehicle callbacks named alike on both sides; the emitters' (game/car_effects.cpp: the pool's
+        // particle visuals' textures, a later part) are vh_diff's fakes for now.
+        if (ok) {
+            uint8_t *v = g_vehicle[side];
+            for (int i = 0; i < VEHICLE_CALLBACKS; ++i) {
+                void *const fn = Mut<void *>(v, side ? 0x680 + 4 * uint32_t(i) : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * size_t(i)));
+                if (fn)
+                    Name(fn, F("car callback %d", i));
+            }
+            Mut<void *>(v, side ? 0x680 + 4 * VEHICLE_CALLBACK_SETUP_EMITTER
+                                : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * VEHICLE_CALLBACK_SETUP_EMITTER)) =
+                reinterpret_cast<void *>(&CbSetupEmitter);
+            Mut<void *>(v, side ? 0x680 + 4 * VEHICLE_CALLBACK_REUSE_EMITTER
+                                : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * VEHICLE_CALLBACK_REUSE_EMITTER)) =
+                reinterpret_cast<void *>(&CbReuseEmitter);
+            Name(reinterpret_cast<void *>(&CbSetupEmitter), "test emitter setup");
+            Name(reinterpret_cast<void *>(&CbReuseEmitter), "test emitter reuse");
+        }
+        if (c.readProps)
+            out.push_back("ReadProperties" + ReadProps(c, 5, -1));
+        if (ok && c.started) {
+            if (side)
+                OrigStartMission(b, c.server);
+            else
+                Car()->StartMission(c.server);
+            out.push_back(F("StartMission %d", int(c.server)));
+        }
+        if (ok) {
+            out.push_back(PlaceCamera(c.camera, c.camera / 13));
+            if (c.driver >= 0) {
+                uint8_t *h = LivingHuman(c.driver);
+                Mut<uint8_t *>(CR_FIELD(0x24AC, m_driver), 0) = h;
+                out.push_back("Driver " + NameOf(Ptr(h)));
+            }
+        }
+        for (const std::string &s : Calls())
+            out.push_back("  call " + s);
+        g_log[side].clear();
+        for (const std::string &s : CarState())
+            out.push_back("  " + s);
+        for (const std::string &s : VhState())
+            out.push_back("  " + s);
+        for (const std::string &s : VhFrameState())
+            out.push_back("  " + s);
+        static const int trace = std::getenv("HD2_CR_TRACE") ? std::atoi(std::getenv("HD2_CR_TRACE")) : -1;
+        for (size_t k = 0; k < c.ops.size() && ok; ++k) {
+            // (Not past a wheel on the ground with a tyre type but no entry for its surface: the original's solver then
+            // reads outside the type's table, the port's Fix takes the wheel's own values. ApplyParams leaves a wheel so
+            // mid-drive (it resets the surface, not the entry); the game applies blocks before the cars drive.)
+            if (WheelOutsideTyreTable()) {
+                out.push_back("stopped: a wheel on the ground outside its tyre table");
+                if (side == 0)
+                    ++g_crTyreStops;
+                break;
+            }
+            ++g_crOpCounts[c.ops[k].kind];
+            if (trace == g_crCases)
+                std::printf("trace %s op %d kind %s a %d b %d\n", SIDE_NAMES[side], int(k), CR_KIND_NAMES[c.ops[k].kind], c.ops[k].a,
+                            c.ops[k].b);
+            out.push_back(RunCrOp(c, c.ops[k], int(k)));
+            for (const std::string &s : Calls())
+                out.push_back("  call " + s);
+            g_log[side].clear();
+            const bool full = k % size_t(g_fullEvery) == size_t(g_fullEvery - 1) || k + 1 == c.ops.size() || c.ops[k].kind == CR_START ||
+                              c.ops[k].kind == CR_RESTART || c.ops[k].kind == CR_READ_PROPS;
+            g_showConstant = full;
+            for (const std::string &s : CarState())
+                out.push_back("  " + s);
+            for (const std::string &s : full ? VhState() : VhCompactState())
+                out.push_back("  " + s);
+            if (full)
+                for (const std::string &s : VhFrameState())
+                    out.push_back("  " + s);
+            g_showConstant = true;
+        }
+        // The end: the mission stopped half the time, then the car destroyed.
+        if (ok && c.vh.destroy) {
+            if (side)
+                OriginalAt<T_CrBool>(O_CR_STOP)(b, c.server);
+            else
+                Car()->StopMission(c.server);
+            out.push_back("StopMission");
+        }
+        g_carReady[side] = false;
+        if (side)
+            OriginalAt<T_CrVoid>(O_CR_DTOR)(b);
+        else
+            Car()->~C_Car();
+        g_case = "";
+        for (const std::string &s : Calls())
+            out.push_back("call " + s);
+        g_log[side].clear();
+        for (const std::string &s : CarState())
+            if (s.compare(0, 4, "cars") == 0)
+                out.push_back(s);
+        g_vehicle[side] = nullptr;
+        g_car[side] = nullptr;
+        g_carReady[side] = false;
+    }
+    static const int only = std::getenv("HD2_CR_ONLY") ? std::atoi(std::getenv("HD2_CR_ONLY")) : 0;
+    if (g_vhShow && (!only || only == g_crCases)) {
+        std::printf("%s\n", g_current.c_str());
+        for (const std::string &s : r.port)
+            std::printf("  %s\n", s.c_str());
+        if (g_vhShow == 2)
+            for (const std::string &s : r.orig)
+                std::printf("  orig: %s\n", s.c_str());
+    }
+    // (HD2_CR_DUMP with HD2_CR_ONLY: both sides' lines written to cr_port.txt and cr_orig.txt.)
+    if (std::getenv("HD2_CR_DUMP") && only == g_crCases) {
+        for (int k = 0; k < 2; ++k) {
+            FILE *f = std::fopen(k ? "cr_orig.txt" : "cr_port.txt", "w");
+            for (const std::string &s : k ? r.orig : r.port)
+                std::fprintf(f, "%s\n", s.c_str());
+            std::fclose(f);
+        }
+    }
+    Compare(g_current, r);
+    ReleaseHeldFrees();
+    if (!g_overrun.empty()) {
+        ++failures;
+        std::printf("FAIL %s: the original wrote past a block\n", g_overrun.c_str());
+        g_overrun.clear();
+    }
+    FreeWorld(0);
+    FreeWorld(1);
+}
+
+// The original's StartMission loads the wreck's model through an inline copy of the model cache's OpenInto (its map,
+// its directories, the model's Open); the port calls it, logged. From 0x004d1f2c (the model just made, in EAX, kept at
+// [ESP+0x14]; its name at [ESP+0x110]) the original here calls its own OpenInto (0x004290a0, logged) as its
+// S_CarParts::Setup does, the result to [ESP+0x20], and goes on at 0x004d24ef (a result: the model forgotten).
+extern "C" void CrWreckOpenThunk();
+asm(".text\n"
+    ".globl _CrWreckOpenThunk\n"
+    "_CrWreckOpenThunk:\n"
+    "    movl %eax, 0x14(%esp)\n"
+    "    leal 0x110(%esp), %edx\n"
+    "    pushl $0\n"
+    "    pushl $0\n"
+    "    pushl $0\n"
+    "    pushl $0\n"
+    "    pushl %edx\n"
+    "    pushl %eax\n"
+    "    movl $0x008aeda0, %ecx\n"
+    "    movl $0x004290a0, %eax\n"
+    "    call *%eax\n"
+    "    movl %eax, 0x20(%esp)\n"
+    "    testl %eax, %eax\n"
+    "    jz 1f\n"
+    "    pushl 0x14(%esp)\n"
+    "    call _CrWreckNotFound\n"
+    "    addl $4, %esp\n"
+    "1:\n"
+    "    pushl $0x004d24ef\n"
+    "    ret\n");
+// (A wreck's model not found: the port's Fix releases it, the original forgets it with its reference. Released here
+// too, the engine's call logged alike.)
+extern "C" void __cdecl CrWreckNotFound(I3D_frame *model) { model->Release(); }
+
+// (HD2_CR_WMATRIX: every world matrix refresh logged, the original's through its import, the port's through
+// cmd_diff.cpp's g_onWMatrixRefresh: where a frame's world matrix was read at different times.)
+extern void (*g_onWMatrixRefresh)(I3D_frame *) asm("_g_onWMatrixRefresh");
+void CrLogRefresh(I3D_frame *f) { H::g_log[H::g_side].push_back("refresh " + H::NameOf(H::Ptr(f))); }
+void __attribute__((thiscall)) O_UpdateWMatrix(I3D_frame *f)
+{
+    using T = void(__attribute__((thiscall)) *)(I3D_frame *);
+    static const T update = reinterpret_cast<T>(reinterpret_cast<void *>(Ls3df("?UpdateWMatrixProc@I3D_frame@@AAEXXZ")));
+    CrLogRefresh(f);
+    update(f);
+}
+
+// (HD2_CR_STACK: at a fault, the stack's words that look like code addresses, the original's or the test's.)
+LONG WINAPI CrStack(EXCEPTION_POINTERS *e)
+{
+    if (e->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION)
+        return EXCEPTION_CONTINUE_SEARCH;
+    const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleA(nullptr));
+    const uint32_t *sp = reinterpret_cast<const uint32_t *>(e->ContextRecord->Esp);
+    std::printf("  eip %08lx esp %08lx\n", e->ContextRecord->Eip, e->ContextRecord->Esp);
+    for (int k = 0; k < 200; ++k) {
+        const uint32_t w = sp[k];
+        if (w >= 0x00401000 && w < 0x007f0000)
+            std::printf("  stack +%03x %08x (original)\n", k * 4, w);
+        else if (w >= base + 0x1000 && w < base + 0x400000)
+            std::printf("  stack +%03x %08x (linked %08x)\n", k * 4, w, unsigned(w - base + 0x20000000));
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+void SetUpCr()
+{
+    if (std::getenv("HD2_CR_STACK"))
+        AddVectoredExceptionHandler(1, CrStack);
+    // (The original's car creator: its vtable, which its static initialiser would have set.)
+    *OriginalAt<uint32_t *>(O_CAR_CREATOR) = O_CAR_CREATOR_VTABLE;
+    if (std::getenv("HD2_CR_WMATRIX")) {
+        g_onWMatrixRefresh = &CrLogRefresh;
+        RedirectOriginal(0x007e5296, reinterpret_cast<const void *>(&O_UpdateWMatrix));
+    }
+    SetUpVh();
+    // A frame's Update as the engine's (ls3df/src/i3d/frame.cpp Update / UpdateChildren, the flags alone): below a frame
+    // that changed (or has a changed descendant) each child's world matrix and bound go stale (+0xE0 bits 0x120) and
+    // it counts as changed; the changed flags cleared on the way back up. (vh_diff leaves the flags, so a child's world
+    // matrix read once stays for good.)
+    g_answers["I3D_frame::Update"] = [](const std::vector<uint32_t> &a) {
+        constexpr uint32_t CHANGED = 0x40000000u, CHILD_CHANGED = 0x2000u, BOUND_VALID = 0x100u;
+        std::function<void(I3D_frame *)> children = [&children](I3D_frame *f) {
+            const uint32_t changed = f->m_frameFlags & (CHANGED | CHILD_CHANGED);
+            for (I3D_frame *c = f->m_firstChild; c; c = c->m_nextSibling) {
+                if (changed)
+                    c->m_frameFlags = (c->m_frameFlags & ~0x120u) | CHILD_CHANGED;
+                children(c);
+                if (c->m_frameFlags & (CHANGED | CHILD_CHANGED)) {
+                    c->m_frameFlags &= ~(CHANGED | CHILD_CHANGED);
+                    f->m_frameFlags = (f->m_frameFlags & ~BOUND_VALID) | CHILD_CHANGED;
+                }
+            }
+        };
+        I3D_frame *f = reinterpret_cast<I3D_frame *>(a[0]);
+        children(f);
+        f->m_frameFlags &= ~(CHANGED | CHILD_CHANGED);
+        return 0u;
+    };
+    // A frame switched on or off (+0xE0 bit 1, which IsOn reads); a sound's volume kept (+0x16C, GetVolumeInline's).
+    g_answers["I3D_frame::SetOn"] = [](const std::vector<uint32_t> &a) {
+        I3D_frame *f = reinterpret_cast<I3D_frame *>(a[0]);
+        f->m_frameFlags = (a[1] & 0xFF) ? (f->m_frameFlags | 1u) : (f->m_frameFlags & ~1u);
+        return 0u;
+    };
+    g_answers["I3D_sound::SetVolume"] = [](const std::vector<uint32_t> &a) {
+        Mut<uint32_t>(reinterpret_cast<void *>(a[0]), 0x16C) = a[1];
+        return 0u;
+    };
+    // The points' distances from the segment ahead (MarkAhead): about its 4 (2 m), by turns.
+    g_answers["SegmentDistance2"] = [](const std::vector<uint32_t> &) {
+        static const float values[] = {0.0f, 1.0f, 3.99f, 4.0f, 4.01f, 5.0f, 5.99f, 6.0f, 6.01f, 10.0f};
+        uint32_t bits;
+        std::memcpy(&bits, &values[NextFake() % 10], 4);
+        return bits;
+    };
+    // The water (the car's CheckWater): the heights of the case's water (none: -FLT_MAX both); the ray up from the frame
+    // meets it when it is above.
+    // The periodic links: an id of its own each (the car keeps it; -1 is its "none").
+    g_answers["PeriodicLinks_Add"] = [](const std::vector<uint32_t> &) { return uint32_t(40 + g_periodicLinks[g_side]++); };
+    g_answers["C_CollisionWorld::GetWaterHeightRange"] = [](const std::vector<uint32_t> &a) {
+        const float y = g_ground.water ? g_ground.waterY : -FLT_MAX;
+        *reinterpret_cast<float *>(a[1]) = y;
+        *reinterpret_cast<float *>(a[2]) = y;
+        return 0u;
+    };
+    g_answers["C_CollisionWorld::RayTestWater"] = [](const std::vector<uint32_t> &a) {
+        const S_vector &from = *reinterpret_cast<const S_vector *>(a[1]);
+        return g_ground.water && from.y < g_ground.waterY ? Ptr(g_groundVolume[g_side][VOLUME_WATER]) : 0u;
+    };
+    // The model cache: the damage model ("DM<file>") always found, empty (the original reads through a missing one: part
+    // 3 gives it parts); the wreck's ("C<file>") by the case; the model's own file (RestoreModel) found; the rest
+    // vh_diff's.
+    {
+        const auto vhOpen = g_answers["C_ResourceCache<I3D_model>::OpenInto"];
+        g_answers["C_ResourceCache<I3D_model>::OpenInto"] = [vhOpen](const std::vector<uint32_t> &a) {
+            const std::string file = a[2] ? Lower(reinterpret_cast<const char *>(a[2])) : std::string();
+            if (file.compare(0, 2, "dm") == 0 || file == g_modelFile)
+                return 0u;
+            if (file == "c" + g_modelFile)
+                return g_wreckLoads ? 0u : 1u;
+            return vhOpen(a);
+        };
+    }
+    // The original's performance counter and frequency imports.
+    for (const auto &x : {std::make_pair(0x0080f1c8u, reinterpret_cast<void *>(&CrQueryPerformanceCounter)),
+                          std::make_pair(0x0080f1c4u, reinterpret_cast<void *>(&CrQueryPerformanceFrequency))}) {
+        void **slot = OriginalAt<void **>(x.first);
+        DWORD old;
+        VirtualProtect(slot, 4, PAGE_READWRITE, &old);
+        *slot = x.second;
+        VirtualProtect(slot, 4, old, &old);
+    }
+    const struct {
+        uint32_t at;
+        const void *to;
+    } redirects[] = {
+        {0x007e53aa, reinterpret_cast<const void *>(&O_dtaOpenWrite)},
+        {0x007e5398, reinterpret_cast<const void *>(&O_dtaSeek)},
+        {0x007e5392, reinterpret_cast<const void *>(&O_dtaWrite)},
+        {0x006e5380, reinterpret_cast<const void *>(&O_TextsGet)},
+        {0x00465f00, reinterpret_cast<const void *>(&O_KeeperCtor)},
+        {0x00466010, reinterpret_cast<const void *>(&O_KeeperRestore)},
+        {0x00466110, reinterpret_cast<const void *>(&O_KeeperUpdate)},
+        {0x004c19d0, reinterpret_cast<const void *>(&O_SwCtor)},
+        {0x004c1aa0, reinterpret_cast<const void *>(&O_SwDtor)},
+        {0x004c1ad0, reinterpret_cast<const void *>(&O_SwInit)},
+        {0x004c2380, reinterpret_cast<const void *>(&O_SwStop)},
+        {0x004c6620, reinterpret_cast<const void *>(&O_SwRestart)},
+        {0x004c3dc0, reinterpret_cast<const void *>(&O_SwFire)},
+        {0x004c4010, reinterpret_cast<const void *>(&O_SwPlayShot)},
+        {0x004c6270, reinterpret_cast<const void *>(&O_SwReload)},
+        {0x004c62e0, reinterpret_cast<const void *>(&O_SwShowReload)},
+        {0x004c6560, reinterpret_cast<const void *>(&O_SwSetRounds)},
+        {0x004c6660, reinterpret_cast<const void *>(&O_SwSave)},
+        {0x004c68b0, reinterpret_cast<const void *>(&O_SwLoad)},
+        {0x004c6dd0, reinterpret_cast<const void *>(&O_SwSetGunner)},
+        {0x004c6550, reinterpret_cast<const void *>(&O_SwGetRounds)},
+        {0x004c57b0, reinterpret_cast<const void *>(&O_SwGetItemDef)},
+        {0x004c57d0, reinterpret_cast<const void *>(&O_SwGetItemText)},
+        {0x004c5870, reinterpret_cast<const void *>(&O_SwGetAim)},
+        {0x004c5800, reinterpret_cast<const void *>(&O_SwGetOrigin)},
+        {0x004c6230, reinterpret_cast<const void *>(&O_SwCanAim)},
+        {0x004c3b60, reinterpret_cast<const void *>(&O_SwApplyControls)},
+        {0x004c6d90, reinterpret_cast<const void *>(&O_SwShowView)},
+        {0x004c7670, reinterpret_cast<const void *>(&O_SwC8)},
+        {0x004c56a0, reinterpret_cast<const void *>(&O_SwUpdate)},
+        {0x004c55e0, reinterpret_cast<const void *>(&O_SwTick)},
+        {0x004d1f2c, reinterpret_cast<const void *>(&CrWreckOpenThunk)},
+    };
+    for (const auto &x : redirects)
+        RedirectOriginal(x.at, x.to);
+}
+
+}  // namespace H
+
+int main()
+{
+    using namespace H;
+    std::puts("cr_diff: main");
+    std::fflush(stdout);
+    SetUnhandledExceptionFilter(OnCrash);
+    if (std::getenv("HD2_SC_FIRST_CHANCE"))
+        AddVectoredExceptionHandler(1, FirstChance);
+    int exitCode = 0;
+    if (RunReservingOriginalBase(exitCode))
+        return exitCode;
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+    if (!LoadOriginalExe()) {
+        std::printf("cr_diff: no original executable (HD2_ORIGINAL_EXE): nothing to compare with\n");
+        return 1;
+    }
+    _controlfp(0x00020000u, 0x00030000u);                       // _PC_24, _MCW_PC: the game's precision
+    if (const char *s = std::getenv("HD2_CR_SEED"))
+        g_seed = uint32_t(std::strtoul(s, nullptr, 10)) | 1;
+    g_seed2 = (g_seed * 0x9E3779B9u) | 1;
+    if (const char *s = std::getenv("HD2_VH_FULL_EVERY"))
+        g_fullEvery = std::max(1, std::atoi(s));
+    if (const char *s = std::getenv("HD2_CR_SHOW"))
+        g_vhShow = std::atoi(s) ? std::atoi(s) : 1;
+    int cases = std::getenv("HD2_CR_QUICK") ? 300 : 1500;
+    if (const char *s = std::getenv("HD2_CR_CASES"))
+        cases = std::atoi(s);
+    new (&reinterpret_cast<C_game *>(g_portGameBuf)->m_missionName) C_str();
+    SetUp();
+    SetUpCr();
+    {
+        const char *cars = std::getenv("HD2_VH_CARS");
+        const char *temp = std::getenv("TEMP");
+        LoadVhModels(cars ? cars : std::string(temp ? temp : ".") + "\\hd2_suites\\inputs\\cars4ds");
+    }
+    if (g_vhModels.empty()) {
+        std::printf("cr_diff: no car models (HD2_VH_CARS, or the suites' inputs\\cars4ds)\n");
+        return 1;
+    }
+    {
+        const char *params = std::getenv("HD2_VH_PARAMS");
+        const char *temp = std::getenv("TEMP");
+        LoadVhParams(params ? params : std::string(temp ? temp : ".") + "\\hd2_suites\\inputs\\carbins");
+    }
+    SetUpCarTables();
+    // (Not a block with a tyre id tables\tyres.bin lacks: as vh_diff.)
+    g_vhParams.erase(std::remove_if(g_vhParams.begin(), g_vhParams.end(),
+                                    [](const S_VhParams &p) {
+                                        for (int a = 0; a < VEHICLE_AXLES; ++a) {
+                                            bool known = false;
+                                            for (const S_TyreType &type : g_tyreTypes)
+                                                known = known || type.id == p.params.axleTyreType[a];
+                                            if (!known)
+                                                return true;
+                                        }
+                                        return false;
+                                    }),
+                     g_vhParams.end());
+    SetMission("AFRICA1");
+    DuplicateHandle(GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &g_mainThread, 0, FALSE, DUPLICATE_SAME_ACCESS);
+    CreateThread(nullptr, 0, Watchdog, nullptr, 0, nullptr);
+    const bool firstFail = std::getenv("HD2_CR_FIRST_FAIL") != nullptr;
+    for (int n = 0; n < cases && !(firstFail && failures); ++n)
+        RunCrCase(RandomCrCase());
+    std::string ops;
+    for (int i = 0; i < CR_KINDS; ++i)
+        ops += F("%s%s %d", i ? ", " : "", CR_KIND_NAMES[i], g_crOpCounts[i]);
+    std::printf("cr_diff: %d cases (%s), %d car models, %d calls logged, %d skipped (overruns), %d stopped (tyre tables), %d checks, "
+                "%d failures\n",
+                g_crCases, ops.c_str(), int(g_vhModels.size()), g_calls[0], g_overruns, g_crTyreStops, checks, failures);
+    return failures != 0;
+}
+

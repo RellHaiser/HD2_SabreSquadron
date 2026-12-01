@@ -7655,3 +7655,42 @@ came from. From this part on the network code is compared with the original exec
   rig (%BurOPdv, La_OpelE) has left none since part 2's solver fixes, the drive otherwise the same (the old 5 came
   from the port's rounding), so check.py excuses them. `vehicle.item`'s supply box fall (prop_supply.inc) still used
   0.005f, the speed the supply box part fixed to the original's bits.
+
+## Car part 1 (the car actor's life cycle, controls, updates, mission and checkpoint marks, `car.cpp`, `car_update.cpp`, `car_mission.cpp`, `car_marks.cpp`, 2026-12-01)
+
+- **The build:** `script/build_cr.bat`, `script/cr_diff.cpp` (suite `car.orig`): vh_diff.cpp included (its rigs,
+  parameter blocks, ground and answers over cmd_diff.cpp's world), the car made on each side (the original's by its
+  constructor 0x004d0b60 in a block of 0x25C0, its vehicle at +0x90), every `car*.cpp` linked; the car's calls through
+  `cr_calls.s` / `cr_calls.inc` (gen_cmd_calls.py cr). The seat weapons, the seats' camera keepers and the texts are
+  the test's on both sides (the original's redirected); the performance counter (the car's timers) is the test's clock
+  on both sides (`cr_fakes.h`); the original's StartMission loads the wreck's model through an inline copy of the
+  model cache, which the test replaces with the logged OpenInto the port calls.
+- **The cases:** the shipped rigs and blocks (vh_diff's), single player; SetFrame, the mission file's properties
+  (cut short now and then), StartMission (now and then later, after lights), then Update, Tick, Start / Stop /
+  RestartMission, SetInput and ApplyControls under the restrictions, a driver (a world human, mostly living), the
+  getters, WriteProperties (compared unpacked), ReadProperties, CopyFrom (from itself or another actor), the creator
+  (two cars), the camera at UpdateDetail's distances (exact squares too), tiny fuel, and vh_diff's vehicle operations
+  on the car's vehicle. The ground's stripes carry the environment flags now and then; the actor's place is off its
+  model's now and then. After each operation every field (the car's, the actor's, the vehicle's), the getters
+  (IsDrivable for each mask, the environment flags, the engine's noise, the marked checkpoints), the checkpoints'
+  flags, the list of cars, the next random number and every logged call; the frames every fourth.
+- **Harness gaps closed:** the frames' Update now does what the engine's does to the flags (a moved parent's children
+  go stale; ls3df's UpdateChildren): vh_diff leaves them, so a child's world matrix read once stays. The frames are
+  switched on and off and the sounds keep their volumes (SetOn, SetVolume), which vh_diff leaves too. Masked: the
+  parameter names' tails after ReadProperties (the original's stack copy's leftovers), the original's dead body-space
+  checkpoint lookups (C_CheckpointNetwork::Get, its flags compared instead), a sound request's w; a case stops before a
+  wheel on the ground outside its tyre table (after a mid-drive ApplyParams; the port's Fix reads the wheel's own
+  values where the original reads outside the table).
+- **The tests:** 1,500 cases (the default seed and seeds 1, 2, 4, 6, 8; up to 3 stopped at the tyre tables a seed).
+  **Coverage:** car.cpp 55 of 56, car_update.cpp 180 of 237, car_mission.cpp 147 of 235, car_marks.cpp 58 of 65. Not
+  reached: network games (part 4), the wreck and the charge (part 3), occupants (part 2), the blob's short-read Fix,
+  ClearMarks' unflagged marks and MarkAhead's zero-velocity normalisation (none in this exe).
+  **Mutants:** 318 of 516 building killed (the survivors ran again after three rounds of additions, which killed 37);
+  the rest in `mutate_cr1.py` (124 not reached here, the rest equivalent or ties).
+- **Port bug fixed:** MarkCheckpoints dropped the original's body-space move of the points as dead code, but its read
+  of the body's world matrix stays in the frame's cache (the engine marks a child stale only when its parent moved
+  since), and the next step's body collision sweeps its boxes from that pose: the port's swept from the pose after
+  the step. The read is kept (`car_marks.cpp`).
+- **Open:** the car's emitter callbacks (SetupCarEmitter, ReuseCarEmitter) are vh_diff's fakes in this part: the
+  pool's particle visuals have no textures in the test (the original's Reuse reads the texture's name inline); the
+  hits' part tests them.

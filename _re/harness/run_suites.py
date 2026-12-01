@@ -411,6 +411,9 @@ SUITES = [
     # rigs and parameter blocks.)
     T("vehicle.orig", "script/build_vh.bat", TMP + r"\vh_diff.exe", needs=("mingw", "original_exe", "data", CARS, CARBINS),
       tree_copy="script/vh_diff.exe", timeout=1200),
+    # (Car part 1 on: the car actor against the original executable, script/cr_diff.cpp over vh_diff.cpp's rigs.)
+    T("car.orig", "script/build_cr.bat", TMP + r"\cr_diff.exe", needs=("mingw", "original_exe", "data", CARS, CARBINS),
+      tree_copy="script/cr_diff.exe", timeout=2400),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),
