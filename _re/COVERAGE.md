@@ -7694,3 +7694,31 @@ came from. From this part on the network code is compared with the original exec
 - **Open:** the car's emitter callbacks (SetupCarEmitter, ReuseCarEmitter) are vh_diff's fakes in this part: the
   pool's particle visuals have no textures in the test (the original's Reuse reads the texture's name inline); the
   hits' part tests them.
+
+## Car part 2 (the car's seats, `car_seats.cpp`, 2026-12-01)
+
+- **The build:** part 1's (`script/build_cr.bat`, `script/cr_diff.cpp`, suite `car.orig`), with a seat operation: the
+  original's seat functions called at their addresses (SetSeatOccupant 0x004d9430 .. GetSeatEntry 0x004da420).
+- **The cases:** part 1's, and often a crew at the start (living humans of the world in the seats). The seat
+  operation sits a human (none, any, a living one, one already sitting; the driver's seat more often; now and then the
+  vehicle's +0x2299..+0x229C bytes set first, as a saved game leaves them), leaves or exits a seat (mostly a taken
+  one), blocks and unblocks seats (now and then blocked first), puts a human outside, asks for a seat's way out, the
+  seats' getters (the occupant, FindSeat, the flags, the camera, the text, first person only) and the seat weapons'
+  (seats 0..9), and passes controls to a seat weapon. Seats one before and two past the seats now and then for the
+  functions that check them. Now and then a script on the car's frame (OnUse: its handlers and its place, set again
+  before some sits and exits). After each operation part 1's state and the seats (flags, load, occupant, camera keeper,
+  text) and every world human's place, direction and frame (its parent and local place).
+- **Harness gaps closed:** only world humans whose frame is neither an ancestor of the car nor of the scene's primary
+  sector sit (the world puts actors on any of its frames, the sector's too: a frame cycle). A human's position and
+  direction w are not compared after PutOutside or ExitSeat until it sits again (the original's are stack words). The
+  original's SetSeatOccupant asks IsLocalPlayer of an empty seat's null (the port's Fix doesn't): answered 0 without a
+  turn of the fake sequence and dropped from the calls. Part 1's Update now and then switches an engine sound of group
+  2 on at a volume first (the engine noise's sound request had been reached in 2 cases of 1,500).
+- **The tests:** 1,500 cases (the default seed and seeds 1, 2, 4, 6, 8). **Coverage:** car_seats.cpp 238 of 257;
+  car_update.cpp 181 of 237 (the drowning crew and the engine noise's request now). Not reached: network games
+  (part 4) and NormalizeBy's zero-vector branches (the seat axes are unit).
+  **Mutants:** 157 of 199 building killed (5 of them only at the suite's 1,500 cases); the rest in `mutate_cr2.py`
+  (15 network games, 17 NormalizeBy ties and dead branches, 9 equivalent, 1 not given). Part 2's crews killed 5 of
+  part 1's survivors (`mutate_cr1.py`'s docstring updated).
+- **Open:** the crew's bail-out from a car on its side at rest (car_update.cpp line 384): the cars on their sides at
+  rest had their seats empty.

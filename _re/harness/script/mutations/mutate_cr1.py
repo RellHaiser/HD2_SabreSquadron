@@ -12,7 +12,8 @@ volumes kept, SegmentDistance2's answers about 4, the fuel op, the actor off its
 a properties chunk cut inside its size; then the frame times 84 and 85), which killed 16, 20 and 1.
 "Never run" and the hit counts below are the coverage run's (the suite's 1,500 cases, after the additions).
 
-561 mutants, 45 not building; 318 of the 516 building killed. The 198 left:
+561 mutants, 45 not building; 323 of the 516 building killed (318 here; 5 more by part 2's seats, which put crews in
+the cars: U 201 num, U 203 num, U 204 del, U 204 num and U 381 num). The 193 left:
 
 - Not reached here, network games (part 4: the tests are single player): the impulse message (U 81 bool); the
   respawn timer and the restart message (U 208 del; U 328 del; U 329 neg; U 330 del; U 331 del; U 331 bool); a
@@ -34,9 +35,9 @@ a properties chunk cut inside its size; then the frame times 84 and 85), which k
   M 306 num; M 306 arith; M 308 cmp; M 309 del; M 315 del; M 317 del; M 318 del; M 321 del; M 322 del; M 325 del; M 325
   bool; M 326 del; M 341 del; M 350 del; M 350 bool; M 355 cmp; M 355 num; M 357 del); the placed charge (U 334 del;
   M 286 del).
-- Not reached here, occupants (part 2: nobody sits in the cars yet): the crew drowning (U 201 num; U 201 cmp, line 201
-  422 hits over no seat occupied; U 203 num; U 204 del; U 204 num); the crew bailing out of a car on its side (U 382
-  num; U 382 cmp, line 382 78 hits over empty seats; U 384 del).
+- Occupants (part 2's crews): the drowning crew's loop run on past 0 reads seat -1, which GetSeatOccupant refuses
+  (U 201 cmp); the crew bailing out of a car on its side: the cars on their sides at rest had their seats empty
+  (line 382 65 hits, line 384 0 in part 2's 1,500 cases) (U 382 num; U 382 cmp; U 384 del).
 - The car's emitters are the test's (vh_diff's fakes, both sides, until the hits' part tests the pool's own): the
   emitter callbacks SetFrame sets are replaced (C 88 del; C 89 del).
 - Equivalent: SetFrame runs once, on a new car, whose constructor leaves m_started and the seat weapons zero (C 71
@@ -66,7 +67,7 @@ a properties chunk cut inside its size; then the frame times 84 and 85), which k
   height (U 195 cmp; U 195 num: 602 hits, the waters 0.5..1.5 m over the cars' heights); UpdateDetail's squared
   distances exactly 600 or 22500 at the car's place after the step (the camera is placed exactly before it moves)
   (U 252 cmp; U 254 cmp; U 258 cmp); the bail-out's speed exactly 0.1 and uprightness exactly 0.707 (U 380 cmp; U 380
-  num; U 381 cmp; U 381 num, the cars on their sides at rest never reaching it with seats empty: line 384 0 hits);
+  num; U 381 cmp, the cars on their sides at rest never reaching it with seats taken: line 384 0 hits);
   MarkAhead's speed exactly 0.1 (K 104 cmp); the velocity's square within 1e-8 of 1, or exactly 1e-8 (K 27 num; K 27
   cmp; K 27 arith; K 29 cmp)."""
 import os

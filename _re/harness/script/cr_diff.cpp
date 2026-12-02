@@ -292,12 +292,23 @@ constexpr uint32_t O_CR_CTOR = 0x004d0b60, O_CR_DTOR = 0x004d0f20, O_CR_SET_FRAM
                    O_CR_CONTROLS = 0x004d9050, O_CR_DRIVABLE = 0x004d5430, O_CR_ENV = 0x004dd090, O_CR_FOOTPRINT = 0x004dac00,
                    O_CR_DESTROYED = 0x004ddcf0, O_CR_MARKED = 0x004dab20, O_CR_SEAT_COUNT = 0x004d0e30, O_CR_HIT_POINTS = 0x004d0e20,
                    O_CR_ENGINE_NOISE = 0x004d2dc0;
+// The seats (part 2).
+constexpr uint32_t O_CR_IS_BLOCKED = 0x004d93c0, O_CR_SET_BLOCKED = 0x004d93e0, O_CR_SET_OCCUPANT = 0x004d9430,
+                   O_CR_GET_OCCUPANT = 0x004d99d0, O_CR_FIND_SEAT = 0x004d9a00, O_CR_LEAVE_SEAT = 0x004d9a40,
+                   O_CR_EXIT_SEAT = 0x004d9be0, O_CR_SEAT_CAMERA = 0x004d9e10, O_CR_SEAT_FLAGS = 0x004d9fc0,
+                   O_CR_SEAT_TEXT = 0x004d9ff0, O_CR_HAS_SW = 0x004da020, O_CR_SW_ROUNDS = 0x004da040,
+                   O_CR_SW_CONTROLS = 0x004da060, O_CR_SW_ORIGIN = 0x004da110, O_CR_SW_AIM = 0x004da150,
+                   O_CR_SW_AC = 0x004da190, O_CR_SW_TEXT = 0x004da1b0, O_CR_SW_DEF = 0x004da1d0, O_CR_SW_LIMITS = 0x004da1f0,
+                   O_CR_SW_CAN_AIM = 0x004da240, O_CR_SW_C8 = 0x004da270, O_CR_FIRST_PERSON_ONLY = 0x004da2a0,
+                   O_CR_PUT_OUTSIDE = 0x004da2f0, O_CR_SEAT_ENTRY = 0x004da420;
 constexpr uint32_t O_G_CARS = 0x0089bd34, O_CAR_CREATOR = 0x0089bd44, O_CAR_CREATOR_VTABLE = 0x00810758, O_MP_SETTINGS = 0x008aea30, O_NET_GAME = 0x0097d070,
                    O_LOCAL_PLAYER_SLOT = 0x00982104;
 constexpr uint32_t CAR_BYTES = 0x25C0, CAR_VEHICLE = 0x90;
 
 uint8_t *g_car[2];
 bool g_carReady[2];                                     // (SetFrame set the car up)
+uint8_t *g_carScript[2];                                // (the case's script on the car's frame, or null)
+std::set<uint32_t> g_putOutside[2];                     // (humans put outside since they last sat: their w are the original's stack words)
 C_Car *Car() { return reinterpret_cast<C_Car *>(g_car[g_side]); }
 // The car's field `off` (the original's) or the port's member.
 #define CR_FIELD(off, member) (g_side ? static_cast<void *>(g_car[1] + (off)) : static_cast<void *>(&Car()->member))
@@ -312,6 +323,9 @@ std::vector<std::string> Calls()
     std::vector<std::string> out;
     for (const std::string &s : g_log[g_side]) {
         if (s.compare(0, 25, "C_CheckpointNetwork::Get(") == 0)
+            continue;
+        // (The original's SetSeatOccupant asks whether no one is the local player; see the answer.)
+        if (s.compare(0, 28, "C_Human::IsLocalPlayer(null)") == 0)
             continue;
         // (A sound request's position's w, +0x0C: the original's is a stack word, the port's 0.)
         if (s.compare(0, 20, "C_SoundModule::Play(") == 0) {
@@ -391,6 +405,34 @@ std::vector<std::string> CarState()
         }
         out.push_back(s);
     }
+    // The seats (the vehicle's +0xFA8, 0x40 bytes each, the count +0xFB0): flags, load, occupant, camera keeper, text.
+    {
+        const uint8_t *v = g_vehicle[g_side];
+        const int seats = g_side ? At<int>(v, 0xFB0) : int(p->m_vehicle.m_seats.size());
+        std::string s = F("seats %d:", seats);
+        for (int k = 0; k < seats && k < 16; ++k) {
+            const uint8_t *so = g_side ? At<uint8_t *>(v, 0xFA8) + 0x40 * k : nullptr;
+            const S_VehicleSeat *sp = g_side ? nullptr : &p->m_vehicle.m_seats[size_t(k)];
+            s += F(" [%x ", g_side ? At<uint32_t>(so, 0x24) : sp->flags) + Fl(g_side ? At<float>(so, 0x20) : sp->load) + " " +
+                 NameOf(g_side ? At<uint32_t>(so, 0x30) : Ptr(sp->occupant)) + " " +
+                 NameOf(g_side ? At<uint32_t>(so, 0x34) : Ptr(sp->camera)) + F(" %d]", g_side ? At<int>(so, 0x38) : sp->text);
+        }
+        out.push_back(s);
+    }
+    // The world's humans (the occupants): the actor's place and direction, its frame's parent and local place.
+    for (int h : W().humans) {
+        const uint8_t *a = W().actors[size_t(h)].bytes;
+        const C_Actor *pa = reinterpret_cast<const C_Actor *>(a);
+        const I3D_frame *f = g_side ? At<I3D_frame *>(a, 0x20) : pa->m_frame;
+        const int n = g_putOutside[g_side].count(Ptr(a)) ? 3 : 4;
+        out.push_back("human " + NameOf(Ptr(a)) + " " + VN(g_side ? a + 0x30 : reinterpret_cast<const uint8_t *>(&pa->m_position), n) +
+                      " " + VN(g_side ? a + 0x40 : reinterpret_cast<const uint8_t *>(&pa->m_direction), n) + " in " +
+                      (f ? NameOf(Ptr(f->m_parent)) + " at " + VN(&f->m_localMatrix.m[3][0], 3) : std::string("-")));
+    }
+    // The car frame's script (OnUse): its instruction pointer and running flag.
+    if (uint8_t *sc = g_carScript[g_side])
+        out.push_back(F("script ip %d running %d", g_side ? At<int>(sc, 0xD8) : reinterpret_cast<C_Script *>(sc)->m_ip,
+                        int(g_side ? At<uint8_t>(sc, 0x104) : reinterpret_cast<C_Script *>(sc)->m_running)));
     // The random sequence (std::rand on both sides, the original's redirected): its next number, which shows at once
     // a side that drew more.
     out.push_back(F("rand %d", std::rand()));
@@ -434,10 +476,10 @@ std::vector<std::string> CarState()
 
 // ---- the case ----
 enum { CR_UPDATE, CR_TICK, CR_START, CR_STOP, CR_RESTART, CR_INPUT, CR_CONTROLS, CR_DRIVER, CR_GETTERS, CR_WRITE_PROPS,
-       CR_READ_PROPS, CR_RESTRICT, CR_VEHICLE, CR_COPY, CR_CREATOR, CR_CAMERA, CR_FUEL, CR_KINDS };
+       CR_READ_PROPS, CR_RESTRICT, CR_VEHICLE, CR_COPY, CR_CREATOR, CR_CAMERA, CR_FUEL, CR_SEAT, CR_KINDS };
 const char *const CR_KIND_NAMES[] = {"Update", "Tick", "StartMission", "StopMission", "RestartMission", "SetInput", "ApplyControls",
                                      "Driver", "Getters", "WriteProperties", "ReadProperties", "Restrict", "Vehicle",
-                                     "CopyFrom", "Creator", "Camera", "Fuel"};
+                                     "CopyFrom", "Creator", "Camera", "Fuel", "Seat"};
 // The vehicle's own operations run on the car's (vh_diff's).
 const int VEHICLE_OPS[] = {OP_GEAR, OP_THROTTLE, OP_BRAKE, OP_STEER, OP_HANDBRAKE, OP_ENGINE, OP_FUEL, OP_IMPULSE, OP_FORCE,
                            OP_FIELDS, OP_DOOR, OP_LIGHTS, OP_APPLY_PARAMS};
@@ -457,6 +499,7 @@ struct S_CrCase {
     uint32_t groundEnv = 0;                             // (HUMAN_ENV_DEADLY / RESTRICTED on the ground's volumes)
     int driver = -1;                                    // (>= 0: a living human of the world the driver from the start)
     int camera = 0;                                     // (the camera placed at the start: PlaceCamera(camera, camera / 13))
+    int script = -1;                                    // (>= 0: a script on the car's frame, its handlers from this)
     float actorOffset[3] = {};                          // (the actor's place off its model's)
     bool actorTurned = false;                           // (its direction another than the model's)
     int netId = 0;
@@ -506,11 +549,11 @@ S_CrCase RandomCrCase()
     const int count = P(0.1) ? I(60, 150) : I(10, 50);
     for (int i = 0; i < count; ++i) {
         S_CrOp op;
-        const int r = I(0, 99);
+        const int r = I(0, 109);
         op.kind = r < 30 ? CR_UPDATE : r < 45 ? CR_TICK : r < 48 ? CR_START : r < 50 ? CR_STOP : r < 52 ? CR_RESTART
                 : r < 58 ? CR_INPUT : r < 64 ? CR_CONTROLS : r < 68 ? CR_DRIVER : r < 74 ? CR_GETTERS : r < 76 ? CR_WRITE_PROPS
                 : r < 78 ? CR_READ_PROPS : r < 81 ? CR_RESTRICT : r < 83 ? CR_COPY : r < 84 ? CR_CREATOR : r < 88 ? CR_CAMERA
-                : r < 90 ? CR_FUEL : CR_VEHICLE;
+                : r < 90 ? CR_FUEL : r < 100 ? CR_SEAT : CR_VEHICLE;
         op.a = I(0, 100000);
         op.b = I(0, 100000);
         op.c = I(0, 100000);
@@ -524,6 +567,20 @@ S_CrCase RandomCrCase()
         }
         c.ops.push_back(op);
     }
+    // (Part 2: often a crew at once, living humans in the seats; after the late start when there is one.)
+    if (P(0.6)) {
+        const size_t at = c.started ? 0 : std::min(c.ops.size(), size_t(2));
+        for (int n = I(1, 4); n > 0; --n) {
+            S_CrOp op;
+            op.kind = CR_SEAT;
+            op.a = 0;
+            op.b = 4 * I(0, 1000) + 1;
+            op.c = 3;
+            op.d = I(0, 100000);
+            c.ops.insert(c.ops.begin() + std::ptrdiff_t(at), op);
+        }
+    }
+    c.script = P(0.3) ? I(0, 100000) : -1;
     return c;
 }
 
@@ -662,6 +719,231 @@ void OrigStartMission(uint8_t *b, bool server)
     }
 }
 
+// ---- the seats (part 2) ----
+int SeatCount()
+{
+    return g_side ? At<int>(g_vehicle[1], 0xFB0) : int(Car()->m_vehicle.m_seats.size());
+}
+// A seat's occupant read directly (null out of range).
+uint8_t *SeatOccupantAt(int seat)
+{
+    if (seat < 0 || seat >= SeatCount())
+        return nullptr;
+    return g_side ? At<uint8_t *>(At<uint8_t *>(g_vehicle[1], 0xFA8) + 0x40 * seat, 0x30)
+                  : reinterpret_cast<uint8_t *>(Car()->m_vehicle.m_seats[size_t(seat)].occupant);
+}
+// A world human that can sit: its frame neither an ancestor of the car's model nor of the scene's primary sector
+// (LeaveSeat links the occupant there): the world puts actors on any of its frames, the sector's included.
+bool Seatable(uint8_t *a)
+{
+    const I3D_frame *f = g_side ? At<I3D_frame *>(a, 0x20) : reinterpret_cast<C_Actor *>(a)->m_frame;
+    if (!f)
+        return false;
+    for (const I3D_frame *x = AsFrame(g_modelFrame[g_side]); x; x = x->m_parent)
+        if (x == f)
+            return false;
+    for (const I3D_frame *x = AsFrame(At<uint8_t *>(W().scene, 0x1F8)); x; x = x->m_parent)
+        if (x == f)
+            return false;
+    return true;
+}
+// The first seatable world human from `n` on (living ones only when asked), else null.
+uint8_t *SeatHuman(int n, bool living)
+{
+    const auto &humans = W().humans;
+    for (size_t k = 0; k < humans.size(); ++k) {
+        uint8_t *a = W().actors[size_t(humans[(size_t(n) + k) % humans.size()])].bytes;
+        const int health = g_side ? At<int>(a, 0xEC) : reinterpret_cast<C_Human *>(a)->m_stats[STAT_HEALTH];
+        if (Seatable(a) && (!living || health > 0))
+            return a;
+    }
+    return nullptr;
+}
+// The occupant of the first taken seat from `n` on, else null.
+uint8_t *SomeOccupant(int n)
+{
+    const int seats = SeatCount();
+    for (int k = 0; k < seats; ++k)
+        if (uint8_t *h = SeatOccupantAt((n + k) % seats))
+            return h;
+    return nullptr;
+}
+// For leaving: mostly a taken seat (the first from op.d on), else `seat`.
+int TakenSeatOr(const S_CrOp &op, int seat)
+{
+    const int seats = SeatCount();
+    if (op.c % 3 != 0)
+        for (int k = 0; k < seats; ++k)
+            if (SeatOccupantAt((op.d + k) % seats))
+                return (op.d + k) % seats;
+    return seat;
+}
+std::string RunSeatOp(const S_CrOp &op)
+{
+    const bool o = g_side != 0;
+    uint8_t *b = g_car[g_side];
+    C_Car *p = Car();
+    const int seats = SeatCount();
+    // A seat for the checked functions (one before and two past the seats now and then), or one of the seats.
+    // (The driver's seat more often: its own paths.)
+    const int checked0 = op.b % 4 == 0 ? op.b / 4 % (seats + 3) - 1 : op.b % 8 == 3 || !seats ? 0 : op.b / 4 % seats;
+    const int checked = checked0;
+    const int seat = seats ? op.b % seats : -1;
+    // Before a sit or an exit, now and then the car script's place set again (its OnUse jumps from where it is).
+    const int sub = op.a % 16;
+    std::string pre;
+    if (sub <= 7 && sub != 4 && sub != 5 && g_carScript[g_side] && op.d % 2) {
+        static const int ips[] = {-1, 3, 11, 13};
+        const int ip = ips[op.d / 2 % 4];
+        const bool running = op.d / 8 % 2 != 0;
+        if (o) {
+            Mut<int>(g_carScript[1], 0xD8) = ip;
+            Mut<uint8_t>(g_carScript[1], 0x104) = running;
+        } else {
+            reinterpret_cast<C_Script *>(g_carScript[0])->m_ip = ip;
+            reinterpret_cast<C_Script *>(g_carScript[0])->m_running = running;
+        }
+        pre = F("(script at %d running %d) ", ip, int(running));
+    }
+    switch (sub) {
+    case 0:
+    case 1:
+    case 2:
+    case 3: {
+        // An occupant: none, any human, a living one, or one already sitting.
+        uint8_t *h = nullptr;
+        switch (op.c % 8) {
+        case 0: break;
+        case 1: h = SeatHuman(op.d, false); break;
+        case 2: h = SomeOccupant(op.d) ? SomeOccupant(op.d) : SeatHuman(op.d, true); break;
+        default: h = SeatHuman(op.d, true); break;
+        }
+        // (Now and then the vehicle's bytes +0x2299..+0x229C the sit clears set first, as a saved game leaves them.)
+        if (op.d % 3 == 0) {
+            pre += "(bytes 2299 set) ";
+            for (uint32_t k = 0; k < 4; ++k)
+                Mut<uint8_t>(g_vehicle[g_side], (o ? 0x2299 : uint32_t(offsetof(C_Vehicle, m_unknown2299))) + k) = uint8_t(1 + k);
+        }
+        if (o)
+            OriginalAt<void(TC *)(void *, int, void *)>(O_CR_SET_OCCUPANT)(b, checked, h);
+        else
+            p->SetSeatOccupant(checked, reinterpret_cast<C_Actor *>(h));
+        if (h && SeatOccupantAt(checked) == h)
+            g_putOutside[g_side].erase(Ptr(h));
+        return pre + F("SetSeatOccupant %d ", checked) + NameOf(Ptr(h));
+    }
+    case 4:
+    case 5: {
+        const int checked = TakenSeatOr(op, checked0);
+        void *r = o ? OriginalAt<void *(TC *)(void *, int)>(O_CR_LEAVE_SEAT)(b, checked) : p->LeaveSeat(checked);
+        return F("LeaveSeat %d -> ", checked) + NameOf(Ptr(r));
+    }
+    case 6:
+    case 7: {
+        const int checked = TakenSeatOr(op, checked0);
+        uint8_t *h = SeatOccupantAt(checked);
+        const bool r = o ? OriginalAt<bool(TC *)(void *, int)>(O_CR_EXIT_SEAT)(b, checked) : p->ExitSeat(checked);
+        if (r)
+            g_putOutside[g_side].insert(Ptr(h));
+        return pre + F("ExitSeat %d -> %d", checked, int(r));
+    }
+    case 8: {
+        const bool blocked = op.c % 2 != 0;
+        // (Now and then blocked first, then the asked: an unblock that finds the flag.)
+        if (op.c % 4 == 2) {
+            if (o)
+                OriginalAt<bool(TC *)(void *, int, bool)>(O_CR_SET_BLOCKED)(b, checked, true);
+            else
+                p->SetSeatBlocked(checked, true);
+            pre = "(blocked first) ";
+        }
+        const bool r = o ? OriginalAt<bool(TC *)(void *, int, bool)>(O_CR_SET_BLOCKED)(b, checked, blocked)
+                         : p->SetSeatBlocked(checked, blocked);
+        std::string s = pre + F("SetSeatBlocked %d %d -> %d", checked, int(blocked), int(r));
+        // (IsSeatBlocked: the original's reads any index; only the seats asked.)
+        if (seat >= 0)
+            s += F(" blocked(%d) %d", seat, int(o ? OriginalAt<bool(TC *)(void *, int)>(O_CR_IS_BLOCKED)(b, seat) : p->IsSeatBlocked(seat)));
+        return s;
+    }
+    case 9: {
+        uint8_t *h = op.c % 4 == 0 ? nullptr : op.c % 4 == 1 ? HumanActor(op.d) : SomeOccupant(op.d);
+        const bool r = o ? OriginalAt<bool(TC *)(void *, void *)>(O_CR_PUT_OUTSIDE)(b, h) : p->PutOutside(reinterpret_cast<C_Actor *>(h));
+        if (r)
+            g_putOutside[g_side].insert(Ptr(h));
+        return "PutOutside " + NameOf(Ptr(h)) + F(" -> %d", int(r));
+    }
+    case 10: {
+        S_vector4 pos = {-7.0f, -7.0f, -7.0f, -7.0f}, dir = pos;
+        const bool r = o ? OriginalAt<bool(TC *)(void *, int, S_vector4 *, S_vector4 *)>(O_CR_SEAT_ENTRY)(b, checked, &pos, &dir)
+                         : p->GetSeatEntry(checked, &pos, &dir);
+        // (The w of both: the original's are stack words.)
+        return F("GetSeatEntry %d -> %d ", checked, int(r)) + V3(&pos.x) + " " + V3(&dir.x);
+    }
+    case 11:
+    case 12: {
+        uint8_t *h = op.c % 3 == 0 ? nullptr : op.c % 3 == 1 ? HumanActor(op.d) : SomeOccupant(op.d);
+        const uint32_t occupant = o ? Ptr(OriginalAt<void *(TC *)(void *, int)>(O_CR_GET_OCCUPANT)(b, checked)) : Ptr(p->GetSeatOccupant(checked));
+        const int found = o ? OriginalAt<int(TC *)(void *, void *)>(O_CR_FIND_SEAT)(b, h) : p->FindSeat(reinterpret_cast<C_Actor *>(h));
+        const uint32_t flags = o ? OriginalAt<uint32_t(TC *)(void *, int)>(O_CR_SEAT_FLAGS)(b, checked) : p->GetSeatFlags(checked);
+        const int text = o ? OriginalAt<int(TC *)(void *, int)>(O_CR_SEAT_TEXT)(b, checked) : p->GetSeatText(checked);
+        const bool fpo = o ? OriginalAt<bool(TC *)(void *, int)>(O_CR_FIRST_PERSON_ONLY)(b, checked) : p->IsSeatFirstPersonOnly(checked);
+        std::string s = F("SeatGetters %d occupant ", checked) + NameOf(occupant) + " find " + NameOf(Ptr(h)) +
+                        F(" %d flags %x text %d first person only %d", found, flags, text, int(fpo));
+        // The camera (not for an empty passenger seat without a weapon, shown: the original reads its occupant's frame).
+        const bool weapon = checked >= 0 && checked < 10 &&
+                            (o ? OriginalAt<bool(TC *)(void *, int)>(O_CR_HAS_SW)(b, checked) : p->HasSeatWeapon(checked));
+        if (checked < 0 || checked >= seats || checked == 0 || weapon || (flags & SEAT_FLAG_HIDDEN) || occupant) {
+            const uint32_t camera = o ? Ptr(OriginalAt<void *(TC *)(void *, int)>(O_CR_SEAT_CAMERA)(b, checked)) : Ptr(p->GetSeatCamera(checked));
+            s += " camera " + NameOf(camera);
+        }
+        return s;
+    }
+    case 13:
+    case 14: {
+        const int w = op.b % 10;
+        std::string s = F("SeatWeapon %d has %d rounds %d", w,
+                          int(o ? OriginalAt<bool(TC *)(void *, int)>(O_CR_HAS_SW)(b, w) : p->HasSeatWeapon(w)),
+                          o ? OriginalAt<int(TC *)(void *, int)>(O_CR_SW_ROUNDS)(b, w) : p->GetSeatWeaponRounds(w));
+        S_vector aim(-7.0f, -7.0f, -7.0f), origin = aim;
+        if (o) {
+            OriginalAt<void *(TC *)(void *, S_vector *, int)>(O_CR_SW_AIM)(b, &aim, w);
+            OriginalAt<void *(TC *)(void *, S_vector *, int)>(O_CR_SW_ORIGIN)(b, &origin, w);
+        } else {
+            aim = p->GetSeatWeaponAim(w);
+            origin = p->GetSeatWeaponOrigin(w);
+        }
+        s += " aim " + V3(&aim) + " origin " + V3(&origin);
+        s += " ac " + Fl(o ? OriginalAt<float(TC *)(void *, int)>(O_CR_SW_AC)(b, w) : p->UnknownAC(w));
+        s += F(" text %d def ", o ? OriginalAt<int(TC *)(void *, int)>(O_CR_SW_TEXT)(b, w) : p->GetSeatWeaponText(w)) +
+             NameOf(o ? Ptr(OriginalAt<void *(TC *)(void *, int)>(O_CR_SW_DEF)(b, w)) : Ptr(p->GetSeatWeaponDef(w)));
+        float limits[4] = {-7.0f, -7.0f, -7.0f, -7.0f};
+        if (o)
+            OriginalAt<void(TC *)(void *, int, float *, float *, float *, float *)>(O_CR_SW_LIMITS)(b, w, &limits[0], &limits[1], &limits[2], &limits[3]);
+        else
+            p->GetSeatWeaponLimits(w, &limits[0], &limits[1], &limits[2], &limits[3]);
+        s += " limits " + VN(limits, 4);
+        float pos[3] = {float(op.c % 7) - 3.0f, float(op.c / 7 % 5), float(op.d % 9) - 4.0f};
+        s += F(" can aim %d", int(o ? OriginalAt<bool(TC *)(void *, int, float *)>(O_CR_SW_CAN_AIM)(b, w, pos) : p->CanSeatWeaponAim(w, pos)));
+        int x[3] = {-7, -7, -7};
+        const bool c8 = o ? OriginalAt<bool(TC *)(void *, int, int *, int *, int *)>(O_CR_SW_C8)(b, w, &x[0], &x[1], &x[2])
+                          : p->UnknownC8(w, &x[0], &x[1], &x[2]);
+        return s + F(" c8 %d %d %d %d", int(c8), x[0], x[1], x[2]);
+    }
+    default: {
+        const int w = op.b % 10;
+        float axes[64] = {}, buttons[64] = {};
+        axes[0] = float(op.c % 5) * 0.25f;
+        axes[1] = float(op.d % 5) * 0.25f;
+        buttons[0] = float(op.c / 5 % 2);
+        if (o)
+            OriginalAt<void(TC *)(void *, int, float *, float *)>(O_CR_SW_CONTROLS)(b, w, axes, buttons);
+        else
+            p->ApplySeatControls(w, axes, buttons);
+        return F("ApplySeatControls %d", w);
+    }
+    }
+}
+
 std::string RunCrOp(const S_CrCase &c, const S_CrOp &op, int index)
 {
     const bool o = g_side != 0;
@@ -672,6 +954,18 @@ std::string RunCrOp(const S_CrCase &c, const S_CrOp &op, int index)
     case CR_TICK: {
         const int t = FRAME_TIMES[op.a % 10];
         AdvanceTime(t);
+        // (Part 2: now and then an engine sound of group 2 switched on at a volume first, for the engine noise's sound
+        // request; the vehicle's own updates seldom leave one on.)
+        std::string poke;
+        if (op.c % 4 == 0) {
+            const int slot = op.d % 16 == 15 ? 3 : 4 + op.d % 16;
+            uint8_t *s = Mut<uint8_t *>(g_vehicle[g_side], o ? 0xC48 + 4 * uint32_t(slot) : uint32_t(offsetof(C_Vehicle, m_sounds2) + 4 * size_t(slot)));
+            if (s) {
+                AsFrame(s)->m_frameFlags |= 1u;
+                Mut<float>(s, 0x16C) = float(op.d / 16 % 4) * 0.25f;
+                poke = F(" (sound %d on)", slot);
+            }
+        }
         if (op.kind == CR_UPDATE) {
             if (o)
                 OriginalAt<T_CrInt>(O_CR_UPDATE)(b, t);
@@ -682,7 +976,7 @@ std::string RunCrOp(const S_CrCase &c, const S_CrOp &op, int index)
         } else {
             p->Tick(t);
         }
-        return F("%s %d", CR_KIND_NAMES[op.kind], t);
+        return F("%s %d", CR_KIND_NAMES[op.kind], t) + poke;
     }
     case CR_START:
     case CR_STOP:
@@ -825,6 +1119,8 @@ std::string RunCrOp(const S_CrCase &c, const S_CrOp &op, int index)
         Mut<float>(g_vehicle[g_side], o ? 0xF5C : uint32_t(offsetof(C_Vehicle, m_fuel))) = f;
         return "Fuel " + Fl(f);
     }
+    case CR_SEAT:
+        return RunSeatOp(op);
     case CR_CREATOR: {
         // The creator: a car made, the list of cars, its name, the car destroyed.
         using T_Create = void *(TC *)(void *);
@@ -1053,6 +1349,37 @@ void RunCrCase(const S_CrCase &c)
             g_modelFile = c.fileDir == 2 ? std::string() : Lower(base);
         }
         g_wreckLoads = c.wreckLoads;
+        // (Part 2: a script on the car's frame now and then, for the seats' OnUse: its handlers and where it is.)
+        g_carScript[side] = nullptr;
+        g_putOutside[side].clear();
+        AsFrame(model)->m_data = nullptr;
+        if (c.script >= 0) {
+            uint8_t *sc = Block(std::max(sizeof(C_Script), size_t(0x110)));
+            Name(sc, "car script");
+            const int onDeath = c.script % 3 == 0 ? -1 : 11, onUse = c.script / 3 % 4 == 0 ? -1 : 7,
+                      onAlarm = c.script / 12 % 3 == 0 ? -1 : 13;
+            static const int ips[] = {-1, 3, 11, 13};
+            const int ip = ips[c.script / 36 % 4];
+            const bool running = c.script / 144 % 2 != 0;
+            if (side) {
+                Mut<int>(sc, 0xD8) = ip;
+                Mut<int>(sc, 0xDC) = onDeath;
+                Mut<int>(sc, 0xE0) = onUse;
+                Mut<int>(sc, 0xE8) = onAlarm;
+                Mut<uint8_t>(sc, 0x104) = running;
+            } else {
+                C_Script *s = reinterpret_cast<C_Script *>(sc);
+                s->m_ip = ip;
+                s->m_onDeath = onDeath;
+                s->m_onUse = onUse;
+                s->m_onAlarm = onAlarm;
+                s->m_running = running;
+            }
+            S_FrameData *data = reinterpret_cast<S_FrameData *>(Block(0x20));
+            data->script = reinterpret_cast<C_Script *>(sc);
+            AsFrame(model)->m_data = data;
+            g_carScript[side] = sc;
+        }
         const I3D_frame *mf = AsFrame(model);
         const S_vector4 pos = {mf->m_worldMatrix.m[3][0] + c.actorOffset[0], mf->m_worldMatrix.m[3][1] + c.actorOffset[1],
                                mf->m_worldMatrix.m[3][2] + c.actorOffset[2], 0.0f};
@@ -1273,6 +1600,7 @@ LONG WINAPI CrStack(EXCEPTION_POINTERS *e)
         else if (w >= base + 0x1000 && w < base + 0x400000)
             std::printf("  stack +%03x %08x (linked %08x)\n", k * 4, w, unsigned(w - base + 0x20000000));
     }
+    std::fflush(stdout);
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
@@ -1320,6 +1648,9 @@ void SetUpCr()
         Mut<uint32_t>(reinterpret_cast<void *>(a[0]), 0x16C) = a[1];
         return 0u;
     };
+    // (Part 2.) The local player: by turns (the default); no one for null, without a turn: the original's
+    // SetSeatOccupant asks for an empty seat (it would read through null), the port's Fix doesn't (Calls() drops it).
+    g_answers["C_Human::IsLocalPlayer"] = [](const std::vector<uint32_t> &a) { return a[0] ? NextFake() & 1 : 0u; };
     // The points' distances from the segment ahead (MarkAhead): about its 4 (2 m), by turns.
     g_answers["SegmentDistance2"] = [](const std::vector<uint32_t> &) {
         static const float values[] = {0.0f, 1.0f, 3.99f, 4.0f, 4.01f, 5.0f, 5.99f, 6.0f, 6.01f, 10.0f};
