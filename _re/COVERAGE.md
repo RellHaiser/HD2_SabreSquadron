@@ -7759,3 +7759,38 @@ came from. From this part on the network code is compared with the original exec
 - **No port bug found.**
 - **Open:** the wreck's model shown and the car restored from it (car_mission.cpp ShowWreck, RestoreModel's wreck
   branch) run only from the network's wreck message and the saved game: part 4.
+
+## Car part 4a (the car's messages, network state handlers and saved game, `car_net.cpp`, `car_save.cpp`, 2026-12-02)
+
+- **The build:** part 1's (`script/build_cr.bat`, `script/cr_diff.cpp`, suite `car.orig`), with three operations: a
+  message (the original's OnMessage 0x004db360 and Unknown20 0x004db760, as the single player, a server or a client;
+  every kind), the state handlers (CarNetReadState with a net object of the test's, CarNetWriteState, a joining client's
+  WriteState, SendFuel) and the saved game (SaveGame, its bytes compared; then now and then the fields it saves set
+  otherwise and LoadGame of those bytes, whole, cut between chunks, or after an unknown chunk). The net objects' inline
+  accessors are now the original's fields (they were unexpected before); the car has an item store of the test's (the
+  original's C_Actor::Init, which makes it, is the test's).
+- **The messages' bits:** the bitstream's ReadBits, ReadQuantized and ReadDirection3D answer from a sequence of the
+  operation's: the kind first, then values by width (a health of 0 often, the store's end, floats from a table). The
+  message's part, wheel, explosive or hurt human is one the car or the world has; an impulse's pusher is the car itself
+  or none; CarNetReadState's wheels are the car's and its gear reverse to second.
+- **Harness gaps closed:** the test world's humans' movement blocks are 0x1000 bytes (ShowDestroyed darkens the crew's
+  lighting at the original's +0xDA8; the 0x100 blocks were overrun); the charge item's model is loaded once a case
+  (C_ItemDef::GetModel loads it at its first call: the original's LoadGame asks twice, the port once), and LoadGame's
+  item definition is the original's table entry (inline) against the port's GetItemDef: left out; the crew's lighting is
+  shown.
+- **Not given (the original crashes or reads garbage where the port has a Fix):** a message's index past the car's
+  parts or wheels (CarNetReadState's newly labelled Fix too), a pusher that is not a car (TakePush, Fix now labelled),
+  the wreck shown without the wreck's model, a vehicle block cut inside, a seat weapon that could not be set up in a
+  save, the join state with items in the store.
+- **Original bug found:** WriteStore reads the item store's slots as an array of pointers to them: it takes a slot's
+  first word for the slot (a crash or garbage once a car's store holds items). The port writes the items; its Fix
+  comment is new (car_net.cpp).
+- **The tests:** 1,500 cases (the default seed and seeds 1, 2, 4, 6, 8). **Coverage:** car_net.cpp 239 of 377,
+  car_save.cpp 83 of 83 (before: 0, 0); car_parts.cpp 241 of 246, car_hits.cpp 307 of 331, car_callbacks.cpp 226 of
+  247, car_mission.cpp 188 of 235 (the wreck shown now). Not reached: part 4b's (ReadMessages, ReadState,
+  UpdateNetwork, the network sides of the others).
+  **Mutants:** 292 of 372 building killed (253 at first, 39 more after the additions at 1,500 cases); the rest in
+  `mutate_cr4a.py` (21 part 4b's, 6 the store's items, 17 normalisation, 20 equivalent, 6 ties, 10 not given).
+- **Open (part 4b):** the network roles with their net objects: StartMission's net object and quantisations,
+  UpdateNetwork, ReadMessages (the seat weapons' messages), ReadState, the network sides of Update, the callbacks and
+  OnCollision.

@@ -521,7 +521,8 @@ void BuildActors(int side)
         case ACTOR_HUMAN: {
             static const int healths[] = {0, 1, 50, 100, 100, -5};
             const int health = healths[WI(0, 5)], role = WI(0, 6);
-            act.movement = Block(0x100);
+            // (0x1000: the car test's ShowDestroyed darkens the crew's lighting, the original's movement +0xDA8.)
+            act.movement = Block(0x1000);
             Name(act.movement, "movement of " + act.name);
             uint8_t *body = w.frames[WI(0, frameCount - 1)].bytes;
             // Half the time a dummy's own frame: its centre, strictly inside its box (HUMAN_KillAllInBox).

@@ -217,6 +217,7 @@ void C_Car::TakePush(int id, const S_vector4 &point)    // 0x004d3d10
     if (!other)
         return;
     GetGame()->Print("car do collision");
+    // Fix: only a car's push (the original reads any actor as a car; only cars send them).
     if (other->GetType() != ACTOR_CAR)
         return;
     const C_Vehicle &pusher = static_cast<C_Car *>(other)->m_vehicle;

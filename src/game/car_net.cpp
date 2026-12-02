@@ -356,6 +356,8 @@ void C_Car::WriteStore(C_BitStream *msg)                // 0x004de150
 {
     C_ItemContainer *store = GetContainer(0);
     for (int i = 0; i < store->GetUsedSlotCount(); ++i) {
+        // Fix: the slots' items (the original takes GetSlots' array of slots for an array of pointers to them: it
+        // reads a slot's first word as the slot, a crash or garbage once the store holds items).
         for (const C_Item *item : store->GetSlots()[i]) {
             msg->WriteBits(static_cast<uint32_t>(item->GetUid()), 16);
             msg->WriteBits(static_cast<uint32_t>(item->GetTypeId()), 8);
@@ -537,6 +539,7 @@ void __fastcall CarNetReadState(void *context, C_BitStream *stream)   // 0x004d0
     const int bits = CountBits(static_cast<float>(vehicle.m_wheelCount));
     for (const uint32_t flag : {static_cast<uint32_t>(WHEEL_SLIDING), static_cast<uint32_t>(WHEEL_LOCKED)}) {
         for (uint32_t i = stream->ReadBits(bits); i != static_cast<uint32_t>(vehicle.m_wheelCount); i = stream->ReadBits(bits)) {
+            // Fix: an index past the wheels is passed over (the original indexes by the sender's number).
             S_VehicleWheel *wheel = i < static_cast<uint32_t>(vehicle.m_wheelCount) ? vehicle.m_wheels[i] : nullptr;
             if (apply && wheel)
                 wheel->flags |= flag;
