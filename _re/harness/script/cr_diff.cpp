@@ -21,6 +21,7 @@
 #include "game/game_texts.h"
 #include "game/perf_timer.h"
 #include "game/seat_weapon.h"
+#include "game/shots.h"
 #include "net/bitstream.h"
 #include "net/net_game.h"
 #include "net/net_object.h"
@@ -301,6 +302,14 @@ constexpr uint32_t O_CR_IS_BLOCKED = 0x004d93c0, O_CR_SET_BLOCKED = 0x004d93e0, 
                    O_CR_SW_AC = 0x004da190, O_CR_SW_TEXT = 0x004da1b0, O_CR_SW_DEF = 0x004da1d0, O_CR_SW_LIMITS = 0x004da1f0,
                    O_CR_SW_CAN_AIM = 0x004da240, O_CR_SW_C8 = 0x004da270, O_CR_FIRST_PERSON_ONLY = 0x004da2a0,
                    O_CR_PUT_OUTSIDE = 0x004da2f0, O_CR_SEAT_ENTRY = 0x004da420;
+// The hits, the damage parts, the wreck and the charges (part 3).
+constexpr uint32_t O_CR_HIT = 0x004dba10, O_CR_HIT_MATERIAL = 0x004dbed0, O_CR_MATERIAL_ID = 0x004dbee0, O_CR_WRECK = 0x004dbf00,
+                   O_CR_PLACE_CHARGE = 0x004dead0, O_CR_UPDATE_CHARGE = 0x004dec10, O_CR_RAY_TEST = 0x004dec60,
+                   O_CR_LOCAL_ABOARD = 0x004dea90, O_CR_ENEMY_ABOARD = 0x004dde20, O_CR_CAN_ENTER = 0x004ddd10,
+                   O_CR_CREW_SIDE = 0x004ddee0, O_CR_TYRE_HIT = 0x004d3b70, O_CR_ON_COLLISION = 0x004d3ef0, O_CR_BLAST = 0x004dc580,
+                   O_CP_WRECK_EFFECTS = 0x004e2000, O_CP_PART_EFFECT = 0x004e1f70, O_BLAST_ACTORS = 0x0089b4cc,
+                   O_MATERIALS = 0x0097b9b4, O_ALIGNED_MALLOC = 0x007e53c2, O_CP_EXPLOSIVE_ALLOC = 0x004e0b79;
+constexpr uint32_t CAR_PARTS = 0x24E0;
 constexpr uint32_t O_G_CARS = 0x0089bd34, O_CAR_CREATOR = 0x0089bd44, O_CAR_CREATOR_VTABLE = 0x00810758, O_MP_SETTINGS = 0x008aea30, O_NET_GAME = 0x0097d070,
                    O_LOCAL_PLAYER_SLOT = 0x00982104;
 constexpr uint32_t CAR_BYTES = 0x25C0, CAR_VEHICLE = 0x90;
@@ -312,6 +321,102 @@ std::set<uint32_t> g_putOutside[2];                     // (humans put outside s
 C_Car *Car() { return reinterpret_cast<C_Car *>(g_car[g_side]); }
 // The car's field `off` (the original's) or the port's member.
 #define CR_FIELD(off, member) (g_side ? static_cast<void *>(g_car[1] + (off)) : static_cast<void *>(&Car()->member))
+
+std::string PoolVisuals();
+
+// ---- the damage models (part 3): the shipped "DM<model>" listings (run_suites' dm4ds beside cars4ds) ----
+std::vector<S_VhModel> g_dmModels;
+std::vector<uint8_t *> g_dmFrames[2];                   // (the case's damage model's frames, the listing's order)
+bool g_dmNoMatid;                                       // (the case's: every third zone without "matid")
+// The listing of a damage model's file ("dm<file>", lower case, now and then under a directory), or null.
+const S_VhModel *DmModel(const std::string &file)
+{
+    std::string stem = file.substr(2);
+    const size_t slash = stem.find_last_of("\\/");
+    if (slash != std::string::npos)
+        stem = stem.substr(slash + 1);
+    stem = "dm" + stem.substr(0, stem.find('.'));
+    for (const S_VhModel &m : g_dmModels)
+        if (Lower(m.file.substr(0, m.file.find('.'))) == stem)
+            return &m;
+    return nullptr;
+}
+// The listing's frames under the model the cache opens into (named "dm.<name>", their short names the listing's;
+// visuals and dummies, their places, scales and user properties) and its list of model frames (+0x120, the count +0x128).
+void BuildDmModel(uint8_t *model, const S_VhModel &m)
+{
+    std::vector<uint8_t *> &made = g_dmFrames[g_side];
+    made.clear();
+    for (const S_VhFrame &f : m.frames) {
+        uint8_t *parent = f.parent > 0 && size_t(f.parent) <= made.size() ? made[size_t(f.parent - 1)] : model;
+        uint8_t *x = LooseFrame(f.type == 1 ? FRAME_VISUAL : FRAME_DUMMY, "dm." + f.name);
+        I3D_frame *fx = AsFrame(x);
+        fx->m_nameOffset = 3;
+        fx->m_ownerModel = AsFrame(model);
+        LinkLast(fx, AsFrame(parent));
+        std::string props = f.props;
+        const size_t matid = props.find("matid");
+        if (g_dmNoMatid && made.size() % 3 == 0 && Upper(f.name).compare(0, 6, "D_ZONE") == 0 && matid != std::string::npos)
+            props[matid + 1] = 'X';
+        if (!props.empty())
+            fx->m_userProps = Text(props);
+        SetLocal(x, f.local, f.scale);
+        made.push_back(x);
+    }
+    uint8_t **list = reinterpret_cast<uint8_t **>(Block(4 * std::max<size_t>(made.size(), 1)));
+    std::copy(made.begin(), made.end(), list);
+    Mut<uint8_t **>(model, 0x120) = list;
+    Mut<int>(model, 0x128) = int(made.size());
+}
+// The original's damage parts' explosive records (S_CarParts::Gather's _aligned_malloc, 0x004e0b79): its own allocation,
+// all bytes 0xFF, so the effect handle it leaves unset is -1 as the port's Fix sets it (the rest Gather sets).
+extern "C" void *__cdecl CrExplosiveAlloc(size_t size, size_t align)
+{
+    void *p = OriginalAt<void *(__cdecl *)(size_t, size_t)>(O_ALIGNED_MALLOC)(size, align);
+    if (p)
+        std::memset(p, 0xFF, size);
+    return p;
+}
+// The materials (g_materials, both sides' the same bytes): 128 records, absorptions 20..180, and a record before the
+// first (absorbing 0) for a zone without "matid" (-1: the original reads it, the port's Fix takes 0).
+void SetUpMaterials()
+{
+    constexpr int COUNT = 128;
+    static S_MaterialDef materials[COUNT + 1];
+    std::memset(materials, 0, sizeof materials);
+    for (int k = 0; k < COUNT; ++k) {
+        materials[k + 1].absorption = uint32_t((k % 9 + 1) * 20);
+        materials[k + 1].penetrationCost = uint32_t(k % 5 * 50);
+    }
+    g_materials = materials + 1;
+    g_materialCount = COUNT;
+    *OriginalAt<S_MaterialDef **>(O_MATERIALS) = materials + 1;
+    *OriginalAt<uint32_t *>(O_MATERIALS + 4) = COUNT;
+}
+void __stdcall FakeSetPosRot(I3D_frame *f, const S_vector &pos, const S_quat &rot)
+{
+    g_log[g_side].push_back("I3D_frame::SetPosRot(" + NameOf(Ptr(f)) + ", " + VN(&pos, 3) + ", " + VN(&rot, 4) + ")");
+    f->SetPosInline(pos);
+    f->SetRot(rot);
+}
+// The car's place, and a place about it (n: within 3 m in x and z, -0.5..2.5 m in y, a tenth's steps) and a direction.
+S_vector CarPlace()
+{
+    const I3D_frame *mf = AsFrame(g_modelFrame[g_side]);
+    return S_vector(mf->m_worldMatrix.m[3][0], mf->m_worldMatrix.m[3][1], mf->m_worldMatrix.m[3][2]);
+}
+S_vector HitPlace(int n)
+{
+    const S_vector c = CarPlace();
+    return S_vector(c.x + float(n % 61 - 30) * 0.1f, c.y + float(n / 61 % 31 - 5) * 0.1f, c.z + float(n / 1891 % 61 - 30) * 0.1f);
+}
+S_vector HitDir(int n)
+{
+    static const S_vector dirs[] = {S_vector(1, 0, 0),       S_vector(-1, 0, 0),     S_vector(0, 0, 1),
+                                    S_vector(0, 0, -1),      S_vector(0, -1, 0),     S_vector(0.6f, -0.8f, 0),
+                                    S_vector(0, 0.6f, 0.8f), S_vector(-0.48f, -0.6f, 0.64f)};
+    return dirs[n % 8];
+}
 
 // ---- the compared state ----
 // The calls made since the last time, taken off the log, sound requests' position w masked. (Not
@@ -362,6 +467,20 @@ std::vector<std::string> CarState()
                           F(" hp %d material %d", g_side ? At<int>(z, 4) : pz->hp, g_side ? At<int>(z, 8) : pz->material));
         }
     }
+    // (Part 3.) The damage parts' explosive records (pointers to 0x14 bytes: the frame, the fuse, the effect's handle, the
+    // effect, started).
+    {
+        const uint8_t *v = o ? o + 0x24E0 + 0x24 : nullptr;
+        const size_t count = g_side ? OrigCount(v, 4) : p->m_parts.explosives.size();
+        std::string s = F("explosives %d:", int(count));
+        for (size_t k = 0; k < count && k < 64; ++k) {
+            const uint8_t *e = g_side ? reinterpret_cast<const uint8_t *>(reinterpret_cast<const uint32_t *>(At<uint32_t>(v, 4))[k])
+                                      : reinterpret_cast<const uint8_t *>(p->m_parts.explosives[k]);
+            s += " [" + NameOf(At<uint32_t>(e, 0)) + F(" %d %d %d %d]", At<int>(e, 4), At<int>(e, 8), At<int>(e, 12), At<int>(e, 16));
+        }
+        out.push_back(s);
+    }
+    out.push_back(PoolVisuals());
     // The marks (the original's: pointers to 4-byte records, the point's index +0, flagged +2).
     {
         const uint8_t *v = o ? o + 0x2598 : nullptr;
@@ -476,10 +595,10 @@ std::vector<std::string> CarState()
 
 // ---- the case ----
 enum { CR_UPDATE, CR_TICK, CR_START, CR_STOP, CR_RESTART, CR_INPUT, CR_CONTROLS, CR_DRIVER, CR_GETTERS, CR_WRITE_PROPS,
-       CR_READ_PROPS, CR_RESTRICT, CR_VEHICLE, CR_COPY, CR_CREATOR, CR_CAMERA, CR_FUEL, CR_SEAT, CR_KINDS };
+       CR_READ_PROPS, CR_RESTRICT, CR_VEHICLE, CR_COPY, CR_CREATOR, CR_CAMERA, CR_FUEL, CR_SEAT, CR_HIT, CR_CALLBACK, CR_EMITTER, CR_KINDS };
 const char *const CR_KIND_NAMES[] = {"Update", "Tick", "StartMission", "StopMission", "RestartMission", "SetInput", "ApplyControls",
                                      "Driver", "Getters", "WriteProperties", "ReadProperties", "Restrict", "Vehicle",
-                                     "CopyFrom", "Creator", "Camera", "Fuel", "Seat"};
+                                     "CopyFrom", "Creator", "Camera", "Fuel", "Seat", "Hit", "Callback", "Emitters"};
 // The vehicle's own operations run on the car's (vh_diff's).
 const int VEHICLE_OPS[] = {OP_GEAR, OP_THROTTLE, OP_BRAKE, OP_STEER, OP_HANDBRAKE, OP_ENGINE, OP_FUEL, OP_IMPULSE, OP_FORCE,
                            OP_FIELDS, OP_DOOR, OP_LIGHTS, OP_APPLY_PARAMS};
@@ -500,6 +619,9 @@ struct S_CrCase {
     int driver = -1;                                    // (>= 0: a living human of the world the driver from the start)
     int camera = 0;                                     // (the camera placed at the start: PlaceCamera(camera, camera / 13))
     int script = -1;                                    // (>= 0: a script on the car's frame, its handlers from this)
+    int blast = -1;                                     // (>= 0: the blast's actors, g_blastActors, from this)
+    bool realPool = false;                              // (the emitter pool InitCarEffects' own, not vh_diff's)
+    bool dmNoMatid = false;                             // (every third damage zone without "matid")
     float actorOffset[3] = {};                          // (the actor's place off its model's)
     bool actorTurned = false;                           // (its direction another than the model's)
     int netId = 0;
@@ -549,11 +671,12 @@ S_CrCase RandomCrCase()
     const int count = P(0.1) ? I(60, 150) : I(10, 50);
     for (int i = 0; i < count; ++i) {
         S_CrOp op;
-        const int r = I(0, 109);
+        const int r = I(0, 133);
         op.kind = r < 30 ? CR_UPDATE : r < 45 ? CR_TICK : r < 48 ? CR_START : r < 50 ? CR_STOP : r < 52 ? CR_RESTART
                 : r < 58 ? CR_INPUT : r < 64 ? CR_CONTROLS : r < 68 ? CR_DRIVER : r < 74 ? CR_GETTERS : r < 76 ? CR_WRITE_PROPS
                 : r < 78 ? CR_READ_PROPS : r < 81 ? CR_RESTRICT : r < 83 ? CR_COPY : r < 84 ? CR_CREATOR : r < 88 ? CR_CAMERA
-                : r < 90 ? CR_FUEL : r < 100 ? CR_SEAT : CR_VEHICLE;
+                : r < 90 ? CR_FUEL : r < 100 ? CR_SEAT : r < 112 ? CR_HIT
+                : r < 120 ? CR_CALLBACK : r < 124 ? CR_EMITTER : CR_VEHICLE;
         op.a = I(0, 100000);
         op.b = I(0, 100000);
         op.c = I(0, 100000);
@@ -581,6 +704,9 @@ S_CrCase RandomCrCase()
         }
     }
     c.script = P(0.3) ? I(0, 100000) : -1;
+    c.blast = P(0.5) ? I(0, 100000) : -1;
+    c.realPool = P(0.5);
+    c.dmNoMatid = P(0.3);
     return c;
 }
 
@@ -944,6 +1070,551 @@ std::string RunSeatOp(const S_CrOp &op)
     }
 }
 
+// The hit operation (part 3), by op.a % 20: C_Car::Hit (0..5 and 19: bullets most, explosions, projectiles,
+// script kills, thrown objects, melee; 1 .. 30000; at a place about the car along a direction; by no one, a world human,
+// a living one or an occupant), the hit material, a frame's material id, the wreck (told or not), a charge placed
+// (now and then without an item or a human), its fuse run down, the ray test, the crew's queries (12, 18), a tyre's hit, a
+// contact (with a world human or the car itself), the blast, the wreck's effects and an explosive part's.
+std::string RunHitOp(const S_CrOp &op)
+{
+    const bool o = g_side != 0;
+    uint8_t *b = g_car[g_side];
+    C_Car *p = Car();
+    uint8_t *parts = o ? b + CAR_PARTS : reinterpret_cast<uint8_t *>(&p->m_parts);
+    const S_vector pos = HitPlace(op.b), dir = HitDir(op.b / 7);
+    uint8_t *attacker = op.d % 5 == 0   ? nullptr
+                        : op.d % 5 == 3 ? LivingHuman(op.d / 5)
+                        : op.d % 5 == 4 ? SomeOccupant(op.d / 5)
+                                        : HumanActor(op.d / 5);
+    const std::string at = " " + VN(&pos, 3) + " " + VN(&dir, 3) + " " + NameOf(Ptr(attacker));
+    switch (op.a % 20) {
+    case 6: {
+        const int m = o ? OriginalAt<int(TC *)(void *, const S_vector *, const S_vector *)>(O_CR_HIT_MATERIAL)(b, &pos, &dir)
+                        : p->GetHitMaterial(pos, dir);
+        return F("GetHitMaterial -> %d", m) + at;
+    }
+    case 7: {
+        const std::vector<uint8_t *> &dm = g_dmFrames[g_side], &model = g_modelFrames[g_side];
+        const size_t n = size_t(op.c) % (dm.size() + model.size() + 1);
+        uint8_t *frame = n < dm.size() ? dm[n] : n < dm.size() + model.size() ? model[n - dm.size()] : nullptr;
+        const int m = o ? OriginalAt<int(TC *)(void *, void *)>(O_CR_MATERIAL_ID)(b, frame) : p->GetMaterialId(AsFrame(frame));
+        return "GetMaterialId " + NameOf(Ptr(frame)) + F(" -> %d", m);
+    }
+    case 8: {
+        const bool told = op.c % 2 != 0;
+        // (Now and then the lights set first: the wreck's ShutDown clears them.)
+        std::string lights;
+        if (op.c / 2 % 3 == 0) {
+            const uint32_t bits = uint32_t(op.d) * 2654435761u & 0x3FFFFFFFu;
+            Mut<uint32_t>(g_vehicle[g_side], o ? 0x5B0u : uint32_t(offsetof(C_Vehicle, m_unknown5B0))) = bits;
+            lights = F(" (lights %x)", bits);
+        }
+        if (o)
+            OriginalAt<void(TC *)(void *, bool)>(O_CR_WRECK)(b, told);
+        else
+            p->Wreck(told);
+        return F("Wreck %d", int(told)) + lights;
+    }
+    case 9: {
+        // (An item of the test's: its definition +0x04, its id +0x10; the definition's model a visual of its own.)
+        uint8_t *item = nullptr;
+        if (op.c % 7) {
+            item = Block(0x40);
+            uint8_t *def = Block(0x40);
+            Name(item, "charge item");
+            Name(def, "charge def");
+            Mut<uint8_t *>(item, 4) = def;
+            Mut<int>(item, 0x10) = op.c % 1000;
+        }
+        uint8_t *human = op.d % 6 == 0 ? nullptr : attacker ? attacker : LivingHuman(op.d);
+        const S_vector4 at4 = {pos.x, pos.y, pos.z, 0.0f}, normal = {dir.x, dir.y, dir.z, 0.0f};
+        const bool r = o ? OriginalAt<bool(TC *)(void *, void *, void *, const S_vector4 *, const S_vector4 *)>(O_CR_PLACE_CHARGE)(
+                               b, item, human, &at4, &normal)
+                         : p->PlaceCharge(reinterpret_cast<C_Item *>(item), reinterpret_cast<C_Human *>(human), at4, normal);
+        return "PlaceCharge " + NameOf(Ptr(item)) + " " + NameOf(Ptr(human)) + at + F(" -> %d", int(r));
+    }
+    case 10: {
+        static const int times[] = {0, 1, 100, 5000, 14999, 15000, 20000};
+        const int t = times[op.c % 7];
+        if (o)
+            OriginalAt<void(TC *)(void *, int)>(O_CR_UPDATE_CHARGE)(b, t);
+        else
+            p->UpdateCharge(t);
+        return F("UpdateCharge %d", t);
+    }
+    case 11: {
+        const S_vector4 from = {pos.x, pos.y, pos.z, 0.0f};
+        S_vector4 hit = {}, normal = {};
+        const bool r = o ? OriginalAt<bool(TC *)(void *, const S_vector4 *, const S_vector *, S_vector4 *, S_vector4 *)>(O_CR_RAY_TEST)(
+                               b, &from, &dir, &hit, &normal)
+                         : p->RayTest(from, dir, &hit, &normal);
+        // (The w: the original leaves its stack's.)
+        return F("RayTest -> %d", int(r)) + at + (r ? " " + VN(&hit, 3) + " " + VN(&normal, 3) : std::string());
+    }
+    case 12:
+    case 18: {
+        uint8_t *h = attacker ? attacker : HumanActor(op.d);
+        const bool local = o ? OriginalAt<bool(TC *)(void *)>(O_CR_LOCAL_ABOARD)(b) : p->HasLocalPlayerAboard();
+        const bool enemy = h && (o ? OriginalAt<bool(TC *)(void *, void *)>(O_CR_ENEMY_ABOARD)(b, h)
+                                   : p->HasEnemyAboard(reinterpret_cast<C_Human *>(h)));
+        const bool enter = o ? OriginalAt<bool(TC *)(void *)>(O_CR_CAN_ENTER)(b) : p->CanEnter();
+        const int side = o ? OriginalAt<int(TC *)(void *)>(O_CR_CREW_SIDE)(b) : p->GetCrewSide();
+        return F("Crew local %d enemy(", int(local)) + NameOf(Ptr(h)) + F(") %d enter %d side %d", int(enemy), int(enter), side);
+    }
+    case 13: {
+        const uint8_t *v = g_vehicle[g_side];
+        const int count = o ? At<int>(v, 0x7C0) : Vehicle()->m_wheelCount;
+        const uint32_t wheels = o ? At<uint32_t>(v, 0xF64) : Ptr(Vehicle()->m_wheels);
+        if (count < 1 || !wheels)
+            return "IsTyreHit (no wheels)";
+        const int w = op.c % count;
+        // (Not a missing wheel: the original reads through it.)
+        if (!reinterpret_cast<const uint32_t *>(wheels)[w])
+            return F("IsTyreHit %d (missing)", w);
+        const bool axle = op.c / count % 2 != 0;
+        // (Half the time within 0.25 m of the wheel's place, +0x40.)
+        S_vector nearby = pos;
+        if (op.d % 2) {
+            const uint8_t *wheel = reinterpret_cast<const uint8_t *>(reinterpret_cast<const uint32_t *>(wheels)[w]);
+            nearby = S_vector(At<float>(wheel, 0x40) + float(op.d / 2 % 11 - 5) * 0.05f, At<float>(wheel, 0x44) + float(op.d / 22 % 11 - 5) * 0.05f,
+                            At<float>(wheel, 0x48));
+        }
+        const S_vector &pos = nearby;
+        // (The original's answer is 1 or 2, Hit tests its bit 0: 2 is false.)
+        const bool r = o ? (OriginalAt<int(TC *)(void *, int, const S_vector *, bool)>(O_CR_TYRE_HIT)(b, w, &pos, axle) & 1) != 0
+                         : p->IsTyreHit(w, pos, axle);
+        return F("IsTyreHit %d %d ", w, int(axle)) + VN(&pos, 3) + F(" -> %d", int(r));
+    }
+    case 14: {
+        uint8_t *other = op.c % 3 == 0 ? b : HumanActor(op.c / 3);
+        if (!other)
+            return "OnCollision (no one)";
+        static const float pushes[] = {0.0f, 0.5f, 2.0f, 10.0f};
+        const float k = pushes[op.d % 4];
+        const S_vector4 at4 = {pos.x, pos.y, pos.z, 0.0f};
+        const S_vector push(dir.x * k, dir.y * k, dir.z * k), normal = HitDir(op.d / 4);
+        const int a3 = int(Ptr(&push)), a4 = int(Ptr(&normal)), a5 = op.d / 32 % 3;
+        // (Now and then the vehicle's +0x550 mode set for the call.)
+        int &mode = Mut<int>(g_vehicle[g_side], o ? 0x550u : uint32_t(offsetof(C_Vehicle, m_unknown550)));
+        const int was = mode;
+        if (op.b % 4 == 0)
+            mode = 1;
+        if (o)
+            OriginalAt<void(TC *)(void *, void *, const void *, int, int, int, int)>(O_CR_ON_COLLISION)(b, other, &at4, a3, a4, a5, 0);
+        else
+            p->OnCollision(reinterpret_cast<C_Actor *>(other), reinterpret_cast<const S_vector *>(&at4), a3, a4, a5, 0);
+        mode = was;
+        return "OnCollision " + NameOf(Ptr(other)) + at + " " + VN(&push, 3) + " " + VN(&normal, 3) + F(" %d", a5);
+    }
+    case 15: {
+        // (Half the time the vehicle's model place (+0x2C0) put within 0..6 m of the first blast human's body for the
+        // call; the humans are far apart.)
+        float *place = &Mut<float>(g_vehicle[g_side], o ? 0x2C0u : uint32_t(offsetof(C_Vehicle, m_modelMatrix) + 48));
+        const float was[3] = {place[0], place[1], place[2]};
+        std::string moved;
+        const uint8_t *blast = o ? At<uint8_t *>(OriginalAt<uint8_t *>(O_BLAST_ACTORS), 4) : reinterpret_cast<const uint8_t *>(g_blastActors.data());
+        const size_t count = o ? OrigCount(OriginalAt<uint8_t *>(O_BLAST_ACTORS), 4) : g_blastActors.size();
+        for (size_t k = 0; k < count && op.c % 2; ++k) {
+            const uint8_t *a = reinterpret_cast<const uint8_t *>(reinterpret_cast<const uint32_t *>(blast)[k]);
+            if (!a || (o ? At<int>(a, 0x18) : int(reinterpret_cast<const C_Actor *>(a)->m_type)) != ACTOR_HUMAN)
+                continue;
+            I3D_frame *body = o ? At<I3D_frame *>(a, 0x260) : reinterpret_cast<const C_Human *>(a)->m_bodyFrame;
+            if (!body)
+                break;
+            const S_vector at = body->GetWorldPos();
+            place[0] = at.x + float(op.d % 25 - 12) * 0.5f;
+            place[1] = at.y - 0.5f;
+            place[2] = at.z + float(op.d / 25 % 5 - 2) * 0.25f;
+            moved = " (at " + VN(place, 3) + ")";
+            break;
+        }
+        if (o)
+            OriginalAt<void(TC *)(void *)>(O_CR_BLAST)(b);
+        else
+            p->BlastAround();
+        std::memcpy(place, was, sizeof was);
+        return "BlastAround" + moved;
+    }
+    case 16:
+        if (o)
+            OriginalAt<void(__fastcall *)(void *)>(O_CP_WRECK_EFFECTS)(parts);
+        else
+            p->m_parts.StartWreckEffects();
+        return "StartWreckEffects";
+    case 17: {
+        const int count = int(o ? OrigCount(parts + 0x24, 4) : p->m_parts.explosives.size());
+        // (Not past the list: the original indexes by the number, the port's Fix ignores it.)
+        if (!count)
+            return "StartPartEffect (no explosive parts)";
+        const int part = op.c % count;
+        if (o)
+            OriginalAt<void(TC *)(void *, int)>(O_CP_PART_EFFECT)(parts, part);
+        else
+            p->m_parts.StartPartEffect(part);
+        return F("StartPartEffect %d", part);
+    }
+    default: {
+        static const int types[] = {HIT_BULLET,       HIT_BULLET,    HIT_BULLET,       HIT_EXPLOSION, HIT_EXPLOSION,
+                                    HIT_PROJECTILE,   HIT_SCRIPT_KILL, HIT_THROWN_OBJECT, HIT_MELEE};
+        static const float amounts[] = {1.0f, 10.0f, 25.0f, 50.0f, 100.0f, 300.0f, 500.0f, 1000.0f, 5000.0f, 30000.0f};
+        const int type = types[op.c % 9];
+        const float amount = amounts[op.c / 9 % 10];
+        if (o)
+            OriginalAt<void(TC *)(void *, int, float, const S_vector *, const S_vector *, void *, int)>(O_CR_HIT)(b, type, amount, &pos, &dir,
+                                                                                                              attacker, 0);
+        else
+            p->Hit(E_HitType(type), amount, pos, dir, reinterpret_cast<C_Actor *>(attacker), 0);
+        return F("Hit %d ", type) + Fl(amount) + at;
+    }
+    }
+}
+
+// ---- the callbacks (part 3b) ----
+// The car's vehicle callback `i` as SetFrame set it (each side's own, from its vehicle's table).
+void *CarCallback(int i)
+{
+    return Mut<void *>(g_vehicle[g_side], g_side ? 0x680 + 4 * uint32_t(i) : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * size_t(i)));
+}
+// A collision volume of the test's (0x60 bytes, the layouts alike): flags (the material the top byte), frame, type, actor.
+uint8_t *TestVolume(uint32_t flags, I3D_frame *frame, uint32_t type, uint8_t *actor)
+{
+    S_CollisionVolume *v = reinterpret_cast<S_CollisionVolume *>(Block(sizeof(S_CollisionVolume)));
+    Name(v, "test volume");
+    v->flags = flags;
+    v->frame = frame;
+    v->type = type;
+    v->actor = reinterpret_cast<C_Actor *>(actor);
+    return reinterpret_cast<uint8_t *>(v);
+}
+// An actor of the test's of a type at a place (C_Actor's type and place, all a firmness test reads).
+uint8_t *TestActor(int type, const S_vector &pos)
+{
+    uint8_t *a = Block(0x300);
+    Name(a, F("test actor %d", type));
+    const S_vector4 p4 = {pos.x, pos.y, pos.z, 0.0f};
+    if (g_side) {
+        Mut<int>(a, 0x18) = type;
+        Mut<S_vector4>(a, 0x30) = p4;
+    } else {
+        reinterpret_cast<C_Actor *>(a)->m_type = E_ActorType(type);
+        reinterpret_cast<C_Actor *>(a)->m_position = p4;
+    }
+    return a;
+}
+// A frame of the test's with frame data (its actor; physics object: n % 4 == 1 the test's, else the side's none; a version
+// master n % 4 == 2), or without (n % 4 == 3).
+I3D_frame *TestFrame(uint8_t *actor, int n)
+{
+    I3D_frame *f = AsFrame(LooseFrame(FRAME_VISUAL, "test frame"));
+    if (n % 4 == 3)
+        return f;
+    S_FrameData *d = reinterpret_cast<S_FrameData *>(Block(0x20));
+    d->actor = reinterpret_cast<C_Actor *>(actor);
+    static int object;
+    d->physicsObject = n % 4 == 1 ? reinterpret_cast<S_PhysicsHandle *>(&object)
+                                  : g_side ? *OriginalAt<S_PhysicsHandle **>(0x00832cdc)
+                                           : const_cast<S_PhysicsHandle *>(reinterpret_cast<const S_PhysicsHandle *>(g_noPhysicsObject));
+    Name(&object, "physics object");
+    if (n % 4 == 2) {
+        uint8_t *master = Block(0x40);
+        Name(master, "version master");
+        d->versionMaster = reinterpret_cast<C_VersionMaster *>(master);
+    }
+    f->m_data = d;
+    return f;
+}
+// The physics module (GetPhysicsModule): every slot one logger, as its Hit (a C++ object: g++ counts its destructor twice).
+bool __attribute__((thiscall)) FakePhysicsHit(void *, void *object, int kind, const S_vector *dir, void *extra)
+{
+    g_log[g_side].push_back("C_PhysicsModule::Hit(" + NameOf(Ptr(object)) + F(", %d, ", kind) + (dir ? VN(dir, 3) : std::string("null")) +
+                            ", " + (extra ? VN(extra, 3) : std::string("null")) + ")");
+    return true;
+}
+void *g_physicsModule[2];
+
+// The callback operation (part 3b), by op.a % 10: the car's vehicle callbacks called directly with the test's arguments:
+// the impulse for another actor (the car itself, a world human, another world actor; the volume dynamic or not; its
+// frame's data naming the actor), a human touched, another actor's contact response, an actor's firmness (the actor
+// types), an impact (none, a human or the car; the volume a dynamic human's now and then), a damage part and a wheel
+// thrown off (the push now and then none), a glass part broken, the body's ground and a wheel's (water, minefields, other
+// materials; dynamic volumes: physics objects, destructibles, light objects, mines).
+std::string RunCallback(const S_CrOp &op, const std::string &set);
+std::string RunCallbackOp(const S_CrOp &op)
+{
+    const bool o = g_side != 0;
+    // (The car's speed, the vehicle's +0x8C8, set for the impulse, touch and firmness callbacks; the +0x550 mode for the body's
+    // ground now and then; restored after.)
+    float &speed = Mut<float>(g_vehicle[g_side], o ? 0x8C8u : uint32_t(offsetof(C_Vehicle, m_speed)));
+    int &mode = Mut<int>(g_vehicle[g_side], o ? 0x550u : uint32_t(offsetof(C_Vehicle, m_unknown550)));
+    const float speedWas = speed;
+    const int modeWas = mode;
+    static const float speeds[] = {0.0f, 1.9f, 2.0f, 3.9f, 4.0f, 4.1f, 10.0f};
+    std::string set;
+    if (op.a % 10 <= 1 || op.a % 10 == 3) {
+        speed = speeds[op.b % 7];
+        set = " (speed " + Fl(speed) + ")";
+    }
+    if (op.a % 10 == 8 && op.b % 3 == 0) {
+        mode = 1;
+        set = " (mode 1)";
+    }
+    const std::string r = RunCallback(op, set) + set;
+    speed = speedWas;
+    mode = modeWas;
+    return r;
+}
+std::string RunCallback(const S_CrOp &op, const std::string &set)
+{
+    const bool o = g_side != 0;
+    uint8_t *b = g_car[g_side];
+    void *context = b;
+    const S_vector pos = HitPlace(op.b), dir = HitDir(op.b / 7);
+    const S_vector4 point = {pos.x, pos.y, pos.z, 0.0f};
+    static const float sizes[] = {0.0f, 0.5f, 3.0f, 20.0f, 300.0f, 5000.0f};
+    const float k = sizes[op.c % 6] * (op.a % 10 == 4 ? 20.0f : 1.0f);
+    const S_vector4 impulse = {dir.x * k, dir.y * k, dir.z * k, 0.0f};
+    const S_vector normal = HitDir(op.c / 6);
+    const auto &actors = W().actors;
+    // (Another actor: the car itself, a world human, any world actor.)
+    uint8_t *other = op.d % 3 == 0 ? b : op.d % 3 == 1 || actors.empty() ? HumanActor(op.d / 3) : actors[size_t(op.d / 3) % actors.size()].bytes;
+    const uint8_t *v = g_vehicle[g_side];
+    switch (op.a % 10) {
+    case 0: {
+        if (!other)
+            return "ActorImpulse (no actor)";
+        const bool dynamic = op.c / 36 % 4 != 0;
+        uint8_t *hit = TestVolume(dynamic ? COLLISION_FLAG_DYNAMIC : 0u, TestFrame(other, op.c / 144 % 3 == 2 ? 3 : 0), 0,
+                                  op.c / 432 % 2 ? HumanActor(op.d) : other);
+        const float mass = float(op.b % 5) * 400.0f;
+        reinterpret_cast<void(__fastcall *)(void *, void *, const S_vector4 *, const S_vector4 *, const S_vector *, float)>(CarCallback(
+            VEHICLE_CALLBACK_ACTOR_IMPULSE))(context, hit, &point, &impulse, &normal, mass);
+        return "ActorImpulse " + NameOf(Ptr(other)) + F(" %d ", int(dynamic)) + VN(&point, 3) + " " + VN(&impulse, 3) + " " + VN(&normal, 3) + " " + Fl(mass);
+    }
+    case 1: {
+        uint8_t *actor = op.d % 5 == 4 ? nullptr : other;
+        uint8_t *hit = TestVolume(COLLISION_FLAG_DYNAMIC, TestFrame(actor, 3), 0, actor);
+        reinterpret_cast<void(__fastcall *)(void *, void *, const S_vector4 *, const S_vector4 *, const S_vector *)>(CarCallback(
+            VEHICLE_CALLBACK_ACTOR_TOUCH))(context, hit, &point, &impulse, &normal);
+        return "ActorTouch " + NameOf(Ptr(actor)) + " " + VN(&point, 3) + " " + VN(&impulse, 3) + " " + VN(&normal, 3);
+    }
+    case 2: {
+        if (!other)
+            return "ActorResponse (no actor)";
+        uint8_t *hit = TestVolume(COLLISION_FLAG_DYNAMIC, TestFrame(other, 3), 0, other);
+        // (What the callback leaves: the test's values.)
+        S_vector4 arm = {7, 7, 7, 7}, velocity = {7, 7, 7, 7}, turn = {7, 7, 7, 7};
+        float mass = 7.0f, scale = 7.0f;
+        bool push = op.c % 2 != 0;
+        const bool r = reinterpret_cast<bool(__fastcall *)(void *, void *, const S_vector4 *, const S_vector *, S_vector4 *, S_vector4 *, float *,
+                                                           S_vector4 *, float *, bool *)>(CarCallback(VEHICLE_CALLBACK_ACTOR_RESPONSE))(
+            g_vehicle[g_side], hit, &point, &normal, &arm, &velocity, &mass, &turn, &scale, &push);
+        // (The w: a human's arm and velocity, the original's are a stack word, the port's 0; a car's turn, the vehicle's
+        // GetContactResponse leaves the original's stack word, the port's 0.)
+        return "ActorResponse " + NameOf(Ptr(other)) + " " + VN(&point, 3) + " " + VN(&normal, 3) + F(" -> %d ", int(r)) + VN(&arm, 3) + " " +
+               VN(&velocity, 3) + " " + Fl(mass) + " " + VN(&turn, 3) + " " + Fl(scale) + F(" %d", int(push));
+    }
+    case 3: {
+        static const int types[] = {ACTOR_HUMAN, ACTOR_HUMAN, ACTOR_MELEE_TRACKER, 0, 1, ACTOR_MINE, ACTOR_CAR, ACTOR_SPAWN_POINT, ACTOR_ITEM,
+                                    ACTOR_DEBRIS, ACTOR_EXPLOSIVE_PLACE, ACTOR_FOWL_GENERATOR, ACTOR_FISH, ACTOR_NULL, ACTOR_MP_ZONE,
+                                    ACTOR_DOOR, ACTOR_BARREL, ACTOR_STATIC_WEAPON, -1};
+        const int type = types[op.c % 19];
+        const S_vector carAt = CarPlace();
+        // (A human about the car's height: 0.3 m up or down, a tenth's steps.)
+        uint8_t *actor = type < 0 ? nullptr : TestActor(type, S_vector(pos.x, carAt.y + float(op.d % 9 - 4) * 0.1f, pos.z));
+        uint8_t *hit = TestVolume(op.d / 9 % 4 ? COLLISION_FLAG_DYNAMIC : 0u, nullptr, 0, actor);
+        bool deform = true;
+        const bool r = reinterpret_cast<bool(__fastcall *)(void *, void *, bool *)>(CarCallback(VEHICLE_CALLBACK_ACTOR_FIRM))(context, hit, &deform);
+        return F("ActorFirm %d %d -> %d %d", type, int(op.d / 9 % 4 != 0), int(r), int(deform));
+    }
+    case 4: {
+        uint8_t *actor = op.d % 3 == 0 ? nullptr : op.d % 3 == 1 ? HumanActor(op.d / 3) : b;
+        uint8_t *volume = op.c / 36 % 3 == 0 ? nullptr
+                                              : TestVolume(op.c / 36 % 3 == 1 ? COLLISION_FLAG_DYNAMIC : 0u, nullptr, 0, HumanActor(op.d));
+        const S_vector imp(impulse.x, impulse.y, impulse.z), largest(impulse.x * 0.5f, impulse.y * 0.5f, impulse.z * 0.5f), vel = normal;
+        reinterpret_cast<void(__fastcall *)(void *, const S_vector *, const S_vector *, const S_vector4 *, float, const S_vector *, void *,
+                                            void *, int)>(CarCallback(VEHICLE_CALLBACK_IMPACT))(context, &imp, &largest, &point, 0.45f, &vel,
+                                                                                              actor, volume, 1);
+        return "Impact " + VN(&imp, 3) + " " + VN(&point, 3) + " " + NameOf(Ptr(actor)) + " " + NameOf(Ptr(volume));
+    }
+    case 5: {
+        const int count = int(o ? OrigCount(v + 0x664, 60) : Vehicle()->m_parts.size());
+        if (!count)
+            return "PartOff (no parts)";
+        const int index = op.c % count;
+        const S_vector vel(normal.x * 2.0f, normal.y * 2.0f, normal.z * 2.0f), push(impulse.x, impulse.y, impulse.z);
+        const bool r = reinterpret_cast<bool(__fastcall *)(void *, int, const S_vector *, const S_vector *)>(CarCallback(
+            VEHICLE_CALLBACK_PART_OFF))(context, index, &vel, op.d % 4 ? &push : nullptr);
+        return F("PartOff %d ", index) + VN(&vel, 3) + " " + (op.d % 4 ? VN(&push, 3) : std::string("null")) + F(" -> %d", int(r));
+    }
+    case 6: {
+        const int count = o ? At<int>(v, 0x7C0) : Vehicle()->m_wheelCount;
+        const uint32_t wheels = o ? At<uint32_t>(v, 0xF64) : Ptr(Vehicle()->m_wheels);
+        if (count < 1 || !wheels)
+            return "WheelOff (no wheels)";
+        const int index = op.c % count;
+        if (!reinterpret_cast<const uint32_t *>(wheels)[index])
+            return F("WheelOff %d (missing)", index);
+        const S_vector vel(normal.x * 2.0f, normal.y * 2.0f, normal.z * 2.0f), push(impulse.x, impulse.y, impulse.z);
+        const bool r = reinterpret_cast<bool(__fastcall *)(void *, int, const S_vector *, const S_vector *)>(CarCallback(
+            VEHICLE_CALLBACK_WHEEL_OFF))(context, index, &vel, op.d % 4 ? &push : nullptr);
+        return F("WheelOff %d ", index) + VN(&vel, 3) + " " + (op.d % 4 ? VN(&push, 3) : std::string("null")) + F(" -> %d", int(r));
+    }
+    case 7: {
+        const int count = int(o ? OrigCount(v + 0x664, 60) : Vehicle()->m_parts.size());
+        if (!count)
+            return "GlassBroken (no parts)";
+        const int index = op.c % count;
+        reinterpret_cast<void(__fastcall *)(void *, int, const S_vector *, const char *)>(CarCallback(VEHICLE_CALLBACK_GLASS_BROKEN))(
+            context, index, &normal, "glass");
+        return F("GlassBroken %d", index);
+    }
+    case 8: {
+        static const int materials[] = {0, 5, 0x1F, 0x20, 0x46, 0x44, 0x23};
+        const int material = materials[op.c % 7];
+        const bool dynamic = op.c / 7 % 3 != 0;
+        uint8_t *actor = HumanActor(op.d);
+        uint8_t *hit = TestVolume(uint32_t(material) << 24 | (dynamic ? COLLISION_FLAG_DYNAMIC : 0u), TestFrame(actor, op.d / 7),
+                                  op.c / 21 % 2 ? COLLISION_TYPE_LIGHT_OBJECT : 0u, actor);
+        S_vector hitPos = pos, n = normal;
+        void *r = reinterpret_cast<void *(__fastcall *)(void *, void *, S_vector *, S_vector *)>(CarCallback(VEHICLE_CALLBACK_BODY_GROUND))(
+            context, hit, &hitPos, &n);
+        return F("BodyGround %x %d %d %d -> ", material, int(dynamic), op.d / 7 % 4, int(op.c / 21 % 2)) + (r == hit ? "the volume" : NameOf(Ptr(r)));
+    }
+    default: {
+        const int count = o ? At<int>(v, 0x7C0) : Vehicle()->m_wheelCount;
+        const uint32_t wheels = o ? At<uint32_t>(v, 0xF64) : Ptr(Vehicle()->m_wheels);
+        if (count < 1 || !wheels)
+            return "WheelGround (no wheels)";
+        const int wheel = op.c % count;
+        if (!reinterpret_cast<const uint32_t *>(wheels)[wheel])
+            return F("WheelGround %d (missing)", wheel);
+        static const int materials[] = {0, 5, 0x1F, 0x20, 0x46, 0x44, 0x45, 0x62, 0x44, 0x62};
+        const int material = materials[op.d % 10];
+        const bool mine = op.d / 10 % 3 == 0;
+        uint8_t *actor = mine && !actors.empty() ? actors[size_t(op.d / 30) % actors.size()].bytes : nullptr;
+        uint8_t *ground = TestVolume(uint32_t(material) << 24 | (op.d / 10 % 6 != 1 ? COLLISION_FLAG_DYNAMIC : 0u), nullptr,
+                                     mine ? COLLISION_TYPE_MINE : 0u, actor);
+        void *r = reinterpret_cast<void *(__fastcall *)(void *, void *, int)>(CarCallback(VEHICLE_CALLBACK_WHEEL_GROUND))(context, ground, wheel);
+        return F("WheelGround %d %x %d ", wheel, material, int(mine)) + NameOf(Ptr(actor)) + " -> " + (r == ground ? "the volume" : NameOf(Ptr(r)));
+    }
+    }
+}
+
+// ---- the emitter pool (part 3b: game/car_effects.cpp) ----
+constexpr uint32_t O_INIT_CAR_EFFECTS = 0x004d5a50, O_FREE_CAR_EMITTERS = 0x004ed0c0, O_UPDATE_CAR_EMITTERS = 0x004ed130,
+                   O_SETUP_CAR_EMITTER = 0x004d5b10, O_REUSE_CAR_EMITTER = 0x004d62c0, O_CAR_EFFECTS = 0x0097b9ac;
+bool g_realPool[2];                                     // (the case's pool is InitCarEffects' own: its Free may run)
+bool g_texturesFail;                                    // (LoadTexture fails every texture)
+int PoolCount() { return g_side ? *OriginalAt<int *>(O_CAR_EMITTERS + 8) : int(g_carEmitters.size()); }
+uint8_t *PoolEmitter(int i)
+{
+    uint8_t *base = g_side ? *OriginalAt<uint8_t **>(O_CAR_EMITTERS) : reinterpret_cast<uint8_t *>(g_carEmitters.data());
+    return base + (g_side ? 0x30 : sizeof(S_CarEmitter)) * size_t(i);
+}
+// The effects' definitions (both sides' copies, after SetUpCarTables): textures shared by every seventh effect (so an
+// emitter is reused for another effect), every thirteenth from 1 on not found ("FAIL"), alpha files' names of 0, 3, 4
+// and 9 characters (from 4 on loaded); the texture rectangles of three kinds.
+void SetUpCrEffects()
+{
+    S_CarEffectDef *copies[2] = {g_carEffects, *OriginalAt<S_CarEffectDef **>(O_CAR_EFFECTS)};
+    for (S_CarEffectDef *defs : copies)
+        for (uint32_t k = 1; k < g_carEffectCount; ++k) {
+            S_CarEffectDef &d = defs[k];
+            std::snprintf(d.texture, sizeof d.texture, k % 13 == 1 ? "fxFAIL%u.bmp" : "fx%u.bmp", k % 7);
+            static const char *const alphas[] = {"", "fx%ua.bmp", "a.b", "a%u.b"};
+            std::snprintf(d.alphaTexture, sizeof d.alphaTexture, alphas[k % 4], k % 7);
+            for (int c = 0; c < 4; ++c)
+                d.rect[c] = float((k / 7 % 3 + uint32_t(c)) % 4) * 0.25f;
+        }
+}
+// The emitters' visuals: their texture's name (+0x1F0 its texture, +0x18 the name), the keys (+0x1FC), the particles (+0x220).
+std::string PoolVisuals()
+{
+    std::string s = "emitter visuals";
+    for (int i = 0; i < PoolCount() && i < 40; ++i) {
+        const uint8_t *visual = At<uint8_t *>(PoolEmitter(i), 0x20);
+        if (!visual) {
+            s += " -";
+            continue;
+        }
+        const uint8_t *texture = At<uint8_t *>(visual, 0x1F0);
+        const char *name = texture ? At<const char *>(texture, 0x18) : nullptr;
+        uint32_t h = 2166136261u;
+        const uint8_t *keys = At<uint8_t *>(visual, 0x1F4);
+        for (int x = 0; keys && x < 0x3C * At<int>(visual, 0x1FC); ++x)
+            h = (h ^ keys[x]) * 16777619u;
+        s += " " + NameOf(Ptr(visual)) + "/" + (texture ? (name ? name : "\"\"") : "none") + F("/%d/%08x/%d", At<int>(visual, 0x1FC), h, At<int>(visual, 0x220));
+    }
+    return s;
+}
+// The emitter operation (part 3b), by op.a % 6: the pool's update (0, 5), an emitter set up for an effect (effects past
+// the definitions too), a slot reused for an effect, the pool made again (InitCarEffects) and freed and made again (only a pool
+// InitCarEffects made: the original frees with its own allocator; else the update).
+std::string RunEmitterOp(const S_CrOp &op)
+{
+    const bool o = g_side != 0;
+    switch (op.a % 6) {
+    case 1:
+    case 2: {
+        const int count = PoolCount();
+        if (!count)
+            return "Emitter (no emitters)";
+        const int slot = op.b % count;
+        const uint32_t effect = uint32_t(op.c % 80);
+        if (op.a % 6 == 1) {
+            uint8_t *e = PoolEmitter(slot);
+            const bool r = o ? OriginalAt<bool(__fastcall *)(void *, uint32_t)>(O_SETUP_CAR_EMITTER)(e, effect)
+                             : SetupCarEmitter(reinterpret_cast<S_CarEmitter *>(e), effect);
+            return F("SetupCarEmitter %d %u -> %d", slot, effect, int(r));
+        }
+        const int r = o ? OriginalAt<int(__fastcall *)(int, uint32_t)>(O_REUSE_CAR_EMITTER)(slot, effect) : ReuseCarEmitter(slot, effect);
+        return F("ReuseCarEmitter %d %u -> %d", slot, effect, r);
+    }
+    case 3:
+        if (g_realPool[g_side]) {
+            // (Now and then first with no definitions, or none of their textures loading; then made again at once: the
+            // car's vehicle keeps its emitters' slots.)
+            std::string first;
+            if (op.c % 4 == 1 || op.c % 4 == 2) {
+                uint32_t &count = o ? *OriginalAt<uint32_t *>(O_CAR_EFFECTS + 4) : g_carEffectCount;
+                const uint32_t was = count;
+                if (op.c % 4 == 1)
+                    count = 0;
+                else
+                    g_texturesFail = true;
+                const bool r = o ? OriginalAt<bool (*)()>(O_INIT_CAR_EFFECTS)() : InitCarEffects();
+                count = was;
+                g_texturesFail = false;
+                first = F("InitCarEffects (%s) -> %d ", op.c % 4 == 1 ? "no definitions" : "no textures", int(r)) + EmitterState() + ", ";
+            }
+            const bool r = o ? OriginalAt<bool (*)()>(O_INIT_CAR_EFFECTS)() : InitCarEffects();
+            return first + F("InitCarEffects -> %d", int(r));
+        }
+        break;
+    case 4:
+        if (g_realPool[g_side]) {
+            // (Made again at once: the car's vehicle keeps its emitters' slots, which an empty pool leaves out of range;
+            // the game frees the pool when no vehicle is left.)
+            if (o)
+                OriginalAt<void (*)()>(O_FREE_CAR_EMITTERS)();
+            else
+                FreeCarEffectEmitters();
+            const std::string freed = "FreeCarEffectEmitters " + EmitterState();
+            const bool r = o ? OriginalAt<bool (*)()>(O_INIT_CAR_EFFECTS)() : InitCarEffects();
+            return freed + F(", InitCarEffects -> %d", int(r));
+        }
+        break;
+    default:
+        break;
+    }
+    const int t = FRAME_TIMES[op.b % 10];
+    if (o)
+        OriginalAt<void(__fastcall *)(int)>(O_UPDATE_CAR_EMITTERS)(t);
+    else
+        UpdateCarEffectEmitters(t);
+    return F("UpdateCarEffectEmitters %d", t);
+}
+
 std::string RunCrOp(const S_CrCase &c, const S_CrOp &op, int index)
 {
     const bool o = g_side != 0;
@@ -1121,6 +1792,12 @@ std::string RunCrOp(const S_CrCase &c, const S_CrOp &op, int index)
     }
     case CR_SEAT:
         return RunSeatOp(op);
+    case CR_HIT:
+        return RunHitOp(op);
+    case CR_CALLBACK:
+        return RunCallbackOp(op);
+    case CR_EMITTER:
+        return RunEmitterOp(op);
     case CR_CREATOR: {
         // The creator: a car made, the list of cars, its name, the car destroyed.
         using T_Create = void *(TC *)(void *);
@@ -1273,6 +1950,30 @@ void RunCrCase(const S_CrCase &c)
         // CarOnBodyGround reads its data.)
         reinterpret_cast<S_CollisionVolume *>(g_groundVolume[side][VOLUME_PLATFORM])->frame = AsFrame(NewFrame(FRAME_DUMMY, "platform frame"));
         BuildEmitters(c.vh.emitters);
+        // (Part 3b: the car's own emitter callbacks. vh_diff's pool's visuals get the textures of their effects; or the pool
+        // is InitCarEffects' own, the original's vector emptied first: its Free frees with its own allocator.)
+        for (int i = 0; i < PoolCount(); ++i) {
+            uint8_t *e = PoolEmitter(i);
+            uint8_t *texture = Block(0x40);
+            *reinterpret_cast<void ***>(texture) = EngineVtable("I3D_texture");
+            Mut<int>(texture, 4) = 1;
+            const int effect = At<int>(e, 0x24);
+            Mut<const char *>(texture, 0x18) = effect >= 0 && uint32_t(effect) < g_carEffectCount ? Text(g_carEffects[effect].texture) : nullptr;
+            Name(texture, F("pool texture %d", i));
+            Mut<uint8_t *>(At<uint8_t *>(e, 0x20), 0x1F0) = texture;
+        }
+        g_realPool[side] = c.realPool;
+        if (c.realPool) {
+            if (side) {
+                for (uint32_t k = 0; k < 12; k += 4)
+                    *OriginalAt<uint32_t *>(O_CAR_EMITTERS + k) = 0;
+                *OriginalAt<uint32_t *>(O_CAR_EMITTERS + 12) = 2;   // (the growth)
+                OriginalAt<bool (*)()>(O_INIT_CAR_EFFECTS)();
+            } else {
+                g_carEmitters.clear();
+                InitCarEffects();
+            }
+        }
         // (The ground's stripes: the case's environment flags.)
         for (int g = 0; g < GROUND_STRIPES; ++g)
             reinterpret_cast<S_CollisionVolume *>(g_groundVolume[side][g])->flags |= c.groundEnv;
@@ -1380,6 +2081,31 @@ void RunCrCase(const S_CrCase &c)
             AsFrame(model)->m_data = data;
             g_carScript[side] = sc;
         }
+        // (Part 3: the blast's actors, g_blastActors, which nothing in this exe fills: the case's world humans, now and
+        // then another actor or none.)
+        {
+            std::vector<uint8_t *> blast;
+            const auto &actors = W().actors;
+            for (int k = 0; c.blast >= 0 && k < c.blast % 6 + 1; ++k) {
+                const int n = c.blast / 6 + 7 * k;
+                blast.push_back(n % 5 == 4 && !actors.empty() ? actors[size_t(n) % actors.size()].bytes : HumanActor(n));
+            }
+            if (c.blast >= 0 && c.blast % 11 == 0)
+                blast.push_back(nullptr);
+            if (side) {
+                uint8_t *data = Block(4 * std::max<size_t>(blast.size(), 1));
+                std::memcpy(data, blast.data(), 4 * blast.size());
+                *OriginalAt<uint8_t **>(O_BLAST_ACTORS + 4) = data;
+                *OriginalAt<uint8_t **>(O_BLAST_ACTORS + 8) = data + 4 * blast.size();
+                *OriginalAt<uint8_t **>(O_BLAST_ACTORS + 12) = data + 4 * blast.size();
+            } else {
+                g_blastActors.clear();
+                for (uint8_t *x : blast)
+                    g_blastActors.push_back(reinterpret_cast<C_Actor *>(x));
+            }
+        }
+        g_dmFrames[side].clear();
+        g_dmNoMatid = c.dmNoMatid;
         const I3D_frame *mf = AsFrame(model);
         const S_vector4 pos = {mf->m_worldMatrix.m[3][0] + c.actorOffset[0], mf->m_worldMatrix.m[3][1] + c.actorOffset[1],
                                mf->m_worldMatrix.m[3][2] + c.actorOffset[2], 0.0f};
@@ -1413,8 +2139,7 @@ void RunCrCase(const S_CrCase &c)
         if (side && ok)
             for (uint32_t w = At<uint32_t>(g_vehicle[1], 0xF60); w; w = At<uint32_t>(reinterpret_cast<void *>(w), 0x278))
                 Mut<int>(reinterpret_cast<void *>(w), 0x270) = -1;
-        // The car's vehicle callbacks named alike on both sides; the emitters' (game/car_effects.cpp: the pool's
-        // particle visuals' textures, a later part) are vh_diff's fakes for now.
+        // The car's vehicle callbacks named alike on both sides (the emitters' too since part 3b).
         if (ok) {
             uint8_t *v = g_vehicle[side];
             for (int i = 0; i < VEHICLE_CALLBACKS; ++i) {
@@ -1422,14 +2147,6 @@ void RunCrCase(const S_CrCase &c)
                 if (fn)
                     Name(fn, F("car callback %d", i));
             }
-            Mut<void *>(v, side ? 0x680 + 4 * VEHICLE_CALLBACK_SETUP_EMITTER
-                                : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * VEHICLE_CALLBACK_SETUP_EMITTER)) =
-                reinterpret_cast<void *>(&CbSetupEmitter);
-            Mut<void *>(v, side ? 0x680 + 4 * VEHICLE_CALLBACK_REUSE_EMITTER
-                                : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * VEHICLE_CALLBACK_REUSE_EMITTER)) =
-                reinterpret_cast<void *>(&CbReuseEmitter);
-            Name(reinterpret_cast<void *>(&CbSetupEmitter), "test emitter setup");
-            Name(reinterpret_cast<void *>(&CbReuseEmitter), "test emitter reuse");
         }
         if (c.readProps)
             out.push_back("ReadProperties" + ReadProps(c, 5, -1));
@@ -1501,6 +2218,13 @@ void RunCrCase(const S_CrCase &c)
             OriginalAt<T_CrVoid>(O_CR_DTOR)(b);
         else
             Car()->~C_Car();
+        // (A pool InitCarEffects made freed: the original's with its own allocator.)
+        if (c.realPool) {
+            if (side)
+                OriginalAt<void (*)()>(O_FREE_CAR_EMITTERS)();
+            else
+                FreeCarEffectEmitters();
+        }
         g_case = "";
         for (const std::string &s : Calls())
             out.push_back("call " + s);
@@ -1679,12 +2403,170 @@ void SetUpCr()
         const auto vhOpen = g_answers["C_ResourceCache<I3D_model>::OpenInto"];
         g_answers["C_ResourceCache<I3D_model>::OpenInto"] = [vhOpen](const std::vector<uint32_t> &a) {
             const std::string file = a[2] ? Lower(reinterpret_cast<const char *>(a[2])) : std::string();
-            if (file.compare(0, 2, "dm") == 0 || file == g_modelFile)
+            // (Part 3: the damage model's frames from its listing, when the car's model has one.)
+            if (file.compare(0, 2, "dm") == 0) {
+                if (const S_VhModel *m = DmModel(file))
+                    BuildDmModel(reinterpret_cast<uint8_t *>(a[1]), *m);
+                return 0u;
+            }
+            if (file == g_modelFile)
                 return 0u;
             if (file == "c" + g_modelFile)
                 return g_wreckLoads ? 0u : 1u;
             return vhOpen(a);
         };
+    }
+    // (Part 3.) The scene's ray test (C_Car::Hit, RayTest, the damage parts'): a visual of the frame's tree that is on
+    // (it and its parents up to the frame) by the fake sequence, none one time in six, half the rest the damage model's
+    // zones, seats and explosives when the tree has them; the distance and the normal by the sequence too.
+    g_answers["I3D_scene::IntersectFrame"] = [](const std::vector<uint32_t> &a) {
+        std::vector<I3D_frame *> all, preferred;
+        std::function<void(I3D_frame *)> visit = [&](I3D_frame *f) {
+            if (!(f->m_frameFlags & 1u))
+                return;
+            if (f->m_type == FRAME_VISUAL) {
+                all.push_back(f);
+                const std::string n = Upper(f->GetShortName());
+                if (n.compare(0, 6, "D_ZONE") == 0 || n.compare(0, 4, "SEAT") == 0 || n.compare(0, 6, "EXPL_D") == 0)
+                    preferred.push_back(f);
+            }
+            for (I3D_frame *c = f->m_firstChild; c; c = c->m_nextSibling)
+                visit(c);
+        };
+        if (a[3])
+            visit(reinterpret_cast<I3D_frame *>(a[3]));
+        const uint32_t r = NextFake();
+        if (all.empty() || r % 6 == 0)
+            return 0u;
+        I3D_frame *hit = (r / 6) % 2 && !preferred.empty() ? preferred[(r / 12) % preferred.size()] : all[(r / 12) % all.size()];
+        if (a[4]) {
+            I3D_collision_info *info = reinterpret_cast<I3D_collision_info *>(a[4]);
+            const uint32_t s = NextFake();
+            static const S_vector normals[] = {S_vector(0, 1, 0),  S_vector(0, 0, 1),    S_vector(1, 0, 0),
+                                               S_vector(0, -1, 0), S_vector(-0.6f, 0.8f, 0), S_vector(0.48f, 0.6f, 0.64f)};
+            info->distance = float(s % 200) * 0.05f;
+            info->normal = normals[s / 200 % 6];
+        }
+        return Ptr(hit);
+    };
+    // A frame's slot 0x18 (SetPosRot, i3d.h calls it by its offset: not among the logged slots), logged, as the inline
+    // SetPos and SetRot.
+    for (const char *cls : {"I3D_frame", "I3D_object_visual", "I3D_particle_visual", "I3D_projector_visual", "I3D_light",
+                            "I3D_camera", "I3D_sound", "I3D_sector", "I3D_dummy", "I3D_target", "I3D_model", "I3D_joint"})
+        EngineVtable(cls)[0x18 / 4] = reinterpret_cast<void *>(&FakeSetPosRot);
+    // (Part 3b.) The physics module: every slot the logged Hit.
+    {
+        static void *vtable[64];
+        for (void *&slot : vtable)
+            slot = reinterpret_cast<void *>(&FakePhysicsHit);
+        for (void *&module : g_physicsModule)
+            module = new void *(vtable);
+        g_answers["GetPhysicsModule"] = [](const std::vector<uint32_t> &) {
+            Name(g_physicsModule[g_side], "physics module");
+            return Ptr(g_physicsModule[g_side]);
+        };
+    }
+    // A texture loaded keeps its file's name (+0x18, which a particle visual's GetTextureFileName reads through +0x1F0);
+    // a particle visual's texture set (+0x1F0), its keys added and removed (0x3C bytes each at +0x1F4, the count +0x1FC),
+    // its particles after a tick (+0x220: 0..2 by the sequence).
+    {
+        const auto vhLoad = g_answers["IGraph::LoadTexture"];
+        g_answers["IGraph::LoadTexture"] = [vhLoad](const std::vector<uint32_t> &a) {
+            if (g_texturesFail)
+                return 0x80004005u;
+            const uint32_t r = vhLoad(a);
+            if (r == 0 && a[4] && a[1])
+                Mut<const char *>(*reinterpret_cast<uint8_t **>(a[4]), 0x18) = Text(reinterpret_cast<const char *>(a[1]));
+            return r;
+        };
+    }
+    // (Render states 0x15 and 0x16, flags: the original stores a byte into a stack word and passes the word, its upper
+    // bytes the stack's. Shown by the low byte.)
+    {
+        const auto vhState = g_answers["I3D_particle_visual::SetRenderState"];
+        g_answers["I3D_particle_visual::SetRenderState"] = [vhState](const std::vector<uint32_t> &a) {
+            if (a[1] != 0x15 && a[1] != 0x16)
+                return vhState(a);
+            std::vector<uint32_t> low = a;
+            low[2] &= 0xFFu;
+            return vhState(low);
+        };
+    }
+    g_answers["I3D_particle_visual::SetTexture"] = [](const std::vector<uint32_t> &a) {
+        Mut<uint32_t>(reinterpret_cast<uint8_t *>(a[0]), 0x1F0) = a[1];
+        return 0u;
+    };
+    g_answers["I3D_particle_visual::AddKey"] = [](const std::vector<uint32_t> &a) {
+        uint8_t *visual = reinterpret_cast<uint8_t *>(a[0]);
+        constexpr int MAX = 128;
+        if (!At<uint8_t *>(visual, 0x1F4))
+            Mut<uint8_t *>(visual, 0x1F4) = Block(0x3C * MAX);
+        uint8_t *keys = At<uint8_t *>(visual, 0x1F4);
+        int &count = Mut<int>(visual, 0x1FC);
+        const int at = int(a[2]) < 0 || int(a[2]) > count ? count : int(a[2]);
+        if (count >= MAX)
+            return 0u;
+        std::memmove(keys + 0x3C * (at + 1), keys + 0x3C * at, size_t(0x3C * (count - at)));
+        // (The key passed is an I3D_emitter_key, 0x34 bytes; the visual's records 0x3C.)
+        std::memcpy(keys + 0x3C * at, reinterpret_cast<const void *>(a[1]), sizeof(I3D_emitter_key));
+        std::memset(keys + 0x3C * at + sizeof(I3D_emitter_key), 0, 0x3C - sizeof(I3D_emitter_key));
+        ++count;
+        return 0u;
+    };
+    g_answers["I3D_particle_visual::RemoveKey"] = [](const std::vector<uint32_t> &a) {
+        uint8_t *visual = reinterpret_cast<uint8_t *>(a[0]);
+        uint8_t *keys = At<uint8_t *>(visual, 0x1F4);
+        int &count = Mut<int>(visual, 0x1FC);
+        const int at = int(a[1]);
+        if (!keys || at < 0 || at >= count)
+            return 0u;
+        std::memmove(keys + 0x3C * at, keys + 0x3C * (at + 1), size_t(0x3C * (count - at - 1)));
+        --count;
+        return 0u;
+    };
+    g_answers["I3D_frame::Tick"] = [](const std::vector<uint32_t> &a) {
+        uint8_t *f = reinterpret_cast<uint8_t *>(a[0]);
+        if (*reinterpret_cast<void ***>(f) == EngineVtable("I3D_particle_visual"))
+            Mut<int>(f, 0x220) = int(NextFake() % 3);
+        return 0u;
+    };
+    // (Part 3.) A quantised write's values (its mask's) and a wheel's debris parameters (velocity, radius, width, weight,
+    // +0x1C, +0x20, the moving flag) shown after their calls.
+    g_answers["C_NetMessage::WriteQuantized"] = [](const std::vector<uint32_t> &a) {
+        std::string s = "  quantized";
+        for (int k = 0; k < 3; ++k)
+            if (a[3] & (1u << k))
+                s += " " + Fl(reinterpret_cast<const float *>(a[1])[k]);
+        g_log[g_side].push_back(s);
+        return 1u;
+    };
+    g_answers["C_Debris::SetupWheel"] = [](const std::vector<uint32_t> &a) {
+        const uint8_t *q = reinterpret_cast<const uint8_t *>(a[1]);
+        g_log[g_side].push_back("  wheel debris " + VN(q, 3) + " " + VN(q + 0x10, 5) + F(" %d", int(At<uint8_t>(q, 0x28))));
+        return 0u;
+    };
+    // An actor by its net id (C_Car's attackers: Wreck, BlastAround): the world actor with that id (the original's +0x10), else the
+    // module's list's.
+    {
+        const auto byIndex = g_answers["C_ActorsModule::GetActor"];
+        g_answers["C_ActorsModule::GetActorById"] = [byIndex](const std::vector<uint32_t> &a) {
+            for (const auto &x : W().actors)
+                if ((g_side ? At<int>(x.bytes, 0x10) : reinterpret_cast<const C_Actor *>(x.bytes)->m_netId) == int(a[1]))
+                    return Ptr(x.bytes);
+            return byIndex(a);
+        };
+    }
+    // The particles' handles: 0..3 by the sequence (0 a handle as well).
+    g_answers["C_ParticlesModule::Create"] = [](const std::vector<uint32_t> &) { return NextFake() % 4; };
+    // The charge's model (C_ItemDef::GetModel): a visual of its own.
+    g_answers["C_ItemDef::GetModel"] = [](const std::vector<uint32_t> &) { return Ptr(LooseFrame(FRAME_VISUAL, "charge model")); };
+    SetUpMaterials();
+    {
+        uint8_t *call = OriginalAt<uint8_t *>(O_CP_EXPLOSIVE_ALLOC);
+        if (call[0] != 0xE8)
+            std::printf("cr_diff: no call at 0x%08x\n", O_CP_EXPLOSIVE_ALLOC);
+        const int32_t rel = int32_t(reinterpret_cast<uintptr_t>(&CrExplosiveAlloc) - (reinterpret_cast<uintptr_t>(call) + 5));
+        std::memcpy(call + 1, &rel, 4);
     }
     // The original's performance counter and frequency imports.
     for (const auto &x : {std::make_pair(0x0080f1c8u, reinterpret_cast<void *>(&CrQueryPerformanceCounter)),
@@ -1772,7 +2654,15 @@ int main()
     {
         const char *cars = std::getenv("HD2_VH_CARS");
         const char *temp = std::getenv("TEMP");
-        LoadVhModels(cars ? cars : std::string(temp ? temp : ".") + "\\hd2_suites\\inputs\\cars4ds");
+        const std::string dir = cars ? cars : std::string(temp ? temp : ".") + "\\hd2_suites\\inputs\\cars4ds";
+        LoadVhModels(dir);
+        // (Part 3: the damage models, "dm4ds" beside the cars' folder.)
+        std::vector<S_VhModel> carModels;
+        carModels.swap(g_vhModels);
+        LoadVhModels(dir + "\\..\\dm4ds");
+        g_dmModels.swap(g_vhModels);
+        g_vhModels.swap(carModels);
+        std::printf("cr_diff: %d damage models\n", int(g_dmModels.size()));
     }
     if (g_vhModels.empty()) {
         std::printf("cr_diff: no car models (HD2_VH_CARS, or the suites' inputs\\cars4ds)\n");
@@ -1784,6 +2674,7 @@ int main()
         LoadVhParams(params ? params : std::string(temp ? temp : ".") + "\\hd2_suites\\inputs\\carbins");
     }
     SetUpCarTables();
+    SetUpCrEffects();
     // (Not a block with a tyre id tables\tyres.bin lacks: as vh_diff.)
     g_vhParams.erase(std::remove_if(g_vhParams.begin(), g_vhParams.end(),
                                     [](const S_VhParams &p) {

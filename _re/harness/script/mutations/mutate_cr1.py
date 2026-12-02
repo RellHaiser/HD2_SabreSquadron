@@ -12,8 +12,9 @@ volumes kept, SegmentDistance2's answers about 4, the fuel op, the actor off its
 a properties chunk cut inside its size; then the frame times 84 and 85), which killed 16, 20 and 1.
 "Never run" and the hit counts below are the coverage run's (the suite's 1,500 cases, after the additions).
 
-561 mutants, 45 not building; 323 of the 516 building killed (318 here; 5 more by part 2's seats, which put crews in
-the cars: U 201 num, U 203 num, U 204 del, U 204 num and U 381 num). The 193 left:
+561 mutants, 45 not building; 328 of the 516 building killed (318 here; 5 more by part 2's seats, which put crews in
+the cars: U 201 num, U 203 num, U 204 del, U 204 num and U 381 num; 5 by part 3's hits, charges and the car's own
+emitter callbacks: C 88 del, C 89 del, U 334 del, M 65 del and M 286 del). The 188 left:
 
 - Not reached here, network games (part 4: the tests are single player): the impulse message (U 81 bool); the
   respawn timer and the restart message (U 208 del; U 328 del; U 329 neg; U 330 del; U 331 del; U 331 bool); a
@@ -30,16 +31,13 @@ the cars: U 201 num, U 203 num, U 204 del, U 204 num and U 381 num). The 193 lef
   arith; M 84 num; M 85 del; M 85 num; M 86 del; M 86 num; M 88 del; M 88 num; M 92 del; M 92 num; M 93 del; M 93 num),
   the seat weapons' store and sender (M 166 del; M 166 num; M 167 del); StopMission's net object (M 210 del); the
   restart's replicated place (M 279 del; M 279 bool).
-- Not reached here, the wreck (part 3: no hit, charge or fuse wrecks a car in this part): the wreck's meshes, its model
-  loaded again and the occupants unlinked meanwhile (M 40 del; M 40 num; M 41 del; M 43 num; M 300 neg; M 306 del;
-  M 306 num; M 306 arith; M 308 cmp; M 309 del; M 315 del; M 317 del; M 318 del; M 321 del; M 322 del; M 325 del; M 325
-  bool; M 326 del; M 341 del; M 350 del; M 350 bool; M 355 cmp; M 355 num; M 357 del); the placed charge (U 334 del;
-  M 286 del).
+- Not reached here, the wreck shown (part 4: only the network's wreck message and the saved game show it): the wreck's
+  meshes, its model loaded again and the occupants unlinked meanwhile (M 40 del; M 40 num; M 41 del; M 43 num;
+  M 300 neg; M 306 del; M 306 num; M 306 arith; M 308 cmp; M 309 del; M 315 del; M 317 del; M 318 del; M 321 del;
+  M 322 del; M 325 del; M 325 bool; M 326 del; M 341 del; M 350 del; M 350 bool; M 355 cmp; M 355 num; M 357 del).
 - Occupants (part 2's crews): the drowning crew's loop run on past 0 reads seat -1, which GetSeatOccupant refuses
   (U 201 cmp); the crew bailing out of a car on its side: the cars on their sides at rest had their seats empty
   (line 382 65 hits, line 384 0 in part 2's 1,500 cases) (U 382 num; U 382 cmp; U 384 del).
-- The car's emitters are the test's (vh_diff's fakes, both sides, until the hits' part tests the pool's own): the
-  emitter callbacks SetFrame sets are replaced (C 88 del; C 89 del).
 - Equivalent: SetFrame runs once, on a new car, whose constructor leaves m_started and the seat weapons zero (C 71
   del; C 72 del); the vehicle's impulse callback is null from its constructor (C 83 del); the destructor finds the car
   in the list before the loop runs out (C 53 cmp); the writer packs VEHICLE_PARAMS_BLOB_SIZE bytes of a larger zeroed
@@ -59,10 +57,9 @@ the cars: U 201 num, U 203 num, U 204 del, U 204 num and U 381 num). The 193 lef
   them from the frame again (M 103 del; M 104 del; M 255 del; M 257 del); +0x600 before the restart's Restart, which
   sets it itself (M 271 del; M 271 num); the settles' 20 / 21 and 5 / 6 ms: the test's clock moves 60 ms a call
   (M 193 num; M 273 num); the seat flags' digit: (c + '0') & 31 is (c - '0') & 31, '0' being 48 (M 153 arith); a
-  seat's camera keeper is null before the start (M 174 del); StartMission's last attacker is -1 from the constructor
-  (nothing in this part hits the car) (M 65 del); ClearMarks' unflagged marks: none in this exe (K 93 del); the
-  normalisation's zero-vector branches: MarkAhead runs only from 0.1 m/s (lines 31..36 0 hits) (K 31 cmp; K 31 num;
-  K 32 cmp; K 32 num; K 33 cmp; K 33 num; K 34 del; K 34 cmp; K 34 num; K 36 del; K 36 cmp; K 36 num).
+  seat's camera keeper is null before the start (M 174 del); ClearMarks' unflagged marks: none in this exe (K 93
+  del); the normalisation's zero-vector branches: MarkAhead runs only from 0.1 m/s (lines 31..36 0 hits) (K 31 cmp;
+  K 31 num; K 32 cmp; K 32 num; K 33 cmp; K 33 num; K 34 del; K 34 cmp; K 34 num; K 36 del; K 36 cmp; K 36 num).
 - Ties not given: ApplyControls' engine start at exactly 0.001 l (U 92 cmp); CheckWater's frame exactly at the water's
   height (U 195 cmp; U 195 num: 602 hits, the waters 0.5..1.5 m over the cars' heights); UpdateDetail's squared
   distances exactly 600 or 22500 at the car's place after the step (the camera is placed exactly before it moves)

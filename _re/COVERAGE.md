@@ -7722,3 +7722,40 @@ came from. From this part on the network code is compared with the original exec
   part 1's survivors (`mutate_cr1.py`'s docstring updated).
 - **Open:** the crew's bail-out from a car on its side at rest (car_update.cpp line 384): the cars on their sides at
   rest had their seats empty.
+
+## Car part 3 (the hits, damage parts, wreck, charges, vehicle callbacks and emitter pool, `car_hits.cpp`, `car_parts.cpp`, `car_callbacks.cpp`, `car_effects.cpp`, 2026-12-02)
+
+- **The build:** part 1's (`script/build_cr.bat`, `script/cr_diff.cpp`, suite `car.orig`), with three operations: a hit
+  (the original's C_Car functions at their addresses: Hit 0x004dba10, GetHitMaterial, GetMaterialId, Wreck, PlaceCharge,
+  UpdateCharge, RayTest, the crew's queries, IsTyreHit, OnCollision, BlastAround, the damage parts' StartWreckEffects and
+  StartPartEffect), a callback (the car's vehicle callbacks as SetFrame set them, called directly with the
+  test's volumes, actors and frames) and an emitter one (UpdateCarEffectEmitters, SetupCarEmitter, ReuseCarEmitter,
+  InitCarEffects, FreeCarEffectEmitters). The vehicle's emitter callbacks are now the car's own on both sides.
+- **The test's engine:** the damage model ("DM<model>") is built from run_suites' `dm4ds` listings in the model cache's
+  answer (its zones, explosive parts, seat boxes, turrets and particle dummy with their user properties); the scene's
+  IntersectFrame answers a visual of the frame's tree that is on, by the fake sequence (the zones, seats and explosives
+  more often), with a distance and a normal; a frame's slot 0x18 (SetPosRot, which i3d.h calls by its offset) is logged
+  and applied; the materials table (g_materials) is the same on both sides; the particle visuals keep their texture's
+  name, keys and particles as the engine's (the original's ReuseCarEmitter reads them inline); the effects' definitions
+  share textures and now and then fail to load; the physics module's Hit is logged; g_blastActors (which nothing in
+  this exe fills) holds world humans now and then; actors are found by their net id.
+- **Harness gaps closed:** the original's S_CarParts::Gather leaves an explosive part's effect handle as its allocation
+  had it (the port's Fix sets -1): its allocation (0x004e0b79) is the test's, filled with 0xFF. The original's IsTyreHit
+  answers 1 or 2 (Hit tests bit 0). Its emitter callbacks pass render states 0x15 and 0x16 as a byte in a stack word
+  (compared by the low byte). The w of ActorResponse's arm and velocity, of GetContactResponse's turn and of RayTest's
+  results are the original's stack words (not compared). The original's pool is emptied before InitCarEffects (its Free
+  frees with its own allocator; the growth step, +0xC, kept), and a free is followed by InitCarEffects (the car's
+  vehicle keeps its emitters' slots). After the first mutation run: the messages' quantised positions, the wheels'
+  debris parameters and the emitters' keys shown; the car's speed and +0x550 mode set for some calls; lights before a
+  wreck; places by a wheel; the car moved by the blast's humans; zones without a material; no definitions or no
+  textures for InitCarEffects; particle handle 0.
+- **The tests:** 1,500 cases (the default seed and seeds 1, 2, 4, 6, 8). **Coverage:** car_hits.cpp 252 of 331,
+  car_parts.cpp 206 of 246, car_callbacks.cpp 196 of 247, car_effects.cpp 122 of 122 (before: 83, 53, 156, 0). Not
+  reached: network games (part 4: the messages, TakePush, the other machines' sides), the parts' saved game (part 4),
+  the damage model missing (the original reads through it), the zero-vector normalisations.
+  **Mutants:** 591 of 711 building killed (474 at first, 88 after the additions, 29 more at 1,500 cases); the rest in
+  `mutate_cr3.py` (54 network games, 18 normalisation branches and ties, 30 equivalent, 14 ties, 4 not given). The
+  messages' bodies and the parts' saves are left to part 4's list.
+- **No port bug found.**
+- **Open:** the wreck's model shown and the car restored from it (car_mission.cpp ShowWreck, RestoreModel's wreck
+  branch) run only from the network's wreck message and the saved game: part 4.
