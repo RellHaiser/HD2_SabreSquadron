@@ -334,6 +334,10 @@ C_Car *Car() { return reinterpret_cast<C_Car *>(g_car[g_side]); }
 #define CR_FIELD(off, member) (g_side ? static_cast<void *>(g_car[1] + (off)) : static_cast<void *>(&Car()->member))
 
 std::string PoolVisuals();
+uint32_t g_caseRole = GAME_ROLE_LOCAL;                  // (part 4b: the case's network role)
+std::string NetState();
+extern std::deque<uint8_t *> g_popQueue[2];
+void QueueTestMessages(int n);
 uint8_t *g_chargeModel[2];                              // (the case's charge model: C_ItemDef::GetModel's answer)
 // (The world's humans' movement blocks are 0x1000 bytes: ShowDestroyed writes the crew's lighting in them.)
 static_assert(sizeof(C_HumanMovement) <= 0x1000, "the test world's movement blocks");
@@ -505,6 +509,7 @@ std::vector<std::string> CarState()
         out.push_back(s);
     }
     out.push_back(PoolVisuals());
+    out.push_back(NetState());
     {
         std::string st = "store";
         for (const uint8_t *x : g_storeItems[g_side])
@@ -658,6 +663,9 @@ struct S_CrCase {
     int blast = -1;                                     // (>= 0: the blast's actors, g_blastActors, from this)
     bool realPool = false;                              // (the emitter pool InitCarEffects' own, not vh_diff's)
     bool dmNoMatid = false;                             // (every third damage zone without "matid")
+    uint32_t role = GAME_ROLE_LOCAL;                    // (part 4b: the single player, a server or a client)
+    int localHuman = -1;                                // (>= 0: the local player's human, a world human)
+    int gameType = 0;                                   // (the network game's type, the multiplayer settings')
     float actorOffset[3] = {};                          // (the actor's place off its model's)
     bool actorTurned = false;                           // (its direction another than the model's)
     int netId = 0;
@@ -744,6 +752,29 @@ S_CrCase RandomCrCase()
     c.blast = P(0.5) ? I(0, 100000) : -1;
     c.realPool = P(0.5);
     c.dmNoMatid = P(0.3);
+    c.role = P(0.6) ? GAME_ROLE_LOCAL : P(0.5) ? GAME_ROLE_SERVER : GAME_ROLE_CLIENT;
+    // (A network game's car is started at once and not stopped before the case's end: its network update reads the
+    // arrays of who left the seats, which its StartMission makes and its StopMission frees, unchecked. Its stops are
+    // restarts.)
+    if (c.role != GAME_ROLE_LOCAL) {
+        c.started = true;
+        for (S_CrOp &op : c.ops)
+            if (op.kind == CR_STOP)
+                op.kind = CR_RESTART;
+        // (Part 4b: one to three ReadMessages of their own, the state op's sub-op 5: one op in 150 of the state ops,
+        // a sixth of them ReadMessages, seldom met a seat with a weapon.)
+        for (int n = I(1, 3); n > 0; --n) {
+            S_CrOp op;
+            op.kind = CR_NET_STATE;
+            op.a = 2 * (6 * I(0, 1000) + 5) + I(0, 1);
+            op.b = I(0, 100000);
+            op.c = I(0, 100000);
+            op.d = I(0, 100000);
+            c.ops.insert(c.ops.begin() + std::ptrdiff_t(I(0, int(c.ops.size()))), op);
+        }
+    }
+    c.localHuman = P(0.7) ? I(0, 1000) : -1;
+    c.gameType = I(0, 3);
     return c;
 }
 
@@ -1242,7 +1273,7 @@ std::string RunHitOp(const S_CrOp &op)
         else
             p->OnCollision(reinterpret_cast<C_Actor *>(other), reinterpret_cast<const S_vector *>(&at4), a3, a4, a5, 0);
         mode = was;
-        SetRole(GAME_ROLE_LOCAL);
+        SetRole(g_caseRole);
         return "OnCollision " + NameOf(Ptr(other)) + at + " " + VN(&push, 3) + " " + VN(&normal, 3) + F(" %d", a5);
     }
     case 15: {
@@ -1377,6 +1408,7 @@ void *g_physicsModule[2];
 // types), an impact (none, a human or the car; the volume a dynamic human's now and then), a damage part and a wheel
 // thrown off (the push now and then none), a glass part broken, the body's ground and a wheel's (water, minefields, other
 // materials; dynamic volumes: physics objects, destructibles, light objects, mines).
+bool g_allLocalPlayers;   // (part 4b: IsLocalPlayer true for every human during a callback op)
 std::string RunCallback(const S_CrOp &op, const std::string &set);
 std::string RunCallbackOp(const S_CrOp &op)
 {
@@ -1403,8 +1435,18 @@ std::string RunCallbackOp(const S_CrOp &op)
         SetRole(op.d / 7 % 3 == 1 ? GAME_ROLE_CLIENT : GAME_ROLE_SERVER);
         set += op.d / 7 % 3 == 1 ? " (client)" : " (server)";
     }
+    // (Part 4b: in network games the actor impulse now and then as a client (a run-over's hit message); the impact
+    // callback as a client with every human the local player (its driver's client: the hit message).)
+    if (op.a % 10 == 0 && g_caseRole != GAME_ROLE_LOCAL && op.d / 7 % 3 == 1) {
+        SetRole(GAME_ROLE_CLIENT);
+        set += " (client)";
+    }
+    g_allLocalPlayers = op.a % 10 == 4 && op.d / 7 % 3 == 1 && op.d / 21 % 2 == 0;
+    if (g_allLocalPlayers)
+        set += " (local players)";
     const std::string r = RunCallback(op, set) + set;
-    SetRole(GAME_ROLE_LOCAL);
+    g_allLocalPlayers = false;
+    SetRole(g_caseRole);
     speed = speedWas;
     mode = modeWas;
     return r;
@@ -1737,7 +1779,8 @@ uint32_t MsgBits(int n)
 }
 
 // ---- the car's item store (part 4: C_Actor::Init is the test's, and made none): a store of the test's on each side,
-// its AddItem, GetUsedSlotCount and GetSlots (one slot of every item; the original's an MSVC 6 vector) ----
+// its AddItem, GetUsedSlotCount and GetSlots (one slot of every item; the original's C_ItemStore keeps an array of
+// pointers to its slots, MSVC 6 vectors, the port's an array of vectors) ----
 std::vector<uint8_t *> g_storeItems[2];
 uint8_t *g_store[2];
 std::string ItemText(const void *item)
@@ -1753,6 +1796,16 @@ int STORE_TC StoreAddItem(void *, void *item, void **replaced, int index)
     return 0;
 }
 int STORE_TC StoreUsedSlots(void *) { return g_storeItems[g_side].empty() ? 0 : 1; }
+int STORE_TC StoreCountItems(void *, int typeId)
+{
+    int n = 0;
+    for (const uint8_t *x : g_storeItems[g_side])
+        n += At<int>(x, 0x0C) == typeId;
+    g_log[g_side].push_back(F("store CountItems(%d) -> %d", typeId, n));
+    return n;
+}
+// (Part 4b: the seat weapons' item definition's GetAmmoItemId, a network StartMission's: 77.)
+int STORE_TC DefAmmoItemId(void *) { return 77; }
 void *STORE_TC StoreSlots(void *)
 {
     static std::vector<C_Item *> portSlot;
@@ -1769,7 +1822,9 @@ void *STORE_TC StoreSlots(void *)
     Mut<uint8_t *>(vector, 4) = data;
     Mut<uint8_t *>(vector, 8) = data + 4 * items.size();
     Mut<uint8_t *>(vector, 12) = data + 4 * items.size();
-    return vector;
+    uint8_t **slots = reinterpret_cast<uint8_t **>(Block(4));
+    slots[0] = vector;
+    return slots;
 }
 // The store given to the car (C_Actor's containers, +0x74), empty.
 void GiveStore()
@@ -1783,6 +1838,7 @@ void GiveStore()
         vt[(o ? 0x2C : PortSlot(&C_ItemContainer::AddItem)) / 4] = reinterpret_cast<void *>(&StoreAddItem);
         vt[(o ? 0x28 : PortSlot(&C_ItemContainer::GetUsedSlotCount)) / 4] = reinterpret_cast<void *>(&StoreUsedSlots);
         vt[(o ? 0x3C : PortSlot(&C_ItemContainer::GetSlots)) / 4] = reinterpret_cast<void *>(&StoreSlots);
+        vt[(o ? 0x24 : PortSlot(&C_ItemContainer::CountItems)) / 4] = reinterpret_cast<void *>(&StoreCountItems);
         vtables[g_side] = vt;
     }
     g_storeItems[g_side].clear();
@@ -1845,12 +1901,12 @@ std::string RunMessageOp(const S_CrOp &op)
     const bool shown = Mut<uint8_t>(CR_FIELD(0x2548, m_wreckShown), 0) != 0;
     const bool wreckModel = Mut<uint8_t *>(CR_FIELD(0x24A4, m_wreckModel), 0) != nullptr;
     if (kind == CAR_MSG_DESTROYED && !toServer && !wreckModel && !shown) {
-        SetRole(GAME_ROLE_LOCAL);
+        SetRole(g_caseRole);
         return F("Message kind %d (no wreck model)", kind);
     }
     // (None to name: not sent, as no machine would.)
     if (g_msgIndices.empty() && (kind <= CAR_MSG_TYRE || kind == CAR_MSG_PART_EFFECT)) {
-        SetRole(GAME_ROLE_LOCAL);
+        SetRole(g_caseRole);
         return F("Message kind %d (nothing to name)", kind);
     }
     g_msgActive = true;
@@ -1867,7 +1923,7 @@ std::string RunMessageOp(const S_CrOp &op)
     g_msgActive = false;
     g_msgKind = -1;
     g_msgIndexNext = false;
-    SetRole(GAME_ROLE_LOCAL);
+    SetRole(g_caseRole);
     return F("Message %s role %x kind %d values %d", toServer ? "Unknown20" : "OnMessage", role, kind, op.c);
 }
 
@@ -1881,25 +1937,46 @@ std::string RunNetStateOp(const S_CrOp &op)
     uint8_t *stream = W().bitstream;
     SetRole(op.a % 2 ? GAME_ROLE_SERVER : GAME_ROLE_CLIENT);
     std::string s;
-    if (op.a / 2 % 4 == 2) {
-        // (Not with items in the store: the original's WriteStore reads them through its slots' first words, see the
-        // port's Fix.)
-        if (!g_storeItems[g_side].empty()) {
-            SetRole(GAME_ROLE_LOCAL);
-            return "WriteState (items in the store)";
-        }
+    // (Part 4b: a joining client's ReadState and ReadMessages, with the car's net object (a network game's started car).
+    // Not ReadState's wreck shown without the wreck's model: see RunMessageOp.)
+    uint8_t *object = At<uint8_t *>(CR_FIELD(0x2360, m_netObject), 0);
+    const bool wreckModel = Mut<uint8_t *>(CR_FIELD(0x24A4, m_wreckModel), 0) != nullptr;
+    if (op.a / 2 % 6 == 4 && object && wreckModel) {
+        g_msgActive = true;
+        g_msgState = uint32_t(op.c) * 2654435761u + 11u;
+        g_msgKind = -1;
+        if (o)
+            OriginalAt<void(TC *)(void *, void *)>(0x004de270)(b, stream);
+        else
+            Car()->ReadState(reinterpret_cast<C_BitStream *>(stream));
+        g_msgActive = false;
+        SetRole(g_caseRole);
+        return F("ReadState values %d", op.c);
+    }
+    if (op.a / 2 % 6 == 5 && object) {
+        QueueTestMessages(op.c);
+        if (o)
+            OriginalAt<void(TC *)(void *)>(0x004d2ec0)(b);
+        else
+            Car()->ReadMessages();
+        const size_t left = g_popQueue[g_side].size();
+        g_popQueue[g_side].clear();
+        SetRole(g_caseRole);
+        return F("ReadMessages %d left %d", op.c, int(left));
+    }
+    if (op.a / 2 % 6 == 2) {
         if (o)
             OriginalAt<void(TC *)(void *, void *)>(0x004ddf90)(b, stream);
         else
             Car()->WriteState(reinterpret_cast<C_BitStream *>(stream));
         s = "WriteState";
-    } else if (op.a / 2 % 4 == 3) {
+    } else if (op.a / 2 % 6 == 3) {
         if (o)
             OriginalAt<void(TC *)(void *)>(0x004db310)(b);
         else
             Car()->SendFuel();
         s = "SendFuel";
-    } else if (op.a / 2 % 4 == 1) {
+    } else if (op.a / 2 % 6 == 1) {
         if (o)
             OriginalAt<void(__fastcall *)(void *, void *)>(0x004d08c0)(b, stream);
         else
@@ -1933,7 +2010,7 @@ std::string RunNetStateOp(const S_CrOp &op)
         net = was;
         s = F("CarNetReadState live %d values %d", live, op.c);
     }
-    SetRole(GAME_ROLE_LOCAL);
+    SetRole(g_caseRole);
     return s;
 }
 
@@ -2047,6 +2124,241 @@ std::string RunSaveOp(const S_CrOp &op, int index)
     return s + F(", LoadGame (%s) -> %d", how == 0 ? "whole" : how == 1 ? "cut" : "unknown chunk first", int(l));
 }
 
+// ---- the network (part 4b): the replication, net objects and their properties, the test's on each side ----
+// A net object (each side's layout: the port's std::vector is smaller than MSVC 6's) and its property 1 (0x580: its
+// tracks at +0x30 and +0xC0, their values at the tracks' +0x20 current, +0x30 target, +0x50 rate, a direction's +0x90
+// direction and +0x28 angle), with vtables of the test's: the quantisations and Update logged (an update moves the
+// property's tracks as a replicated car's would move), the tracks' setters logged and kept, their getters answered.
+static_assert(offsetof(C_NetProperty, m_position) == 0x30 && offsetof(C_NetProperty, m_direction) == 0xC0, "C_NetProperty");
+static_assert(offsetof(C_NetTrack, m_current) == 0x20 && offsetof(C_NetTrack, m_target) == 0x30 && offsetof(C_NetTrack, m_rate) == 0x50,
+              "C_NetTrack");
+static_assert(offsetof(C_NetDirTrack, m_direction) == 0x90, "C_NetDirTrack");
+#define NET_TC __attribute__((thiscall))
+std::map<uint8_t *, uint8_t *> g_netProperty[2];        // (each net object's property 1)
+int g_netUpdates[2];
+uint8_t *g_netObjectMade[2];
+std::string NetVector(const void *v) { return VN(v, 4); }
+void NET_TC NetUnexpected(void *) { Unexpected("a slot of a net object of the test's"); }
+void NET_TC NetSetReadQ(uint8_t *self, void *v, void *d, void *r)
+{
+    g_log[g_side].push_back("net SetReadQuantizations(" + NameOf(Ptr(self)) + ", " + NameOf(Ptr(v)) + ", " + NameOf(Ptr(d)) + ", " +
+                            NameOf(Ptr(r)) + ")");
+}
+void NET_TC NetSetWriteQ(uint8_t *self, void *v, void *d, void *r)
+{
+    g_log[g_side].push_back("net SetWriteQuantizations(" + NameOf(Ptr(self)) + ", " + NameOf(Ptr(v)) + ", " + NameOf(Ptr(d)) + ", " +
+                            NameOf(Ptr(r)) + ")");
+}
+void NET_TC NetObjectUpdate(uint8_t *self, float seconds)
+{
+    g_log[g_side].push_back("net Update(" + NameOf(Ptr(self)) + ", " + Fl(seconds) + ")");
+    auto it = g_netProperty[g_side].find(self);
+    if (it == g_netProperty[g_side].end())
+        return;
+    uint8_t *position = it->second + 0x30, *direction = it->second + 0xC0;
+    const int k = ++g_netUpdates[g_side];
+    const S_vector c = CarPlace();
+    // (Every fifth update the direction's target is zero: not taken. One mostly up: y squared over x's and z's.)
+    static const S_vector4 dirs[] = {{0, 0, 1, 0}, {0.6f, 0, 0.8f, 0}, {-1, 0, 0, 0}, {0, 0.8f, -0.6f, 0}};
+    const S_vector4 at = {c.x + float(k % 7) * 0.3f, c.y + 0.1f, c.z - float(k % 5) * 0.2f, 0.0f};
+    Mut<S_vector4>(position, 0x20) = at;
+    Mut<S_vector4>(position, 0x30) = at;
+    Mut<S_vector4>(position, 0x50) = {float(k % 3), 0.0f, 2.0f - float(k % 4), 0.0f};
+    Mut<S_vector4>(direction, 0x90) = dirs[k % 4];
+    Mut<S_vector4>(direction, 0x30) = k % 5 == 0 ? S_vector4{0, 0, 0, 0} : dirs[k % 4];
+    Mut<float>(direction, 0x28) = 0.1f * float(k % 9);
+}
+void NET_TC TrackSetValue(uint8_t *self, const S_vector4 *v)
+{
+    // (The w: ReadState's is the original's stack word, the port's 0.)
+    g_log[g_side].push_back("track SetValue(" + NameOf(Ptr(self)) + ", " + VN(v, 3) + ")");
+    Mut<S_vector4>(self, 0x20) = *v;
+    Mut<S_vector4>(self, 0x30) = *v;
+}
+void NET_TC TrackSetRate(uint8_t *self, const S_vector4 *v)
+{
+    // (The rate's w: the original's is its stack's, the port's 0.)
+    g_log[g_side].push_back("track SetRate(" + NameOf(Ptr(self)) + ", " + VN(v, 3) + ")");
+    Mut<S_vector4>(self, 0x50) = {v->x, v->y, v->z, 0.0f};
+}
+const void *NET_TC TrackGetCurrent(uint8_t *self) { return self + 0x20; }
+const void *NET_TC TrackGetTarget(uint8_t *self) { return self + 0x30; }
+const void *NET_TC TrackGetRate(uint8_t *self) { return self + 0x50; }
+const void *NET_TC DirGetCurrent(uint8_t *self) { return self + 0x90; }
+void NET_TC DirSetDirection(uint8_t *self, const S_vector4 *dir, float angle)
+{
+    g_log[g_side].push_back("track SetDirection(" + NameOf(Ptr(self)) + ", " + VN(dir, 3) + ", " + Fl(angle) + ")");
+    Mut<S_vector4>(self, 0x90) = {dir->x, dir->y, dir->z, 0.0f};
+    Mut<float>(self, 0x28) = angle;
+}
+float NET_TC DirGetAngle(uint8_t *self) { return At<float>(self, 0x28); }
+// The vtables, each side's (the original's slots by offset, the port's from its classes).
+void **NetVtable(int kind)
+{
+    static void **made[2][3];
+    void **&vt = made[g_side][kind];
+    if (vt)
+        return vt;
+    vt = new void *[64];
+    for (int k = 0; k < 64; ++k)
+        vt[k] = reinterpret_cast<void *>(&NetUnexpected);
+    const bool o = g_side != 0;
+    const auto set = [&](int origOffset, int portOffset, auto fn) { vt[(o ? origOffset : portOffset) / 4] = reinterpret_cast<void *>(fn); };
+    if (kind == 0) {
+        set(0x00, PortSlot(&C_NetObject::SetReadQuantizations), &NetSetReadQ);
+        set(0x04, PortSlot(&C_NetObject::SetWriteQuantizations), &NetSetWriteQ);
+        set(0x08, PortSlot(&C_NetObject::Update), &NetObjectUpdate);
+        return vt;
+    }
+    set(0x1C, PortSlot(&C_NetTrack::SetValue), &TrackSetValue);
+    set(0x24, PortSlot(static_cast<void (C_NetTrack::*)(const S_vector4 &)>(&C_NetTrack::SetRate)), &TrackSetRate);
+    set(0x2C, PortSlot(&C_NetTrack::GetTarget), &TrackGetTarget);
+    set(0x34, PortSlot(&C_NetTrack::GetRate), &TrackGetRate);
+    if (kind == 1) {
+        set(0x28, PortSlot(&C_NetTrack::GetCurrent), &TrackGetCurrent);
+    } else {
+        set(0x28, PortSlot(&C_NetDirTrack::GetCurrent), &DirGetCurrent);
+        set(0x50, PortSlot(&C_NetDirTrack::SetDirection), &DirSetDirection);
+        set(0x58, PortSlot(&C_NetDirTrack::GetAngle), &DirGetAngle);
+    }
+    return vt;
+}
+// The local player's net id (its human's, the case's; 0 without one).
+int LocalHumanId(const S_CrCase &c)
+{
+    const uint8_t *h = c.localHuman >= 0 ? HumanActor(c.localHuman) : nullptr;
+    return h ? (g_side ? At<int>(h, 0x10) : reinterpret_cast<const C_Actor *>(h)->m_netId) : 0;
+}
+uint8_t *g_localHuman[2];
+// The replication (g_netReplication: its local id 5 and epochs) and the local human, the case's.
+void SetUpNet(const S_CrCase &c)
+{
+    g_netProperty[g_side].clear();
+    g_netUpdates[g_side] = 0;
+    g_netObjectMade[g_side] = nullptr;
+    g_localHuman[g_side] = c.localHuman >= 0 ? HumanActor(c.localHuman) : nullptr;
+    uint8_t *r = Block(std::max(sizeof(C_NetReplication), size_t(0x100)));
+    Name(r, "replication");
+    if (g_side) {
+        Mut<int>(r, 0xDC) = 5;
+        *OriginalAt<uint8_t **>(0x0097d084) = r;
+    } else {
+        reinterpret_cast<C_NetReplication *>(r)->m_localId = 5;
+        g_netReplication = reinterpret_cast<C_NetReplication *>(r);
+    }
+    // (The handlers and factory the car gives its net object, named alike.)
+    Name(g_side ? OriginalAt<void *>(0x004d0610) : reinterpret_cast<void *>(&CarNetReadState), "car net read state");
+    Name(g_side ? OriginalAt<void *>(0x004d08c0) : reinterpret_cast<void *>(&CarNetWriteState), "car net write state");
+    Name(g_side ? OriginalAt<void *>(0x004c14b0) : reinterpret_cast<void *>(&MakeSeatWeaponMessage), "seat weapon message factory");
+}
+// The car's net object and replication: the object's send mask, live, forward, handlers, quantisations; its property's
+// tracks; the replication's epochs.
+std::string NetState()
+{
+    const bool o = g_side != 0;
+    const uint8_t *r = o ? *OriginalAt<uint8_t **>(0x0097d084) : reinterpret_cast<const uint8_t *>(g_netReplication);
+    std::string s = "net";
+    if (r)
+        s += o ? F(" epochs %d %d", At<int>(r, 0xC4), At<int>(r, 0xC8))
+               : F(" epochs %d %d", reinterpret_cast<const C_NetReplication *>(r)->m_writeEpoch, reinterpret_cast<const C_NetReplication *>(r)->m_readEpoch);
+    const uint8_t *object = At<uint8_t *>(CR_FIELD(0x2360, m_netObject), 0);
+    if (!object)
+        return s;
+    if (o) {
+        s += " object " + NameOf(Ptr(object)) + F(" mask %d live %d forward %d", At<int>(object, 0x38), At<int>(object, 0x3C), int(At<uint8_t>(object, 0x40)));
+        for (uint32_t off : {0x54u, 0x58u, 0x5Cu, 0x60u, 0x64u})
+            s += " " + NameOf(At<uint32_t>(object, off));
+    } else {
+        const C_NetObject *n = reinterpret_cast<const C_NetObject *>(object);
+        s += " object " + NameOf(Ptr(object)) + F(" mask %d live %d forward %d", n->m_sendMask, n->m_live, int(n->m_forward));
+        for (const void *x : std::initializer_list<const void *>{reinterpret_cast<const void *>(n->m_readState),
+                                                                 reinterpret_cast<const void *>(n->m_writeState), n->m_stateContext,
+                                                                 n->m_factoryContext, reinterpret_cast<const void *>(n->m_factory)})
+            s += " " + NameOf(Ptr(x));
+    }
+    auto it = g_netProperty[g_side].find(const_cast<uint8_t *>(object));
+    if (it != g_netProperty[g_side].end()) {
+        const uint8_t *position = it->second + 0x30, *direction = it->second + 0xC0;
+        s += " track " + VN(position + 0x20, 3) + " " + VN(position + 0x30, 3) + " " + VN(position + 0x50, 3) + " dir " + VN(direction + 0x90, 3) +
+             " " + Fl(At<float>(direction, 0x28));
+    }
+    return s;
+}
+
+// ---- the seat weapons' messages (ReadMessages; part 4b): the test's, each side's own blocks (C_NetObjectMessage's
+// fields: the type +0x1C, the sent mask +0x20, the references +0x24; the shot's dir +0x30, pos +0x40, seat +0x50, barrel
+// +0x54; a reload's seat +0x30; rounds' rounds +0x30, seat +0x34; ammo's type +0x30, uid +0x34), their deletion logged
+// (the original's scalar deleting destructor at +0x10 takes a flag, the port's deleting destructor none) ----
+std::deque<uint8_t *> g_popQueue[2];
+void NET_TC MessageDelete(uint8_t *self, int flag)
+{
+    g_log[g_side].push_back("message deleted(" + NameOf(Ptr(self)) + F(", %d)", flag));
+}
+void NET_TC MessageDeletePort(uint8_t *self) { g_log[g_side].push_back("message deleted(" + NameOf(Ptr(self)) + ", 1)"); }
+void **MessageVtable()
+{
+    static void **made[2];
+    void **&vt = made[g_side];
+    if (vt)
+        return vt;
+    vt = new void *[32];
+    for (int k = 0; k < 32; ++k)
+        vt[k] = reinterpret_cast<void *>(&NetUnexpected);
+    if (g_side) {
+        vt[4] = reinterpret_cast<void *>(&MessageDelete);
+    } else {
+        vt[4] = reinterpret_cast<void *>(&MessageDeletePort);   // (g++: the complete and the deleting destructor)
+        vt[5] = reinterpret_cast<void *>(&MessageDeletePort);
+    }
+    return vt;
+}
+// One to three messages of the kinds, their seats 0..the count (one past now and then), their values by `n`.
+void QueueTestMessages(int n)
+{
+    g_popQueue[g_side].clear();
+    const int seats = g_side ? At<int>(g_vehicle[1], 0xFB0) : int(Car()->m_vehicle.m_seats.size());
+    for (int k = 0; k < n % 3 + 1; ++k) {
+        const int m = n / 3 + 11 * k;
+        uint8_t *msg = Block(0x60);
+        *reinterpret_cast<void ***>(msg) = MessageVtable();
+        const int type = m % 4;
+        Name(msg, F("message %d type %d", k, type));
+        Mut<int>(msg, 0x1C) = type;
+        int seat = m / 4 % (seats + 1);
+        // (A shot, a reload or rounds name a seat with a weapon: the original uses the seat's weapon unchecked, the port's
+        // Fixes pass the others over. None: an ammo message instead.)
+        int type2 = type;
+        if (type != 3) {
+            int armed = -1;
+            for (int t = 0; t < seats && t < 10 && armed < 0; ++t) {
+                const int at = (seat + t) % std::min(seats, 10);
+                if (g_side ? At<void *>(g_car[1], 0x24B4 + 4 * uint32_t(at)) : static_cast<void *>(Car()->m_seatWeapons[at]))
+                    armed = at;
+            }
+            if (armed < 0)
+                type2 = 3;
+            else
+                seat = armed;
+        }
+        Mut<int>(msg, 0x1C) = type2;
+        if (type2 == 0) {
+            Mut<S_vector4>(msg, 0x30) = {0.0f, 0.0f, 1.0f, 0.0f};
+            Mut<S_vector4>(msg, 0x40) = {float(m % 5), 1.5f, -2.0f, 0.0f};
+            Mut<int>(msg, 0x50) = seat;
+            Mut<int>(msg, 0x54) = m / 7 % 3;
+        } else if (type2 == 1) {
+            Mut<int>(msg, 0x30) = seat;
+        } else if (type2 == 2) {
+            Mut<int>(msg, 0x30) = m / 9 % 40;
+            Mut<int>(msg, 0x34) = seat;
+        } else {
+            Mut<int>(msg, 0x30) = 77;
+            Mut<int>(msg, 0x34) = 900 + m % 50;
+        }
+        g_popQueue[g_side].push_back(msg);
+    }
+}
+
 std::string RunCrOp(const S_CrCase &c, const S_CrOp &op, int index)
 {
     const bool o = g_side != 0;
@@ -2055,7 +2367,16 @@ std::string RunCrOp(const S_CrCase &c, const S_CrOp &op, int index)
     switch (op.kind) {
     case CR_UPDATE:
     case CR_TICK: {
-        const int t = FRAME_TIMES[op.a % 10];
+        // (A network game's update not of 0 ms: its UpdateNetwork divides by the time, the original's too, and the NaN
+        // state that follows is not compared.)
+        const int t = op.kind == CR_UPDATE && g_caseRole != GAME_ROLE_LOCAL && FRAME_TIMES[op.a % 10] == 0 ? 10 : FRAME_TIMES[op.a % 10];
+        // (Part 4b: in network games now and then 38 s waited before a tick (the clocks only), for the respawn timer
+        // (38 s) and the seat weapons' refill (30 s).)
+        std::string wait;
+        if (op.kind == CR_TICK && g_caseRole != GAME_ROLE_LOCAL && op.b % 8 == 0) {
+            AdvanceTime(38000);
+            wait = " (38 s waited)";
+        }
         AdvanceTime(t);
         // (Part 2: now and then an engine sound of group 2 switched on at a volume first, for the engine noise's sound
         // request; the vehicle's own updates seldom leave one on.)
@@ -2079,7 +2400,7 @@ std::string RunCrOp(const S_CrCase &c, const S_CrOp &op, int index)
         } else {
             p->Tick(t);
         }
-        return F("%s %d", CR_KIND_NAMES[op.kind], t) + poke;
+        return F("%s %d", CR_KIND_NAMES[op.kind], t) + poke + wait;
     }
     case CR_START:
     case CR_STOP:
@@ -2381,7 +2702,8 @@ void RunCrCase(const S_CrCase &c)
         FreeWorld(side);
         g_vhTexts[side].clear();
         BuildWorld(side, worldSeed);
-        SetRole(GAME_ROLE_LOCAL);
+        g_caseRole = c.role;
+        SetRole(c.role);
         BuildVhModel(c.vh);
         BuildVhGround(c.vh.ground);
         // (The moving actor's platform, a dynamic volume: its frame, without data, as the game's have one; the car's
@@ -2423,12 +2745,14 @@ void RunCrCase(const S_CrCase &c)
         std::memset(g_mpSettingsBlock[side], 0, sizeof g_mpSettingsBlock[side]);
         if (side) {
             g_mpSettingsBlock[1][offsetof(S_MultiplayerSettings, allowVehicles)] = c.allowVehicles;
+            reinterpret_cast<S_MultiplayerSettings *>(g_mpSettingsBlock[1])->gameType = c.gameType;
             *OriginalAt<void **>(O_MP_SETTINGS) = g_mpSettingsBlock[1];
-            *OriginalAt<int *>(O_LOCAL_PLAYER_SLOT) = 0;
+            *OriginalAt<int *>(O_LOCAL_PLAYER_SLOT) = LocalHumanId(c);
             Name(OriginalAt<void *>(O_NET_GAME), "net game");
         } else {
             g_mpSettings->allowVehicles = c.allowVehicles;
-            g_localPlayerSlot = 0;
+            g_mpSettings->gameType = c.gameType;
+            g_localPlayerSlot = LocalHumanId(c);
             Name(&g_netGame, "net game");
         }
         // The performance counter (the car's timers): from the same count on each side, its base taken now.
@@ -2521,6 +2845,8 @@ void RunCrCase(const S_CrCase &c)
             AsFrame(model)->m_data = data;
             g_carScript[side] = sc;
         }
+        // (Part 4b: the replication, the net objects made, the local human.)
+        SetUpNet(c);
         // (Part 3: the blast's actors, g_blastActors, which nothing in this exe fills: the case's world humans, now and
         // then another actor or none.)
         {
@@ -2817,7 +3143,9 @@ void SetUpCr()
     };
     // (Part 2.) The local player: by turns (the default); no one for null, without a turn: the original's
     // SetSeatOccupant asks for an empty seat (it would read through null), the port's Fix doesn't (Calls() drops it).
-    g_answers["C_Human::IsLocalPlayer"] = [](const std::vector<uint32_t> &a) { return a[0] ? NextFake() & 1 : 0u; };
+    g_answers["C_Human::IsLocalPlayer"] = [](const std::vector<uint32_t> &a) {
+        return a[0] ? g_allLocalPlayers ? 1u : NextFake() & 1 : 0u;
+    };
     // The points' distances from the segment ahead (MarkAhead): about its 4 (2 m), by turns.
     g_answers["SegmentDistance2"] = [](const std::vector<uint32_t> &) {
         static const float values[] = {0.0f, 1.0f, 3.99f, 4.0f, 4.01f, 5.0f, 5.99f, 6.0f, 6.01f, 10.0f};
@@ -3006,6 +3334,80 @@ void SetUpCr()
             return byIndex(a);
         };
     }
+    // (Part 4b.) The seat weapons' item definition (g_swDefs, each side's): a vtable of the test's, its GetAmmoItemId.
+    for (int side = 0; side < 2; ++side) {
+        void **vt = new void *[64];
+        for (int k = 0; k < 64; ++k)
+            vt[k] = reinterpret_cast<void *>(&StoreUnexpected);
+        vt[(side ? 0x18 : PortSlot(&C_ItemDef::GetAmmoItemId)) / 4] = reinterpret_cast<void *>(&DefAmmoItemId);
+        *reinterpret_cast<void ***>(g_swDefs[side]) = vt;
+    }
+    // (Part 4b.) The net objects: FindObject makes one (its vtable the test's), GetProperty its property 1 (made once,
+    // its tracks' vtables the test's); the local player's human, the case's.
+    g_answers["C_NetReplication::FindObject"] = [](const std::vector<uint32_t> &) {
+        uint8_t *object = Block(std::max(sizeof(C_NetObject), size_t(0x80)));
+        *reinterpret_cast<void ***>(object) = NetVtable(0);
+        Name(object, "net object");
+        g_netObjectMade[g_side] = object;
+        return Ptr(object);
+    };
+    g_answers["C_NetObject::GetProperty"] = [](const std::vector<uint32_t> &a) {
+        uint8_t *object = reinterpret_cast<uint8_t *>(a[0]);
+        if (!object || a[1] != 1)
+            return 0u;
+        uint8_t *&property = g_netProperty[g_side][object];
+        if (!property) {
+            property = Block(std::max(sizeof(C_NetProperty), size_t(0x580)));
+            Name(property, "net property");
+            *reinterpret_cast<void ***>(property + 0x30) = NetVtable(1);
+            *reinterpret_cast<void ***>(property + 0xC0) = NetVtable(2);
+            Name(property + 0x30, "position track");
+            Name(property + 0xC0, "direction track");
+        }
+        return Ptr(property);
+    };
+    g_answers["C_NetObject::PopMessage"] = [](const std::vector<uint32_t> &a) {
+        if (a[1] || g_popQueue[g_side].empty())
+            return 0u;
+        uint8_t *msg = g_popQueue[g_side].front();
+        g_popQueue[g_side].pop_front();
+        return Ptr(msg);
+    };
+    // A queued seat weapon message's body (QueueMessage logs only its name): the type +0x1C, fromClient +0x2C; the
+    // shot's dir +0x30, pos +0x40, seat +0x50, barrel +0x54; a reload's seat +0x30; rounds' rounds +0x30, seat +0x34;
+    // ammo's type +0x30, uid +0x34.
+    // (The message base's constructor, logged: its fields as the real one (0x0073fb40) sets them, the type +0x1C,
+    // sentTo, refCount, age 0.)
+    g_answers["C_NetObjectMessage::C_NetObjectMessage"] = [](const std::vector<uint32_t> &a) {
+        if (uint8_t *msg = reinterpret_cast<uint8_t *>(a[0])) {
+            Mut<int>(msg, 0x1C) = int(a[1]);
+            Mut<int>(msg, 0x20) = 0;
+            Mut<int>(msg, 0x24) = 0;
+            Mut<float>(msg, 0x28) = 0.0f;
+        }
+        return 0u;
+    };
+    g_answers["C_NetObject::QueueMessage"] = [](const std::vector<uint32_t> &a) {
+        const uint8_t *msg = reinterpret_cast<const uint8_t *>(a[1]);
+        if (!msg)
+            return 0u;
+        // (As the real one: sentTo set, the queue's reference counted.)
+        uint8_t *held = reinterpret_cast<uint8_t *>(a[1]);
+        Mut<int>(held, 0x20) = int(a[2]);
+        ++Mut<int>(held, 0x24);
+        const int type = At<int>(msg, 0x1C);
+        std::string body = F("queued type %d fromClient %d", type, int(At<uint8_t>(msg, 0x2C)));
+        if (type == 0)
+            body += " dir " + VectorText(Ptr(msg + 0x30), 3) + " pos " + VectorText(Ptr(msg + 0x40), 3) +
+                    F(" seat %d barrel %d", At<int>(msg, 0x50), At<int>(msg, 0x54));
+        else if (type == 1)
+            body += F(" seat %d", At<int>(msg, 0x30));
+        else
+            body += F(" %d %d", At<int>(msg, 0x30), At<int>(msg, 0x34));
+        g_log[g_side].push_back(body);
+        return 0u;
+    };
+    g_answers["C_NetGame::GetLocalHuman"] = [](const std::vector<uint32_t> &) { return Ptr(g_localHuman[g_side]); };
     // (Part 4.) A message's values while an operation feeds one (else the default answers); the items made (their id
     // +0x10, type +0x0C).
     g_answers["C_BitStream::ReadBits"] = [](const std::vector<uint32_t> &a) {

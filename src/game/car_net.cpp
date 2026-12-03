@@ -302,6 +302,7 @@ void C_Car::ReadMessages()                              // 0x004d2ec0
         case SEAT_WEAPON_MSG_SHOT: {
             const auto *shot = static_cast<C_SeatWeaponShotMessage *>(msg);
             C_SeatWeapon *weapon = GetSeatWeapon(shot->seat);
+            // Fix: a seat without a weapon is passed over (the original uses the weapon through null).
             if (ownSeat(shot->seat) || !livingGunner(shot->seat) || !weapon)
                 break;
             // (The weapon reads neither the barrel PlayShot is given nor FireShot's 1000.)
@@ -316,6 +317,7 @@ void C_Car::ReadMessages()                              // 0x004d2ec0
         case SEAT_WEAPON_MSG_RELOAD: {
             const auto *reload = static_cast<C_SeatWeaponReloadMessage *>(msg);
             C_SeatWeapon *weapon = GetSeatWeapon(reload->seat);
+            // Fix: a seat without a weapon is passed over (the original uses the weapon through null).
             if (ownSeat(reload->seat) || !livingGunner(reload->seat) || !weapon)
                 break;
             // (The store is not read by the weapon either: it reloads from container 0.)
@@ -330,6 +332,7 @@ void C_Car::ReadMessages()                              // 0x004d2ec0
         }
         case SEAT_WEAPON_MSG_ROUNDS: {
             const auto *rounds = static_cast<C_SeatWeaponRoundsMessage *>(msg);
+            // Fix: a seat without a weapon is passed over (the original sets the rounds through null).
             if (C_SeatWeapon *weapon = GetSeatWeapon(rounds->seat))
                 weapon->SetRounds(rounds->rounds);
             break;
@@ -356,8 +359,6 @@ void C_Car::WriteStore(C_BitStream *msg)                // 0x004de150
 {
     C_ItemContainer *store = GetContainer(0);
     for (int i = 0; i < store->GetUsedSlotCount(); ++i) {
-        // Fix: the slots' items (the original takes GetSlots' array of slots for an array of pointers to them: it
-        // reads a slot's first word as the slot, a crash or garbage once the store holds items).
         for (const C_Item *item : store->GetSlots()[i]) {
             msg->WriteBits(static_cast<uint32_t>(item->GetUid()), 16);
             msg->WriteBits(static_cast<uint32_t>(item->GetTypeId()), 8);

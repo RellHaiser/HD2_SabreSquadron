@@ -7781,10 +7781,11 @@ came from. From this part on the network code is compared with the original exec
 - **Not given (the original crashes or reads garbage where the port has a Fix):** a message's index past the car's
   parts or wheels (CarNetReadState's newly labelled Fix too), a pusher that is not a car (TakePush, Fix now labelled),
   the wreck shown without the wreck's model, a vehicle block cut inside, a seat weapon that could not be set up in a
-  save, the join state with items in the store.
-- **Original bug found:** WriteStore reads the item store's slots as an array of pointers to them: it takes a slot's
-  first word for the slot (a crash or garbage once a car's store holds items). The port writes the items; its Fix
-  comment is new (car_net.cpp).
+  save.
+- **Corrected in part 4b:** this part took the original's WriteStore for buggy (reading the store's slots as an array
+  of pointers to them) and labelled the port's a Fix. The original's C_ItemStore does keep an array of pointers to its
+  slots (CountItems reads them so); the test's store had given the original a vector. Part 4b fixed the test's store
+  and removed the label; the join state with items in the store is compared since.
 - **The tests:** 1,500 cases (the default seed and seeds 1, 2, 4, 6, 8). **Coverage:** car_net.cpp 239 of 377,
   car_save.cpp 83 of 83 (before: 0, 0); car_parts.cpp 241 of 246, car_hits.cpp 307 of 331, car_callbacks.cpp 226 of
   247, car_mission.cpp 188 of 235 (the wreck shown now). Not reached: part 4b's (ReadMessages, ReadState,
@@ -7794,3 +7795,43 @@ came from. From this part on the network code is compared with the original exec
 - **Open (part 4b):** the network roles with their net objects: StartMission's net object and quantisations,
   UpdateNetwork, ReadMessages (the seat weapons' messages), ReadState, the network sides of Update, the callbacks and
   OnCollision.
+
+## Car part 4b (the network roles with the car's net object, `car_net.cpp` ReadMessages, ReadState, UpdateNetwork, and the network sides of the others, 2026-12-03)
+
+- **The build:** part 1's (`script/build_cr.bat`, `script/cr_diff.cpp`, suite `car.orig`). Four cases in ten are network
+  games, as a server or a client: the car starts at once (StartMission makes the net object and the arrays of who left
+  the seats; the cases' stops become restarts, since the arrays live only while started), its updates are never of
+  0 ms (UpdateNetwork divides by the time, the original's too), and the case's local human is the local player.
+- **The test's net layer:** the replication's FindObject makes a net object of the test's, GetProperty its property 1
+  with a position and a direction track (vtables of the test's: SetValue, SetRate, SetDirection logged; the current,
+  target and rate answered; the net object's Update moves the tracks). The net objects' accessors are their fields.
+  PopMessage answers from a queue of the test's messages (a shot, a reload, rounds or ammo; the seats with weapons
+  named, their deletion logged); QueueMessage logs the queued message's body and does what the real one does (sentTo,
+  the reference count); the message base's constructor (logged) sets its fields as the real one. Two new state
+  sub-operations: a joining client's ReadState (with the wreck's model), and ReadMessages; network cases get one to
+  three ReadMessages of their own.
+- **Harness gaps closed (from this part's coverage runs):** ReadMessages handed a seat weapon a shot, a reload or rounds
+  once in 1,500 cases (now 8 shots, 13 reloads, 100 rounds); the 38 s respawn timer never fired (now network ticks come
+  after 38 s now and then: 9 restarts); the impact callback as a client with its driver the local player (IsLocalPlayer
+  is a coin toss) and the actor impulse as a client; the queued messages' bodies were not compared (QueueMessage logs
+  only the pointer); the fake QueueMessage counted no references, so ReadMessages' delete test passed whatever it was;
+  no target direction had its y the largest. **Corrected:** part 4a's "original bug" in WriteStore was the test's store,
+  which gave the original a vector where its C_ItemStore keeps an array of pointers to its slots; fixed, and the join
+  state with items in the store is compared now (the Fix label removed).
+- **Port bug found:** UpdateWheelContacts (vehicle_wheels.cpp) set the rolling-forward flag when the dot of the
+  wheel's directions is not below 0, the original's test; the port tested at or above 0, so a NaN dot (a network
+  step's velocity) rolled backward in the port. Fixed. **Order kept:** the server's rounds message after a sit reads
+  the weapon's rounds before making the message, as the original (car_seats.cpp). **New Fix labels:** ReadMessages
+  passes over a shot, a reload or rounds for a seat without a weapon (the original uses the weapon through null; the
+  test names armed seats).
+- **The tests:** 1,500 cases (the default seed and seeds 1, 2, 4, 6, 8). **Coverage:** car_net.cpp 365 of 377 (before:
+  239), car_update.cpp 234 of 237 (188), car_mission.cpp 228 of 235 (188), car_seats.cpp 252 of 258 (238),
+  car_hits.cpp 328 of 331 (307), car_callbacks.cpp 231 of 247 (226). Not reached: a client's run-over and impact hit
+  messages and their Write (car_callbacks.cpp 99..110, 218, 305), the client's fuel when its player leaves the driver's
+  seat (car_seats.cpp 208), NormalizeBy's zero-vector branches, the test's wreck models' namesake meshes
+  (car_mission.cpp 40).
+  **Mutants:** `mutate_cr4b.py`: 94 of 101 building killed (82 at first, 4 at 1,500 cases, 8 after the additions); the
+  7 left equivalent or a tie. The earlier parts' network and wreck survivors ran again: 94 more of part 1's killed (422
+  of 516 now), 12 of part 2's (169 of 199), 43 of part 3's (634 of 711), 13 of part 4a's (305 of 372); their docstrings
+  classify the rest. Mutant S 147 del's text and vehicle part 2's W 429 follow the changed lines (killed).
+- **Open:** a client's hit messages (run-over at 4 m/s, impact with 20 damage and the client's own driver).

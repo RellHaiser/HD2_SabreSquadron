@@ -426,7 +426,8 @@ void C_Vehicle::UpdateWheelContacts(S_vector4 *headingSum, float timeDelta, cons
                 w->unknown0B0 *= turn.RotationMatrix();
             }
             NormalizeBy(w->unknown0B0, SquareYZX(w->unknown0B0));
-            if (DotZYX(w->unknown0A0, w->unknown0B0) >= 0.0f)
+            // (Not below 0, as the original tests it: a NaN dot (a 0 ms step's velocity) rolls forward.)
+            if (!(DotZYX(w->unknown0A0, w->unknown0B0) < 0.0f))
                 w->flags |= WHEEL_ROLLING_FORWARD;
             else
                 w->flags &= ~WHEEL_ROLLING_FORWARD;

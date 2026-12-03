@@ -118,7 +118,7 @@ const S_CallDef CALLS[] = {
     {"C_ParticlesModule::Create(int, S_matrix const&, I3D_frame*, bool, bool)", 0x004451b0, "thiscall", "thiscall", "pimpbb", 'i', -1},
     {"C_ParticlesModule::Finish(int)", 0x004458d0, "thiscall", "thiscall", "pi", 'v', -1},
     {"C_ParticlesModule::Destroy(int)", 0x00445800, "thiscall", "thiscall", "pi", 'v', -1},
-    {"S_NetQuantization::Setup(S_vector4 const&, S_vector4 const&, S_vector4 const&, int)", 0x0073dbb0, "thiscall", "thiscall", "pvvvi", 'v', -1},
+    {"S_NetQuantization::Setup(S_vector4 const&, S_vector4 const&, S_vector4 const&, int)", 0x0073dbb0, "fastcall", "thiscall", "pvvvi", 'v', -1},
     {"C_NetObjectMessage::C_NetObjectMessage(int)", 0x0073fb40, "thiscall", "thiscall", "pi", 'v', -1},
     {"C_CheckpointNetwork::GetReachable(S_Checkpoint const*, float, std::vector<unsigned short, std::allocator<unsigned short> >*)", 0x00520860, "thiscall", "thiscall", "ppfo", 'b', -1},
     {"C_CheckpointNetwork::GetNeighbours(int, float, std::vector<unsigned short, std::allocator<unsigned short> >*)", 0x00520830, "thiscall", "thiscall", "pifo", 'b', -1},

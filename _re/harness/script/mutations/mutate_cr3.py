@@ -11,19 +11,16 @@ killed 25 more: H 186 num, H 186 del, H 186 arith, H 187 del, H 187 num, H 187 a
 B 50 cmp, B 50 num, B 52 cmp, B 52 num, B 55 del, B 55 cmp, B 55 num, B 251 cmp, B 288 num, B 249 cmp, B 232 cmp,
 B 249 num, B 292 neg, B 291 num, B 295 del, B 365 del.
 
-806 mutants, 95 not building; 591 of the 711 building killed (474 at first, 88 after the additions, 25 at 1,500 cases, 4
-more on lines gcov does not count at 1,500 cases: H 42 num, H 44 num, H 565 num, B 302 cmp). The 120 left:
+806 mutants, 95 not building; 634 of the 711 building killed (474 at first, 88 after the additions, 25 at 1,500 cases, 4
+more on lines gcov does not count at 1,500 cases: H 42 num, H 44 num, H 565 num, B 302 cmp; 43 by part 4b's network
+roles). The 77 left:
 
-- Not reached here, network games (part 4: the tests are single player): IsSimulatedHere's other machines (H 151 cmp;
-  H 153 cmp); OnCollision's client side (H 162 num; H 162 cmp; H 162 neg; H 162 arith; H 164 del; H 166 del; H 169 del);
-  TakePush (H 202 cmp; H 202 neg; H 203 neg; H 207 cmp; H 207 num; H 207 arith; H 210 del; H 217 neg; H 219 del;
-  H 220 cmp; H 223 cmp; H 223 num; H 227 num; H 227 arith; H 228 num; H 228 arith; H 229 del; H 229 num); the wreck's
-  respawn timer and the server's wreck shown (H 327 cmp; H 328 del; H 368 del; H 368 bool); a server's charge taken from
-  the placer (H 456 del; H 456 bool); the crew's teams (H 526 cmp; H 526 bool; H 548 cmp; H 548 bool); who left the
-  seats within 3 s, the client's run-over message (B 203 cmp; B 203 num; B 204 cmp; B 204 num; B 205 cmp; B 205 num;
-  B 205 arith; B 218 num); the impact's machine and the client's message (B 279 num; B 280 neg; B 281 neg; B 283 cmp;
-  B 305 num); a server without the view throwing a wheel, a client's wheel message (B 387 del; B 414 num; B 415 cmp); a
-  message's float (BitsFloat, the messages are part 4's) (B 68 del).
+- Network games (part 4b's roles): ties at exactly 1 s since the last impulse message, or 3 s since a seat was left (the
+  clock moves by the frame times) (H 162 num; H 162 cmp; H 207 cmp; H 207 num; B 205 cmp; B 205 num); TakePush's pusher
+  is the car itself (id 1000: only cars push), its mass the same (H 223 cmp; H 223 num); a client's OnCollision within 1
+  s of its last impulse message: TakePush returns at once on a client that does not drive the car (H 169 del); the
+  client's run-over and impact hit messages: the run-over needs 4 m/s and a living human, the impact the client's own
+  driver and 20 damage; neither met (lines 218 and 305 0 hits) (B 218 num; B 305 num).
 - NormalizeBy and LengthOf (the helpers of the hits and the callbacks): the zero-vector branches of x and z never run
   (lines 55, 57; 51, 53 0 hits) (H 55 del; H 55 cmp; H 55 num; H 57 del; H 57 cmp; H 57 num; B 51 del; B 51 cmp;
   B 51 num; B 53 del; B 53 cmp; B 53 num); the squares exactly 1e-8 (H 41 cmp; H 52 cmp; B 37 cmp; B 48 cmp);

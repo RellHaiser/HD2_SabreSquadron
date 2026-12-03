@@ -12,29 +12,24 @@ volumes kept, SegmentDistance2's answers about 4, the fuel op, the actor off its
 a properties chunk cut inside its size; then the frame times 84 and 85), which killed 16, 20 and 1.
 "Never run" and the hit counts below are the coverage run's (the suite's 1,500 cases, after the additions).
 
-561 mutants, 45 not building; 328 of the 516 building killed (318 here; 5 more by part 2's seats, which put crews in
-the cars: U 201 num, U 203 num, U 204 del, U 204 num and U 381 num; 5 by part 3's hits, charges and the car's own
-emitter callbacks: C 88 del, C 89 del, U 334 del, M 65 del and M 286 del). The 188 left:
+561 mutants, 45 not building; 422 of the 516 building killed (318 here; 5 more by part 2's seats, which put crews in the
+cars: U 201 num, U 203 num, U 204 del, U 204 num and U 381 num; 5 by part 3's hits, charges and the car's own emitter
+callbacks: C 88 del, C 89 del, U 334 del, M 65 del and M 286 del; 94 by part 4b's network roles, which ran the network
+and wreck survivors again: 81 at 300 cases, 2 more at the suite's 1,500, 11 after part 4b's additions (the queued
+messages' bodies, waits of 38 s)). The 94 left:
 
-- Not reached here, network games (part 4: the tests are single player): the impulse message (U 81 bool); the
-  respawn timer and the restart message (U 208 del; U 328 del; U 329 neg; U 330 del; U 331 del; U 331 bool); a
-  dedicated or client role's detail options (U 235 neg); who left the seats and when (U 272 neg; U 274 num; U 274 cmp;
-  U 275 num; U 275 cmp; U 275 arith; U 276 del; U 276 num; M 109 del; M 110 del; M 195 cmp; M 195 num; M 196 del;
-  M 197 del; M 197 num; M 229 del; M 230 del; M 231 del; M 232 del); the replication (U 290 del; U 344 del; U 375 del);
-  the deadly ground's report (U 299 neg; U 301 cmp; U 302 del; U 302 bool; U 304 del); the item store's message (U 336
-  bool; U 337 del; U 338 del; U 339 del; U 340 del; U 340 bool); the seat weapons' ammo refill (U 352 cmp; U 352 num;
-  U 354 cmp; U 354 neg; U 354 arith; U 354 num; U 357 neg; U 359 cmp; U 359 num; U 362 num; U 364 del; U 364 num; U 366
-  del; U 367 del; U 368 del; U 368 bool; U 369 del; U 369 bool; U 370 del); SetInput's driver test past the local game
-  (U 118 cmp); a sinking car's network timer (U 207 cmp, line 207 81 hits: the local game ends the test before the
-  profile's); StartMission's net object, its handlers, quantisations, property and epochs (M 75 del; M 75 bool; M 76
-  del; M 77 del; M 77 bool; M 78 del; M 80 arith; M 80 num; M 81 num; M 81 arith; M 82 num; M 82 arith; M 83 num; M 83
-  arith; M 84 num; M 85 del; M 85 num; M 86 del; M 86 num; M 88 del; M 88 num; M 92 del; M 92 num; M 93 del; M 93 num),
-  the seat weapons' store and sender (M 166 del; M 166 num; M 167 del); StopMission's net object (M 210 del); the
-  restart's replicated place (M 279 del; M 279 bool).
-- Not reached here, the wreck shown (part 4: only the network's wreck message and the saved game show it): the wreck's
-  meshes, its model loaded again and the occupants unlinked meanwhile (M 40 del; M 40 num; M 41 del; M 43 num;
-  M 300 neg; M 306 del; M 306 num; M 306 arith; M 308 cmp; M 309 del; M 315 del; M 317 del; M 318 del; M 321 del;
-  M 322 del; M 325 del; M 325 bool; M 326 del; M 341 del; M 350 del; M 350 bool; M 355 cmp; M 355 num; M 357 del).
+- Network games (part 4b's roles with the test's net objects): ForgetLeaving clears only the ids of seats left over 3 s
+  ago, whose times their one reader (the actor impulse callback, within 3 s) passes over alike, and RememberLeaving sets
+  each id with its time (U 272 neg; U 274 num; U 275 num; U 275 cmp; U 276 del; U 276 num); so are StartMission's times
+  beside ids of -1 (M 196 del); the loops one past the arrays, heap the test does not see (U 274 cmp; M 195 cmp);
+  StopMission's arrays leaked, or the times' pointer kept (ForgetLeaving and RememberLeaving test both pointers, the
+  ids' cleared) (M 229 del; M 230 del; M 231 del); the refill exactly 30 s after the last (U 354 cmp; U 354 num); the
+  test's net layer: the forwarding flag and the write epoch go to fields nothing reads, the quantisations are logged by
+  their (unnamed) addresses and their contents unused, the test quantising nothing (M 77 del; M 92 del; M 80 num;
+  M 82 num; M 85 num; M 86 num); the seat weapons are the test's, which send no messages (M 167 del).
+- The wreck shown (part 4's messages and saved games): the test's wreck models have no frames named as the car's visuals
+  (CopyNamesakeMesh's search, line 39 4,572 hits, never finds one) (M 40 del; M 40 num; M 41 del); the wreck model
+  always loads (line 309 0 hits) (M 309 del).
 - Occupants (part 2's crews): the drowning crew's loop run on past 0 reads seat -1, which GetSeatOccupant refuses
   (U 201 cmp); the crew bailing out of a car on its side: the cars on their sides at rest had their seats empty
   (line 382 65 hits, line 384 0 in part 2's 1,500 cases) (U 382 num; U 382 cmp; U 384 del).
@@ -63,10 +58,9 @@ emitter callbacks: C 88 del, C 89 del, U 334 del, M 65 del and M 286 del). The 1
 - Ties not given: ApplyControls' engine start at exactly 0.001 l (U 92 cmp); CheckWater's frame exactly at the water's
   height (U 195 cmp; U 195 num: 602 hits, the waters 0.5..1.5 m over the cars' heights); UpdateDetail's squared
   distances exactly 600 or 22500 at the car's place after the step (the camera is placed exactly before it moves)
-  (U 252 cmp; U 254 cmp; U 258 cmp); the bail-out's speed exactly 0.1 and uprightness exactly 0.707 (U 380 cmp; U 380
-  num; U 381 cmp, the cars on their sides at rest never reaching it with seats taken: line 384 0 hits);
-  MarkAhead's speed exactly 0.1 (K 104 cmp); the velocity's square within 1e-8 of 1, or exactly 1e-8 (K 27 num; K 27
-  cmp; K 27 arith; K 29 cmp)."""
+  (U 252 cmp); the bail-out's speed exactly 0.1 and uprightness exactly 0.707 (U 380 cmp; U 380 num; U 381 cmp, the cars
+  on their sides at rest never reaching it with seats taken: line 384 0 hits); MarkAhead's speed exactly 0.1
+  (K 104 cmp); the velocity's square within 1e-8 of 1, or exactly 1e-8 (K 27 num; K 27 cmp; K 27 arith; K 29 cmp)."""
 import os
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..\\..\\..\\..'))

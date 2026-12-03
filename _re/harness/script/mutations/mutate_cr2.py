@@ -7,14 +7,13 @@ a sit or an exit, the vehicle's +0x2299..+0x229C set before a sit, leaving mostl
 1,500 cases, which killed 5 more: S 117 del, S 118 del, S 231 del, S 231 num and S 307 del. The part-1 survivors about
 occupants ran again too (mutate_cr1.py's docstring has the result).
 
-218 mutants, 19 not building; 157 of the 199 building killed (152 at 300 cases, 5 at 1,500). The 42 left:
+218 mutants, 19 not building; 169 of the 199 building killed (152 at 300 cases, 5 at 1,500, 12 by part 4b's network
+roles, the text of S 147 del following part 4b's GetRounds before the message). The 30 left:
 
-- Not reached here, network games (part 4: the tests are single player): the server's seat weapon rounds message
-  (S 147 del; S 148 del; S 149 del; S 149 bool; S 150 del; S 150 bool); who left the seats and when (the arrays exist in
-  network games only) (S 192 neg; S 273 neg; S 275 del; S 276 del); the client's fuel on leaving (S 206 cmp; S 206 num);
-  the driver's engine start: the single player role has the client bit, so (role & client) == 0 and == 1 are both false
-  (S 111 num); the local player letting go of the controls: IsLocalGame() holds in single player whatever the seat
-  (S 230 cmp; S 230 num).
+- Network games (part 4b's roles): the client's fuel sent when the local player leaves seat 1, not the driver's: no
+  client case had the local player's net id leave a seat (line 208 0 hits) (S 206 num); the local player letting go of
+  the controls after leaving another seat: SetInput changes the vehicle only with the local player's net id driving, not
+  met so; after the driver's own exit SetInput refuses the empty seat (S 230 cmp; S 230 num).
 - NormalizeBy, the seat dummy's z axis: the axes are unit, the square exactly 1 or within the float's last bit, and
   normalising or not ties; the zero-vector branches never run (lines 33..38 0 hits) (S 29 num; S 29 cmp; S 29 arith;
   S 31 cmp; S 33 cmp; S 33 num; S 34 del; S 34 num; S 34 cmp; S 35 cmp; S 35 num; S 36 del; S 36 cmp; S 36 num;
@@ -114,7 +113,7 @@ MUTATIONS = [
     (T, 'S 139 num', '            data->script->OnUse(1);\r\n', '            data->script->OnUse(2);\r\n'),
     (T, 'S 143 del', '        ShowSeatView(seat, GetGame()->IsFirstPersonView());\r\n', '        ;\r\n'),
     (T, 'S 146 del', '            auto *message = new C_SeatWeaponRoundsMessage;\r\n', '            ;\r\n'),
-    (T, 'S 147 del', '            message->rounds = weapon->GetRounds();\r\n', '            ;\r\n'),
+    (T, 'S 147 del', '            message->rounds = rounds;\r\n', '            ;\r\n'),
     (T, 'S 148 del', '            message->seat = seat;\r\n', '            ;\r\n'),
     (T, 'S 149 del', '            message->fromClient = true;\r\n', '            ;\r\n'),
     (T, 'S 149 bool', '            message->fromClient = true;\r\n', '            message->fromClient = false;\r\n'),

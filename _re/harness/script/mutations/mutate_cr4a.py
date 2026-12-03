@@ -7,16 +7,13 @@ at the suite's 1,500 cases after a round of the harness's additions (the crew's 
 often, the hit message naming the crew or a world human, OnCollision and the impact callback as a client or a server,
 the saved fields set otherwise before a load), which killed 39.
 
-402 mutants, 30 not building; 292 of the 372 building killed (253 at first, 39 after the additions). The 80 left:
+402 mutants, 30 not building; 305 of the 372 building killed (253 at first, 39 after the additions, 13 by part 4b's
+network roles and its item store in the original's form). The 67 left:
 
-- Not reached here, part 4b (the network roles with their net objects): ReadState's float (N 92 del); UpdateNetwork's
-  square (N 31 arith); a client's impulse message, OnCollision's client side with a driver not the local player
-  (H 130 del; H 131 del; H 131 num); a client's hit message from the impact callback with the local player driving
-  (B 102 del; B 102 num; B 103 del; B 103 num; B 104 del; B 104 num; B 105 del; B 105 num; B 106 del; B 106 num;
-  B 107 del; B 107 num; B 108 del; B 108 num; B 109 del; B 109 num).
-- The store's items (WriteStore): the test writes no join state with items in the store (the original reads them through
-  its slots' first words; see the port's Fix); with none, a loop past the empty slots reads the test store's one empty
-  slot (N 358 cmp; N 358 num; N 362 del; N 362 num; N 363 del; N 363 num).
+- The hit message's body (C_CarHitMessage::Write): only a client's run-over and impact callbacks send one, which part
+  4b's roles did not meet (part 3's B 218 num and B 305 num; lines 99..110 0 hits) (B 102 del; B 102 num; B 103 del;
+  B 103 num; B 104 del; B 104 num; B 105 del; B 105 num; B 106 del; B 106 num; B 107 del; B 107 num; B 108 del;
+  B 108 num; B 109 del; B 109 num).
 - NormalizeBy (ShowDestroyed's directions): the squares exactly 1, within 1e-8 of it, or exactly 1e-8 (N 37 cmp;
   N 37 num; N 37 arith; N 39 cmp); the zero-vector branches never run (lines 41..46 0 hits) (N 41 cmp; N 41 num;
   N 42 del; N 42 num; N 42 cmp; N 43 cmp; N 43 num; N 44 del; N 44 cmp; N 44 num; N 46 del; N 46 num; N 46 cmp).
@@ -31,9 +28,8 @@ the saved fields set otherwise before a load), which killed 39.
 - Ties not given: a wheel's health exactly 1 (N 148 num; N 153 num; B 130 num); the parts' thrown y exactly 5
   (N 634 cmp); the engine's revs over the limit when written (N 591 cmp; N 592 del).
 - Not given: the hit message on the crew with a living driver (line 259 123 hits) (N 259 num); the 300 ms write timer's
-  ticks between 300 and 450 ms (N 569 num); a wheel sliding or locked when the state is written (line 580 0 hits)
-  (N 577 num; N 580 del); a wreck's wheels past the sixth off (N 607 num; N 610 cmp; N 610 num); a placed charge when
-  the wreck is shown (N 646 del; N 647 del); a loaded wreck's first part glass (V 153 num)."""
+  ticks between 300 and 450 ms (N 569 num); a wreck's wheels past the sixth off (N 607 num; N 610 cmp; N 610 num); a
+  placed charge when the wreck is shown (N 646 del; N 647 del); a loaded wreck's first part glass (V 153 num)."""
 import os
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..\\..\\..\\..'))

@@ -143,8 +143,9 @@ void C_Car::SetSeatOccupant(int seat, C_Actor *occupant)   // 0x004d9430
         ShowSeatView(seat, GetGame()->IsFirstPersonView());
     if (IsNetServer()) {
         if (C_SeatWeapon *weapon = GetSeatWeapon(seat)) {
+            const int rounds = weapon->GetRounds();     // (before the message, as the original)
             auto *message = new C_SeatWeaponRoundsMessage;
-            message->rounds = weapon->GetRounds();
+            message->rounds = rounds;
             message->seat = seat;
             message->fromClient = true;
             m_netObject->QueueMessage(message, g_netReplication->GetLocalId(), true);

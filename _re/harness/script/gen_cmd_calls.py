@@ -412,7 +412,8 @@ ORIG = {
     'C_HumanLighting::Update(I3D_frame*, int, int)': ("0x0078a130", "thiscall", "v"),
     'C_VersionMaster::DamageAll(int, E_VersionEffects)': ("0x0043c6a0", "thiscall", "b"),
     'C_NetReplication::RemoveObject(C_NetObject*)': ("0x0073f900", "thiscall", "v"),
-    'S_NetQuantization::Setup(S_vector4 const&, S_vector4 const&, S_vector4 const&, int)': ("0x0073dbb0", "thiscall", "v"),
+    # (__fastcall there: ECX the quantisation, EDX the span; RET 0xC.)
+    'S_NetQuantization::Setup(S_vector4 const&, S_vector4 const&, S_vector4 const&, int)': ("0x0073dbb0", "fastcall", "v"),
     'C_NetObjectMessage::C_NetObjectMessage(int)': ("0x0073fb40", "thiscall", "v"),
     'C_Mine::OnSteppedOn(C_Actor*, int)': ("0x005fefb0", "thiscall", "v"),
     'C_Human::AddExperience(int)': ("0x005a9640", "thiscall", "v"),
