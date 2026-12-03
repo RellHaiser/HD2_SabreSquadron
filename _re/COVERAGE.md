@@ -8180,3 +8180,18 @@ came from. From this part on the network code is compared with the original exec
 - **Port bugs found:** none.
 - **The original's weaknesses (not given):** the life and the fade flags start unset (the port's fix sets them to 0;
   the test's blocks are zeroed on both sides).
+
+## Null actor part 1 (the actors that do nothing, `null_actor.cpp`, 2026-12-03)
+
+- **The build:** `script/build_nl.bat` (`script/nl_diff.cpp`, suite `null_actor`), new: `cmd_diff.cpp`'s world, fakes
+  and logger; the actors' calls through `nl_calls.s` / `nl_calls.inc` (`gen_cmd_calls.py nl`): the base actor's
+  Activate, Deactivate, CopyFrom, SaveGame, LoadGame and SetFrame logged on both sides.
+- **The cases:** one or two null actors on dummies; SetFrame (its own, the other's, none), the mission's start, stop
+  and restart (each argument), CopyFrom (the other, itself, none), the properties and the saved game written and
+  read, the creator (a null actor destroyed too). Compared after each: the answer, its calls, every actor's type and
+  frame.
+- **The tests:** 1,500 cases (about 21,000 calls; seeds 0, 1, 2, 4, 6, 8). **Coverage:** all 15 lines of
+  `null_actor.cpp` and 11 of `null_actor.h`, every branch outcome (2 and 3). **Mutants:** all 8 building killed, and
+  9 of the header's by hand (`mutate_nl1.py`).
+- **Port bugs found:** none.
+- **The original's weaknesses (not given):** none found.

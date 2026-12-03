@@ -645,7 +645,8 @@ TESTS = {"cmd": ("build_cmd.bat", "cmd_diff", "the game command test's logged ca
          "wc": ("build_wc.bat", "wc_diff", "the wire cut test's logged calls"),
          "ck": ("build_ck.bat", "ck_diff", "the clock test's logged calls"),
          "pp": ("build_pp.bat", "pp_diff", "the photo place test's logged calls"),
-         "de": ("build_de.bat", "de_diff", "the debris test's logged calls")}
+         "de": ("build_de.bat", "de_diff", "the debris test's logged calls"),
+         "nl": ("build_nl.bat", "nl_diff", "the null actor test's logged calls")}
 
 
 def main():
