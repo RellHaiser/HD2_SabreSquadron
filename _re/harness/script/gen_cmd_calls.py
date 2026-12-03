@@ -56,6 +56,12 @@ ORIG = {
     'C_SoundModule::GetDubbingSampleSize(int)': ("0x004326c0", "vt+0x94", "i"),
     'C_SoundModule::Play(S_SoundRequest const&)': ("0x00433fa0", "vt+0x54", "i"),
     'C_SoundModule::PlayMusic(int)': ("0x00436f60", "vt+0x68", "v"),
+    'C_SoundModule::AddListener(I3D_frame*, void ( stdcall*)(S_HeardSound const*))': ("0x00433ed0", "vt+0x44", "i"),
+    'C_SoundModule::RemoveListener(int)': ("0x00433e80", "vt+0x40", "v"),
+    'C_Bird::C_Bird(I3D_frame*, bool)': ("0x004797c0", "thiscall", "p"),   # (this returned)
+    'C_Bird::~C_Bird()': ("0x004799e0", "thiscall", "v"),
+    'C_Bird::Update(int)': ("0x0047a2e0", "thiscall", "b"),
+    'C_Bird::FlyAway()': ("0x0047a2f0", "thiscall", "v"),
     'C_TSExplosion::Trigger(int)': ("0x0060fb10", "thiscall", "v"),
     'C_TeamManager::GetFormation(C_Human*, bool)': ("0x00461290", "thiscall", "p"),
     'C_TeamManager::DestroyFormation(C_Formation*)': ("0x00461390", "thiscall", "v"),
@@ -624,7 +630,8 @@ TESTS = {"cmd": ("build_cmd.bat", "cmd_diff", "the game command test's logged ca
          "it": ("build_it.bat", "it_diff", "the item actor test's logged calls"),
          "sp": ("build_sp.bat", "sp_diff", "the spawn point test's logged calls"),
          "mz": ("build_mz.bat", "mz_diff", "the MP zone test's logged calls"),
-         "pk": ("build_pk.bat", "pk_diff", "the pike test's logged calls")}
+         "pk": ("build_pk.bat", "pk_diff", "the pike test's logged calls"),
+         "fg": ("build_fg.bat", "fg_diff", "the fowl generator test's logged calls")}
 
 
 def main():

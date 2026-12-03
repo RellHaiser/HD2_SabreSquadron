@@ -429,6 +429,9 @@ SUITES = [
     # (Pike part 1 on: the pikes against the original executable, script/pk_diff.cpp.)
     T("pike", "script/build_pk.bat", TMP + r"\pk_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/pk_diff.exe"),
+    # (Fowl generator part 1 on: the flocks of birds against the original executable, script/fg_diff.cpp.)
+    T("fowl_generator", "script/build_fg.bat", TMP + r"\fg_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/fg_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),

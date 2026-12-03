@@ -7984,3 +7984,28 @@ came from. From this part on the network code is compared with the original exec
 - **The original's weaknesses (not given):** UpdateVolume leaves the centre a stale local for an empty hierarchy box
   (the port's 0, masked) and the centre's w a stale local always (not compared); LoadGame takes a stale stack word as
   the state when it cannot descend; the constructor leaves the loop's slot and the sounds unset.
+
+## Fowl generator part 1 (the flocks of birds, `fowl_generator.cpp`, 2026-12-03)
+
+- **The build:** `script/build_fg.bat` (`script/fg_diff.cpp`, suite `fowl_generator`), new: `cmd_diff.cpp`'s world,
+  fakes and logger; the generators' calls through `fg_calls.s` / `fg_calls.inc` (`gen_cmd_calls.py fg`; new: the
+  sound module's AddListener and RemoveListener, the birds' constructor, destructor, Update and FlyAway). The birds
+  themselves are logged on both sides (the constructor returns `this`: the original uses it); the mission's birds and
+  the spare models are each side's own lists, filled alike; the model cache is real on both sides (the original's
+  inline Get on its own, built here); RandomFloat is the original's on both sides.
+- **The cases:** one or two generators on dummies, up to eight mission birds around them (some spare, some on the
+  spot or exactly 1 or 1.22 m off it); properties (every mode, radii, distances, counts, models; the version wrong,
+  missing or late; unknown entries), Write, Copy, the mission's start, stop and restart in every role, Start (sent or
+  not, recent or late), Tick (the player slots, all 32 taken now and then with a human at slot 32; the camera near,
+  at and past the trigger distance) and Update (birds gone now and then), the clients' messages, heard sounds (the
+  generator's frame, frames without data or actor, every chapter and loudness), the saved game (its own file, made
+  ones: foreign, empty, flown without a time), models not found, the driver refusing a frame, the creator. Compared
+  after each: the answer, its calls (the sound requests' fields), every generator's fields and birds, both bird lists.
+- **The tests:** 1,500 cases (about 99,000 calls; seeds 0, 1, 2, 4, 6, 8). **Coverage:** all 201 lines of
+  `fowl_generator.cpp`, 185 of 193 branch outcomes (the rest CreateBirds' mission-mode return, which no caller
+  reaches, a failed descent in ReadProperties, a list shorter than the 32 slots, compiler-made edges at the deletes).
+  **Mutants:** 164 of 188 building killed; the rest in `mutate_fg1.py`.
+- **Port bugs found:** none.
+- **The original's weaknesses (not given):** ReadProperties leaves a stale stack value for an empty value entry, and a
+  model name past 999 bytes gets a stale 1000th byte; CreateBirds copies the name into a stack buffer that a long
+  name overruns; the player loop in Tick reads past a list shorter than its 32 slots (the port stops at the end).
