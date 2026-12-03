@@ -19,7 +19,7 @@ class I3D_model;
 
 // What the animation actor's hardest material resists (GetArmour; the squad picks its weapons by it).
 enum : int {
-    ANIMATION_ARMOUR_HEAVY = 1,                         // a material of penetration cost over 1500
+    ANIMATION_ARMOUR_HEAVY = 1,                         // a material of absorption over 1500
     ANIMATION_ARMOUR_LIGHT = 2,                         // over 505: armoured
     ANIMATION_ARMOUR_NONE = 3,
 };

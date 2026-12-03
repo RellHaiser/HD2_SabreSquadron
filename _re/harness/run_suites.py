@@ -414,6 +414,9 @@ SUITES = [
     # (Car part 1 on: the car actor against the original executable, script/cr_diff.cpp over vh_diff.cpp's rigs.)
     T("car.orig", "script/build_cr.bat", TMP + r"\cr_diff.exe", needs=("mingw", "original_exe", "data", CARS, CARBINS),
       tree_copy="script/cr_diff.exe", timeout=2400),
+    # (Animation actor part 1 on: the destructible scene objects against the original executable, script/an_diff.cpp.)
+    T("animation_actor", "script/build_an.bat", TMP + r"\an_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/an_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),

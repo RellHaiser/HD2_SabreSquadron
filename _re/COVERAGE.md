@@ -7835,3 +7835,35 @@ came from. From this part on the network code is compared with the original exec
   of 516 now), 12 of part 2's (169 of 199), 43 of part 3's (634 of 711), 13 of part 4a's (305 of 372); their docstrings
   classify the rest. Mutant S 147 del's text and vehicle part 2's W 429 follow the changed lines (killed).
 - **Open:** a client's hit messages (run-over at 4 m/s, impact with 20 damage and the client's own driver).
+
+## Animation actor part 1 (the scene's animated destructible objects, `animation_actor.cpp`, 2026-12-03)
+
+- **The build:** `script/build_an.bat` (`script/an_diff.cpp`, suite `animation_actor`), new: `cmd_diff.cpp`'s world,
+  fakes and logger; the actors' calls through `an_calls.s` / `an_calls.inc` (`gen_cmd_calls.py an`; the collision
+  world's GetFramePrimitives added). The model cache is real on both sides (the copies "anim_a", "anim_b" and "anim_c"
+  are the test's models: boxes, a joint, parts with materials); the animations, their times and their notes are the
+  test's (the notes' callbacks called from Tick); the material lookup is the original's on both sides, over a table of
+  the test's (absorptions about the armour's limits, 505 and 1500); the sweeps' victims are blocks of the test's (a car,
+  a door, humans in the car, in the door and on foot, another actor, a car's parts, ground and static volumes) whose
+  Hit logs; the script's OnDeath is logged on both sides. The editor's property table is compared with the original's
+  (made by its static initialiser).
+- **The cases:** one or two actors (scaled frames; "BODYCOLB<nn>" boxes as dummies or visuals, scaled, of zero, unit or
+  tiny size, with "matid" properties; parts, a particle frame, now and then a dummy as the actor's frame); aircraft
+  cases (the file "#mchescape" with both wings, the permanent refresh on, the wings moved before most steps); SetFrame,
+  properties (in an order of the case's, some left out, empty, chunks of other ids), CopyFrom, starts, stops, restarts,
+  updates and ticks (the animations ending and held, the notes' sounds), hits, Stop, the messages, the network state,
+  saves and loads (the test's saves of every first chunk), the collisions switched, the notes, the material, the
+  creator; every role. Compared after each: the answer, its calls, every field, the wings, the boxes' volumes and
+  matrices, the copy, the frames and their primitives.
+- **The tests:** 1,500 cases (about 153,000 calls; seeds 0, 1, 2, 4, 6, 8). **Coverage:** 437 of the 440 lines of
+  `animation_actor.cpp` (not: a box with no frame, the destructor's wings, a load whose Descend fails), 304 of 330
+  branch outcomes (the rest null checks, exception edges and the port's fixes). **Mutants:** 346 of 371 building
+  killed; the rest in `mutate_an1.py`.
+- **Port bugs found:** 1, fixed. The armour read the material's penetration cost (+0x2C) where the original reads its
+  absorption (+0x28). Stop and Finish now ask for the animation twice, as the original does.
+- **Fix labelled:** a properties list cut short (a header of fewer than 6 bytes) ends the list; the original's inline
+  Descend keeps the last id and reads that property again from the bytes left.
+- **The original's weaknesses (not given):** the centre of a box with no geometry is left unset (the port's Fix sets
+  0; masked); the sound request's position word is a stack word (masked); a load whose first Descend fails and an
+  animating or hit points chunk cut short use stack words; destroyed without the copy, its Finish runs through null;
+  the destructor leaves the wings a missing StopMission left (the port's fix).

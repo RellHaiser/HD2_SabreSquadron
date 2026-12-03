@@ -341,6 +341,9 @@ ORIG = {
     'C_CollisionWorld::AddVolume(S_CollisionVolume*)': ("0x006ef7b0", "thiscall", "v"),
     'C_CollisionWorld::RemoveVolume(S_CollisionVolume*)': ("0x006ef9b0", "thiscall", "v"),
     'C_CollisionWorld::MoveVolume(S_CollisionVolume*)': ("0x006efbc0", "thiscall", "v"),
+    # (The out vector: each side's layout, filled by the test's answer.)
+    'C_CollisionWorld::GetFramePrimitives(I3D_frame const*, std::vector<void*, std::allocator<void*> >&) const':
+        ("0x006fba30", "thiscall", "i"),
     # (The air attack test's.)
     'C_CollisionWorld::SetIgnoredVolume(S_CollisionVolume*, int)': ("0x006efe40", "thiscall", "v"),
     'C_CollisionWorld::RayTestDynamic(S_vector const&, S_vector const&, S_vector*, S_vector*, unsigned int, unsigned int) const':
@@ -570,7 +573,8 @@ TESTS = {"cmd": ("build_cmd.bat", "cmd_diff", "the game command test's logged ca
          "cs": ("build_cs.bat", "cs_diff", "the checkpoint search test's logged calls"),
          "rb": ("build_rb.bat", "rb_diff", "the rigid body test's logged calls"),
          "vh": ("build_vh.bat", "vh_diff", "the vehicle test's logged calls"),
-         "cr": ("build_cr.bat", "cr_diff", "the car test's logged calls")}
+         "cr": ("build_cr.bat", "cr_diff", "the car test's logged calls"),
+         "an": ("build_an.bat", "an_diff", "the animation actor test's logged calls")}
 
 
 def main():

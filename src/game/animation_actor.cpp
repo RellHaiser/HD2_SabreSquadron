@@ -50,8 +50,8 @@ constexpr uint32_t FIND_ANY_FRAME = 0xFFFF;
 constexpr uint32_t ENUM_STOP = 2;                       // EnumFrames: no further frames
 constexpr uint32_t COLLISION_TYPE_ANIMATION = 0x400000; // the boxes' volume type
 constexpr int LOAD_REFRESHES = 2;                       // collision refreshes after a load
-constexpr uint32_t HEAVY_ARMOUR_COST = 1500;            // penetration costs over these
-constexpr uint32_t LIGHT_ARMOUR_COST = 505;
+constexpr uint32_t HEAVY_ARMOUR_ABSORPTION = 1500;      // material absorptions over these
+constexpr uint32_t LIGHT_ARMOUR_ABSORPTION = 505;
 constexpr float WING_MIN_MOVE_SQUARE = 0.04f;           // m²: a wing is swept after moving 0.2 m
 constexpr uint32_t WING_EXCLUDE_TYPES = 0x6FD800;       // (its own boxes, doors, mines, ...)
 constexpr float WING_HIT = 1000000.0f;                  // what a wing deals a car
@@ -431,12 +431,13 @@ void C_AnimationActor::EnablePrimitives(I3D_frame *frame, bool enable)   // 0x00
 uint32_t __stdcall C_AnimationActor::ArmourProc(I3D_frame *frame, void *context)   // 0x005b45b0
 {
     auto *actor = static_cast<C_AnimationActor *>(context);
-    const uint32_t cost = g_materials[actor->GetMaterialId(frame)].penetrationCost;
-    if (cost > HEAVY_ARMOUR_COST) {
+    // (What a bullet loses on the material, +0x28; not its penetration cost.)
+    const uint32_t absorption = g_materials[actor->GetMaterialId(frame)].absorption;
+    if (absorption > HEAVY_ARMOUR_ABSORPTION) {
         actor->m_armour = ANIMATION_ARMOUR_HEAVY;
         return ENUM_STOP;
     }
-    if (cost > LIGHT_ARMOUR_COST) {
+    if (absorption > LIGHT_ARMOUR_ABSORPTION) {
         actor->m_armour = ANIMATION_ARMOUR_LIGHT;
         return ENUM_STOP;
     }
@@ -511,8 +512,9 @@ void C_AnimationActor::Stop(bool immediately)           // 0x005b55e0 (DS 0x005c
     if (!m_frame)
         return;
     if (m_model) {
-        if (I3D_animation_set *animation = m_model->GetAnimation(0)) {
-            animation->SetPlayMode(1);
+        // (The animation asked for twice, as the original does.)
+        if (m_model->GetAnimation(0)) {
+            m_model->GetAnimation(0)->SetPlayMode(1);
             m_animating = true;
         }
         m_stopped = true;
@@ -539,7 +541,9 @@ void C_AnimationActor::Finish()                         // 0x005b50c0
     DeleteCollisions();
     // Fix: without the model (it did not load) nothing runs; the original crashes.
     if (m_model) {
-        if (I3D_animation_set *animation = m_model->GetAnimation(0)) {
+        // (The animation asked for twice, as the original does.)
+        if (m_model->GetAnimation(0)) {
+            I3D_animation_set *animation = m_model->GetAnimation(0);
             const int time = m_model->GetAnimTime(0);
             m_model->Tick(animation->GetEndTime() - time - 1);
         }
@@ -698,7 +702,9 @@ bool C_AnimationActor::ReadProperties(C_chunk &chunk)   // 0x005b5af0
     if (chunk.RemainingSize() <= 0)
         return false;
     // Quirk kept: a chunk of another id is entered and not left (its contents are read as the
-    // actor's).
+    // actor's). Fix: a header cut short (fewer than 6 bytes left) ends the list; the original's
+    // inline Descend keeps the last id and reads that property again from the bytes left, then
+    // ascends out of the properties' chunk.
     uint16_t id;
     while (chunk.RemainingSize() > 0 && chunk.Descend(id)) {
         switch (id) {
