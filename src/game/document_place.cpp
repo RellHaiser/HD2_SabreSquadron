@@ -30,13 +30,12 @@ enum : uint32_t {
     MSG_DELIVERED = 0,
     MSG_STATE = 1,
 };
-// The original writes and reads the kind with the bit count (int)(log(0) / log(2) + 1), which
-// __ftol makes INT_MIN; its bit stream then masks with its table's first entry (0) and moves on
-// by a word, so the writer ORs the kind into the word and the reader always gets 0 (quirk kept: a
-// state message reaches the clients as a delivery, the state's bits read as the human's id).
-// Fix: before that the original's growing stream reserves 2^31 bits more, a 256 MB reallocation
-// per message; the port writes the kind in a whole word, which moves the stream on the same way.
-constexpr int KIND_BITS = 32;
+// The original writes and reads the kind with the bit count (int)(log(0) / log(2) + 1): __ftol
+// stores -infinity as the 64-bit "indefinite" value and returns its low word, 0. So the kind takes
+// no bits: the writer ORs it into the word in place (the next field's write clears it again) and
+// the reader always gets 0 (quirk kept: a state message reaches the clients as a delivery, the
+// state's bits and the bits after them read as the human's id).
+constexpr int KIND_BITS = 0;
 constexpr int HUMAN_ID_BITS = 10;
 constexpr int UID_BITS = 16;
 // The state's bits: (int)(log(2) / log(2) + 1), worked out at run time by the original.

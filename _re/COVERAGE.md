@@ -8032,3 +8032,29 @@ came from. From this part on the network code is compared with the original exec
 - **Port bugs found:** none.
 - **The original's weaknesses (not given):** the decal taken out of the scene is never released (the port's fix
   releases it); LoadGame takes a stale stack word for an empty entry; the sound requests' w is a stale local.
+
+## Document place part 1 (the places documents are delivered to, `document_place.cpp`, 2026-12-03)
+
+- **The build:** `script/build_dp.bat` (`script/dp_diff.cpp`, suite `document_place`), new: `cmd_diff.cpp`'s world,
+  fakes and logger; the places' calls through `dp_calls.s` / `dp_calls.inc` (`gen_cmd_calls.py dp`). The game's
+  texts are real on both sides (`game_texts.cpp`; the original's object constructed by the test); the item
+  definitions, their models and the humans' items are the test's. The volume's centre for an empty box is stale in
+  the original (masked); the Release of the port's destructor fix is not logged.
+- **The cases:** one or two places on models; properties (the name's text and the item, the signal's text, in any
+  order or one alone, unknown chunks around or after them) and Write, CopyFrom, the mission's start, stop and restart
+  in every role, SetState (every state, others), Deliver (the humans with the item or without it), the clients'
+  messages (the human and the item found or not), the network state written and read, the saved game (its own file,
+  made ones: foreign, none, two, an unknown chunk holding the state or an empty chunk), the creator. Compared after
+  each: the answer, its calls, every place's fields (its name, its volume, the documents' frame), the bytes written.
+- **The tests:** 1,500 cases (about 121,000 calls; seeds 0, 1, 2, 4, 6, 8). **Coverage:** all 164 lines of
+  `document_place.cpp`, 66 of 73 branch outcomes (the rest a failed descent in ReadProperties and LoadGame, where
+  the original never ends, the port's fixes for an item type without a definition, compiler-made edges in
+  ShowDocuments and at the creator's delete). **Mutants:** 97 of 98 building killed; the rest in `mutate_dp1.py`.
+- **Port bugs found:** the message's kind was written and read in 32 bits; the original's count
+  `(int)(log(0) / log(2) + 1)` is 0 after `__ftol` (the low word of the 64-bit "indefinite"), so the kind takes no
+  bits: the writer ORs it into the word in place and the reader always gets a delivery (a state message's bits read
+  as the human's id). The port's messages had another wire format; fixed on main (the quirk kept).
+- **The original's weaknesses (not given):** ReadProperties and LoadGame never end when a descent fails or a value
+  is entered as a chunk (they loop until the rest is exactly 0); the documents' model left by a missing StopMission
+  leaks (the port's destructor releases it); an item type without a definition is read through null (ShowDocuments,
+  the delivered name: the port shows nothing, names it by text -1); the volume's centre is stale for an empty box.

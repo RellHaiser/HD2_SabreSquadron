@@ -435,6 +435,10 @@ SUITES = [
     # (TS explosion part 1 on: the timed scripted explosions against the original executable, script/tx_diff.cpp.)
     T("ts_explosion", "script/build_tx.bat", TMP + r"\tx_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/tx_diff.exe"),
+    # (Document place part 1 on: the places documents are delivered to against the original executable,
+    # script/dp_diff.cpp.)
+    T("document_place", "script/build_dp.bat", TMP + r"\dp_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/dp_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),
