@@ -8163,3 +8163,20 @@ came from. From this part on the network code is compared with the original exec
   or 1 reaches the scripts' GetState): `m_photographed` is the byte now.
 - **The original's weaknesses (not given):** ReadProperties and LoadGame never end when a descent fails or a value is
   entered as a chunk.
+
+## Debris part 1 (the cars' thrown-off parts, `debris.cpp`, 2026-12-03)
+
+- **The build:** `script/build_de.bat` (`script/de_diff.cpp`, suite `debris`), new: `cmd_diff.cpp`'s world, fakes and
+  logger; the debris's calls through `de_calls.s` / `de_calls.inc` (`gen_cmd_calls.py de`; new: SetupWheel). The
+  rigid body is logged on both sides (as in `it_diff`), Setup and SetupWheel with their parameters' fields; the
+  effects' fades through the effects module's fake vtable; RandFloat answers the case's values.
+- **The cases:** one or two debris actors on models; SetFrame (its own, the other's, none), the mission's start, stop
+  and restart, Setup (with fade-out or not) and SetupWheel (RandFloat 0 to 1), Update (no time, short, long, into the
+  life's last 600 ms, past it, negative), the empty virtuals (properties, saved game, CopyFrom, Tick, messages,
+  GetMaterialId), the creator. Compared after each: the answer, its calls, every actor's life and fade flags.
+- **The tests:** 1,500 cases (about 81,000 calls; seeds 0, 1, 2, 4, 6, 8). **Coverage:** all 44 lines of
+  `debris.cpp`, 14 of 15 branch outcomes (the rest a compiler-made edge at the creator's delete). **Mutants:** 26 of
+  27 building killed; the rest in `mutate_de1.py`.
+- **Port bugs found:** none.
+- **The original's weaknesses (not given):** the life and the fade flags start unset (the port's fix sets them to 0;
+  the test's blocks are zeroed on both sides).

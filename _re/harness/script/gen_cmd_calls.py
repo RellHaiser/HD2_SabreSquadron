@@ -362,6 +362,7 @@ ORIG = {
     'C_RigidBody::Stop()': ("0x004c8ea0", "vt+0x1C", "v"),
     'C_RigidBody::Tick(unsigned int)': ("0x004c9000", "vt+0x24", "v"),
     'C_RigidBody::Setup(S_RigidBodyParams const&)': ("0x004cd6e0", "thiscall", "v"),
+    'C_RigidBody::SetupWheel(S_WheelDebrisParams const&)': ("0x004cd550", "thiscall", "v"),
     'C_RigidBody::SetOwner(C_Actor*)': ("0x004c8250", "thiscall", "v"),
     'C_RigidBody::AddImpulse(S_vector const&, S_vector4 const&)': ("0x004ce7a0", "thiscall", "v"),
     # Spawn point part 1 (sp_diff.cpp). (IsSpawnBlocked: the position in ECX; FaceTargetZone a C_game member there, its
@@ -643,7 +644,8 @@ TESTS = {"cmd": ("build_cmd.bat", "cmd_diff", "the game command test's logged ca
          "ro": ("build_ro.bat", "ro_diff", "the radio test's logged calls"),
          "wc": ("build_wc.bat", "wc_diff", "the wire cut test's logged calls"),
          "ck": ("build_ck.bat", "ck_diff", "the clock test's logged calls"),
-         "pp": ("build_pp.bat", "pp_diff", "the photo place test's logged calls")}
+         "pp": ("build_pp.bat", "pp_diff", "the photo place test's logged calls"),
+         "de": ("build_de.bat", "de_diff", "the debris test's logged calls")}
 
 
 def main():

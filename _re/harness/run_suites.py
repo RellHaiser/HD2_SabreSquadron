@@ -454,6 +454,9 @@ SUITES = [
     # (Photo place part 1 on: the places to photograph against the original executable, script/pp_diff.cpp.)
     T("photo_place", "script/build_pp.bat", TMP + r"\pp_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/pp_diff.exe"),
+    # (Debris part 1 on: the thrown-off parts against the original executable, script/de_diff.cpp.)
+    T("debris", "script/build_de.bat", TMP + r"\de_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/de_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),
