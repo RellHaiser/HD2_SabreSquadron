@@ -432,6 +432,9 @@ SUITES = [
     # (Fowl generator part 1 on: the flocks of birds against the original executable, script/fg_diff.cpp.)
     T("fowl_generator", "script/build_fg.bat", TMP + r"\fg_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/fg_diff.exe"),
+    # (TS explosion part 1 on: the timed scripted explosions against the original executable, script/tx_diff.cpp.)
+    T("ts_explosion", "script/build_tx.bat", TMP + r"\tx_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/tx_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),

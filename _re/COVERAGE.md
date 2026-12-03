@@ -8009,3 +8009,26 @@ came from. From this part on the network code is compared with the original exec
 - **The original's weaknesses (not given):** ReadProperties leaves a stale stack value for an empty value entry, and a
   model name past 999 bytes gets a stale 1000th byte; CreateBirds copies the name into a stack buffer that a long
   name overruns; the player loop in Tick reads past a list shorter than its 32 slots (the port stops at the end).
+
+## TS explosion part 1 (the timed scripted explosions, `ts_explosion.cpp`, 2026-12-03)
+
+- **The build:** `script/build_tx.bat` (`script/tx_diff.cpp`, suite `ts_explosion`), new: `cmd_diff.cpp`'s world,
+  fakes and logger; the explosions' calls through `tx_calls.s` / `tx_calls.inc` (`gen_cmd_calls.py tx`; no new
+  calls). The area damage is logged with its fields; the particles, the sounds, the decal's projector (a projector
+  visual's vtable), its sector and the texture are the test's. The sound requests' w is a stale local in the original
+  (masked); the frames' Release is not logged (the port releases the decal it takes out of the scene, the original
+  leaks it and releases no frame).
+- **The cases:** one or two explosions on dummies; properties (every delay, sound, range, damage, particle and
+  joining; cut short), Write, Copy (another explosion, another actor), SetFrame (none, its own, the other's), the
+  mission's start (the texture loaded, refused, none), stop and restart in every role, Trigger, Tick (the server's
+  countdown and explosion) and Update (the clients' countdown, sounds, particles, decal; its sector found or not), the
+  clients' message, the network state written and read, the saved game (its own file, made ones: foreign, empty,
+  entries missing or unknown, scorched), the creator. Compared after each: the answer, its calls (the explosions' and
+  the sound requests' fields), every explosion's fields, its decal (place, parent, scale, rotation) and texture.
+- **The tests:** 1,500 cases (about 80,000 calls; seeds 0, 1, 2, 4, 6, 8). **Coverage:** all 193 lines of
+  `ts_explosion.cpp`, 69 of 72 branch outcomes (the rest a failed Begin in SaveGame, a failed descent inside the
+  state's chunk, a compiler-made edge at the creator's delete). **Mutants:** 143 of 151 building killed; the rest
+  in `mutate_tx1.py`.
+- **Port bugs found:** none.
+- **The original's weaknesses (not given):** the decal taken out of the scene is never released (the port's fix
+  releases it); LoadGame takes a stale stack word for an empty entry; the sound requests' w is a stale local.

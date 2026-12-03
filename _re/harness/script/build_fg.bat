@@ -1,8 +1,8 @@
 @echo off
-rem Fowl generator part 1: the flocks (game/fowl_generator.cpp) against the original executable's (fg_diff.cpp, over cmd_diff.cpp's world
-rem and logger), MinGW; runs fg_diff.exe ("fg_diff: N checks, 0 failures"). The game and the engine the generators reach are
-rem logged on both sides (fg_calls.s and fg_calls.inc, from gen_cmd_calls.py fg: rerun it when the link reports an
-rem undefined reference). The intermediates go to %TEMP%.
+rem Fowl generator part 1: the flocks (game/fowl_generator.cpp) against the original executable's (fg_diff.cpp, over
+rem cmd_diff.cpp's world and logger), MinGW; runs fg_diff.exe ("fg_diff: N checks, 0 failures"). The game and the engine
+rem the generators reach are logged on both sides (fg_calls.s and fg_calls.inc, from gen_cmd_calls.py fg: rerun it when
+rem the link reports an undefined reference). The intermediates go to %TEMP%.
 set PATH=C:\nim-2.2.6\dist\mingw32\bin;%PATH%
 cd /d %~dp0
 set SRC=..\..\..\src
