@@ -8102,3 +8102,26 @@ came from. From this part on the network code is compared with the original exec
 - **The original's weaknesses (not given):** ReadProperties and LoadGame never end when a descent fails or a value is
   entered as a chunk (they loop until the rest is exactly 0), so the side's chunk, entered and not left, must be the
   last.
+
+## Wire cut part 1 (the breakable fences, `wire_cut.cpp`, 2026-12-03)
+
+- **The build:** `script/build_wc.bat` (`script/wc_diff.cpp`, suite `wire_cut`), new: `cmd_diff.cpp`'s world, fakes
+  and logger; the fences' calls through `wc_calls.s` / `wc_calls.inc` (`gen_cmd_calls.py wc`; new: JoinPoints,
+  HideBrokenPart, WriteDirection, ReadDirection). The fence's physics door is a fake object per side whose every
+  vtable slot is a logged Hit; a script's OnUse is logged on both sides; the frames' material is the original's
+  GetFrameMaterialId on both sides; the walking points are the world's (their types compared). JoinPoints' points
+  are logged by their low halves (`cmd_diff.cpp`: the original pushes its 16-bit points with leftovers above, and
+  JoinPoints hands them to Get, which reads AX alone).
+- **The cases:** one or two fences on models (the frame's data with a script, without one, or none; a part with a
+  "matid", 0, or none); CopyFrom, the mission's start (the points found or not, every role), stop and restart, Cut
+  (every direction, a null one, a tiny one; the broken part hidden or not; the door breaking or not), IsCut, the
+  clients' messages, the network state written and read, GetMaterialId, the saved game (its own file, made ones:
+  another direction, none, a null one, cut short, a foreign chunk holding the cut or an empty chunk), the creator.
+  Compared after each: the answer, its calls (the door's Hit with its direction, the directions written, the points
+  joined), every fence's fields (its name, its points, its cut), the walking points' types.
+- **The tests:** 1,500 cases (about 55,000 calls; seeds 0, 1, 2, 4, 6, 8). **Coverage:** all 90 lines of
+  `wire_cut.cpp`, 44 of 46 branch outcomes (the rest a failed descent in LoadGame, where the original never ends, a
+  compiler-made edge at the creator's delete). **Mutants:** 66 of 68 building killed; the rest in `mutate_wc1.py`.
+- **Port bugs found:** none.
+- **The original's weaknesses (not given):** LoadGame never ends when a descent fails or a value is entered as a
+  chunk (it loops until the rest is exactly 0).

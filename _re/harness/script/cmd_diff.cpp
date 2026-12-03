@@ -1324,7 +1324,8 @@ uint64_t Call(uint32_t index, uint32_t *regs)
     if (key == "C_CheckpointNetwork::Get" && d.words.size() > 1)
         d.words[1] &= 0xFFFF;
     // (FindPath's points too: the search compares their low halves alone; the formations' callers push leftovers above.)
-    if (key == "C_CheckpointNetwork::FindPath" && d.words.size() > 2) {
+    // (JoinPoints' too: it passes them to Get; the wire cut pushes its 16-bit points with leftovers above.)
+    if ((key == "C_CheckpointNetwork::FindPath" || key == "C_CheckpointNetwork::JoinPoints") && d.words.size() > 2) {
         d.words[1] &= 0xFFFF;
         d.words[2] &= 0xFFFF;
     }

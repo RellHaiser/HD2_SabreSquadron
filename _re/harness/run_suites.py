@@ -445,6 +445,9 @@ SUITES = [
     # (Radio part 1 on: the radios against the original executable, script/ro_diff.cpp.)
     T("radio", "script/build_ro.bat", TMP + r"\ro_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/ro_diff.exe"),
+    # (Wire cut part 1 on: the breakable fences against the original executable, script/wc_diff.cpp.)
+    T("wire_cut", "script/build_wc.bat", TMP + r"\wc_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/wc_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),

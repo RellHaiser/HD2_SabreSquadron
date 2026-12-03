@@ -481,6 +481,11 @@ ORIG = {
     'C_CollisionWorld::RayTestWater(S_vector const&, S_vector const&, S_vector*, S_vector*, unsigned int) const':
         ("0x006fd170", "thiscall", "p"),
     'C_CollisionWorld::GetWaterHeightRange(float&, float&) const': ("0x006fddd0", "thiscall", "v"),
+    # Wire cut part 1 (wc_diff.cpp).
+    'C_CheckpointNetwork::JoinPoints(int, int)': ("0x0051f280", "thiscall", "b"),
+    'C_PhysDoor::HideBrokenPart()': ("0x00408750", "thiscall", "v"),
+    'C_NetMessage::WriteDirection(S_vector const&, int)': ("0x0073db30", "thiscall", "v"),
+    'C_NetMessage::ReadDirection(S_vector&, int)': ("0x0073db70", "thiscall", "v"),
 }
 # Static members (mangled like members: no `this`, the port's cdecl).
 STATIC_MEMBERS = {'C_HumanMovement::PlayDubbing(int, I3D_frame*, C_Human*, float, float)',
@@ -635,7 +640,8 @@ TESTS = {"cmd": ("build_cmd.bat", "cmd_diff", "the game command test's logged ca
          "tx": ("build_tx.bat", "tx_diff", "the TS explosion test's logged calls"),
          "dp": ("build_dp.bat", "dp_diff", "the document place test's logged calls"),
          "sx": ("build_sx.bat", "sx_diff", "the switch test's logged calls"),
-         "ro": ("build_ro.bat", "ro_diff", "the radio test's logged calls")}
+         "ro": ("build_ro.bat", "ro_diff", "the radio test's logged calls"),
+         "wc": ("build_wc.bat", "wc_diff", "the wire cut test's logged calls")}
 
 
 def main():
