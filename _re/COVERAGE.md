@@ -8080,3 +8080,25 @@ came from. From this part on the network code is compared with the original exec
 - **Port bugs found:** none.
 - **The original's weaknesses (not given):** ReadProperties takes a stale stack value for a state or a sound entry
   too short for it, and never ends when a descent fails or a value is entered as a chunk.
+
+## Radio part 1 (the radios, `radio.cpp`, 2026-12-03)
+
+- **The build:** `script/build_ro.bat` (`script/ro_diff.cpp`, suite `radio`), new: `cmd_diff.cpp`'s world, fakes and
+  logger; the radios' calls through `ro_calls.s` / `ro_calls.inc` (`gen_cmd_calls.py ro`). The game's texts are real
+  on both sides (the radio's name, left out now and then); the frames' material is the original's GetFrameMaterialId
+  on both sides (as in `dr_diff`); the humans' items and teams are the test's.
+- **The cases:** one or two radios on models ("matid" on the frame or not, a part with its own or none); properties
+  (the sound and the item, the side, in any order or one alone, unknown chunks around or after them; the side's chunk
+  is entered and not left) and Write, CopyFrom, the mission's start, stop and restart in every role, SetState (every
+  state, others), CanUse and Use (the humans with the item or without it, of either team; no item needed, item 0),
+  the clients' messages (every state: the sound played or not), GetMaterialId (the part, the frame, the other's
+  frame), the saved game (its own file, made ones: foreign, none, two, an unknown chunk holding the state or an empty
+  chunk), the creator. Compared after each: the answer, its calls (the messages' bits, the sound requests' fields),
+  every radio's fields (its name, its volume).
+- **The tests:** 1,500 cases (about 48,000 calls; seeds 0, 1, 2, 4, 6, 8). **Coverage:** all 93 lines of `radio.cpp`,
+  44 of 47 branch outcomes (the rest a failed descent in ReadProperties and LoadGame, where the original never ends, a
+  compiler-made edge at the creator's delete). **Mutants:** all 64 building killed (`mutate_ro1.py`).
+- **Port bugs found:** none.
+- **The original's weaknesses (not given):** ReadProperties and LoadGame never end when a descent fails or a value is
+  entered as a chunk (they loop until the rest is exactly 0), so the side's chunk, entered and not left, must be the
+  last.
