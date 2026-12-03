@@ -150,8 +150,11 @@ void C_ItemActor::SetupItem(C_Item *item, const S_vector &velocity)   // 0x005b6
     StartBody(velocity);
     m_soundTimer = 0;
     m_respawnTimer = -1;
-    // Only a multiplayer server's dropped items go away (not the pick-ups, nor in co-op).
-    if (!IsServer() || IsLocalGame() || g_gameProfile.IsCooperativeGame() || IsPickUp(item))
+    // Only a multiplayer server's dropped items go away (not the pick-ups, nor in co-op). (The behaviour
+    // asked for once a comparison, as the original does.)
+    if (!IsServer() || IsLocalGame() || g_gameProfile.IsCooperativeGame() ||
+        item->GetDef()->GetBehaviour() == ITEM_BEHAVIOUR_RESPAWNING ||
+        item->GetDef()->GetBehaviour() == ITEM_BEHAVIOUR_MISSION_EXPLOSIVE)
         m_lifeTime = -1;
     else
         m_lifeTime = static_cast<int>(RandFloat() * LIFE_TIME_SPREAD + LIFE_TIME);

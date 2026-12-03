@@ -11,6 +11,7 @@
 // actors when the mission starts.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <vector>
@@ -27,9 +28,11 @@ class I3D_frame;
 // A mission item placed in the scene (copies kept for respawning pick-ups).
 struct alignas(16) S_ItemPlacement {                    // 0x30 bytes
     C_Item *item;
-    S_vector4 pos;                                      // +0x10
+    alignas(16) S_vector4 pos;                          // +0x10 (S_vector4 is not aligned itself: +4 without this)
     S_quat rot;                                         // +0x20
 };
+static_assert(offsetof(S_ItemPlacement, pos) == 0x10 && offsetof(S_ItemPlacement, rot) == 0x20 &&
+              sizeof(S_ItemPlacement) == 0x30, "S_ItemPlacement layout");
 
 // Inventory results beyond ITEM_RESULT_* (items.h).
 enum : int {

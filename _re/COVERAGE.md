@@ -7867,3 +7867,33 @@ came from. From this part on the network code is compared with the original exec
   0; masked); the sound request's position word is a stack word (masked); a load whose first Descend fails and an
   animating or hit points chunk cut short use stack words; destroyed without the copy, its Finish runs through null;
   the destructor leaves the wings a missing StopMission left (the port's fix).
+
+## Item actor part 1 (the items lying in the scene, `item_actor.cpp`, 2026-12-03)
+
+- **The build:** `script/build_it.bat` (`script/it_diff.cpp`, suite `item_actor`), new: `cmd_diff.cpp`'s world, fakes
+  and logger; the actors' calls through `it_calls.s` / `it_calls.inc` (`gen_cmd_calls.py it`; the rigid body's
+  constructor, destructor and slots, its Setup, SetOwner and AddImpulse, FreeFrameData and the axis-angle readers
+  added). The rigid body is logged on both sides (its saves the test's words); the items and their definitions are
+  blocks of the test's with per-side vtables (weight, size, behaviour, category, text id); a frame's slot 0x18
+  (SetPosRot) is logged and applied; the respawning items' list is the test's, written into the original's
+  `g_temporaryActors` (+0x5C, +0x64) and the port's.
+- **The cases:** one or two actors (scaled frames, some flat along z, tiny or none); the game's start (SetFrame,
+  StartMission, SetupItem with the item and a velocity), then SetFrame, starts, SetupItem (now and then with no item),
+  updates and ticks (lives and sound timers ending, fades, respawns, removals), hits (types, amounts, directions; the
+  push delay), contacts (human volumes, dynamic or not; events contact, rest and others; no context), the messages
+  (remove, push, placement, teleport, unknown kinds), teleports (a target under a turned parent), saves and loads (the
+  save back, the test's saves of every chunk: state only, body only, both, an unknown chunk, empty), respawn times,
+  moves, the empty virtuals; ReleaseItem, StopMission, the destructor, the creator; every role, co-op or not. Compared
+  after each: the answer, its calls, every field set (the original's constructor leaves the counters unset: masked
+  until set), the position and direction, the name, the frames.
+- **The tests:** 1,500 cases (about 145,000 calls; seeds 0, 1, 2, 4, 6, 8). **Coverage:** 277 of the 278 lines of
+  `item_actor.cpp` (not: AttachTo with no frame), 131 of 142 branch outcomes (the rest null checks, exception edges,
+  a zero direction's negative y, a header that cannot be read with bytes left). **Mutants:** 201 of 218 building
+  killed; the rest in `mutate_it1.py`.
+- **Port bugs found:** 1, fixed. `S_ItemPlacement` (`items_module.h`) put pos at +4 and rot at +0x14 (S_vector4 is not
+  aligned itself) where the original has +0x10 and +0x20; the port's own readers and writers agreed, so only the
+  layout changed (static_assert added). SetupItem now asks for the behaviour twice, as the original does.
+- **The original's weaknesses (not given):** the constructor leaves the life, sound, fade, respawn and age fields
+  unset (the game's SetupItem sets them; the test always starts with the item); Hit reads the item unchecked (no
+  hits on an actor without one); a state chunk cut short leaves the original's stack locals; Push passes the
+  caller's 3-float point as the impulse's 4-float point (its w the caller's next word).

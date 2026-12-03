@@ -344,6 +344,22 @@ ORIG = {
     # (The out vector: each side's layout, filled by the test's answer.)
     'C_CollisionWorld::GetFramePrimitives(I3D_frame const*, std::vector<void*, std::allocator<void*> >&) const':
         ("0x006fba30", "thiscall", "i"),
+    # Item actor part 1 (it_diff.cpp). (FreeFrameData: ECX the frame. The rigid body: logged; the original calls its
+    # virtuals through its vtable, the test's there.)
+    'FreeFrameData(I3D_frame*)': ("0x006e9ef0", "thiscall", "v"),
+    'C_RigidBody::C_RigidBody()': ("0x004c84a0", "thiscall", "v"),
+    'C_RigidBody::~C_RigidBody()': ("0x004c8770", "thiscall", "v"),
+    'C_RigidBody::SetFrame(I3D_frame*)': ("0x004c8820", "vt+0x00", "b"),
+    'C_RigidBody::SaveGame(C_chunk&)': ("0x004cec60", "vt+0x0C", "b"),
+    'C_RigidBody::LoadGame(C_chunk&)': ("0x004cef00", "vt+0x10", "b"),
+    'C_RigidBody::Start()': ("0x004c8980", "vt+0x18", "v"),
+    'C_RigidBody::Stop()': ("0x004c8ea0", "vt+0x1C", "v"),
+    'C_RigidBody::Tick(unsigned int)': ("0x004c9000", "vt+0x24", "v"),
+    'C_RigidBody::Setup(S_RigidBodyParams const&)': ("0x004cd6e0", "thiscall", "v"),
+    'C_RigidBody::SetOwner(C_Actor*)': ("0x004c8250", "thiscall", "v"),
+    'C_RigidBody::AddImpulse(S_vector const&, S_vector4 const&)': ("0x004ce7a0", "thiscall", "v"),
+    'C_NetMessage::ReadAxisAngle(S_vector&, float&, int)': ("0x0073da30", "thiscall", "v"),
+    'C_NetMessage::WriteAxisAngle(S_vector const&, float, int)': ("0x0073d9e0", "thiscall", "v"),
     # (The air attack test's.)
     'C_CollisionWorld::SetIgnoredVolume(S_CollisionVolume*, int)': ("0x006efe40", "thiscall", "v"),
     'C_CollisionWorld::RayTestDynamic(S_vector const&, S_vector const&, S_vector*, S_vector*, unsigned int, unsigned int) const':
@@ -574,7 +590,8 @@ TESTS = {"cmd": ("build_cmd.bat", "cmd_diff", "the game command test's logged ca
          "rb": ("build_rb.bat", "rb_diff", "the rigid body test's logged calls"),
          "vh": ("build_vh.bat", "vh_diff", "the vehicle test's logged calls"),
          "cr": ("build_cr.bat", "cr_diff", "the car test's logged calls"),
-         "an": ("build_an.bat", "an_diff", "the animation actor test's logged calls")}
+         "an": ("build_an.bat", "an_diff", "the animation actor test's logged calls"),
+         "it": ("build_it.bat", "it_diff", "the item actor test's logged calls")}
 
 
 def main():
