@@ -358,6 +358,30 @@ ORIG = {
     'C_RigidBody::Setup(S_RigidBodyParams const&)': ("0x004cd6e0", "thiscall", "v"),
     'C_RigidBody::SetOwner(C_Actor*)': ("0x004c8250", "thiscall", "v"),
     'C_RigidBody::AddImpulse(S_vector const&, S_vector4 const&)': ("0x004ce7a0", "thiscall", "v"),
+    # Spawn point part 1 (sp_diff.cpp). (IsSpawnBlocked: the position in ECX; FaceTargetZone a C_game member there, its
+    # `this` unused: the stdcall shape; the soldier states' readers and writers ECX the message, EDX the state.)
+    'GetGameApp()': ("0x006dcd10", "stdcall", "p"),
+    'GetCameraModule()': ("0x00464e90", "stdcall", "p"),
+    'FaceTargetZone(S_vector4*, S_vector4 const&, int)': ("0x0069e370", "stdcall", "v"),
+    'IsSpawnBlocked(S_vector4 const&)': ("0x0069d970", "fastcall", "b"),
+    'NetReadSoldierState(C_NetMessage*, S_SoldierState&, bool)': ("0x00727a30", "fastcall", "v"),
+    'NetWriteSoldierState(C_NetMessage*, S_SoldierState&, bool)': ("0x00727850", "fastcall", "v"),
+    'C_CameraModule::SetSpecialMode(int, bool, I3D_frame*)': ("0x0046cb20", "vt+0x44", "v"),
+    'S_SquadSoldier::SplitStacks()': ("0x006a2f60", "thiscall", "v"),
+    'S_SquadSoldier::PutItem(S_SoldierItem*, unsigned char, S_SoldierItem const&)': ("0x006a3350", "thiscall", "p"),
+    'C_Team::SelectMember(C_Human*)': ("0x0045da60", "thiscall", "v"),
+    'C_game::SetCameraMode(int)': ("0x0069ad20", "thiscall", "v"),
+    'C_game::OnPlayerSpawned(int, C_Human*)': ("0x0069e560", "thiscall", "v"),
+    'C_Human::SetPlayerTeam(int, bool)': ("0x005a8800", "thiscall", "v"),
+    'C_Human::Setup(S_SoldierState&, int, int, int const*, int)': ("0x0059edc0", "thiscall", "v"),
+    'C_MPZone::PickSpawnPosition(S_vector4*, S_vector4*, bool)': ("0x005ed700", "thiscall", "b"),
+    'C_GameApp::SendGameMessage(int, int, int, int, bool)': ("0x0072a480", "thiscall", "v"),
+    'C_NetGame::LockPlayers()': ("0x0072f040", "thiscall", "p"),
+    'C_NetGame::UnlockPlayers()': ("0x0072f100", "thiscall", "v"),
+    'C_NetGame::UpdateVoiceTeam()': ("0x00724940", "thiscall", "v"),
+    'C_NetGame::SetPlayer(int, int, char const*)': ("0x0072ed10", "thiscall", "v"),
+    'C_ActorsModule::FindFreePlayerSlot() const': ("0x004759a0", "thiscall", "i"),
+    'C_ActorsModule::FindRandomSpawnPoint(int, int) const': ("0x00475840", "thiscall", "p"),
     'C_NetMessage::ReadAxisAngle(S_vector&, float&, int)': ("0x0073da30", "thiscall", "v"),
     'C_NetMessage::WriteAxisAngle(S_vector const&, float, int)': ("0x0073d9e0", "thiscall", "v"),
     # (The air attack test's.)
@@ -591,7 +615,8 @@ TESTS = {"cmd": ("build_cmd.bat", "cmd_diff", "the game command test's logged ca
          "vh": ("build_vh.bat", "vh_diff", "the vehicle test's logged calls"),
          "cr": ("build_cr.bat", "cr_diff", "the car test's logged calls"),
          "an": ("build_an.bat", "an_diff", "the animation actor test's logged calls"),
-         "it": ("build_it.bat", "it_diff", "the item actor test's logged calls")}
+         "it": ("build_it.bat", "it_diff", "the item actor test's logged calls"),
+         "sp": ("build_sp.bat", "sp_diff", "the spawn point test's logged calls")}
 
 
 def main():

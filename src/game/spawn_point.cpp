@@ -61,9 +61,12 @@ constexpr int DEFAULT_STATS[STAT_COUNT] = {800, 80, 80, 80, 80, 80, 50, 30, 20, 
 
 void C_SpawnPoint::RestartMission(bool)                 // 0x006117f0
 {
-    // (The original also works out the frame's normalised z axis and does nothing with it.)
     if (m_free || !m_spawned)
         return;
+    // (The original also works out the frame's normalised z axis and does nothing with it: the world matrix brought
+    // up to date. Its frame is not checked for null there.)
+    if (m_frame)
+        m_frame->GetMatrix();
     if (const S_FrameData *data = m_frame ? m_frame->GetData() : nullptr) {
         if (data->script)
             data->script->OnUse(0);
@@ -84,8 +87,13 @@ void C_SpawnPoint::StopMission(bool server)             // 0x00611990 (DS 0x0063
 
 bool C_SpawnPoint::ReadProperties(C_chunk &chunk)       // 0x006119b0
 {
-    uint16_t id;
-    if (chunk.RemainingSize() <= 0 || !chunk.Descend(id) || id != PROPERTY_VERSION)
+    // (While bytes are left, the original goes on: past a chunk's end too, a negative count. A failed descent leaves
+    // the id as it was: first the remaining size's low word, the original's stack slot.)
+    if (!chunk.HasMore())
+        return false;
+    uint16_t id = static_cast<uint16_t>(chunk.RemainingSize());
+    chunk.Descend(id);
+    if (id != PROPERTY_VERSION)
         return false;
     // (The team is read into the version's value: a short team chunk gives 3.)
     int first = 0;                                      // (the original goes on with stack values)
@@ -94,8 +102,11 @@ bool C_SpawnPoint::ReadProperties(C_chunk &chunk)       // 0x006119b0
     if (first != PROPERTIES_VERSION)
         return false;
     int kind = 0, uniform = 0, unknown98 = 0, npc = 0;
-    // Quirk kept: a chunk of another id is entered and not left.
-    while (chunk.RemainingSize() > 0 && chunk.Descend(id)) {
+    // Quirks kept: a chunk of another id is entered and not left; a failed descent runs the last id's case again.
+    // (With no case for it the original loops for ever, the file at its end: stopped here.)
+    while (chunk.HasMore()) {
+        if (!chunk.Descend(id) && (id < PROPERTY_TEAM || id > PROPERTY_NPC))
+            break;
         switch (id) {
         case PROPERTY_TEAM:
             chunk.Read(first);

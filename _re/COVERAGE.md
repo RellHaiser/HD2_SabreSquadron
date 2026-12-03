@@ -7897,3 +7897,34 @@ came from. From this part on the network code is compared with the original exec
   unset (the game's SetupItem sets them; the test always starts with the item); Hit reads the item unchecked (no
   hits on an actor without one); a state chunk cut short leaves the original's stack locals; Push passes the
   caller's 3-float point as the impulse's 4-float point (its w the caller's next word).
+
+## Spawn point part 1 (the spawn points, `spawn_point.cpp`, 2026-12-03)
+
+- **The build:** `script/build_sp.bat` (`script/sp_diff.cpp`, suite `spawn_point`), new: `cmd_diff.cpp`'s world, fakes
+  and logger; the spawn points' calls through `sp_calls.s` / `sp_calls.inc` (`gen_cmd_calls.py sp`; 22 calls added:
+  the game app, the camera, the zones, the blocked places, the soldier states' readers and writers, the network
+  game's players, the humans' Setup and team). The humans, their controllers and the team manager's teams are the
+  test's blocks with per-side vtables (SetFrame, StartMission, SetSpectating, AddMember logged); the model cache is
+  real on both sides over the test's models; the item definitions are the test's (the original's table, the port's
+  GetItemDef); a frame's script's OnUse and timeGetTime are logged. The fields both sides touch inline are written
+  at each side's offset (g++ puts the port's human controller at +0x8C, the VIP flags at +0x528 / +0x2AC, an actor's
+  position at +0x18).
+- **The cases:** one or two spawn points (turned, scaled frames; scripts with and without data); properties (the
+  version, the chunks in any order, short, unknown, cut headers), the mission's start, stop and restart, Spawn in
+  every role and game type (single player with and without a state or stats, the zones' games with the pick failing,
+  deathmatch and team games with blocked places up to every try, loading a saved game, no human made, no model, no
+  message), the clients' message (other kinds, a slot past the players'), the empty virtuals, the creator. Compared
+  after each: the answer, its calls (the soldier states' bytes up to the vectors), every spawn point's fields, the
+  players' humans and activity times, the slots' reuse counts, the VIP flags, the frames made.
+- **The tests:** 1,500 cases (about 230,000 calls; seeds 0, 1, 2, 4, 6, 8). **Coverage:** all 228 lines of
+  `spawn_point.cpp`, 195 of 206 branch outcomes (the rest null frames the original does not check, the original's
+  endless loop, a client check made dead by an earlier return, exception edges, no frame made, no scene).
+  **Mutants:** 178 of 194 building killed; the rest in `mutate_sp1.py`.
+- **Port bugs found:** 2, fixed. ReadProperties stopped at the first failed descent and at a negative byte count;
+  the original goes on while any bytes are left (HasMore), runs the last id's case again after a failed descent and
+  takes the version's id from the remaining size's low word when that descent fails. RestartMission now brings the
+  frame's world matrix up to date, as the original does (frame flag 0x20).
+- **The original's weaknesses (not given):** ReadProperties loops for ever on a failed descent with an id it has no
+  case for, and a value it fails to read before it read one is a stale stack word (the test skips those files,
+  about 16 % of its properties); RestartMission reads the frame unchecked; the message's direction's w and some of
+  the soldier state's padding (+0x0B, +0x45..+0x47, +0x6A..+0x6B) are stale stack (masked).

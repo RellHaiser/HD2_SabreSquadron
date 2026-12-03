@@ -420,6 +420,9 @@ SUITES = [
     # (Item actor part 1 on: the items lying in the scene against the original executable, script/it_diff.cpp.)
     T("item_actor", "script/build_it.bat", TMP + r"\it_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/it_diff.exe"),
+    # (Spawn point part 1 on: the spawn points against the original executable, script/sp_diff.cpp.)
+    T("spawn_point", "script/build_sp.bat", TMP + r"\sp_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/sp_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),
