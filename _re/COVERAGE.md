@@ -7928,3 +7928,33 @@ came from. From this part on the network code is compared with the original exec
   case for, and a value it fails to read before it read one is a stale stack word (the test skips those files,
   about 16 % of its properties); RestartMission reads the frame unchecked; the message's direction's w and some of
   the soldier state's padding (+0x0B, +0x45..+0x47, +0x6A..+0x6B) are stale stack (masked).
+
+## MP zone part 1 (the multiplayer zones, `mp_zone.cpp`, 2026-12-03)
+
+- **The build:** `script/build_mz.bat` (`script/mz_diff.cpp`, suite `mp_zone`), new: `cmd_diff.cpp`'s world, fakes
+  and logger; the zones' calls through `mz_calls.s` / `mz_calls.inc` (`gen_cmd_calls.py mz`; 5 calls added: the
+  objective icon and status, the network game's local team and scores). The players are each side's own (the
+  original's vector, the port's `g_netGame`), their humans the test's blocks with per-side vtables (team, in play
+  answered); the flag animation, the vertex animation module's player list, the spawn blocking and the mission's
+  ordering are the test's; the LS3DF inverse is LS3DF.dll's on both sides. The actors' positions are put in world
+  space through the sector's matrix (the zones and the humans' frames hang under it).
+- **The cases:** one to three zones (turned, empty and zero boxes, short and long names, spawn frames with up to 5
+  points: scaled, tiny, zero and 1.5-square z axes) and up to 3 others in the module's list (now and then right at
+  slot 32); properties (versioned, old, cut short, the number 0x8000), Write, Copy, SetFrame, the mission's start,
+  stop and restart, the network state, the messages (every kind and team), Progress, EnableForSide, Tick and
+  Update in every role (captures started, run through half and whole time, stopped, neutralised, taken; objectives;
+  a client's once-a-second check of the local player in and out of the zone, the progress shown and hidden), the
+  spawn pick (cycling or not, blocked up to every try), the players moved, hurt, turned and taken out of play, the
+  mission clock (the warm-up's end exactly), the empty virtuals, the creator. Compared after each: the answer, its
+  calls, every zone's fields, its flags and spawn frame, the flag player while started, the module's players, the
+  humans' zone ids, the frames.
+- **The tests:** 1,500 cases (about 178,000 calls; seeds 0, 1, 2, 4, 6, 8). **Coverage:** all 370 lines of
+  `mp_zone.cpp`, 332 of 344 branch outcomes (the rest exception edges, a compiler-made test, the port's fix for an
+  empty slot the original reads through, states and teams the callers never pass, branches only a float exactly 0
+  of the other sign reaches, the null actor at the creator). **Mutants:** 301 of 325 building killed; the rest in
+  `mutate_mz1.py`.
+- **Port bugs found:** none.
+- **The original's weaknesses (not given):** StartMission copies the frame's name and "spawn" into a 28-byte stack
+  buffer (a long name overruns it: the test's longest is 22 bytes; the port builds a string); the spawn pick takes
+  a null child when its index is past the points (a smaller spawn frame set, or cycling where a plain pick left
+  off: skipped); StopMission frees the flag player only when the module has it (the port always does).

@@ -423,6 +423,9 @@ SUITES = [
     # (Spawn point part 1 on: the spawn points against the original executable, script/sp_diff.cpp.)
     T("spawn_point", "script/build_sp.bat", TMP + r"\sp_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/sp_diff.exe"),
+    # (MP zone part 1 on: the multiplayer zones against the original executable, script/mz_diff.cpp.)
+    T("mp_zone", "script/build_mz.bat", TMP + r"\mz_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/mz_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),

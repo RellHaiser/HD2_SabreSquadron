@@ -384,6 +384,12 @@ ORIG = {
     'C_ActorsModule::FindRandomSpawnPoint(int, int) const': ("0x00475840", "thiscall", "p"),
     'C_NetMessage::ReadAxisAngle(S_vector&, float&, int)': ("0x0073da30", "thiscall", "v"),
     'C_NetMessage::WriteAxisAngle(S_vector const&, float, int)': ("0x0073d9e0", "thiscall", "v"),
+    # MP zone part 1 (mz_diff.cpp).
+    'C_Interface::SetObjectiveIcon(int, int)': ("0x0049f0c0", "thiscall", "v"),
+    'C_game::SetObjectiveStatus(int, int)': ("0x0069bd30", "thiscall", "v"),
+    'C_NetGame::AddTeamScore(int, float)': ("0x00730a20", "thiscall", "v"),
+    'C_NetGame::GetLocalTeam()': ("0x00730880", "thiscall", "i"),
+    'C_NetGame::AddScore(int, int)': ("0x0072f1a0", "thiscall", "v"),
     # (The air attack test's.)
     'C_CollisionWorld::SetIgnoredVolume(S_CollisionVolume*, int)': ("0x006efe40", "thiscall", "v"),
     'C_CollisionWorld::RayTestDynamic(S_vector const&, S_vector const&, S_vector*, S_vector*, unsigned int, unsigned int) const':
@@ -616,7 +622,8 @@ TESTS = {"cmd": ("build_cmd.bat", "cmd_diff", "the game command test's logged ca
          "cr": ("build_cr.bat", "cr_diff", "the car test's logged calls"),
          "an": ("build_an.bat", "an_diff", "the animation actor test's logged calls"),
          "it": ("build_it.bat", "it_diff", "the item actor test's logged calls"),
-         "sp": ("build_sp.bat", "sp_diff", "the spawn point test's logged calls")}
+         "sp": ("build_sp.bat", "sp_diff", "the spawn point test's logged calls"),
+         "mz": ("build_mz.bat", "mz_diff", "the MP zone test's logged calls")}
 
 
 def main():
