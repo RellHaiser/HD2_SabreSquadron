@@ -8125,3 +8125,21 @@ came from. From this part on the network code is compared with the original exec
 - **Port bugs found:** none.
 - **The original's weaknesses (not given):** LoadGame never ends when a descent fails or a value is entered as a
   chunk (it loops until the rest is exactly 0).
+
+## Clock part 1 (the clocks, `clock.cpp`, 2026-12-03)
+
+- **The build:** `script/build_ck.bat` (`script/ck_diff.cpp`, suite `clock`), new: `cmd_diff.cpp`'s world, fakes and
+  logger; the clocks' calls through `ck_calls.s` / `ck_calls.inc` (`gen_cmd_calls.py ck`). The hands' turns are
+  LS3DF.dll's math on both sides; EnumFrames walks the fake frames (as in `jk_diff`); the base actor's SetFrame is
+  answered by setting the actor's frame.
+- **The cases:** one or two clocks on models (their hands "hour", "min", "sec" under the frame, in other cases,
+  nested, some missing, two seconds hands); SetFrame, the mission's start, stop and restart (server and clients),
+  Update (no time, short, about a second, long, past 2^31 ms), CopyFrom, the saved game (its own file, made ones with
+  other times), the creator. Compared after each: every clock's fields, every hand's rotation, the calls, the saves'
+  bytes.
+- **The tests:** 1,500 cases (about 58,000 calls; seeds 0, 1, 2, 4, 6, 8). **Coverage:** all 74 lines of
+  `clock.cpp`, 32 of 34 branch outcomes (the rest compiler-made edges: the hands' finder's and the creator's delete).
+  **Mutants:** 52 of 54 building killed; the rest in `mutate_ck1.py`.
+- **Port bugs found:** a time past 2^31 ms (LoadGame's whole ms, Update's tick) was converted to INT_MIN where the
+  original's __ftol gives the low word of its 64 bits: `clock.cpp`'s Ftol.
+- **The original's weaknesses (not given):** LoadGame goes on with stale stack values when the save is cut short.

@@ -448,6 +448,9 @@ SUITES = [
     # (Wire cut part 1 on: the breakable fences against the original executable, script/wc_diff.cpp.)
     T("wire_cut", "script/build_wc.bat", TMP + r"\wc_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/wc_diff.exe"),
+    # (Clock part 1 on: the clocks against the original executable, script/ck_diff.cpp.)
+    T("clock", "script/build_ck.bat", TMP + r"\ck_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/ck_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),

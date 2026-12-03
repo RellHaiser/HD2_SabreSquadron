@@ -14,6 +14,13 @@ constexpr float SECOND_HAND_RATE = -0.104719758f;
 constexpr float MINUTE_HAND_RATE = -0.00174532935f;
 constexpr float HOUR_HAND_RATE = -0.000145444108f;
 
+// A float to int as the original's __ftol: truncated through 64 bits, the low word (out of range
+// the low word, a NaN or an infinity 0; a 32-bit conversion gives INT_MIN).
+int Ftol(float v)
+{
+    return static_cast<int>(static_cast<int64_t>(v));
+}
+
 // The hand turned by `angle` about z from its rotation at the start.
 void TurnHand(I3D_frame *hand, const S_quat &start, float angle)
 {
@@ -94,7 +101,7 @@ void C_Clock::Update(int frameTime)                     // 0x005b8610
         TurnHand(m_minute, m_minuteRot, m_time * MINUTE_HAND_RATE);
     if (m_hour)
         TurnHand(m_hour, m_hourRot, m_time * HOUR_HAND_RATE);
-    m_tick -= static_cast<float>(static_cast<int>(m_tick));
+    m_tick -= static_cast<float>(Ftol(m_tick));
 }
 
 bool C_Clock::SaveGame(C_chunk &chunk)                  // 0x005b80f0
@@ -112,8 +119,9 @@ bool C_Clock::LoadGame(C_chunk &chunk)                  // 0x005b8150
     float tick = 0.0f;
     chunk.Read(time);
     chunk.Read(tick);
-    // The hands turned to the saved time (in whole ms), then the gathered part restored.
-    Update(static_cast<int>(time * 1000.0f));
+    // The hands turned to the saved time (in whole ms; past 2^31 ms the low word of __ftol's 64 bits),
+    // then the gathered part restored.
+    Update(Ftol(time * 1000.0f));
     m_tick = tick;
     return true;
 }
