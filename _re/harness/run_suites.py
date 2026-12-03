@@ -439,6 +439,9 @@ SUITES = [
     # script/dp_diff.cpp.)
     T("document_place", "script/build_dp.bat", TMP + r"\dp_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/dp_diff.exe"),
+    # (Switch part 1 on: the switches against the original executable, script/sx_diff.cpp.)
+    T("switch_actor", "script/build_sx.bat", TMP + r"\sx_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/sx_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),

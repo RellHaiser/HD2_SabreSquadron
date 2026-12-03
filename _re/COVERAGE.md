@@ -8058,3 +8058,25 @@ came from. From this part on the network code is compared with the original exec
   is entered as a chunk (they loop until the rest is exactly 0); the documents' model left by a missing StopMission
   leaks (the port's destructor releases it); an item type without a definition is read through null (ShowDocuments,
   the delivered name: the port shows nothing, names it by text -1); the volume's centre is stale for an empty box.
+
+## Switch part 1 (the switches, `switch_actor.cpp`, 2026-12-03)
+
+- **The build:** `script/build_sx.bat` (`script/sx_diff.cpp`, suite `switch_actor`), new: `cmd_diff.cpp`'s world,
+  fakes and logger; the switches' calls through `sx_calls.s` / `sx_calls.inc` (`gen_cmd_calls.py sx`). The game's
+  texts are real on both sides (the switch's name, left out now and then); a script's OnUse is logged on both sides
+  (as in `dr_diff`); the base actor's SetFrame is answered by setting the actor's frame.
+- **The cases:** one or two switches on models, their state frames laid out by the case ("1" to "4", some under a
+  holder frame, some missing, "1" missing), the frame's data with a script, without one, or none; SetFrame (its own,
+  the other's, none), properties (the state and the sound, in any order, one alone, twice, unknown chunks around or
+  after them) and Write, CopyFrom (the other, none), Toggle, SetState (every state, others), the mission's start, stop
+  and restart in every role, the network state written and read, the raw state (Unknown24 / Unknown28: its file, made
+  ones, cut short), the saved game (its own file, made ones: other states, none, cut short), the creator. Compared
+  after each: the answer, its calls (the scripts' OnUse, the sound requests' fields), every switch's fields (its name,
+  its volume), every state frame (place, parent, shown).
+- **The tests:** 1,500 cases (about 435,000 calls; seeds 0, 1, 2, 4, 6, 8). **Coverage:** all 129 lines of
+  `switch_actor.cpp`, 51 of 55 branch outcomes (the rest a "1" without a parent and a null child below the count,
+  which the frames cannot give, a failed descent in ReadProperties, where the original never ends, a compiler-made
+  edge at the creator's delete). **Mutants:** 85 of 97 building killed; the rest in `mutate_sx1.py`.
+- **Port bugs found:** none.
+- **The original's weaknesses (not given):** ReadProperties takes a stale stack value for a state or a sound entry
+  too short for it, and never ends when a descent fails or a value is entered as a chunk.
