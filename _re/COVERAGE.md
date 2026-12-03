@@ -8143,3 +8143,23 @@ came from. From this part on the network code is compared with the original exec
 - **Port bugs found:** a time past 2^31 ms (LoadGame's whole ms, Update's tick) was converted to INT_MIN where the
   original's __ftol gives the low word of its 64 bits: `clock.cpp`'s Ftol.
 - **The original's weaknesses (not given):** LoadGame goes on with stale stack values when the save is cut short.
+
+## Photo place part 1 (the places to photograph, `photo_place.cpp`, 2026-12-03)
+
+- **The build:** `script/build_pp.bat` (`script/pp_diff.cpp`, suite `photo_place`), new: `cmd_diff.cpp`'s world, fakes
+  and logger; the places' calls through `pp_calls.s` / `pp_calls.inc` (`gen_cmd_calls.py pp`). The game's texts are
+  real on both sides (the name's text, -1's left out now and then); the frames' material is the original's
+  GetFrameMaterialId on both sides.
+- **The cases:** one or two places on models (the model's and its part's "matid": one, none, 0); properties (the
+  name's text, a longer entry, two, unknown chunks around or after it) and Write, CopyFrom, the mission's start, stop
+  and restart in every role, TakePhoto, GetMaterialId (its part, its frame, the other's, none), the saved game (its
+  own file, made ones: other bytes, none, two, an empty entry, a longer one, foreign chunks), the creator. Compared
+  after each: the answer, its calls, every place's fields (its state, its name, its volume), the bytes written.
+- **The tests:** 1,500 cases (about 30,000 calls; seeds 0, 1, 2, 4, 6, 8). **Coverage:** all 56 lines of
+  `photo_place.cpp`, 20 of 23 branch outcomes (the rest a failed descent in ReadProperties and LoadGame, where the
+  original never ends, a compiler-made edge at the creator's delete). **Mutants:** all 33 building killed
+  (`mutate_pp1.py`).
+- **Port bugs found:** LoadGame made the saved byte a bool where the original keeps it as it was (a byte other than 0
+  or 1 reaches the scripts' GetState): `m_photographed` is the byte now.
+- **The original's weaknesses (not given):** ReadProperties and LoadGame never end when a descent fails or a value is
+  entered as a chunk.

@@ -451,6 +451,9 @@ SUITES = [
     # (Clock part 1 on: the clocks against the original executable, script/ck_diff.cpp.)
     T("clock", "script/build_ck.bat", TMP + r"\ck_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/ck_diff.exe"),
+    # (Photo place part 1 on: the places to photograph against the original executable, script/pp_diff.cpp.)
+    T("photo_place", "script/build_pp.bat", TMP + r"\pp_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/pp_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),

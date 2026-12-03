@@ -16,10 +16,10 @@ public:
     C_PhotoPlace();                                     // 0x0060b6d0
     ~C_PhotoPlace() override = default;                 // 0x0060b7c0 (scalar deleting 0x0060b7a0)
 
-    // 1 once photographed.
+    // 1 once photographed (a loaded save's byte as it was).
     int GetState() const { return m_photographed; }     // byte +0x91
     // `human` photographs it (`human` is not used).
-    void TakePhoto(C_Human *) { m_photographed = true; }   // 0x0060c130
+    void TakePhoto(C_Human *) { m_photographed = 1; }   // 0x0060c130
 
     // (Update 0x0060b810, Tick 0x0060b800, OnMessage 0x0060be20 and slot 0x20 0x0060be30 are
     // empty and SetFrame 0x0060b7d0 is the base's, as are the base's.)
@@ -30,7 +30,7 @@ public:
     void StartMission(bool server) override;            // 0x3C 0x0060b820
     void StopMission(bool server) override;             // 0x40 0x0060bb50
     // Not photographed any more (nothing else).
-    void RestartMission(bool) override { m_photographed = false; }   // 0x44 0x0060be80
+    void RestartMission(bool) override { m_photographed = 0; }   // 0x44 0x0060be80
     // Chunk 3000: photographed (not the base's actor chunk).
     bool SaveGame(C_chunk &chunk) override;             // 0x48 0x0060be90
     bool LoadGame(C_chunk &chunk) override;             // 0x4C 0x0060bf90
@@ -39,7 +39,7 @@ public:
 
 private:
     bool m_started = false;                             // +0x90
-    bool m_photographed = false;                        // +0x91
+    uint8_t m_photographed = 0;                         // +0x91 1 once photographed (a loaded byte kept as it was)
     int m_textId = -1;                                  // +0x94 the name's text
     S_CollisionVolume m_volume;                         // +0xA0
     S_matrix m_invMatrix;                               // +0x100 the frame's inverse world matrix (the volume's)

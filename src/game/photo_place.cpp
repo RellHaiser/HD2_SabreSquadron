@@ -28,7 +28,7 @@ void C_PhotoPlace::StartMission(bool server)            // 0x0060b820 (DS 0x0063
     Activate(server);
     if (m_started)
         return;
-    m_photographed = false;
+    m_photographed = 0;
     m_started = true;
     m_name = g_texts.Get(m_textId);
     MakeFrameBoxVolume(m_volume, m_invMatrix, m_frame, COLLISION_TYPE_PLACE, this);
@@ -80,7 +80,7 @@ int C_PhotoPlace::GetMaterialId(I3D_frame *part)        // 0x0060be40
 bool C_PhotoPlace::SaveGame(C_chunk &chunk)             // 0x0060be90
 {
     chunk.Begin(CHUNK_PHOTOGRAPHED);
-    chunk.Write(static_cast<uint8_t>(m_photographed));
+    chunk.Write(m_photographed);
     chunk.Ascend();
     return true;
 }
@@ -92,9 +92,7 @@ bool C_PhotoPlace::LoadGame(C_chunk &chunk)             // 0x0060bf90
     while (chunk.RemainingSize() > 0 && chunk.Descend(id)) {
         if (id != CHUNK_PHOTOGRAPHED)
             continue;
-        uint8_t photographed;
-        if (chunk.Read(photographed))
-            m_photographed = photographed != 0;
+        chunk.Read(m_photographed);                     // (the byte as saved: any value kept)
         chunk.Ascend();
     }
     return true;
