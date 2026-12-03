@@ -7958,3 +7958,29 @@ came from. From this part on the network code is compared with the original exec
   buffer (a long name overruns it: the test's longest is 22 bytes; the port builds a string); the spawn pick takes
   a null child when its index is past the points (a smaller spawn frame set, or cycling where a plain pick left
   off: skipped); StopMission frees the flag player only when the module has it (the port always does).
+
+## Pike part 1 (the pikes, `pike.cpp`, 2026-12-03)
+
+- **The build:** `script/build_pk.bat` (`script/pk_diff.cpp`, suite `pike`), new: `cmd_diff.cpp`'s world, fakes and
+  logger (the door test's shape); the pikes' calls through `pk_calls.s` / `pk_calls.inc` (`gen_cmd_calls.py pk`; no
+  new calls). The LS3DF math (quaternions, the inverse, the products, the scale) is LS3DF.dll's on both sides; the
+  hierarchy boxes, the dynamic volumes' ray answers, the sound slots and the bit stream's words are the test's; a
+  script's OnUse is logged on both sides. The base's Activate is logged only, so each actor starts with the initial
+  rotation it would keep (its frame's); the original's constructor leaves the loop's slot, the sounds and the start
+  rotation unset (given the port's -1 and none: ReadProperties and StartMission set them before use).
+- **The cases:** one or two pikes (turned, tilted, scaled frames; models with a mesh, dummies with three boxes;
+  frame data with and without a script, or none); properties (every state, angles, speeds, axes, sounds; cut short
+  after the axis), Write, Copy, SetFrame (none, its own, the other's), the mission's start, stop and restart, SetState
+  (raise, lower, others), Tick and Update in every role (raising and lowering past the ends, the arrival sounds and
+  the loop, turns blocked now and then by the rays, the 0.2 s wait), the clients' messages, the network state, the
+  saved game (its own file, made ones: foreign, empty, the state only), the creator. Compared after each: the
+  answer, its calls (the rays' corners and directions), every pike's fields, its sound request, matrices and volume,
+  the frames.
+- **The tests:** 1,500 cases (about 161,000 calls; seeds 0, 1, 2, 4, 6, 8). **Coverage:** all 268 lines of
+  `pike.cpp`, 126 of 132 branch outcomes (the rest a failed descent in LoadGame, where the original goes on with a
+  stack value, compiler-made edges at the inlined matrix and bound calls, the null actor at the creator).
+  **Mutants:** 234 of 251 building killed; the rest in `mutate_pk1.py`.
+- **Port bugs found:** none.
+- **The original's weaknesses (not given):** UpdateVolume leaves the centre a stale local for an empty hierarchy box
+  (the port's 0, masked) and the centre's w a stale local always (not compared); LoadGame takes a stale stack word as
+  the state when it cannot descend; the constructor leaves the loop's slot and the sounds unset.
