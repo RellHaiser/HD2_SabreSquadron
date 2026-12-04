@@ -8241,3 +8241,36 @@ came from. From this part on the network code is compared with the original exec
   a line square to a point's side took one point more than the original.
 - **The original's weaknesses (not given):** an inserted point's w is a stale local (the next stretch's ten points
   carry it; the port gives 0).
+
+## Explosion wave part 1 (the explosions' spreading waves, `explosion_wave.cpp`, 2026-12-04)
+
+- **The build:** `script/build_ew.bat` (`script/ew_diff.cpp`, suite `explosion_wave`), new: `cmd_diff.cpp`'s world,
+  fakes and logger; the waves' calls through `ew_calls.s` / `ew_calls.inc` (`gen_cmd_calls.py ew`): the collision
+  world's GetVolumesInRadius and GetVolumeAt (answered from the case), the ray test (the original's thiscall thunk
+  0x00718830 sent to the logged 0x00718770), the actors' Hit, DamageAll, the camera's SetSpecialMode with the place,
+  the sectors, GetMaterialId, GetActorById. The waves are each side's own (the original's in _aligned_malloc blocks);
+  the timed events' waves are compared through what TimedEvents_Save writes.
+- **The cases:** up to 7 things, or 12 to 16 close together (frames of each type, actors, cars, a model's parts whose
+  owner is not a model or has no actor or no data, humans with an "a" visual and six joints, some at the model's
+  centre, a hair off it or a square of exactly 1.5 from it), boxes inside out or empty, version masters, materials
+  and four absorptions; the client role, no camera, rays blocked by a third, none or all. Then up to 14 operations:
+  new waves and Execute (ranges 0 to 1e10, damage below 0 to 1e12, a source or none, up to 30 volumes, a volume at
+  the place), Step, save and load (into the same wave or a new one), Delete, the timed events' Update, save and load,
+  Clear, and loads of made bytes: fields in any order and subset, unknown chunks, victims with no 0x17D4 or no frame
+  where the load drops them, sources -1, unknown or an actor's, an empty 0x2000, a file that ends after it, foreign
+  chunks between the events. Compared after each: the answer, its calls, every wave's fields, hits and victims, the
+  timed events' save and every frame's reference count.
+- **The tests:** 1,500 cases (about 22,700 operations, 450 to 520 hits; seeds 0, 1, 2, 4, 6, 8). **Coverage:** 267 of
+  268 lines of `explosion_wave.cpp`, 227 of 241 branch outcomes (the rest: a victim chunk cut off by the file's end,
+  the port's guards where the original crashes, a distance below 0, the static guard, GetGame null, compiler-made
+  edges at the deletes). **Mutants:** 179 of 194 building killed, and 3 of the header's 6 start values by hand; the
+  rest in `mutate_ew1.py`.
+- **Port bugs found:** the camera's range and DamageAll's amount went through a 32-bit cast (__ftol keeps the low word
+  of the 64-bit value: 1e10 gives 1410065408, NaN 0); a NaN hit amount returned (the original's FCOMP test goes on);
+  IsHumanExposed's normalization summed (y*y + z*z) + x*x (its inlined copy adds (x*x + y*y) + z*z); the three load
+  loops stopped at a failed Descend (the original keeps the last id, handles it again and ascends).
+- **The original's weaknesses (not given):** the default constructor leaves the place, radius, damage, range, source
+  and flag unset, and a loaded victim its offset and distance (a save without them loads garbage; a missing source
+  crashes the next save); a source chunk cut short reads a stale local; a frameless volume at the place, a victim
+  frame missing on load and a human without its "a" visual crash (the port's guards kept); a load keeps only a wave's
+  last two victims and leaks the rest (the port frees them); a loaded place's w is a stale stack word.

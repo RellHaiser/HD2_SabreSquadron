@@ -467,6 +467,12 @@ ORIG = {
     'C_NetProperty::SetFlags(unsigned int)': ("0x0073e0e0", "thiscall", "v"),
     'C_HumanLighting::Update(I3D_frame*, int, int)': ("0x0078a130", "thiscall", "v"),
     'C_VersionMaster::DamageAll(int, E_VersionEffects)': ("0x0043c6a0", "thiscall", "b"),
+    # (The explosion wave's: the collision world's queries (answered by ew_diff, the original's vector filled in place)
+    # and the camera's slot taking the explosion's place.)
+    'C_CollisionWorld::GetVolumeAt(S_vector const&, unsigned int) const': ("0x006fbcf0", "thiscall", "p"),
+    'C_CollisionWorld::GetVolumesInRadius(S_vector const&, float, unsigned int, '
+    'std::vector<S_CollisionVolume*, std::allocator<S_CollisionVolume*> >&) const': ("0x006fcf30", "thiscall", "i"),
+    'C_CameraModule::SetSpecialMode(int, S_vector4 const*, unsigned int)': ("0x0046cb20", "vt+0x44", "v"),
     'C_NetReplication::RemoveObject(C_NetObject*)': ("0x0073f900", "thiscall", "v"),
     # (__fastcall there: ECX the quantisation, EDX the span; RET 0xC.)
     'S_NetQuantization::Setup(S_vector4 const&, S_vector4 const&, S_vector4 const&, int)': ("0x0073dbb0", "fastcall", "v"),
@@ -648,7 +654,8 @@ TESTS = {"cmd": ("build_cmd.bat", "cmd_diff", "the game command test's logged ca
          "de": ("build_de.bat", "de_diff", "the debris test's logged calls"),
          "nl": ("build_nl.bat", "nl_diff", "the null actor test's logged calls"),
          "bd": ("build_bd.bat", "bd_diff", "the birds test's logged calls"),
-         "pt": ("build_pt.bat", "pt_diff", "the path points test's logged calls")}
+         "pt": ("build_pt.bat", "pt_diff", "the path points test's logged calls"),
+         "ew": ("build_ew.bat", "ew_diff", "the explosion wave test's logged calls")}
 
 
 def main():

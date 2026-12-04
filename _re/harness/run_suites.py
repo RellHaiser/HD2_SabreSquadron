@@ -466,6 +466,10 @@ SUITES = [
     # (Path points part 1 on: an order's path on the command map against the original executable, script/pt_diff.cpp.)
     T("path_points", "script/build_pt.bat", TMP + r"\pt_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/pt_diff.exe"),
+    # (Explosion wave part 1 on: an explosion spreading through the world against the original executable,
+    # script/ew_diff.cpp.)
+    T("explosion_wave", "script/build_ew.bat", TMP + r"\ew_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/ew_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),

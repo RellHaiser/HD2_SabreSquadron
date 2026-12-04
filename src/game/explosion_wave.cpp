@@ -81,6 +81,26 @@ float SquaredDistanceToBox(const S_vector &point, const I3D_bbox &box)
     return sum;
 }
 
+// S_vector::NormalizedGame with its square summed (x*x + y*y) + z*z, as IsHumanExposed's inlined copy adds it.
+S_vector NormalizedXYZ(const S_vector &v)
+{
+    const float sq = (v.x * v.x + v.y * v.y) + v.z * v.z;
+    if (std::fabs(sq - 1.0f) < 1e-8f)
+        return v;
+    if (sq >= 1e-8f) {
+        const float k = 1.0f / std::sqrt(sq);
+        return S_vector(v.x * k, v.y * k, v.z * k);
+    }
+    S_vector out(v);
+    if (v.x != 0.0f)
+        out.x = v.x >= 0.0f ? 1.0f : -1.0f;
+    else if (v.z != 0.0f)
+        out.z = v.z >= 0.0f ? 1.0f : -1.0f;
+    else
+        out.y = v.y >= 0.0f ? 1.0f : -1.0f;
+    return out;
+}
+
 bool IsHumanFrame(I3D_frame *frame)
 {
     const S_FrameData *data = frame->GetData();
@@ -113,8 +133,8 @@ void ReadVictim(C_chunk &chunk, S_WaveVictim &victim)
     if (!chunk.Descend(id))
         return;
     while (chunk.HasMore()) {
-        if (!chunk.Descend(id))
-            break;
+        // (Kept: a failed Descend leaves the last id, handled again.)
+        chunk.Descend(id);
         switch (id) {
         case CK_VICTIM_OFFSET:
             chunk.Read(&victim.offset, 12);
@@ -183,7 +203,8 @@ C_ExplosionWave::C_ExplosionWave(const S_Explosion &explosion)
 
     if (GetGame()) {
         if (C_CameraModule *const camera = GetGame()->GetCameraModule())
-            camera->SetSpecialMode(CAMERA_MODE_EXPLOSION, &m_pos, static_cast<uint32_t>(static_cast<int>(m_range)));
+            // (__ftol: through 64 bits, the low word kept; 1e10 gives 1410065408, NaN 0.)
+            camera->SetSpecialMode(CAMERA_MODE_EXPLOSION, &m_pos, static_cast<uint32_t>(static_cast<int64_t>(m_range)));
     }
 
     for (size_t i = frames.size(); i-- != 0;) {
@@ -237,7 +258,8 @@ C_ExplosionWave::~C_ExplosionWave()
 
 void C_ExplosionWave::Hit(I3D_frame *frame, float amount, const S_vector &dir, bool lessEffects)
 {
-    if (!(amount > 0.0f))
+    // (Only none or less: a NaN amount goes on, as the original's FCOMP / TEST AH,0x41 lets it.)
+    if (amount < 0.0f || amount == 0.0f)
         return;
     const bool server = (g_gameRole & 1) != 0;
     const S_vector pos(m_pos.x, m_pos.y, m_pos.z);
@@ -271,7 +293,8 @@ void C_ExplosionWave::Hit(I3D_frame *frame, float amount, const S_vector &dir, b
     }
     const S_FrameData *const data = frame->GetData();
     if (data && data->versionMaster && server)
-        data->versionMaster->DamageAll(static_cast<int>(amount), lessEffects ? VERSION_EFFECTS_NONE : VERSION_EFFECTS_SOME);
+        data->versionMaster->DamageAll(static_cast<int>(static_cast<int64_t>(amount)),   // (__ftol's low word)
+                                       lessEffects ? VERSION_EFFECTS_NONE : VERSION_EFFECTS_SOME);
 }
 
 bool C_ExplosionWave::IsHumanExposed(const C_Actor *human) const
@@ -284,7 +307,7 @@ bool C_ExplosionWave::IsHumanExposed(const C_Actor *human) const
     for (const int index : EXPOSED_JOINTS) {
         const S_vector from = joints[index]->GetWorldPos();
         const S_vector toward = pos - from;
-        const S_vector dir = toward - toward.NormalizedGame() * 0.05f;
+        const S_vector dir = toward - NormalizedXYZ(toward) * 0.05f;
         if (!CollisionRayTest(from, dir, nullptr, nullptr, 0xFFFFFFFF, LINE_OF_SIGHT_FLAGS))
             return true;
     }
@@ -358,8 +381,8 @@ void C_ExplosionWave::Load(C_chunk &chunk)
     if (!chunk.Descend(id))
         return;
     while (chunk.HasMore()) {
-        if (!chunk.Descend(id))
-            break;
+        // (Kept: a failed Descend leaves the last id, handled again.)
+        chunk.Descend(id);
         switch (id) {
         case CK_WAVE_POS:
             chunk.Read(&m_pos, 12);
@@ -466,8 +489,8 @@ bool TimedEvents_Load(C_chunk &chunk)
     if (!chunk.Descend(id))
         return true;
     while (chunk.HasMore()) {
-        if (!chunk.Descend(id))
-            break;
+        // (Kept: a failed Descend leaves the last id, handled again.)
+        chunk.Descend(id);
         if (id == CK_EVENT) {
             C_ExplosionWave *const wave = new C_ExplosionWave;
             s_waves.push_back(wave);
