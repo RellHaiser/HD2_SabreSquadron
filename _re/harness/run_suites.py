@@ -470,6 +470,8 @@ SUITES = [
     # script/ew_diff.cpp.)
     T("explosion_wave", "script/build_ew.bat", TMP + r"\ew_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/ew_diff.exe"),
+    T("periodic_links", "script/build_pl.bat", TMP + r"\pl_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/pl_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),

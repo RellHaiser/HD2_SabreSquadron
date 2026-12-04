@@ -169,7 +169,8 @@ void C_PeriodicLinks::Update(unsigned bucketIndex, int linkIndex, bool initial)
     else if (firstActor->GetType() == vehicle2 || secondActor->GetType() == vehicle2)
         reach = 10.0f;
 
-    const float squared = between.x * between.x + between.z * between.z + between.y * between.y;
+    // (Summed (y*y + z*z) + x*x, as the original adds it.)
+    const float squared = (between.y * between.y + between.z * between.z) + between.x * between.x;
     float distance;
     if (squared < 1e-8f)
         distance = 0.0f;
@@ -304,8 +305,8 @@ bool C_PeriodicLinks::Load(C_chunk &chunk)
         return true;
     if (id == CK_LINKS) {
         while (chunk.HasMore()) {
-            if (!chunk.Descend(id))
-                break;
+            // (Kept: a failed Descend leaves the last id, handled again.)
+            chunk.Descend(id);
             if (id == CK_ENTRY) {
                 int actorId = -1;
                 float rate = 0.0f;

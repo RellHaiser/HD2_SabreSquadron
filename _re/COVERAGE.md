@@ -8274,3 +8274,30 @@ came from. From this part on the network code is compared with the original exec
   crashes the next save); a source chunk cut short reads a stale local; a frameless volume at the place, a victim
   frame missing on load and a human without its "a" visual crash (the port's guards kept); a load keeps only a wave's
   last two victims and leaks the rest (the port frees them); a loaded place's w is a stale stack word.
+
+## Periodic links part 1 (the actors' proximity pairs, `periodic_links.cpp`, 2026-12-04)
+
+- **The build:** `script/build_pl.bat` (`script/pl_diff.cpp`, suite `periodic_links`), new: `cmd_diff.cpp`'s world,
+  fakes and logger; the links' calls through `pl_calls.s` / `pl_calls.inc` (`gen_cmd_calls.py pl`): C_Human's
+  OnProximity logged on both sides (its two flags compared as 0 or not: the original passes bucket numbers and its
+  OnProximity tests the dwords), GetActorById answered from the case. The port's source is included by the test (its
+  object is the file's own: the mutation runner's MUT_WRAPPER); the original's object at 0x008aee64 is constructed
+  once (its static initialiser never ran) and both constructors' buckets are compared.
+- **The cases:** 1 to 8 actors, or 12 to 30 (humans, cars, MP zones, doors, radios) on frames of their own, the frames'
+  places and the actors' positions the same or apart, at the reaches (5, 7.5, 10) or a hair off, at the buckets'
+  edges, a square of exactly 1.5, far away; the client role now and then. Then up to 24 operations: Add (rate indexes
+  0 to 4), Remove (an id in use, a hole, -1, past the end), SetRate, Tick (1 to 40 ticks), the actors moved, Clear,
+  saved and loaded, and loads of made bytes (entries, the buckets' timers, periods and links, foreign chunks, another
+  chunk id, an empty file, a chunk cut off by the file's end inside an outer one). Compared after each: the answer,
+  its calls, every entry (actor, rate) and every bucket's timer, period and links.
+- **The tests:** 1,500 cases (about 37,000 operations, 3,500 to 4,200 proximity calls; seeds 0, 1, 2, 4, 6, 8).
+  **Coverage:** 165 of 172 lines of `periodic_links.cpp`, 159 of 173 branch outcomes (the rest: the destructor, the
+  port's guards where the original crashes, a link both within and new, compiler-made edges at the deletes).
+  **Mutants:** 177 of 200 building killed; the rest in `mutate_pl1.py`.
+- **Port bugs found:** the distance's square summed x*x + z*z + y*y (the original adds (y*y + z*z) + x*x): distances
+  an ulp or two off; the load stopped at a failed Descend (the original keeps the last id, handles it again and
+  ascends).
+- **The original's weaknesses (not given):** a vehicle added beside a hole reads the hole's actor, and a save with a
+  hole writes its actor's id (both crash; the port skips the hole and saves -1); an entry whose actor is not found
+  loads with a null actor, which the next update reads (the port keeps a hole); a load cut short inside an entry or
+  the buckets handles them again from stale locals and uninitialised blocks.
