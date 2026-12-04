@@ -8301,3 +8301,38 @@ came from. From this part on the network code is compared with the original exec
   hole writes its actor's id (both crash; the port skips the hole and saves -1); an entry whose actor is not found
   loads with a null actor, which the next update reads (the port keeps a hole); a load cut short inside an entry or
   the buckets handles them again from stale locals and uninitialised blocks.
+
+## Melee tracker route part 1 (the meleeTracker's route around parked cars, `melee_tracker_route.cpp`, 2026-12-04)
+
+- **The build:** `script/build_rt.bat` (`script/rt_diff.cpp`, suite `melee_tracker_route`), new: `cmd_diff.cpp`'s
+  world, fakes and logger, against the original's RouteAroundCars (0x005ca5a0) and its helpers (part 4's
+  `vehicle_setup/route_test.inc` checked hand-made expectations only). The route's calls go through `rt_calls.s` /
+  `rt_calls.inc` (`gen_cmd_calls.py rt`): the car's IsCheckpointMarked and GetFootprint are answered from the case on
+  both sides and logged by the answers (the checkpoint's low half: the original pushes a word with a leftover above).
+  The waypoints are the test's on both sides (the original's AllocMeleeTrackerWaypoint and ReleaseMeleeTrackerWaypoint
+  sent to the test's: every one made and released is logged). The original's car list (0x0089bd34) is set to the
+  case's cars. The port's source is included by the test (MUT_WRAPPER).
+- **The cases:** one to three cars, each a BODY frame turned (right angles exactly, now and then), now and then tilted
+  or scaled, its footprint and the checkpoints it marked; the path (none, or up to 11 waypoints): a run over the
+  target car's checkpoints (CHECKPOINT_FLAG_CAR_0200; now and then one not marked, or another car's) placed about the
+  footprint (inside, on its sides and corners exactly, ahead, beside, far), legs of no length and legs along the axes,
+  other flag bits, steps and corners of the route's own first or second; the array's spare room 0 to 3; the tracker on
+  the footprint now and then (it steps off; its matrix's w 1, 0.5, 0 or 2), on a side exactly, or near. Now and then
+  the car straight on the axes with legs at exact places: the tracker at a crossing or 1 m from it (the distances' 0
+  and exactly-1 squares), a leg of 2e-9 m, legs along a side's line, a leg of length 1, both ways round as long, both
+  crossings as near. RouteAroundCars once or twice (the tracker moved between, now and then). Compared after
+  each: the answer, the calls (the marks asked, the footprint, the waypoints made and released) and the path (every
+  waypoint's checkpoint, flags, type, radius and both positions; the array's size and room).
+- **Not compared:** the w of a waypoint the route makes (the original's corners and path ends carry a stack word
+  there; the step's, the tracker's w, is compared on its own); a case where the original walks up past side 7 (about
+  one in seven: its WalkCorners pushes a fifth corner, past the array, uninitialised heap in the game; the port's
+  existing Fix makes it corner 0). The test fills the original's aligned blocks with a NaN and sets aside a case whose
+  waypoints are made from it.
+- **The tests:** 1,500 cases (about 3,850 route calls, 1,250 to 1,275 compared; seeds 0, 1, 2, 4, 6, 8).
+  **Coverage:** all 211 lines of `melee_tracker_route.cpp`, 172 of 179 branch outcomes (the rest: StepOffCar's empty
+  path and own-step guards, which RouteAroundCars has already made; the path's array never null at the end's cut;
+  one corner walk empty without the other; compiler-made edges).
+  **Mutants:** 283 of 310 building killed; the rest in `mutate_rt1.py`.
+- **Port bugs found:** none.
+- **The original's weaknesses (not given):** WalkCorners going up from side 7 reads a fifth corner past the array (the
+  port's Fix: corner 0); the route's corners and path ends leave the waypoint's w as the stack had it.

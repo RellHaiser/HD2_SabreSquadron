@@ -30,6 +30,8 @@ SRC = os.path.normpath(os.path.join(HERE, "..", "..", "..", "src"))
 # called through a vtable there: 'vt+0xNN' on the object), the answer's kind. None: the test provides the function
 # itself (not logged).
 ORIG = {
+    'C_Car::IsCheckpointMarked(int) const': ("0x004dab20", "thiscall", "b"),
+    'C_Car::GetFootprint(I3D_frame**, float*, float*) const': ("0x004dac00", "thiscall", "v"),
     'GetGEffects()': ("0x00486510", "stdcall", "p"),
     'SetFrameData(I3D_frame*, S_FrameData const&)': ("0x006e9ea0", "fastcall", "v"),   # (ECX the frame, EDX the data)
     'GetSoundModule()': ("0x004336c0", "stdcall", "p"),
@@ -657,7 +659,8 @@ TESTS = {"cmd": ("build_cmd.bat", "cmd_diff", "the game command test's logged ca
          "bd": ("build_bd.bat", "bd_diff", "the birds test's logged calls"),
          "pt": ("build_pt.bat", "pt_diff", "the path points test's logged calls"),
          "ew": ("build_ew.bat", "ew_diff", "the explosion wave test's logged calls"),
-         "pl": ("build_pl.bat", "pl_diff", "the periodic links test's logged calls")}
+         "pl": ("build_pl.bat", "pl_diff", "the periodic links test's logged calls"),
+         "rt": ("build_rt.bat", "rt_diff", "the melee tracker route test's logged calls")}
 
 
 def main():
