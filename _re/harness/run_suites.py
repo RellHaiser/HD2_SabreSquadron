@@ -460,6 +460,9 @@ SUITES = [
     # (Null actor part 1 on: the actors that do nothing against the original executable, script/nl_diff.cpp.)
     T("null_actor", "script/build_nl.bat", TMP + r"\nl_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/nl_diff.exe"),
+    # (Birds part 1 on: the birds of the mission against the original executable, script/bd_diff.cpp.)
+    T("birds", "script/build_bd.bat", TMP + r"\bd_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/bd_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),

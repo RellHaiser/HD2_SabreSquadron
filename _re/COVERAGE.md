@@ -8195,3 +8195,28 @@ came from. From this part on the network code is compared with the original exec
   9 of the header's by hand (`mutate_nl1.py`).
 - **Port bugs found:** none.
 - **The original's weaknesses (not given):** none found.
+
+## Birds part 1 (the mission's birds, `birds.cpp`, 2026-12-03)
+
+- **The build:** `script/build_bd.bat` (`script/bd_diff.cpp`, suite `birds`), new: `cmd_diff.cpp`'s world, fakes and
+  logger; the birds' calls through `bd_calls.s` / `bd_calls.inc` (`gen_cmd_calls.py bd`): the frames' LinkTo, Update,
+  FindChildFrame and SetOn, the scene's EnumFrames and RemoveFrame logged on both sides. The bird lists are each
+  side's own (the original's UpdateBirds, CollectBirds and FreeBirds are methods of its list); rand is the test's on
+  both sides (the CRT's import slots overwritten), in some cases with zeros and ones mixed in; RandomFloat is the
+  original's on both sides.
+- **The cases:** up to six bird models (names found or not, wings missing, another's frame data, position locked,
+  facing exactly up, down, 30 degrees down or a hair off: the degenerate normalizations), the sector unturned now and
+  then; birds made (the model's or not, on a model with a bird), Update (no time to a minute, long flights), FlyAway,
+  Launch (a step that ends exactly 10 m up; a climb step that leaves the velocity about 0 or exactly 1 long), Watch
+  (a gliding bird with a camera exactly at the far clip or 500 m), deletes, UpdateBirds, CollectBirds, FreeBirds, the
+  camera, the far clip. Compared after each: the answer, its calls, every bird's fields, its model and wings, both
+  lists.
+- **The tests:** 1,500 cases (about 170,000 calls; seeds 0, 1, 2, 4, 6, 8). **Coverage:** 168 of 173 lines of
+  `birds.cpp`, 115 of 129 branch outcomes (the rest: the level-out's square already 1 or under 1e-8, FlyAway's y
+  below 0, the switch's default, compiler-made edges at the deletes). **Mutants:** 176 of 195 building killed, and 6
+  of the header's start values by hand; the rest in `mutate_bd1.py`.
+- **Port bugs found:** the wings' flap angle took a float sine and the exact 0.4 (the original: FSIN unrounded, times
+  0.75 then less float 0.4 widened); the climb's level-out time used -2e6 (the constant is -1999999.75): one ms more
+  of glide.
+- **The original's weaknesses (not given):** the constructor reads any frame data on the model as a bird's start
+  (kept).
