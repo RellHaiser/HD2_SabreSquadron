@@ -11,7 +11,7 @@ namespace {
 
 constexpr int CURVE_STEPS = 10;
 constexpr float STEP = 0.1f;
-constexpr float STEP2 = 0.01f;
+constexpr float STEP2 = 0.0100000007f;                 // 0x3C23D70B (0.1f * 0.1f), not 0.01f's 0x3C23D70A
 constexpr float STEP3 = 0.001f;
 constexpr float RADIUS_UNIT = 0.0625f;                  // S_Checkpoint::radius: 1/16 m
 
@@ -56,12 +56,13 @@ std::vector<S_vector4> PointsToPass(C_CheckpointNetwork *network, const S_vector
         const float prevX = before.x - center.x, prevZ = before.z - center.z;
         const float nextX = after.x - center.x, nextZ = after.z - center.z;
         const float lineX = nextX - prevX, lineZ = nextZ - prevZ;
-        // Its point must lie between the two, each outside the radius.
-        if (!std::signbit(lineX * prevX + lineZ * prevZ) || prevZ * prevZ + prevX * prevX < radius2 ||
-            std::signbit(lineX * nextX + lineZ * nextZ) || nextZ * nextZ + nextX * nextX < radius2)
+        // Its point must lie between the two, each outside the radius. (The dot products' "+ 0.0f" is the original's y term,
+        // line.y * 0: it turns a sum of -0 into +0, so a line square to a point's side counts as not negative.)
+        if (!std::signbit(lineX * prevX + lineZ * prevZ + 0.0f) || prevZ * prevZ + prevX * prevX < radius2 ||
+            std::signbit(lineX * nextX + lineZ * nextZ + 0.0f) || nextZ * nextZ + nextX * nextX < radius2)
             continue;
         const S_vector side = S_vector(lineZ, 0.0f, -lineX).NormalizedGame();
-        const float distance = prevX * side.x + prevZ * side.z;
+        const float distance = prevX * side.x + prevZ * side.z + 0.0f;
         if (std::fabs(distance) < radius)
             continue;
         const float offset = std::signbit(distance) ? -radius : radius;

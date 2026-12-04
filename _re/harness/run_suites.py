@@ -463,6 +463,9 @@ SUITES = [
     # (Birds part 1 on: the birds of the mission against the original executable, script/bd_diff.cpp.)
     T("birds", "script/build_bd.bat", TMP + r"\bd_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/bd_diff.exe"),
+    # (Path points part 1 on: an order's path on the command map against the original executable, script/pt_diff.cpp.)
+    T("path_points", "script/build_pt.bat", TMP + r"\pt_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/pt_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),

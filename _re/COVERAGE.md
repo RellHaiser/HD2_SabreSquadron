@@ -8220,3 +8220,24 @@ came from. From this part on the network code is compared with the original exec
   of glide.
 - **The original's weaknesses (not given):** the constructor reads any frame data on the model as a bird's start
   (kept).
+
+## Path points part 1 (an order's path on the command map, `path_points.cpp`, 2026-12-03)
+
+- **The build:** `script/build_pt.bat` (`script/pt_diff.cpp`, suite `path_points`), new: `cmd_diff.cpp`'s world, fakes
+  and logger; the walking network's Get through `pt_calls.s` / `pt_calls.inc` (`gen_cmd_calls.py pt`), answered from
+  the test's five points (null past them) and not logged. The original's BuildPathPoints (0x007ce930) is called with
+  the test's path as an MSVC6 vector of uint16; the out arrays are each side's own, grown with the original's
+  _aligned_malloc on both sides.
+- **The cases:** five network points (whole-metre grids or free coordinates, flat or not, repeats; radii 0 to 255,
+  mostly 0, 1, 8 to 64 sixteenths and 255), then one to six builds: from and to near or on the points or anywhere,
+  equal now and then, a path of 0 to 8 of the points with repeats, the array's growBy 1 to 9, the earlier array
+  kept or freed. Compared after each: the array's count, capacity, growBy and points (w for the first stretch and the
+  end).
+- **The tests:** 1,500 cases (about 10,500 builds and 217,000 points; seeds 0, 1, 2, 4, 6, 8). **Coverage:** 62 of 62
+  lines of `path_points.cpp`, 47 of 47 branch outcomes. **Mutants:** 89 of 93 building killed; the rest in
+  `mutate_pt1.py`.
+- **Port bugs found:** the curve's 0.01 step square is 0x3C23D70B (0.1f * 0.1f), one ulp over 0.01f: curve points a
+  ulp off; the two sign tests and the distance add the original's y term (y * 0, +0), which turns a sum of -0 into +0:
+  a line square to a point's side took one point more than the original.
+- **The original's weaknesses (not given):** an inserted point's w is a stale local (the next stretch's ten points
+  carry it; the port gives 0).
