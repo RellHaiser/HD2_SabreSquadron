@@ -184,7 +184,7 @@ struct alignas(16) S_Particle {
     float m_speed = 0.0f;                                   // +0x68 units per second
     float m_accel = 0.0f;                                   // +0x6C per ms
     float m_gravity = 0.0f;                                 // +0x70 per ms
-    S_vector m_color = {0, 0, 0};                           // +0x80
+    alignas(16) S_vector m_color = {0, 0, 0};               // +0x80 (an S_vector4 in the original)
     float m_colorW = 0.0f;
     S_ParticleDef *m_def = nullptr;                         // +0x90
     int m_phase = 0;                                        // +0x94

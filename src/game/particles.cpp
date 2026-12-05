@@ -74,6 +74,12 @@ float Vary(float base, float variance)
     return spread + spread + base;
 }
 
+// A float to int as the original's __ftol: truncated through 64 bits, the low word (a NaN 0).
+int Ftol(float v)
+{
+    return static_cast<int>(static_cast<int64_t>(v));
+}
+
 // Milliseconds between particles at `rate` per second (0 when not emitting).
 int EmissionInterval(float rate)
 {
@@ -167,7 +173,7 @@ void RandomizeDirection(S_vector &dir, const S_vector &variance)
     const float along = (RandFloat() - 0.5f) * 2.0f;
     const float side = (RandFloat() - 0.5f) * 2.0f;
     dir += around * side + variance * along;
-    dir.Normalize();
+    dir = dir.NormalizedGame();             // (its square summed z, y, x)
 }
 
 // ---------------------------------------------------------------------------
@@ -215,25 +221,28 @@ bool S_Particle::StartPhase(const S_matrix &emitterMatrix)
         return false;
     const S_ParticlePhase &phase = *m_def->m_phases[m_phase];
 
+    // (The direction's square summed z, y, x; the variance's x, y, z.)
     S_vector dir = phase.m_dir;
-    if (dir.Square() < 1e-16f)
+    if ((dir.z * dir.z + dir.y * dir.y) + dir.x * dir.x < 1e-16f)
         dir = S_vector(0.0f, 0.0f, 1.0f);
     if (phase.m_dirVariance.Square() >= 1e-16f) {
         dir.x = Vary(dir.x, phase.m_dirVariance.x);
         dir.y = Vary(dir.y, phase.m_dirVariance.y);
         dir.z = Vary(dir.z, phase.m_dirVariance.z);
-        dir.Normalize();
+        dir = dir.NormalizedGame();
     }
     if (!(m_flags & PARTICLE_WORLD_SPACE))
         dir = dir.RotateByMatrix(emitterMatrix);
     m_matrix.SetDir3(dir);
 
     m_gravity = phase.m_gravity * 0.001f;
-    m_lifetime = static_cast<int>((RandFloat() - 0.5f) * 2.0f * static_cast<float>(phase.m_durationVariance) +
-                                  static_cast<float>(phase.m_duration));
+    // (The ints loaded exactly (FILD, FIADD), each result rounded to float; __ftol.)
+    const float spread = (RandFloat() - 0.5f) * 2.0f;
+    const float varied = static_cast<float>(static_cast<double>(phase.m_durationVariance) * static_cast<double>(spread));
+    m_lifetime = Ftol(static_cast<float>(static_cast<double>(varied) + static_cast<double>(phase.m_duration)));
     if (m_lifetime < 1)
         m_lifetime = 1;
-    const float seconds = static_cast<float>(m_lifetime) * 0.001f;
+    const float seconds = static_cast<float>(static_cast<double>(m_lifetime) * static_cast<double>(0.001f));
 
     const float endSize = Vary(phase.m_endSize, phase.m_endSizeVariance);
     m_sizeSpeed = (endSize - m_size) / seconds * 0.001f;

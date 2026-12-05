@@ -8543,3 +8543,37 @@ came from. From this part on the network code is compared with the original exec
 - **Port bug fixed:** the sway's phase: the original multiplies the whole time by the frequency once (the port rounded
   the time to float first: wrong past 2^24 ms, 4.7 hours), and FSIN and FCOS are unrounded (now in double, their
   products rounded to float).
+
+## Particles part 1 (the effect definitions and the particle, `particles.cpp`, 2026-12-04)
+
+- **The build:** `script/build_px.bat` (`script/px_diff.cpp`, suite `particles`), new: `cmd_diff.cpp`'s world and
+  logger, against the original's tables\effects.def loaded and freed by the module (0x00444140, 0x00445980), an
+  effect's usability (0x004454f0), a particle's Init, StartPhase, Tick, Save and Load (0x0043f520..0x00440080) and
+  RandomizeDirection (0x0043f2d0). The calls go through `px_calls.s` / `px_calls.inc` (`gen_cmd_calls.py px`).
+  RandFloat is answered and logged on both sides; the matrix math is LS3DF.dll's on both sides. The particles are
+  slots of the test's (0xB0 bytes each), filled with the case's bytes.
+- **The cases:** tables\effects.def made by the test (effects with or without their look, name, texture, range,
+  blend factors and kinds in any order; a kind's parameters, name, frames, phases and flags; a phase's parameters,
+  name and unknown pair; some left out; parameter blocks cut short inside their chunk; the root not 1000, a header cut
+  short, empty, missing) or the game's effects.def and effects.ver; then loaded again (kept), freed, the effects asked
+  whether usable; a particle started from a kind (an emitter's matrix: identity, turned, moved, scaled; a start time),
+  its next phase started, ticked (short and long steps), saved and loaded back (its own bytes, or made ones: cut
+  short past the frame, two records), its fields poked (spins near 0 and 2 pi, alphas near 0 and 1, a frame about to
+  wrap, a phase about to end, gravity and acceleration 0); RandomizeDirection. Compared after each step: every byte of
+  each particle (its definition by effect and kind), the effects (every field of the effects, kinds and phases, the
+  frames) after a load or a free, and every call (the files opened, RandFloat, dbgPrintf).
+- **Not given (the original's weaknesses):** unknown chunks anywhere in effects.def or a saved particle (the original
+  does not ascend from one: its bytes are read as chunks); a file cut short past its header (its loops never end:
+  RemainingSize stays above 0 while Descend fails); a particle ticked after its Init or a phase start failed (the
+  emitter frees it; its fields are unset); a loop frame past the kind's frames, or a loaded frame count at or below it
+  (the frame runs past the frames).
+- **The tests:** 1,500 cases (about 67,000 steps, 4,900 loads, 7,600 starts, 47,000 ticks, 1,800 saves; seeds 0, 1,
+  2, 4, 6, 8). **Coverage:** all 253 lines of the part's functions, 148 of 158 branch outcomes (the rest: unknown
+  chunk ids at each level, Descend failing inside a well-formed file, a cleared vector not empty).
+  **Mutants:** 235 (`mutate_px1.py`), 5 not building; 215 of 230 killed. The 15 left: equivalent (squares of 1e-16
+  exactly, a lifetime of 1 or run out to 0 exactly, a remaining size of 0 or 1, containers cleared when always
+  empty, a count always read over), not compared (the color's w).
+- **Port bugs fixed:** StartPhase and RandomizeDirection normalised with the square summed x, y, z (the original sums
+  z, y, x: the direction a bit off); a particle's lifetime: the original loads the duration and its variance exactly
+  (FILD, FIADD) and rounds each result once (the port rounded the ints to float first; with __ftol now). The
+  particle's color moved to +0x80 as in the original (`alignas(16)`: the layout had differed from its comments).
