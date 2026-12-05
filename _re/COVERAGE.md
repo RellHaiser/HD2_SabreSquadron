@@ -8471,3 +8471,45 @@ came from. From this part on the network code is compared with the original exec
   first turn round the viewer is from the heap's leftovers); a cone's vertices and alphas are not cleared; the cone
   count is trusted (Build writes 3 vertices per segment, Render draws `segments` triangles); a texture's name is the
   format of sprintf into 268 bytes; Load's strings are read into 1,000-byte buffers without a terminator check.
+
+## Decorators part 1 (the sets, pools, light map and grid, `decorators.cpp`, 2026-12-04)
+
+- **The build:** `script/build_dc.bat` (`script/dc_diff.cpp`, suite `decorators`), new: `cmd_diff.cpp`'s world, fakes
+  and logger, against the original's decorators (0x0047ab90..0x0047ea60 and the grid's Follow, 0x0047eb80: SetOn,
+  Free, Load, Start, GetGroundCover, GetMinSlope, SampleLight, TakeModel, ReturnModel, the grid's Refill). The calls go
+  through `dc_calls.s` / `dc_calls.inc` (`gen_cmd_calls.py dc`). The models are the test's frames: OpenInto gives each
+  a visual with a mesh of the test's (levels, vertices, a face group's material); the ground below a cell is
+  CollisionRayTest's answer (a miss, or a material's volume, its normal up or tilted). RandomFloat is the original's on
+  both sides over the test's rand (srand, _aligned_malloc and _aligned_free redirected: the original CRT's heap is not
+  set up). The player is none and there are no cars (part 2: the bends).
+- **The cases:** decorations.bin and decorator_sl.bin (made by the test: versions 0..10, the grid's size and cell,
+  sets of materials up to 120 in any order, again, cut short where a set or decorator starts or after a set's header
+  or a decorator's name, a count past the decorators, names empty, shared or failing; the light map's size, place, cell
+  and bytes; or the game's 24 missions' files, their grids made small), then one sequence on both sides: Load, Start
+  (the detail option on or off), the grid followed (small moves, into the next cells, across many, far off), a cell
+  refilled directly, a model taken and given back, SetOn, the ground cover and slope asked, the light map sampled,
+  Free, the fields poked (the grid's window, the sets' slopes and chances, a decorator's failure). Compared after each
+  step: the module's fields, the sets and decorators (every field, the swaying vertices and their rest positions, the
+  mesh's reference count), the pools and their models, the materials' flags, the light map (a hash), every cell and
+  its model's frame (on, place, scale, light), and every call.
+- **Not given (the original's weaknesses):** Load after Start without Free (Clear frees the pools the cells' models go
+  back to); a model taken before Start (no pool); a negative cell refilled, or a Refill after a restart with a smaller
+  grid and no Follow (the old shift: cells out of range); the light map sampled off the map (read outside it); a
+  set's count past its decorators in a set other than the last (the next set's bytes read as a name, unterminated in
+  the original's buffer).
+- **The tests:** 1,500 cases (about 55,000 steps, 4,500 loads, 19,700 follows, 4,900 refills, 4,900 takes; seeds 0,
+  1, 2, 4, 6, 8). **Coverage:** 492 of 755 lines of `decorators.cpp`, 343 of 606 branch outcomes; the rest is part 2's
+  (DeleteBend, BendAround, Bend, the bends' Update, UpdateBends, Update's sway, Follow's bends) and unreachable code (a
+  decorator's mesh released in its destructor or Reset (Clear releases them first), no game, a cell's model after its
+  Clear, a model without a visual child, an animated decorator's second model load (its pool keeps an original),
+  Follow's dx or dz 0 under a test that they are not).
+  **Mutants:** 597 (`mutate_dc1.py`), 65 not building; 465 of 532 killed. The 67 left: equivalent (the test's calloc
+  heap: a new decorator's zero fields; values set again or on empty containers; boundaries: the axis's y 0, exact
+  diagonals and distances, the refills at the same part, dx below 0 or 1 once not 0), part 2's (the bends, the fade's
+  alpha and stance, ModelLight, the update's time), leaks (sets, decorators, the light map, the cells), the header's
+  deleted copies, friends and extern, the module's first on flag (Free sets it).
+- **Port bugs fixed:** the cell's seed: FSIN and FCOS are unrounded on the x87, the port rounded them to float (some
+  cells given another decorator); now in double, the products and sums rounded to float. The float-to-int casts
+  (SampleLight's column and row, the seed, Follow's cells and parts, Bend's reach and cells): the port's
+  static_cast<int> gave INT_MIN where the original's __ftol gives the low word of the 64-bit truncation (NaN 0);
+  now through Ftol.

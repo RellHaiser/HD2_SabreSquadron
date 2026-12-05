@@ -372,6 +372,9 @@ ORIG = {
     # `this` unused: the stdcall shape; the soldier states' readers and writers ECX the message, EDX the state.)
     'GetGameApp()': ("0x006dcd10", "stdcall", "p"),
     'GetCameraModule()': ("0x00464e90", "stdcall", "p"),
+    'C_CameraModule::GetHumanEffects()': ("0x004650a0", "thiscall", "p"),
+    'C_CameraHumanEffects::IsTactical() const': ("0x00462770", "thiscall", "b"),
+    'C_Human::GetStance() const': ("0x005a5d20", "thiscall", "i"),
     'FaceTargetZone(S_vector4*, S_vector4 const&, int)': ("0x0069e370", "stdcall", "v"),
     'IsSpawnBlocked(S_vector4 const&)': ("0x0069d970", "fastcall", "b"),
     'NetReadSoldierState(C_NetMessage*, S_SoldierState&, bool)': ("0x00727a30", "fastcall", "v"),
@@ -664,7 +667,8 @@ TESTS = {"cmd": ("build_cmd.bat", "cmd_diff", "the game command test's logged ca
          "rt": ("build_rt.bat", "rt_diff", "the melee tracker route test's logged calls"),
          "va": ("build_va.bat", "va_diff", "the vertex animation test's logged calls"),
          "sm": ("build_sm.bat", "sm_diff", "the surface marks test's logged calls"),
-         "vo": ("build_vo.bat", "vo_diff", "the volumetrics test's logged calls")}
+         "vo": ("build_vo.bat", "vo_diff", "the volumetrics test's logged calls"),
+         "dc": ("build_dc.bat", "dc_diff", "the decorators test's logged calls")}
 
 
 def main():

@@ -480,6 +480,8 @@ SUITES = [
       tree_copy="script/sm_diff.exe"),
     T("volumetrics", "script/build_vo.bat", TMP + r"\vo_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/vo_diff.exe"),
+    T("decorators", "script/build_dc.bat", TMP + r"\dc_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/dc_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),

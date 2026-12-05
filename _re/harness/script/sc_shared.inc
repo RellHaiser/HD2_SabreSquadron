@@ -71,6 +71,14 @@ LONG WINAPI FirstChance(EXCEPTION_POINTERS *e)
         const int m = std::snprintf(text, sizeof text, "  in %s +%08x\n", name,
                                     unsigned(at - reinterpret_cast<uintptr_t>(module)));
         WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), text, DWORD(m), &written, nullptr);
+        // (The stack's words that may be the original's return addresses: its code, 0x401000..0x7f0000.)
+        const uint32_t *sp = reinterpret_cast<const uint32_t *>(e->ContextRecord->Esp);
+        int k = std::snprintf(text, sizeof text, "  stack:");
+        for (int i = 0; i < 256 && k < 280; ++i)
+            if (sp[i] >= 0x00401000u && sp[i] < 0x007f0000u)
+                k += std::snprintf(text + k, sizeof text - size_t(k), " %08x", unsigned(sp[i]));
+        k += std::snprintf(text + k, sizeof text - size_t(k), "\n");
+        WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), text, DWORD(k), &written, nullptr);
     }
     return EXCEPTION_CONTINUE_SEARCH;
 }

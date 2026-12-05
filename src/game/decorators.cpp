@@ -42,6 +42,13 @@ void DeleteBend(S_DecoratorBend *bend)
     delete bend;
 }
 
+// A float to int as the original's __ftol: truncated through 64 bits, the low word (out of range the low word, a NaN or
+// an infinity 0; a 32-bit conversion gives INT_MIN).
+int Ftol(float v)
+{
+    return static_cast<int>(static_cast<int64_t>(v));
+}
+
 // A byte of a chunk as a flag (the original keeps the byte).
 void ReadFlag(C_chunk &chunk, bool &flag)
 {
@@ -397,8 +404,8 @@ float C_Decorators::SampleLight(float x, float z)
     const float u = x - m_lightX;
     const float v = z - m_lightZ;
     const float inv = 1.0f / m_lightCellSize;
-    const int column = static_cast<int>(inv * u);
-    const int row = static_cast<int>(inv * v);
+    const int column = Ftol(inv * u);
+    const int row = Ftol(inv * v);
     const float fu = (u - static_cast<float>(column) * m_lightCellSize) * inv;
     const float fv = (v - static_cast<float>(row) * m_lightCellSize) * inv;
     // (Quirk kept: off the map reads outside it.)
@@ -539,12 +546,14 @@ void C_DecoratorGrid::Refill(int z, int x)
     const int baseX = m_originX - m_sizeX / 2 + m_shiftX;
     const int baseZ = m_originZ - m_sizeZ / 2 + m_shiftZ;
     const int worldX = baseX + x;
+    // (The x87's FSIN and FCOS unrounded: in double; the products and sums rounded to float.)
     float hash;
     if (worldX != 0 && baseZ + z != 0)
-        hash = std::sin(static_cast<float>(baseZ + z)) * static_cast<float>(worldX);
+        hash = static_cast<float>(std::sin(static_cast<double>(baseZ + z)) * static_cast<double>(worldX));
     else
-        hash = std::sin(static_cast<float>(baseZ - x + z)) * static_cast<float>(baseX - z + x);
-    const int seed = static_cast<int>(std::cos(hash + m_cellSize) * 10000.0f + 123456.0f);
+        hash = static_cast<float>(std::sin(static_cast<double>(baseZ - x + z)) * static_cast<double>(baseX - z + x));
+    const float angle = hash + m_cellSize;
+    const int seed = Ftol(static_cast<float>(std::cos(static_cast<double>(angle)) * 10000.0) + 123456.0f);
     std::srand(static_cast<unsigned>(seed));
     const float placeZ = ((RandomFloat(1.0f) - 0.5f) * 0.75f + static_cast<float>(baseZ + z)) * m_cellSize;
     const float placeX = ((RandomFloat(1.0f) - 0.5f) * 0.75f + static_cast<float>(worldX)) * m_cellSize;
@@ -665,8 +674,8 @@ void C_DecoratorGrid::Follow(float x, float z)
     if (m_sizeX < 1)
         return;
     const float inv = 1.0f / m_cellSize;
-    int cellX = static_cast<int>(x * inv);
-    int cellZ = static_cast<int>(z * inv);
+    int cellX = Ftol(x * inv);
+    int cellZ = Ftol(z * inv);
     if (x < 0.0f)
         --cellX;
     if (z < 0.0f)
@@ -680,8 +689,8 @@ void C_DecoratorGrid::Follow(float x, float z)
     const float partZ = z - static_cast<float>(cellZ) * m_cellSize;
     if (stepsX >= m_sizeX / 2 || stepsZ >= m_sizeZ / 2) {
         // Far off: all anew.
-        m_subX = static_cast<int>(partX * inv * static_cast<float>(m_sizeZ));
-        m_subZ = static_cast<int>(partZ * inv * static_cast<float>(m_sizeX));
+        m_subX = Ftol(partX * inv * static_cast<float>(m_sizeZ));
+        m_subZ = Ftol(partZ * inv * static_cast<float>(m_sizeX));
         m_originX = cellX;
         m_originZ = cellZ;
         RefillAll();
@@ -689,7 +698,7 @@ void C_DecoratorGrid::Follow(float x, float z)
     }
     // In the same cell: the next column's / row's cells refilled as far as the viewer got.
     if (m_originX + m_shiftX == cellX) {
-        const int n = static_cast<int>(partX * inv * static_cast<float>(m_sizeZ));
+        const int n = Ftol(partX * inv * static_cast<float>(m_sizeZ));
         if (n > m_subX) {
             for (int i = m_subX + 1; i <= n; ++i)
                 Refill(i, m_sizeX - 1);
@@ -701,7 +710,7 @@ void C_DecoratorGrid::Follow(float x, float z)
         }
     }
     if (m_shiftZ + m_originZ == cellZ) {
-        const int n = static_cast<int>(partZ / m_cellSize * static_cast<float>(m_sizeX));
+        const int n = Ftol(partZ / m_cellSize * static_cast<float>(m_sizeX));
         if (n > m_subZ) {
             for (int i = m_subZ + 1; i <= n; ++i)
                 Refill(m_sizeZ - 1, i);
@@ -744,7 +753,7 @@ void C_DecoratorGrid::Follow(float x, float z)
                         Refill(0, m_subZ + 1);
                 }
             }
-            const int n = static_cast<int>(partX / m_cellSize * static_cast<float>(m_sizeZ));
+            const int n = Ftol(partX / m_cellSize * static_cast<float>(m_sizeZ));
             if (dx > 0) {
                 for (int i = 0; i <= n; ++i)
                     Refill(i, m_sizeX - 1);
@@ -788,7 +797,7 @@ void C_DecoratorGrid::Follow(float x, float z)
                         Refill(m_subX + 1, 0);
                 }
             }
-            const int n = static_cast<int>(partZ / m_cellSize * static_cast<float>(m_sizeX));
+            const int n = Ftol(partZ / m_cellSize * static_cast<float>(m_sizeX));
             if (dz > 0) {
                 for (int i = 0; i <= n; ++i)
                     Refill(m_sizeZ - 1, i);
@@ -929,9 +938,9 @@ void C_DecoratorGrid::Bend(const S_vector &pos, float dirX, float dirZ, float in
                            float darken, bool fade)
 {
     const float inv = 1.0f / m_cellSize;
-    const int reach = static_cast<int>(radius * inv);
-    int cellX = static_cast<int>(inv * pos.x);
-    int cellZ = static_cast<int>(inv * pos.z);
+    const int reach = Ftol(radius * inv);
+    int cellX = Ftol(inv * pos.x);
+    int cellZ = Ftol(inv * pos.z);
     if (pos.x < 0.0f)
         --cellX;
     if (pos.z < 0.0f)
