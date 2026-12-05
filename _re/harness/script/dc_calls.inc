@@ -38,7 +38,7 @@ const S_CallDef CALLS[] = {
     {"C_TrackModule::CreatePlayer(char const*, I3D_frame*, I3D_frame*)", 0x00401b20, "thiscall", "thiscall", "pspp", 'p', -1},
     {"C_AIController::Drive(int, float, int)", 0x00577a60, "thiscall", "thiscall", "pifi", 'v', -1},
     {"C_CameraModule::IsGameCamera(I3D_frame*)", 0x00465ee0, "thiscall", "thiscall", "pp", 'b', 76},
-    {"C_CameraModule::GetHumanEffects()", 0x004650a0, "thiscall", "thiscall", "p", 'p', -1},
+    {"C_CameraModule::GetHumanEffects()", 0x004650a0, "thiscall", "thiscall", "p", 'p', 136},
     {"C_CameraModule::GetState()", 0x00465070, "thiscall", "thiscall", "p", 'b', 124},
     {"C_CameraModule::SetTarget(I3D_frame*, int)", 0x00465b20, "thiscall", "thiscall", "ppi", 'v', 116},
     {"C_MeleeTracker::SetOptimized(bool)", 0x005d5870, "thiscall", "thiscall", "pb", 'v', -1},

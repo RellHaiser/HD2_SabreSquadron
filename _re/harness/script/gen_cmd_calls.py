@@ -372,7 +372,8 @@ ORIG = {
     # `this` unused: the stdcall shape; the soldier states' readers and writers ECX the message, EDX the state.)
     'GetGameApp()': ("0x006dcd10", "stdcall", "p"),
     'GetCameraModule()': ("0x00464e90", "stdcall", "p"),
-    'C_CameraModule::GetHumanEffects()': ("0x004650a0", "thiscall", "p"),
+    # (The original's Update calls it through the camera module's slot 0x88.)
+    'C_CameraModule::GetHumanEffects()': ("0x004650a0", "vt+0x88", "p"),
     'C_CameraHumanEffects::IsTactical() const': ("0x00462770", "thiscall", "b"),
     'C_Human::GetStance() const': ("0x005a5d20", "thiscall", "i"),
     'FaceTargetZone(S_vector4*, S_vector4 const&, int)': ("0x0069e370", "stdcall", "v"),

@@ -1,11 +1,14 @@
-// Decorators part 1: the sets, the model pools, the light map and the grid (game/decorators.cpp, the original's
-// 0x0047ab90..0x0047ea60 and Follow 0x0047eb80) against the original executable's. cmd_diff.cpp's world, fakes and
-// call logger are included (CMD_DIFF_NO_MAIN); the module's calls go through dc_calls.s / dc_calls.inc
-// (gen_cmd_calls.py dc). The models are the test's frames: the model cache's OpenInto gives each a visual (an object
-// visual mostly) with a mesh of the test's (levels, vertices, a face group's material); a model's copy is cmd_diff's
-// DuplicateModel; the ground below a cell is CollisionRayTest's answer (a miss, or a material's volume, its normal up
-// or tilted); RandomFloat is the original's on both sides, over the test's rand and srand; the detail option, the
-// first person view are the case's. The player's soldier is none and there are no cars (part 2: the bends).
+// Decorators parts 1 and 2: the sets, the model pools, the light map and the grid; the bends, the sway and the
+// module's Update (game/decorators.cpp, the original's 0x0047ab90..0x0047ea60, Follow 0x0047eb80 and the bends
+// 0x0047f150..0x0047fae0) against the original executable's. cmd_diff.cpp's world, fakes and call logger are included
+// (CMD_DIFF_NO_MAIN); the module's calls go through dc_calls.s / dc_calls.inc (gen_cmd_calls.py dc). The models are
+// the test's frames: the model cache's OpenInto gives each a visual (an object visual mostly) with a mesh of the
+// test's (levels, vertices, a face group's material); a model's copy is cmd_diff's DuplicateModel; the ground below a
+// cell is CollisionRayTest's answer (a miss, or a material's volume, its normal up or tilted); RandomFloat and
+// AngleBetween2D are the original's on both sides, over the test's rand and srand; the detail option, the first person
+// view are the case's. The soldiers and cars are blocks of the test's (the original's offsets, the port's members):
+// a soldier's frame, velocity, vehicle and stance (GetStance answered); a car's place, speed, velocity, wheels (their
+// centres, contact points, rolling directions) and tracks.
 //
 // Each case starts on each side with the module emptied (Free). Then the same sequence: decorations.bin and
 // decorator_sl.bin loaded (made by the test: versions 0..10, the grid's size and cell, sets of materials up to 120 in
@@ -14,11 +17,15 @@
 // the game's 24 missions' files, their grid made small), Start (the detail option on or off), the grid followed
 // (small moves, into the next cells, across many, far off), a cell refilled directly, a model taken from a set and
 // given back, SetOn, the ground cover and the slope asked, the light map sampled (inside it), Free, the fields
-// poked (the grid's window, the sets' slopes and chances, a decorator's failure). Compared after each step: the
-// module's fields, the sets and decorators (every field; the swaying vertices by level and offset, their rest
-// positions; the mesh's reference count), the pools and their models, the materials' flags, the animated list, the
-// light map (its fields, a hash of its bytes), every cell (its set, model, decorator, bend) and its model's frame
-// (on, place, scale, light), and every call (the frames made, linked, turned, lit; the materials set).
+// poked (the grid's window, the sets' slopes and chances, a decorator's failure, the fade, a model's axes); the
+// player's soldier and the cars placed (near the models; none), the grass bent around a soldier, a car or directly,
+// the bends updated (all, or one; long steps until the springs die out), Update (the time on, the camera and the
+// soldier moved, the tactical view or not). Compared after each step: the module's fields, the sets and decorators
+// (every field; the swaying vertices by level and offset, their rest positions; the mesh's reference count), the
+// pools and their models, the materials' flags and the levels' vertices (a hash), the animated list, the bends (every
+// field, their cells), the light map (its fields, a hash of its bytes), every cell (its set, model, decorator, bend)
+// and its model's frame (on, place, scale, rotation, z axis, light), and every call (the frames made, linked, turned,
+// lit, faded; the materials set).
 //
 // MinGW; build_dc.bat; runs dc_diff.exe ("dc_diff: N checks, 0 failures"). Env: HD2_DC_CASES (default 1,500;
 // HD2_DC_QUICK: 300), HD2_DC_SEED, HD2_DC_SHOW (1: the port's lines; 2: both), HD2_DC_ONLY (the case shown),
@@ -145,6 +152,7 @@ const S_Field MODULE_FIELDS[] = {
     {"subX", 0x20, GRID + offsetof(C_DecoratorGrid, m_subX), 'i'},
     {"subZ", 0x24, GRID + offsetof(C_DecoratorGrid, m_subZ), 'i'},
     {"cells", 0x28, GRID + offsetof(C_DecoratorGrid, m_cells), 'p'},
+    {"time", 0x3C, GRID + offsetof(C_DecoratorGrid, m_time), 'i'},
     {"fadeAlpha", 0x40, GRID + offsetof(C_DecoratorGrid, m_fadeAlpha), 'f'},
     {"fading", 0x44, GRID + offsetof(C_DecoratorGrid, m_fading), 'b'},
     {"fadeTime", 0x48, GRID + offsetof(C_DecoratorGrid, m_fadeTime), 'i'},
@@ -340,6 +348,71 @@ void CallRefill(int z, int x)
         g_portDc->m_grid.Refill(z, x);
 }
 
+// Part 2: the bends, the sway, the module's Update.
+constexpr uint32_t O_UPDATE = 0x0047bcc0, O_UPDATE_BENDS = 0x0047f150, O_BEND_UPDATE = 0x0047f200,
+                   O_BEND_HUMAN = 0x0047f4e0, O_BEND_CAR = 0x0047f730, O_BEND = 0x0047fae0, O_CARS = 0x0089bd34;
+using T_Int = void(OT *)(void *, int);
+using T_IntBool = bool(OT *)(void *, int);
+using T_Ptr = void(OT *)(void *, void *);
+using T_Bend = void(OT *)(void *, const S_vector *, float, float, float, float, float, float, uint32_t);
+void CallUpdate(int time)
+{
+    if (g_side)
+        OriginalAt<T_Int>(O_UPDATE)(g_origDc, time);
+    else
+        g_portDc->Update(time);
+}
+void CallUpdateBends(int time)
+{
+    if (g_side)
+        OriginalAt<T_Int>(O_UPDATE_BENDS)(g_origDc + 4, time);
+    else
+        g_portDc->m_grid.UpdateBends(time);
+}
+bool CallBendUpdate(uint8_t *bend, int time)
+{
+    if (g_side)
+        return OriginalAt<T_IntBool>(O_BEND_UPDATE)(bend, time);
+    return reinterpret_cast<S_DecoratorBend *>(bend)->Update(time);
+}
+void CallBendHuman(uint8_t *human)
+{
+    if (g_side)
+        OriginalAt<T_Ptr>(O_BEND_HUMAN)(g_origDc + 4, human);
+    else
+        g_portDc->m_grid.BendAround(reinterpret_cast<C_Human *>(human));
+}
+void CallBendCar(uint8_t *car)
+{
+    if (g_side)
+        OriginalAt<T_Ptr>(O_BEND_CAR)(g_origDc + 4, car);
+    else
+        g_portDc->m_grid.BendAround(reinterpret_cast<C_Car *>(car));
+}
+void CallBend(const S_vector &pos, float dirX, float dirZ, float innerSq, float outerSq, float radius, float darken,
+              bool fade)
+{
+    if (g_side)
+        OriginalAt<T_Bend>(O_BEND)(g_origDc + 4, &pos, dirX, dirZ, innerSq, outerSq, radius, darken, fade);
+    else
+        g_portDc->m_grid.Bend(pos, dirX, dirZ, innerSq, outerSq, radius, darken, fade);
+}
+
+// The fake humans and cars (blocks: the original's offsets, the port's members).
+constexpr size_t PORT_HUMAN_FRAME = offsetof(C_Actor, m_frame), PORT_HUMAN_VEHICLE = offsetof(C_Human, m_vehicle),
+                 PORT_HUMAN_VELOCITY = offsetof(C_Human, m_velocity);
+constexpr size_t PORT_VEHICLE = offsetof(C_Car, m_vehicle);
+constexpr size_t PORT_ACTOR_POSITION = offsetof(C_Actor, m_position);
+constexpr size_t PORT_CAR_SPEED = PORT_VEHICLE + offsetof(C_Vehicle, m_speed),
+                 PORT_CAR_WHEEL_COUNT = PORT_VEHICLE + offsetof(C_Vehicle, m_wheelCount),
+                 PORT_CAR_WHEELS = PORT_VEHICLE + offsetof(C_Vehicle, m_wheels),
+                 PORT_CAR_VELOCITY = PORT_VEHICLE + offsetof(C_Vehicle, m_velocity),
+                 PORT_CAR_TRACKS_L = PORT_VEHICLE + offsetof(C_Vehicle, m_tracksL),
+                 PORT_CAR_TRACKS_R = PORT_VEHICLE + offsetof(C_Vehicle, m_tracksR);
+// (A wheel's centre +0x40, contact +0x50, rolling direction +0xB0 in the original; g++ lays the port's out otherwise.)
+constexpr size_t PORT_WHEEL_POS = offsetof(S_VehicleWheel, worldPos), PORT_WHEEL_CONTACT = offsetof(S_VehicleWheel, unknown050),
+                 PORT_WHEEL_ROLL = offsetof(S_VehicleWheel, unknown0B0);
+
 // ---- a small generator of its own (a made file's, from one word) ----
 struct S_Rng {
     uint32_t s;
@@ -359,10 +432,11 @@ struct S_Rng {
 // ---- one case ----
 enum {
     OP_LOAD, OP_START, OP_FOLLOW, OP_REFILL, OP_TAKE, OP_SET_ON, OP_ASK, OP_SAMPLE, OP_FREE, OP_POKE, OP_DETAIL,
-    OP_COUNT
+    OP_ACTORS, OP_BEND_HUMAN, OP_BEND_CAR, OP_BEND, OP_UPDATE_BENDS, OP_BEND_STEP, OP_UPDATE, OP_COUNT
 };
 const char *const OP_NAMES[] = {"Load", "Start", "Follow", "Refill", "Take", "SetOn", "Ask", "Sample", "Free", "Poke",
-                                "Detail"};
+                                "Detail", "Actors", "BendHuman", "BendCar", "Bend", "UpdateBends", "BendStep",
+                                "Update"};
 struct S_DcOp {
     int kind = OP_FOLLOW;
     uint32_t a = 0, b = 0, c = 0, d = 0, e = 0;
@@ -408,12 +482,16 @@ S_DcCase RandomDcCase()
     c.ops.push_back({OP_LOAD, r.Next(), r.Next(), r.Next(), r.Next(), r.Next()});
     if (r.P(0.9))
         c.ops.push_back({OP_START, r.Next(), r.Next(), r.Next(), r.Next(), r.Next()});
-    for (int n = r.I(3, 30); n > 0; --n) {
+    // (Part 2's: the soldiers and cars placed after Start mostly, then bends and updates.)
+    if (r.P(0.7))
+        c.ops.push_back({OP_ACTORS, r.Next(), r.Next(), r.Next(), r.Next(), r.Next()});
+    for (int n = r.I(3, 36); n > 0; --n) {
         S_DcOp op;
-        const int k = r.I(0, 99);
-        op.kind = k < 3 ? OP_LOAD : k < 7 ? OP_START : k < 47 ? OP_FOLLOW : k < 57 ? OP_REFILL : k < 67 ? OP_TAKE
-                  : k < 71 ? OP_SET_ON : k < 77 ? OP_ASK : k < 83 ? OP_SAMPLE : k < 85 ? OP_FREE : k < 96 ? OP_POKE
-                  : OP_DETAIL;
+        const int k = r.I(0, 159);
+        op.kind = k < 3 ? OP_LOAD : k < 7 ? OP_START : k < 40 ? OP_FOLLOW : k < 48 ? OP_REFILL : k < 56 ? OP_TAKE
+                  : k < 60 ? OP_SET_ON : k < 64 ? OP_ASK : k < 68 ? OP_SAMPLE : k < 70 ? OP_FREE : k < 80 ? OP_POKE
+                  : k < 83 ? OP_DETAIL : k < 90 ? OP_ACTORS : k < 102 ? OP_BEND_HUMAN : k < 110 ? OP_BEND_CAR
+                  : k < 122 ? OP_BEND : k < 136 ? OP_UPDATE_BENDS : k < 142 ? OP_BEND_STEP : OP_UPDATE;
         op.a = r.Next();
         op.b = r.Next();
         op.c = r.Next();
@@ -562,6 +640,13 @@ struct S_DcBuilt {
     bool detail = true;
     bool started = false;                               // (Start ran since the last Free)
     bool followed = false;                              // (Follow ran since the last Start)
+    // Part 2: the player's soldier (null: none), the cars, the humans' stances, the tactical view.
+    uint8_t *player = nullptr;
+    std::vector<uint8_t *> cars;
+    std::map<uint8_t *, int> stances;
+    uint8_t *humanEffects = nullptr;
+    bool tactical = false;
+    uint32_t gameTime = 0;
 };
 S_DcBuilt g_dcBuilt[2];
 const S_DcCase *g_dcCase;
@@ -756,8 +841,29 @@ void SetUpDcAnswers()
         const int k = g_dcCase ? g_dcCase->firstPerson : 0;
         return uint32_t(k == 2 ? (g_dcBuilt[g_side].firstPersonCalls++ & 1) : k);
     };
-    // (Part 1: no player's soldier.)
-    g_answers["C_Team::GetActivePlayer"] = [](const std::vector<uint32_t> &) { return 0u; };
+    // The player's soldier (the case's, or none), its stance; the camera's human effects, tactical or not.
+    g_answers["C_Team::GetActivePlayer"] = [](const std::vector<uint32_t> &) {
+        return reinterpret_cast<uint32_t>(g_dcBuilt[g_side].player);
+    };
+    g_answers["C_Human::GetStance"] = [](const std::vector<uint32_t> &a) {
+        const auto &m = g_dcBuilt[g_side].stances;
+        const auto it = m.find(reinterpret_cast<uint8_t *>(a[0]));
+        return uint32_t(it == m.end() ? 0 : it->second);
+    };
+    g_answers["GetCameraModule"] = [](const std::vector<uint32_t> &) {
+        return reinterpret_cast<uint32_t>(W().cameraModule);
+    };
+    g_answers["C_CameraModule::GetHumanEffects"] = [](const std::vector<uint32_t> &) {
+        S_DcBuilt &b = g_dcBuilt[g_side];
+        if (!b.humanEffects) {
+            b.humanEffects = Block(0x40);
+            Name(b.humanEffects, "human effects");
+        }
+        return reinterpret_cast<uint32_t>(b.humanEffects);
+    };
+    g_answers["C_CameraHumanEffects::IsTactical"] = [](const std::vector<uint32_t> &) {
+        return uint32_t(g_dcBuilt[g_side].tactical);
+    };
 }
 
 // ---- the dumps ----
@@ -801,7 +907,8 @@ std::string ModelText(uint8_t *model)
         return "null";
     I3D_frame *f = AsFrame(model);
     std::string s = FrameName(model) + F(" on %d flags %08x pos ", int(f->m_frameFlags & 1), f->m_frameFlags) +
-                    WordsText(&f->m_localMatrix.m[3][0], 3) + " scale " + WordsText(&f->m_scale, 3) +
+                    WordsText(&f->m_localMatrix.m[3][0], 3) + " scale " + WordsText(&f->m_scale, 3) + " rot " +
+                    WordsText(&f->m_rot, 4) + " z " + WordsText(&f->m_localMatrix.m[2][0], 3) +
                     F(" data %08x parent %s", uint32_t(reinterpret_cast<uintptr_t>(f->m_data)),
                       FrameName(f->m_parent).c_str());
     if (I3D_frame *v = f->m_firstChild)
@@ -819,7 +926,8 @@ void StateText(std::vector<std::string> &out)
     std::vector<std::string> materials;
     for (const auto &mesh : g_dcBuilt[g_side].meshes)
         for (const S_Level &lv : mesh.second)
-            materials.push_back(F(" %s %08x", lv.name.c_str(), At<uint32_t>(lv.material, 8)));
+            materials.push_back(F(" %s %08x %08x", lv.name.c_str(), At<uint32_t>(lv.material, 8),
+                                  Hash(lv.vertices, 0x20 * size_t(lv.count))));
     std::sort(materials.begin(), materials.end());
     std::string ms = "  materials";
     for (const std::string &s : materials)
@@ -867,16 +975,35 @@ void StateText(std::vector<std::string> &out)
     for (uint8_t *d : Animated())
         an += " " + DecoratorName(d);
     out.push_back(an + F(" bends %d", int(Bends().size())));
+    // The bends, in order: the model, every field, the cell (row and column).
+    S_DecoratorCell **grid = Cells();
+    const int rows = GridInt("sizeX"), cols = GridInt("sizeZ");
+    for (uint8_t *bend : Bends()) {
+        std::string t = "  bend " + FrameName(At<uint8_t *>(bend, 0)) + " " + WordsText(bend + 4, 7);
+        const S_DecoratorCell *cell = At<S_DecoratorCell *>(bend, 0x20);
+        std::string where = NameOf(reinterpret_cast<uint32_t>(cell));
+        if (grid && cell)
+            for (int z = 0; z < rows; ++z)
+                if (cell >= grid[z] && cell < grid[z] + cols)
+                    where = F("cell %d %d", z, int(cell - grid[z]));
+        out.push_back(t + " " + where);
+    }
     // The cells, a row a line (a hash past 8 cells a row).
     S_DecoratorCell **cells = Cells();
     if (!cells)
         return;
     const int sx = GridInt("sizeX"), sz = GridInt("sizeZ");
+    const std::vector<uint8_t *> bends = Bends();
     for (int z = 0; z < sx; ++z) {
         std::string row;
         for (int x = 0; x < sz; ++x) {
             const S_DecoratorCell &cell = cells[z][x];
-            row += F(" [%d %d %s %d] ", cell.set, cell.decorator, cell.bend ? "bend" : "-", int(cell.bending)) +
+            std::string bendName = "-";
+            if (cell.bend) {
+                const auto it = std::find(bends.begin(), bends.end(), reinterpret_cast<uint8_t *>(cell.bend));
+                bendName = it == bends.end() ? NameOf(reinterpret_cast<uint32_t>(cell.bend)) : F("bend%d", int(it - bends.begin()));
+            }
+            row += F(" [%d %d %s %d] ", cell.set, cell.decorator, bendName.c_str(), int(cell.bending)) +
                    ModelText(reinterpret_cast<uint8_t *>(cell.model));
         }
         out.push_back(sz > 8 ? F("  row %d hash %08x", z, Hash(row.data(), row.size())) : F("  row %d", z) + row);
@@ -927,6 +1054,268 @@ int CellOf(float v)
     if (v < 0.0f)
         --c;
     return c;
+}
+
+// ---- part 2: the soldiers and cars ----
+// A place near one of the cells' models mostly (else the viewer's), a little above or below.
+S_vector NearModel(S_Rng &r, I3D_frame **picked = nullptr)
+{
+    std::vector<uint8_t *> models;
+    if (S_DecoratorCell **cells = Cells()) {
+        const int sx = GridInt("sizeX"), sz = GridInt("sizeZ");
+        for (int z = 0; z < sx; ++z)
+            for (int x = 0; x < sz; ++x)
+                if (cells[z][x].model)
+                    models.push_back(reinterpret_cast<uint8_t *>(cells[z][x].model));
+    }
+    S_vector p = g_viewer[g_side];
+    if (!models.empty() && r.P(0.85)) {
+        I3D_frame *f = AsFrame(models[size_t(r.I(0, int(models.size()) - 1))]);
+        p = S_vector(f->m_localMatrix.m[3][0], f->m_localMatrix.m[3][1], f->m_localMatrix.m[3][2]);
+        if (picked)
+            *picked = f;
+    }
+    const int k = r.I(0, 9);
+    if (k < 2)                                          // (on it)
+        return p;
+    const float step = k < 7 ? 0.03125f : 0.25f;        // (within half a metre mostly)
+    p.x += r.Q(-16, 16, step);
+    p.y += r.Q(-8, 8, 0.0625f);
+    p.z += r.Q(-16, 16, step);
+    return p;
+}
+// A frame's place (its world matrix made again from the local one).
+void PlaceFrame(uint8_t *frame, const S_vector &p)
+{
+    I3D_frame *f = AsFrame(frame);
+    f->m_localMatrix.m[3][0] = p.x;
+    f->m_localMatrix.m[3][1] = p.y;
+    f->m_localMatrix.m[3][2] = p.z;
+    f->m_frameFlags &= ~uint32_t(FRMFLAGS_WMATRIX_VALID);
+}
+void PutVector4(uint8_t *base, size_t off, const S_vector4 &v) { std::memcpy(base + off, &v, sizeof v); }
+// A velocity: along the ground mostly, still, or nearly.
+S_vector4 RandomVelocity(S_Rng &r)
+{
+    S_vector4 v = {0.0f, 0.0f, 0.0f, 0.0f};
+    const int k = r.I(0, 9);
+    if (k < 6) {
+        v.x = r.Q(-40, 40, 0.125f);
+        v.z = r.Q(-40, 40, 0.125f);
+        v.y = r.P(0.3) ? r.Q(-8, 8, 0.25f) : 0.0f;
+    } else if (k < 8) {                                 // (about the square's 1e-8)
+        static const float tiny[] = {1e-4f, 9.9e-5f, 1.01e-4f, 5e-5f, 0.0f};
+        v.x = tiny[r.I(0, 4)];
+        v.z = r.P(0.5) ? tiny[r.I(0, 4)] : 0.0f;
+    } else if (k == 8) {
+        v.y = r.Q(-8, 8, 0.25f);
+    }
+    return v;
+}
+// A soldier: its frame near the models, a velocity, a stance (0 standing, 2 crouching, 1 else), in a vehicle or not.
+uint8_t *NewHuman(S_Rng &r, const std::string &name)
+{
+    S_DcBuilt &b = g_dcBuilt[g_side];
+    uint8_t *h = Block(g_side ? 0x400 : sizeof(C_Human) + 16);
+    Name(h, name);
+    uint8_t *frame = NewFrame(FRAME_MODEL, name + " frame");
+    AsFrame(frame)->m_name = W().frames.back().name.c_str();
+    PlaceFrame(frame, NearModel(r));
+    At<uint8_t *>(h, g_side ? 0x20 : PORT_HUMAN_FRAME) = frame;
+    PutVector4(h, g_side ? 0x1B0 : PORT_HUMAN_VELOCITY, RandomVelocity(r));
+    if (r.P(0.15)) {
+        uint8_t *vehicle = Block(0x40);
+        Name(vehicle, name + " vehicle");
+        At<uint8_t *>(h, g_side ? 0x160 : PORT_HUMAN_VEHICLE) = vehicle;
+    }
+    b.stances[h] = r.P(0.9) ? r.I(0, 2) : r.I(-1, 4);
+    return h;
+}
+// A vector of `n` items of `size` bytes: the original's (MSVC6: an allocator byte, then begin, end, capacity) or the
+// port's (g++: begin, end, capacity).
+void FakeVector(uint8_t *at, int n, size_t size)
+{
+    uint8_t *items = Block(size * size_t(n) + 4);
+    uint8_t **v = reinterpret_cast<uint8_t **>(g_side ? at + 4 : at);
+    v[0] = items;
+    v[1] = v[2] = items + size * size_t(n);
+}
+// A car: its speed, its wheels about the models (two an axle; their centres, contact points and rolling directions),
+// its velocity, tracks or none.
+uint8_t *NewCar(S_Rng &r, int n)
+{
+    const bool o = g_side != 0;
+    uint8_t *car = Block(o ? 0x1000 : sizeof(C_Car) + 16);
+    Name(car, F("car%d", n));
+    static const float speeds[] = {0.1f, 0.099999994f, 0.0f, -1.0f};
+    const float speed = r.P(0.85) ? r.Q(1, 200, 0.125f) : speeds[r.I(0, 3)];
+    At<float>(car, o ? 0x958 : PORT_CAR_SPEED) = speed;
+    const int wheels = 2 * (r.P(0.1) ? 0 : r.I(1, 4));
+    At<int>(car, o ? 0x850 : PORT_CAR_WHEEL_COUNT) = wheels;
+    uint8_t **list = reinterpret_cast<uint8_t **>(Block(4 * size_t(wheels + 1)));
+    // (The first wheel near a model: the others an axle's width and 1.5 m an axle away.)
+    const float width = r.P(0.3) ? 1.0f : r.Q(4, 16, 0.125f);
+    S_vector centre = NearModel(r);
+    centre.x += width * 0.5f;
+    for (int i = 0; i < wheels; ++i) {
+        uint8_t *wheel = Block(std::max<size_t>(sizeof(S_VehicleWheel), 0x100));
+        Name(wheel, F("car%d wheel%d", n, i));
+        const float x = centre.x + (i % 2 ? width * 0.5f : -width * 0.5f), z = centre.z + float(i / 2) * 1.5f;
+        const S_vector4 pos = {x, centre.y, z, 0.0f};
+        PutVector4(wheel, o ? 0x40 : PORT_WHEEL_POS, pos);
+        S_vector4 contact = pos;
+        const int k = r.I(0, 9);
+        if (k < 3) {                                    // (below the centre, a little behind or ahead)
+            contact.y -= r.Q(1, 8, 0.0625f);
+            contact.z += r.Q(-4, 4, 0.0625f);
+        }
+        else if (k >= 3 && k <= 5) {                    // (the axle's other wheel's centre, or a hair off it)
+            contact.x = centre.x + (i % 2 ? -width * 0.5f : width * 0.5f);
+            if (k == 4)
+                contact.x += r.P(0.5) ? 1e-5f : -1e-5f;
+            else if (k == 5)
+                (r.P(0.5) ? contact.z : contact.y) += r.P(0.5) ? 1e-5f : -1e-5f;
+        }
+        PutVector4(wheel, o ? 0x50 : PORT_WHEEL_CONTACT, contact);
+        S_vector roll = r.P(0.7) ? S_vector(0.0f, 0.0f, 1.0f) : S_vector(r.Q(-4, 4, 0.25f), 0.0f, r.Q(-4, 4, 0.25f));
+        std::memcpy(wheel + (o ? 0xB0 : PORT_WHEEL_ROLL), &roll, sizeof roll);
+        list[i] = wheel;
+    }
+    At<uint8_t **>(car, o ? 0xFF4 : PORT_CAR_WHEELS) = list;
+    // Its place: about the wheels mostly; else at the grid's reach from its centre (Follow bends the cars within it).
+    S_vector4 place = {centre.x, centre.y, centre.z, 1.0f};
+    const int where = r.I(0, 9);
+    if (where >= 6) {
+        const float cell = GridFloat("cell");
+        const float reach = static_cast<float>(GridInt("sizeX")) * cell * 0.5f;
+        place.x = cell * static_cast<float>(GridInt("shiftX") + GridInt("originX"));
+        place.z = static_cast<float>(GridInt("shiftZ") + GridInt("originZ")) * cell;
+        const float k = where == 6 ? 1.0f : where == 7 ? 0.9f : where == 8 ? 1.1f : -1.0f;
+        (r.P(0.5) ? place.x : place.z) += reach * k;
+    }
+    PutVector4(car, o ? 0x30 : PORT_ACTOR_POSITION, place);
+    PutVector4(car, o ? 0x4A0 : PORT_CAR_VELOCITY, RandomVelocity(r));
+    const int tracks = r.P(0.7) ? 0 : r.I(1, 3);
+    const size_t trackSize = o ? 0x14 : sizeof(S_VehicleTrack);
+    if (tracks & 1)
+        FakeVector(car + (o ? 0x5FC : PORT_CAR_TRACKS_L), r.I(1, 4), trackSize);
+    if (tracks & 2)
+        FakeVector(car + (o ? 0x60C : PORT_CAR_TRACKS_R), r.I(1, 4), trackSize);
+    return car;
+}
+// The cars' list: the original's vector, the port's g_cars.
+void SetCars(const std::vector<uint8_t *> &cars)
+{
+    if (g_side) {
+        uint32_t *v = OriginalAt<uint32_t *>(O_CARS);
+        if (cars.empty()) {
+            v[1] = v[2] = v[3] = 0;
+            return;
+        }
+        uint8_t **list = reinterpret_cast<uint8_t **>(Block(4 * (cars.size() + 1)));
+        std::copy(cars.begin(), cars.end(), list);
+        v[1] = reinterpret_cast<uint32_t>(list);
+        v[2] = v[3] = reinterpret_cast<uint32_t>(list + cars.size());
+    } else {
+        g_cars.clear();
+        for (uint8_t *car : cars)
+            g_cars.push_back(reinterpret_cast<C_Car *>(car));
+    }
+}
+
+// The viewer moved for a Follow (small moves mostly); false (and why in `s`) when Follow is not given: no cells, a
+// negative cell, the window off the light map.
+bool MoveViewer(const S_DcOp &op, std::string &s)
+{
+    // (No cells: only a grid under a cell, Follow's first test returning.)
+    if (!Cells() && GridInt("sizeX") >= 1) {
+        s += " (no cells)";
+        return false;
+    }
+    const float cell = GridFloat("cell");
+    // (A negative cell: the parts of a cell gone through are negative, the refills' indices past the grid, on both
+    // sides. The game's are positive.)
+    if (cell < 0.0f) {
+        s += " (a negative cell)";
+        return false;
+    }
+    S_vector &v = g_viewer[g_side];
+    const uint32_t k = op.a % 20;
+    const float step = std::fabs(cell) > 1e-3f ? cell : 0.5f;
+    if (k < 10) {                                   // (within the cell, or into the next)
+        v.x += PickFloat(op.b, -1.5f, 1.5f) * step;
+        v.z += PickFloat(op.c, -1.5f, 1.5f) * step;
+    } else if (k < 15) {                            // (several cells)
+        v.x += float(int(op.b % 9) - 4) * step + PickFloat(op.c, 0.0f, 1.0f) * step;
+        v.z += float(int(op.d % 9) - 4) * step;
+    } else if (k < 17) {                            // (exactly on a cell's edge)
+        v.x = float(int(op.b % 41) - 20) * step;
+        v.z = float(int(op.c % 41) - 20) * step;
+    } else if (k < 19) {                            // (far off)
+        v.x = PickFloat(op.b, -2000.0f, 2000.0f);
+        v.z = PickFloat(op.c, -2000.0f, 2000.0f);
+    } else {                                        // (back to the start)
+        v.x = 0.0f;
+        v.z = 0.0f;
+    }
+    if (LightMap()) {
+        // (Moved to the map's middle when the window would leave it; not followed when it still would.)
+        if (!WindowInside(CellOf(v.x), CellOf(v.z))) {
+            const float lc = GridFloat("lightCell");
+            v.x = GridFloat("lightX") + float(GridInt("lightWidth") - 1) * lc * PickFloat(op.e, 0.4f, 0.6f);
+            v.z = GridFloat("lightZ") + float(GridInt("lightHeight") - 1) * lc * PickFloat(op.e >> 10, 0.4f, 0.6f);
+            s += " (moved onto the light map)";
+        }
+        const int cx = CellOf(v.x), cz = CellOf(v.z);
+        const int ox = GridInt("originX") + GridInt("shiftX"), oz = GridInt("originZ") + GridInt("shiftZ");
+        const bool jump = std::abs(cx - ox) >= GridInt("sizeX") / 2 || std::abs(cz - oz) >= GridInt("sizeZ") / 2;
+        if (!WindowInside(cx, cz) || (!jump && !WindowInside(ox, oz))) {
+            s += " (off the light map)";
+            return false;
+        }
+    }
+    return true;
+}
+
+// A time step: the frames' mostly, a long pause now and then.
+int TimeStep(S_Rng &r)
+{
+    return r.P(0.7) ? r.I(0, 100) : r.P(0.7) ? r.I(100, 2000) : r.I(2000, 20000);
+}
+// Bend reaches the cells (with none, only a grid under a cell); a cell of 1/16 m at least (the reach's loops).
+bool CanBend(std::string &s)
+{
+    if (!Cells() && GridInt("sizeX") >= 1) {
+        s += " (no cells)";
+        return false;
+    }
+    const float cell = GridFloat("cell");
+    if (cell > 0.0f && cell < 0.0625f) {
+        s += " (a tiny cell)";
+        return false;
+    }
+    return true;
+}
+
+// A model's z axis set (local and world: a unit one, a zero or tiny one), or its local matrix made stale.
+std::string PokeAxis(I3D_frame *f, S_Rng &r)
+{
+    f->GetMatrix();                                     // (its world matrix made first)
+    if (r.P(0.25)) {
+        f->m_frameFlags &= ~uint32_t(FRMFLAGS_LMATRIX_VALID);
+        return " " + FrameName(f) + " stale";
+    }
+    static const S_vector axes[] = {S_vector(0.0f, 0.0f, 1.0f), S_vector(0.0f, 0.0f, -1.0f),
+                                    S_vector(1.0f, 0.0f, 0.0f), S_vector(0.0f, 0.0f, 0.0f),
+                                    S_vector(1e-5f, 0.0f, 0.0f), S_vector(0.0f, 0.0f, -1e-5f),
+                                    S_vector(0.0f, -1e-5f, 0.0f), S_vector(-1e-5f, 0.0f, 1e-5f),
+                                    S_vector(-1e-5f, 0.0f, 0.0f), S_vector(0.0f, 0.0f, 1e-5f)};
+    const S_vector a = axes[r.I(0, 9)];
+    for (int i = 0; i < 3; ++i) {
+        f->m_localMatrix.m[2][i] = (&a.x)[i];
+        f->m_worldMatrix.m[2][i] = (&a.x)[i];
+    }
+    return " " + FrameName(f) + " axis " + WordsText(&a, 3);
 }
 
 std::string RunOp(const S_DcCase &c, const S_DcOp &op)
@@ -988,47 +1377,9 @@ std::string RunOp(const S_DcCase &c, const S_DcOp &op)
     }
     case OP_FOLLOW: {
         ++g_dcFollows;
-        // (No cells: only a grid under a cell, Follow's first test returning.)
-        if (!Cells() && GridInt("sizeX") >= 1)
-            return s + " (no cells)";
-        const float cell = GridFloat("cell");
-        // (A negative cell: the parts of a cell gone through are negative, the refills' indices past the grid, on both
-        // sides. The game's are positive.)
-        if (cell < 0.0f)
-            return s + " (a negative cell)";
-        S_vector &v = g_viewer[g_side];
-        const uint32_t k = op.a % 20;
-        const float step = std::fabs(cell) > 1e-3f ? cell : 0.5f;
-        if (k < 10) {                                   // (within the cell, or into the next)
-            v.x += PickFloat(op.b, -1.5f, 1.5f) * step;
-            v.z += PickFloat(op.c, -1.5f, 1.5f) * step;
-        } else if (k < 15) {                            // (several cells)
-            v.x += float(int(op.b % 9) - 4) * step + PickFloat(op.c, 0.0f, 1.0f) * step;
-            v.z += float(int(op.d % 9) - 4) * step;
-        } else if (k < 17) {                            // (exactly on a cell's edge)
-            v.x = float(int(op.b % 41) - 20) * step;
-            v.z = float(int(op.c % 41) - 20) * step;
-        } else if (k < 19) {                            // (far off)
-            v.x = PickFloat(op.b, -2000.0f, 2000.0f);
-            v.z = PickFloat(op.c, -2000.0f, 2000.0f);
-        } else {                                        // (back to the start)
-            v.x = 0.0f;
-            v.z = 0.0f;
-        }
-        if (LightMap()) {
-            // (Moved to the map's middle when the window would leave it; not followed when it still would.)
-            if (!WindowInside(CellOf(v.x), CellOf(v.z))) {
-                const float lc = GridFloat("lightCell");
-                v.x = GridFloat("lightX") + float(GridInt("lightWidth") - 1) * lc * PickFloat(op.e, 0.4f, 0.6f);
-                v.z = GridFloat("lightZ") + float(GridInt("lightHeight") - 1) * lc * PickFloat(op.e >> 10, 0.4f, 0.6f);
-                s += " (moved onto the light map)";
-            }
-            const int cx = CellOf(v.x), cz = CellOf(v.z);
-            const int ox = GridInt("originX") + GridInt("shiftX"), oz = GridInt("originZ") + GridInt("shiftZ");
-            const bool jump = std::abs(cx - ox) >= GridInt("sizeX") / 2 || std::abs(cz - oz) >= GridInt("sizeZ") / 2;
-            if (!WindowInside(cx, cz) || (!jump && !WindowInside(ox, oz)))
-                return s + " (off the light map)";
-        }
+        if (!MoveViewer(op, s))
+            return s;
+        const S_vector &v = g_viewer[g_side];
         CallFollow(v.x, v.z);
         b.followed = true;
         return s + F(" %08x %08x", Word(v.x), Word(v.z));
@@ -1119,9 +1470,111 @@ std::string RunOp(const S_DcCase &c, const S_DcOp &op)
     case OP_DETAIL:
         b.detail = op.a & 1;
         return s + F(" %d", int(b.detail));
+    case OP_ACTORS: {
+        // The player's soldier (or none), the cars (or none), the tactical view.
+        S_Rng r(op.a);
+        b.player = r.P(0.3) ? nullptr : NewHuman(r, "player");
+        b.tactical = r.P(0.15);
+        b.cars.clear();
+        const int cars = r.P(0.5) ? 0 : r.I(1, 3);
+        for (int i = 0; i < cars; ++i)
+            b.cars.push_back(NewCar(r, i));
+        SetCars(b.cars);
+        if (b.player)
+            s += F(" player stance %d", b.stances[b.player]);
+        return s + F(" cars %d tactical %d", cars, int(b.tactical));
+    }
+    case OP_BEND_HUMAN: {
+        if (!CanBend(s))
+            return s;
+        S_Rng r(op.a);
+        uint8_t *human = b.player && r.P(0.6) ? b.player : NewHuman(r, F("human%u", op.b % 100));
+        CallBendHuman(human);
+        return s + " " + NameOf(reinterpret_cast<uint32_t>(human)) + F(" stance %d", b.stances[human]);
+    }
+    case OP_BEND_CAR: {
+        if (!CanBend(s))
+            return s;
+        S_Rng r(op.a);
+        uint8_t *car = !b.cars.empty() && r.P(0.6) ? b.cars[size_t(r.I(0, int(b.cars.size()) - 1))]
+                                                   : NewCar(r, 10 + int(op.b % 100));
+        CallBendCar(car);
+        return s + " " + NameOf(reinterpret_cast<uint32_t>(car));
+    }
+    case OP_BEND: {
+        // Directly: a place near the models, a direction (still or nearly too), the game's rings mostly.
+        if (!CanBend(s))
+            return s;
+        S_Rng r(op.a);
+        I3D_frame *nearest = nullptr;
+        const S_vector pos = NearModel(r, &nearest);
+        if (nearest && r.P(0.3))                        // (its axes unit, zero or tiny)
+            s += PokeAxis(nearest, r);
+        const S_vector4 dir = RandomVelocity(r);
+        static const float inner[] = {0.0625f, 0.09f, 0.25f, 0.5625f, 5.76f};
+        static const float outer[] = {0.16f, 0.25f, 0.36f, 1.0f, 6.25f};
+        const float innerSq = r.P(0.9) ? inner[r.I(0, 4)] : r.Q(0, 40, 0.125f);
+        const float outerSq = r.P(0.9) ? outer[r.I(0, 4)] : r.Q(0, 40, 0.125f);
+        const float radius = r.P(0.8) ? (r.P(0.5) ? 3.0f : 0.8f) : r.Q(0, 24, 0.125f);
+        const float darken = r.P(0.7) ? 0.75f : r.Q(0, 12, 0.125f);
+        const bool fade = r.P(0.4);
+        CallBend(pos, dir.x, dir.z, innerSq, outerSq, radius, darken, fade);
+        return s + F(" at %s dir %08x %08x rings %08x %08x radius %08x darken %08x fade %d",
+                     WordsText(&pos, 3).c_str(), Word(dir.x), Word(dir.z), Word(innerSq), Word(outerSq), Word(radius),
+                     Word(darken), int(fade));
+    }
+    case OP_UPDATE_BENDS: {
+        // (Sometimes many long steps: the springs swung out, under a degree.)
+        S_Rng r(op.a);
+        const int repeat = r.P(0.15) ? r.I(10, 40) : 1;
+        const int time = repeat > 1 && r.P(0.5) ? r.I(2000, 20000) : TimeStep(r);
+        for (int n = 0; n < repeat; ++n)
+            CallUpdateBends(time);
+        return s + F(" %d x%d", time, repeat);
+    }
+    case OP_BEND_STEP: {
+        // One bend's Update directly (one done stays in the list).
+        const std::vector<uint8_t *> bends = Bends();
+        if (bends.empty())
+            return s + " (no bends)";
+        S_Rng r(op.a);
+        const size_t i = op.b % bends.size();
+        if (r.P(0.4))
+            s += PokeAxis(At<I3D_frame *>(bends[i], 0), r);
+        const int time = TimeStep(r);
+        const bool going = CallBendUpdate(bends[i], time);
+        return s + F(" bend%d %d: %d", int(i), time, int(going));
+    }
+    case OP_UPDATE: {
+        // The game's time on; the camera and the player's soldier moved as for a Follow. (Not updated when Update
+        // would follow where a Follow is not given.)
+        S_Rng r(op.a);
+        const int delta = TimeStep(r);
+        b.gameTime = r.P(0.05) ? r.Next() : b.gameTime + uint32_t(r.I(0, 3000));
+        if (g_side)
+            SetGameField(0x2C, b.gameTime);
+        else
+            reinterpret_cast<C_game *>(g_portGameBuf)->m_time = b.gameTime;
+        bool on = *FieldAt(Mod(), MODULE_FIELDS[0]) != 0;
+        if (!Enabled() && b.detail)
+            on = true;
+        else if (Enabled() && !b.detail)
+            on = false;
+        std::string why;
+        const bool moved = MoveViewer(op, why);
+        if (on && !Sets().empty() && !moved)
+            return s + why + " (not updated)";
+        const S_vector &v = g_viewer[g_side];
+        PlaceFrame(At<uint8_t *>(W().scene, 0x15C), S_vector(v.x, PickFloat(op.e, -20.0f, 20.0f), v.z));
+        if (b.player)
+            PlaceFrame(At<uint8_t *>(b.player, g_side ? 0x20 : PORT_HUMAN_FRAME), S_vector(v.x, 0.0f, v.z));
+        CallUpdate(delta);
+        b.followed = b.followed || (on && !Sets().empty());
+        return s + why + F(" %d time %u at %08x %08x", delta, b.gameTime, Word(v.x), Word(v.z));
+    }
     case OP_POKE: {
         S_Rng r(op.a);
-        const int what = r.I(0, 9);
+        const int what = r.I(0, 14);
         if (what < 3) {                                 // the grid's window
             static const char *const names[] = {"originX", "originZ", "shiftX", "shiftZ", "subX", "subZ"};
             const char *name = names[r.I(0, 5)];
@@ -1157,6 +1610,47 @@ std::string RunOp(const S_DcCase &c, const S_DcOp &op)
             failed = uint8_t(!failed);
             return s + F(" failed %d", int(failed));
         }
+        if (what >= 13) {                               // a cell's model's z axis, or its local matrix stale
+            std::vector<I3D_frame *> models;
+            if (S_DecoratorCell **cells = Cells())
+                for (int z = 0; z < GridInt("sizeX"); ++z)
+                    for (int x = 0; x < GridInt("sizeZ"); ++x)
+                        if (cells[z][x].model)
+                            models.push_back(cells[z][x].model);
+            // (A bent one mostly: the bends' Update reads the local axis.)
+            std::vector<I3D_frame *> bent;
+            for (uint8_t *bend : Bends())
+                bent.push_back(At<I3D_frame *>(bend, 0));
+            if (!bent.empty() && r.P(0.7))
+                models = bent;
+            if (models.empty())
+                return s + " no models";
+            return s + PokeAxis(models[size_t(r.I(0, int(models.size()) - 1))], r);
+        }
+        if (what >= 10) {                               // the fade: its time, alpha, stance, view, the update's time
+            const int k = r.I(0, 5);
+            if (k == 0) {
+                GridInt("time") = r.P(0.8) ? r.I(0, 100) : r.I(-50, 3000);
+                return s + F(" time %d", GridInt("time"));
+            }
+            if (k == 1) {
+                GridInt("fadeTime") = r.P(0.3) ? GridInt("time") : r.P(0.5) ? 1000 : r.I(-10, 1100);
+                reinterpret_cast<uint8_t &>(GridInt("fading")) = 1;
+                return s + F(" fading %d", GridInt("fadeTime"));
+            }
+            if (k == 2) {
+                static const float alphas[] = {0.05f, 1.0f, 0.5f, 1.05f, 0.0f};
+                GridFloat("fadeAlpha") = alphas[r.I(0, 4)];
+                return s + F(" fadeAlpha %08x", Word(GridFloat("fadeAlpha")));
+            }
+            if (k == 3) {
+                GridInt("stance") = r.I(0, 2);
+                return s + F(" stance %d", GridInt("stance"));
+            }
+            uint8_t &view = reinterpret_cast<uint8_t &>(GridInt("firstPerson"));
+            view = uint8_t(!view);
+            return s + F(" firstPerson %d", int(view));
+        }
         // The grid's cell size (before Start: a negative or 0 one too).
         if (Cells() && r.P(0.5))
             return s + " (cells kept)";
@@ -1173,6 +1667,9 @@ void ResetDc()
 {
     g_case = "";
     CallFree();
+    g_dcBuilt[g_side].player = nullptr;
+    g_dcBuilt[g_side].cars.clear();
+    SetCars({});
 }
 
 volatile DWORD g_caseStart;

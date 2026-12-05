@@ -1,5 +1,5 @@
 @echo off
-rem Decorators part 1: the sets, the model pools, the light map and the grid (game/decorators.cpp)
+rem Decorators parts 1 and 2: the sets, pools, light map and grid; the bends, sway and Update (game/decorators.cpp)
 rem against the original executable's (dc_diff.cpp, over cmd_diff.cpp's world and logger), MinGW; runs dc_diff.exe ("dc_diff: N checks,
 rem 0 failures"). The game and the engine the decorators reach are logged on both sides (dc_calls.s and dc_calls.inc,
 rem from gen_cmd_calls.py dc: rerun it when the link reports an undefined reference). The intermediates go to %TEMP%.

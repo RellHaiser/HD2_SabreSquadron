@@ -8513,3 +8513,33 @@ came from. From this part on the network code is compared with the original exec
   (SampleLight's column and row, the seed, Follow's cells and parts, Bend's reach and cells): the port's
   static_cast<int> gave INT_MIN where the original's __ftol gives the low word of the 64-bit truncation (NaN 0);
   now through Ftol.
+
+## Decorators part 2 (the bends, the sway and the module's Update, `decorators.cpp`, 2026-12-04)
+
+- **The build:** `script/dc_diff.cpp` (suite `decorators`) grown: the original's bends (0x0047f150..0x0047fae0:
+  UpdateBends, the bend's Update, BendAround for a soldier and for a car, Bend) and Update (0x0047bcc0) run against the
+  port's. The soldiers and cars are blocks of the test's, the original's offsets on its side (a soldier's frame +0x20,
+  vehicle +0x160, velocity +0x1B0; a car's place +0x30, velocity +0x4A0, tracks +0x5FC / +0x60C, wheel count +0x850,
+  speed +0x958, wheels +0xFF4), the port's members on the other (g++ lays the wheel out otherwise). GetStance, the
+  active player, the camera module's human effects (the original's vtable slot 0x88) and IsTactical are answered.
+- **The cases:** part 1's, and: the player's soldier and up to three cars placed (near the models; a soldier still,
+  nearly still or moving, standing, crouching or else, in a vehicle or not; a car's speed about 0.1, its wheels about
+  a model, their contact points below, ahead, on the other wheel's centre or a hair off it, tracks or none, the car at
+  the grid's reach from its centre exactly, inside or outside), the grass bent around a soldier, a car or directly (the
+  game's rings, others; fading or not), the bends updated (all, or one; up to 40 long steps until the springs die
+  out), Update (the time on, past 2^24 ms too; the camera and the soldier moved; the detail option changed; the
+  tactical view), the fade and the update's time poked, a model's z axis set (unit, zero, 1e-5) or its local matrix
+  made stale. Compared besides: the bends (every field, their cells), the models' rotations and z axes, the levels'
+  vertices (the sway).
+- **The tests:** 1,500 cases (about 66,000 steps; seeds 0, 1, 2, 4, 6, 8). **Coverage:** 754 of 757 lines of
+  `decorators.cpp`, 572 of 606 branch outcomes (the rest: part 1's, a decorator's mesh released by its destructor or
+  Reset, the sets' size and a cell's decorator -1 tests (the next ones skip), an animated decorator's pool empty (it
+  keeps an original), the inline GetWorldPos's valid matrix).
+  **Mutants:** 370 (`mutate_dc2.py`), 28 not building; 306 of 342 killed. The 36 left: equivalent (boundaries never
+  drawn: a square of 1e-8f, an alpha of 1, the outer ring, a degree's spring; signs of values not 0; indices of 0
+  wrapped back; AngleBetween2D's atan2 the same for a scaled or (1, 0) direction; arrays one longer; the bends'
+  defaults set before a read), weak (a wheel's direction's y unnormalised: 0.1 m; a bent model's axis +1e-5 in x), a
+  leak (the bend's delete).
+- **Port bug fixed:** the sway's phase: the original multiplies the whole time by the frequency once (the port rounded
+  the time to float first: wrong past 2^24 ms, 4.7 hours), and FSIN and FCOS are unrounded (now in double, their
+  products rounded to float).

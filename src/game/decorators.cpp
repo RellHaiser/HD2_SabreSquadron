@@ -1136,9 +1136,13 @@ void C_Decorators::Update(int timeDelta)
             continue;
         for (uint32_t l = mesh->NumLevels(); l-- > 0;)
             mesh->GetLevel(static_cast<int>(l))->GetVertices(0);
-        const float phase = static_cast<float>(time) * d->frequency * 0.001f + static_cast<float>(i);
-        const float s = std::sin(phase) * d->amplitude;
-        const float c = std::cos(phase) * s;
+        // (The x87's: the time loaded whole, its product with the frequency rounded once; FSIN and FCOS
+        // unrounded, in double, their products rounded to float.)
+        const float phase =
+            static_cast<float>(static_cast<double>(time) * static_cast<double>(d->frequency)) * 0.001f +
+            static_cast<float>(i);
+        const float s = static_cast<float>(std::sin(static_cast<double>(phase)) * static_cast<double>(d->amplitude));
+        const float c = static_cast<float>(std::cos(static_cast<double>(phase)) * static_cast<double>(s));
         for (size_t v = d->vertices.size(); v-- > 0;) {
             const S_vector4 &rest = d->restPositions[v];
             float *position = d->vertices[v];
