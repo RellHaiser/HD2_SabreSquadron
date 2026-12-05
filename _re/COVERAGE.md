@@ -8418,3 +8418,56 @@ came from. From this part on the network code is compared with the original exec
   loaded mark's kind is not checked (a table read past the 13 kinds); a list whose first chunk is not a time starts from
   the last mark loaded (in the other list, or none: a crash); a blood list cut short adds the stack's place; a field cut
   short (or read again under a stale id) keeps the stack's value.
+
+## Volumetrics part 1 (the light shafts and the clouds, `volumetrics.cpp`, 2026-12-04)
+
+- **The build:** `script/build_vo.bat` (`script/vo_diff.cpp`, suite `volumetrics`), new: `cmd_diff.cpp`'s world, fakes
+  and logger, against the original's volumetrics (0x00480390..0x00483eb0: the cones' constructor, destructor, Load,
+  Build and Render; the shafts' constructor, destructor, DeleteCones, Load, Refresh and Draw; the list's Free, Load,
+  Prune and Render; FreeClouds, LoadClouds, DrawClouds). The calls go through `vo_calls.s` / `vo_calls.inc`
+  (`gen_cmd_calls.py vo`); the original's dtaSeek goes to the test's files. The lights are fake light frames under three
+  sectors (their visible bit), a dummy or nothing; the camera is the scene's active one; the textures are
+  IGraph::LoadTexture's; the render states and the driver's states are kept per side; DrawPrimitives logs the vertices
+  it is given (their words; past 12 triangles a hash). AngleBetween2D (human_movement's, 0x00788a10) is the original's
+  on both sides. The clouds' static initialiser never ran: the test clears them.
+- **The cases:** the lights near the camera (turned, on or off; straight above it, 1 m or 2^-20 m off), the camera
+  (turned; looking straight up or down, or nearly), the sectors shown or not, the render states, a texture failing now
+  and then. Then one sequence on both sides: volumetrics.bin loaded (made by the test: the shafts' fields and cones in
+  any order, some left out, unknown chunks, several cone chunks, lights not found or not lights, empty names, the root
+  not 1, cut short where a shaft or a shaft's field starts, a header short, empty or missing files; or one of the game's
+  24 files, with lights of its names), Prune, a shaft's Refresh or DeleteCones, Render (the camera turned and moved, the
+  lights moved, switched, given another parent or none, the sectors shown or hidden), a shaft drawn directly (its
+  distance at the fades' ends, between, a float off, past; a fade out from far below), a cone built or drawn directly
+  (fades under 0, 0, between, 1, past), the clouds loaded, freed and drawn, Free, the fields poked (the shafts' fades
+  and turns, the cones' shapes and segments -1..10, the module's turn). Compared after each step: the module's fields,
+  every shaft (its light, visible flag, every field), every cone (texture, image, every byte past the name: the fan, the
+  cone's vertices, the alphas, the shape), the clouds' images and buffers, every call (the world matrices, the render
+  states, the textures, the vertices drawn).
+- **Not given:** a cone's chunk with a header cut short inside it (a failed Descend handles the last id again: a name
+  read into the stack's buffer); more than 10 segments (the original writes past its room: the port's Fix); a texture
+  name with a '%' (the original's sprintf takes it as the format: the port's Fix); a denormal distance (the x87's wider
+  exponent draws it, the port's float fade is 0); a cone turned past about 1e9 rad (the x87 reduces the angle with its
+  66-bit pi).
+- **The tests:** 1,500 cases (about 66,000 steps, 7,800 loads, 18,000 renders, 5,000 cones built or drawn directly,
+  1,300 cloud draws; seeds 0, 1, 2, 4, 6, 8). **Coverage:** 443 of 450 lines of `volumetrics.cpp`, 246 of 276 branch
+  outcomes (the rest: the engine's inline normalisation of a zero vector (the camera's forward, the camera on a cloud's
+  centre), a failed Descend inside a cone, the deletes' null tests and Loads that never fail, a shaft without a light
+  (pruned first), no game, a fade in of exactly 0 (the difference is never 0), alpha over 1 (0.4 at most), a cloud
+  texture with no quads, the inline GetWorldPos's valid matrix).
+  **Mutants:** 574 (`mutate_vo1.py`), 37 not building; 441 of 537 killed. The 96 left: equivalent (floats: the bounds of
+  X87TrigSum and the normalisations, exact boundaries of the fades and the clouds; never read: the flat directions' y,
+  arrays one longer, the w columns, values set again before a read, the clouds' cells past their fade), the test's
+  calloc heap (the cone's arrays cleared), not reached (a vector shorter than 1e-4, alpha over 1, names of 263
+  characters), leaks and Close, the dedicated server's states, the header's deleted copies, friend, externs and first
+  values (Free sets them).
+- **Port bugs fixed:** the cones turned by 0.0174533f (0x3c8efa39) and 1.5708f (0x3fc90ff9), the original's pi / 180 and
+  pi / 2 as floats (0x3c8efa35, 0x3fc90fdb): every cone a little off. The x87's FPTAN, FCOS and FSIN are unrounded: the
+  port rounded them to float before the multiply or the sum (the vertices 1 ulp off); now in double, and a sum with 1
+  near 0 (the cones' texture turn, the clouds' heights) on the x87's 2^-64 grid. The flat fans' time: rounded to float
+  before the sum (wrong past 2^24 ms, 4.7 hours) and truncated through 32 bits (the original's __ftol: 64, the low
+  word); the count times the scroll after rounding it. The clouds' fade by the double 0.4; the original's is the double
+  of 0.4f.
+- **The original's weaknesses (not given):** a new shaft's distance, visible flag and view direction are not set (its
+  first turn round the viewer is from the heap's leftovers); a cone's vertices and alphas are not cleared; the cone
+  count is trusted (Build writes 3 vertices per segment, Render draws `segments` triangles); a texture's name is the
+  format of sprintf into 268 bytes; Load's strings are read into 1,000-byte buffers without a terminator check.

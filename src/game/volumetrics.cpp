@@ -17,11 +17,38 @@ S_LitVertex *g_cloudVertices[2];                        // 0x0089b754, 0x0089b75
 
 namespace {
 
+constexpr float DEG_TO_RAD = 0.017453292f;           // (0x0080f6e8: pi / 180 as a float)
+constexpr float HALF_PI = 1.5707964f;               // (0x00810180: pi / 2 as a float)
+
 // A colour of white with `alpha` (0..1 x 255, rounded to the nearest).
 uint32_t Alpha(float alpha255)
 {
     const int a = static_cast<int>(std::nearbyint(alpha255));
     return static_cast<uint32_t>(a) << 24 | 0xFFFFFFu;
+}
+
+// A sum the x87 makes of FCOS's or FSIN's result and an integer, rounded to the game's float: its 64-bit result is a
+// multiple of 2^-64 near +-1, a grid a sum near 0 keeps. `sum`: the sum, from half angles in double (no cancellation).
+float X87TrigSum(double sum)
+{
+    if (std::fabs(sum) < 0x1p-11)
+        sum = std::nearbyint(sum * 0x1p64) * 0x1p-64;
+    return static_cast<float>(sum);
+}
+// 1 + cos(a), 1 + sin(a), cos(a) - 1 (in double: 2 cos^2(a / 2), ...).
+double OnePlusCos(double a)
+{
+    const double c = std::cos(0.5 * a);
+    return 2.0 * c * c;
+}
+double OnePlusSin(double a)
+{
+    return OnePlusCos(a - 1.5707963267948966);
+}
+double CosMinusOne(double a)
+{
+    const double s = std::sin(0.5 * a);
+    return -2.0 * s * s;
 }
 
 // (0x00480710)
@@ -178,12 +205,13 @@ void S_VolumetricCone::Build(bool load, float zBase)
     }
     // (Fix: the original has room for 10 segments and does not check the count read.)
     const int count = segments < MAX_SEGMENTS ? segments : MAX_SEGMENTS;
-    const float radians = angle * 0.0174533f;
+    const float radians = angle * DEG_TO_RAD;
     if (flat) {
         fanUV[0][0] = 0.5f;
         alphas[0][0] = alphaNear;
         fanUV[0][1] = 0.0f;
-        const float half = static_cast<float>(std::tan(radians * 0.5f)) * length;
+        // (The x87's FPTAN, unrounded, times the length: in double.)
+        const float half = static_cast<float>(std::tan(static_cast<double>(radians * 0.5f)) * length);
         SetVertex(fan[0], S_vector(0.0f, 0.0f, zBase), Alpha(alphaNear * 255.0f), 0.5f, 0.0f);
         alphas[0][1] = alphaFar;
         const float u1 = 0.5f - half / length * uvScale;
@@ -197,7 +225,7 @@ void S_VolumetricCone::Build(bool load, float zBase)
         SetVertex(fan[2], S_vector(-half, 0.0f, length + zBase), Alpha(alphaFar * 255.0f), u2, uvScale);
         return;
     }
-    float a = -0.5f * radians + 1.5708f;
+    float a = -0.5f * radians + HALF_PI;
     const float step = radians / static_cast<float>(segments);
     for (int i = 0; i < count; ++i) {
         alphas[i][0] = alphaNear;
@@ -206,13 +234,16 @@ void S_VolumetricCone::Build(bool load, float zBase)
         alphas[i][1] = alphaFar;
         if (segments > 1 && i == 0)
             alphas[i][1] = 0.0f;
-        SetVertex(cone[i][1], S_vector(std::cos(a) * length, 0.0f, std::sin(a) * length + zBase),
+        // (FCOS and FSIN unrounded, times the length: in double.)
+        SetVertex(cone[i][1], S_vector(static_cast<float>(std::cos(static_cast<double>(a)) * length), 0.0f,
+                                       static_cast<float>(std::sin(static_cast<double>(a)) * length) + zBase),
                   Alpha(alphas[i][1] * 255.0f), 0.0f, 0.0f);
         alphas[i][2] = alphaFar;
         if (segments > 1 && i == segments - 1)
             alphas[i][2] = 0.0f;
         const float next = step + a;
-        SetVertex(cone[i][2], S_vector(std::cos(next) * length, 0.0f, std::sin(next) * length + zBase),
+        SetVertex(cone[i][2], S_vector(static_cast<float>(std::cos(static_cast<double>(next)) * length), 0.0f,
+                                       static_cast<float>(std::sin(static_cast<double>(next)) * length) + zBase),
                   Alpha(alphas[i][2] * 255.0f), 0.0f, 0.0f);
         a = next;
     }
@@ -228,9 +259,11 @@ void S_VolumetricCone::Render(int time, float phase, float fade)
     graph->SetTexture(image, 0);
 #endif
     if (flat) {
-        const int t = static_cast<int>(base * 1000.0f + static_cast<float>(time));
-        const float du = static_cast<float>(t) * scrollU * 0.001f;
-        const float dv = static_cast<float>(t) * scrollV * 0.001f;
+        // (FIADD: the time added whole, then rounded to the float; __ftol through 64 bits; FILD: the count whole.)
+        const float sum = static_cast<float>(static_cast<double>(base * 1000.0f) + static_cast<double>(time));
+        const int t = static_cast<int>(static_cast<int64_t>(sum));
+        const float du = static_cast<float>(static_cast<double>(t) * scrollU) * 0.001f;
+        const float dv = static_cast<float>(static_cast<double>(t) * scrollV) * 0.001f;
         for (int k = 3; k-- > 0;) {
             fan[k].u = du + fanUV[k][0];
             fan[k].v = dv + fanUV[k][1];
@@ -244,14 +277,15 @@ void S_VolumetricCone::Render(int time, float phase, float fade)
     }
     const int count = segments < MAX_SEGMENTS ? segments : MAX_SEGMENTS;
     float a = (phase + base) * rotate;
-    const float step = spread * 0.0174533f / static_cast<float>(segments);
+    const float step = spread * DEG_TO_RAD / static_cast<float>(segments);
     for (int i = 0; i < count; ++i) {
         // The rim's texture coordinates turn round the texture's middle.
-        cone[i][1].u = (std::cos(a) + 1.0f) * 0.5f;
-        cone[i][1].v = (std::sin(a) + 1.0f) * 0.5f;
+        // (FCOS and FSIN unrounded plus 1.)
+        cone[i][1].u = X87TrigSum(OnePlusCos(a)) * 0.5f;
+        cone[i][1].v = X87TrigSum(OnePlusSin(a)) * 0.5f;
         const float next = step + a;
-        cone[i][2].u = (std::cos(next) + 1.0f) * 0.5f;
-        cone[i][2].v = (std::sin(next) + 1.0f) * 0.5f;
+        cone[i][2].u = X87TrigSum(OnePlusCos(next)) * 0.5f;
+        cone[i][2].v = X87TrigSum(OnePlusSin(next)) * 0.5f;
         a = next;
         if (!(fade < 0.0f)) {
             cone[i][0].color = Alpha(fade * alphas[i][0] * 255.0f);
@@ -641,9 +675,15 @@ void DrawClouds(int)
         for (int iy = cellY - 6; iy < cellY + 6; ++iy) {
             for (int iz = cellZ - 6; iz < cellZ + 6; ++iz) {
                 const float index = static_cast<float>(iz * 3 + iy * 5 + ix * 2);
-                const float s = std::sin(index);
-                const float size = s * 0.75f * 4.0f + 12.2f;
-                const S_vector pos((static_cast<float>(ix) + s) * 16.0f, (std::cos(index) + static_cast<float>(iy)) * 16.0f,
+                // (FSIN and FCOS unrounded: the size and the height from them, in double; the places from the sine
+                // stored as a float.)
+                const double sine = std::sin(static_cast<double>(index));
+                const float s = static_cast<float>(sine);
+                const float size = static_cast<float>(sine * 0.75) * 4.0f + 12.2f;
+                const S_vector pos((static_cast<float>(ix) + s) * 16.0f,
+                                   X87TrigSum(iy == -1  ? CosMinusOne(index)
+                                              : iy == 1 ? OnePlusCos(index)
+                                                        : std::cos(static_cast<double>(index)) + iy) * 16.0f,
                                    (static_cast<float>(iz) + s) * 16.0f);
                 S_vector d(cameraPos.x - pos.x, cameraPos.y - pos.y, cameraPos.z - pos.z);
                 const float d2 = (d.x * d.x + d.z * d.z) + d.y * d.y;
@@ -660,7 +700,8 @@ void DrawClouds(int)
                     alpha = 0.0f;
                 } else {
                     const float r = static_cast<float>(std::sqrt(d2) - 10.0);
-                    alpha = static_cast<float>(static_cast<float>(r * 0.1) * 0.4);
+                    // (0x00810130: the double of 0.4f.)
+                    alpha = static_cast<float>(static_cast<float>(r * 0.1) * static_cast<double>(0.4f));
                 }
                 if (0.0f > alpha)
                     alpha = 0.0f;
