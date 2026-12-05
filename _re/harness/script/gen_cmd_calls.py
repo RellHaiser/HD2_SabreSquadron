@@ -662,7 +662,8 @@ TESTS = {"cmd": ("build_cmd.bat", "cmd_diff", "the game command test's logged ca
          "ew": ("build_ew.bat", "ew_diff", "the explosion wave test's logged calls"),
          "pl": ("build_pl.bat", "pl_diff", "the periodic links test's logged calls"),
          "rt": ("build_rt.bat", "rt_diff", "the melee tracker route test's logged calls"),
-         "va": ("build_va.bat", "va_diff", "the vertex animation test's logged calls")}
+         "va": ("build_va.bat", "va_diff", "the vertex animation test's logged calls"),
+         "sm": ("build_sm.bat", "sm_diff", "the surface marks test's logged calls")}
 
 
 def main():

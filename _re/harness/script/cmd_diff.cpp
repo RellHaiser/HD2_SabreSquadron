@@ -748,7 +748,7 @@ void BuildWorld(int side, uint32_t seed)
     S_World &w = W();
     g_names[side].clear();
     // (Room for every frame a case creates: the frames' m_name point into these strings, which must not move.)
-    w.frames.reserve(1024);
+    w.frames.reserve(4096);
     for (int i = 0; i < WORLD_FRAMES; ++i)
         NewFrame(FRAME_TYPES[i], FRAME_NAMES[i]);
     // (The names' storage settled: m_name points into it.)

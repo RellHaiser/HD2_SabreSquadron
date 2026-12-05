@@ -8380,3 +8380,41 @@ came from. From this part on the network code is compared with the original exec
   Vertanim.bin is the format of C_fstr's formatting constructor (vsnprintf with no arguments: a '%' reads the stack;
   the port takes the name as it is; the test's files have none); an animation of one frame (lastFrame 0) started at
   a random frame divides by 0, and blended reads past its frames.
+
+## Surface marks part 1 (the footprints and blood pools near humans, `surface_marks.cpp`, 2026-12-04)
+
+- **The build:** `script/build_sm.bat` (`script/sm_diff.cpp`, suite `surface_marks`), new: `cmd_diff.cpp`'s world, fakes
+  and logger, against the original's surface marks (0x0078a910..0x0078ccf0: NewMark, Init, Done, Clear, Free,
+  AddFootprint, AddBlood, IsBloodAt, Tick, SetHumanVisible, Save, Load). Its static initialisers never ran: the test
+  makes the lists' head nodes (0x0078a720, 0x0078a7e0), the blood array (0x0078a8a0, growth 8) and the empty pool
+  (growth 16), and runs the start values' (0x007859c0: on, 30 footprints, 30 s, 500 over the data's 40s), compared. The
+  calls go through `sm_calls.s` / `sm_calls.inc` (`gen_cmd_calls.py sm`); the original's dtaSeek, dtaWrite and
+  dtaOpenWrite go to the test's files. The projectors are fake frames of the I3D_projector_visual class (SetIntensity
+  and SetColor answered into their fields); the textures are IGraph::LoadTexture's; the humans the actors module's
+  GetHuman, by id. `cmd_diff.cpp`'s frames reserve 4,096 now (a case made more than 1,024).
+- **The cases:** the start values (on, the limits, the timers), the mission's time (small, past 2^24 ms, near 2^32), the
+  render stamp, a texture failing now and then. Then one sequence on both sides: Init, Done, Clear, Free; footprints put
+  down (NewMark, a projector made when the pooled mark has none, the human (one of six mostly, any of the 400), kind,
+  foot, place near the pools' edges or not, angle, sector; no mark now and then); blood pools added and looked for (on
+  their edges, a float in or out); Tick (0 to 40 s, the time moved on or not); the humans' footprints hidden and shown
+  (null, a stranger); saves loaded back; made save data loaded (the fields in any order, some left out, unknown chunks,
+  the limits, cut short where a chunk starts after a foreign one, a header short, empty files; a chunk never opened);
+  the marks seen or not, their intensity changed; the limits, the role and the detail switch changed. Compared after
+  each step: the module's fields, each list's marks (time, human, kind, foot, their projector's matrix, rotation, scale,
+  flags, intensity, colour, stamp), the pool's marks in order, the human counters, the blood pools, the textures, the
+  saved bytes and the file's position after a load, every call. Once: FindKind of the materials -10..199 against the
+  original's table (inline in the footsteps).
+- **Not compared:** the original's GetHuman calls (SetHumanVisible asks twice for each footprint, the port once).
+- **The tests:** 1,500 cases (about 98,000 steps, 28,000 footprints; seeds 0, 1, 2, 4, 6, 8; 0 and 1 are the same run).
+  **Coverage:** 254 of 254 lines of `surface_marks.cpp`, 172 of 177 branch outcomes (the rest: the counters' Fix for ids
+  out of range, the null checks of a mark already used, delete's null test, Begin failing). **Mutants:** 267, 42 not
+  building, 216 of the 225 building killed; the 9 left equivalent (the kinds' count, NewMark's unused argument, fields
+  set before their Read, the blood's w, the mark's defaults) or a leak (`mutate_sm1.py`).
+- **Port bugs fixed:** the footprints' turn added 0.785398f (0x3f490fd0), the original pi / 4 as a float (0x3f490fdb):
+  every footprint 1.7e-7 rad off. Load stopped its loops at a failed Descend; the original's go on with the last id (one
+  for all its loops, one mark for both lists; the blood loop reads and adds a place whatever the id). Free released the
+  pool's projectors last first; the original's go in the pool's order.
+- **The original's weaknesses (not given):** the human counters are indexed by net id unchecked (the port's Fix); a
+  loaded mark's kind is not checked (a table read past the 13 kinds); a list whose first chunk is not a time starts from
+  the last mark loaded (in the other list, or none: a crash); a blood list cut short adds the stack's place; a field cut
+  short (or read again under a stale id) keeps the stack's value.
