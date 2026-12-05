@@ -455,9 +455,16 @@ void C_GEffectsModule::Update(int timeDelta)
         if (m_waterCamera.underwaterNow && m_waterCamera.fovWobble) {
             I3D_camera *camera = scene->GetActiveCamera();
             if (GetCameraModule()->IsGameCamera(camera)) {
-                const float time = static_cast<float>(static_cast<uint32_t>(m_time));
-                camera->SetFOV(std::sin(0.001f * time) * 0.008f + std::cos(time * 0.002f) * 0.01f +
-                               m_waterCamera.fov * 0.0174533f);
+                // (The x87's: the time loaded whole, its products rounded once; FSIN and FCOS unrounded,
+                // in double, times the constants (doubles holding 0.008f and 0.01f), each product rounded to float.)
+                const double time = static_cast<double>(static_cast<uint32_t>(m_time));
+                const float s = static_cast<float>(
+                    std::sin(static_cast<double>(static_cast<float>(time * static_cast<double>(0.001f)))) *
+                    static_cast<double>(0.008f));
+                const float c = static_cast<float>(
+                    std::cos(static_cast<double>(static_cast<float>(time * static_cast<double>(0.002f)))) *
+                    static_cast<double>(0.01f));
+                camera->SetFOV(s + c + m_waterCamera.fov * 0.017453292f);
                 camera->Update();
             }
         }
@@ -475,7 +482,7 @@ void C_GEffectsModule::Update(int timeDelta)
                 TakeCamera(camera);
                 GetCameraModule()->SetSpecialMode(CAMERA_MODE_UNDERWATER, true, g_waterLevel);
                 m_waterCamera.underwaterNow = true;
-                camera->SetFOV(m_waterCamera.fov * 0.0174533f);
+                camera->SetFOV(m_waterCamera.fov * 0.017453292f);
                 camera->SetRange(m_waterCamera.nearRange, m_waterCamera.farRange);
                 camera->Update();
                 ShowAboveWater(false);

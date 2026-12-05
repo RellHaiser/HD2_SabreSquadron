@@ -8654,3 +8654,47 @@ came from. From this part on the network code is compared with the original exec
   while effects are left (a stop, the static emitters' load reloading the effects, effects created, a start), and
   the original's halving search finds another of them (Destroy or Finish hit another effect); now the original's
   search. The sort after a load is stable (equal handles keep their saved order).
+
+## GEffects part 1 (the module, `geffects.cpp`, 2026-12-05)
+
+- **The build:** `script/build_ge.bat` (`script/ge_diff.cpp`, suite `geffects`), against the original's
+  C_GEffectsModule (its life cycle, Update with the lightning, the fades, the underwater view, the rain and the time
+  scale, the fades of visuals, humans and the screen, the camera animations, the small slots, LoadWaterCamera and
+  the shadow parameters; 0x00485b50..0x00489c60) on a block of the test's built by its constructor. cmd_diff's world
+  and call logger; the decorators', volumetrics', mesh player's, birds' and clouds' calls logged (each tested on its
+  own); RandomFloat the original's on both sides.
+- **The cases:** the world with a backdrop (a "lensflare" now and then), an omni sector, "mirasun", "MP_Lightning",
+  the sounds, "a" visuals on humans' models, drawn dummies (their spheres on the dummies or near the humans, from
+  none to all; half their boxes holding all, the others each axis's bounds apart); a made watercam.set (version 1
+  or another, enabled or not, a wobbling fov, the weather, hierarchies above and under water, the backdrop switched;
+  cut short; none); the module's fields (the time near the start's black screen, the fade, the time scale, the rain,
+  the fields Reset clears); then a random sequence of Update (the mission running or not, paused, the command map
+  open; the head under water, a submarine, the camera above or below the surface, another camera; rain on water and
+  ground and onto the team), the mission's life cycle (client and server), saves, rain, storms, the MP lightning,
+  the alphas and hierarchies, fades of models, hierarchies, humans and the screen, the render fade, the time scale,
+  camera animations (a camera frame or not, an empty name), clouds, the lens flare, the shadow parameters, the fields
+  poked and the world changed; at the end Reset. Compared after each step: the module's fields, the fades, the human
+  fades, the camera animations, the globals (the water level, the rain's time and steps), every world frame and
+  every call; once, the decorators' global the constructors set.
+- **Not given (the original's weaknesses):** an "MP_Lightning" that is not a light (flickered as one), a camera
+  animation's model without children (the null camera frame read), a version chunk shorter than 4 bytes (the
+  version left over from the name), negative rain rates (2^32 drops), a camera animation on the primary sector or
+  one of its parents (a cycle: LS3DF recurses until the stack overflows). **Left out:** the fade records the
+  original's FadeOutModel and FadeIn (and so FadeOutHierarchy and FadeInModel) drop from the other list without
+  freeing them or giving back their reference: the test frees the original's, gives its reference back, and leaves
+  the port's Release out of its log.
+- **The tests:** 1,500 cases (about 42,700 steps: 12,300 updates, 2,900 starts, 2,900 model fades, 1,600 human
+  fades, 2,400 screen fades, 1,700 camera animations, 460 saves; 1.1 million rain drops, 1,500 heads under water;
+  seeds 0, 1, 2, 4, 6, 8; 40 s a run). **Coverage:** 616 of the part's 619 lines (not the destructor: a static's,
+  at exit), 381 of 422 branch outcomes (the rest: the lists' and the deletes' null checks, an animation without a
+  model, a fade of no time, a member outside the primary sector, an MP_Lightning not a light, the water camera's
+  show functions while disabled (only called enabled), no game or no mission name, exception edges).
+  **Mutants:** 527 (`mutate_ge1.py`), 35 not building; 463 of 492 killed (457 before the Reset fields, the
+  decorators' global and the boxes' spheres were given). The 29 left: equivalent (guarded boundaries, a fade of no
+  time, the head-under-water flag always written, the fade quad's static zeros, the water camera frame cleared
+  twice, the rain ray's w, the dedicated server's branch, the frees of records), not given (a body exactly on a
+  sphere or a box's face, a one-letter mission name, a version chunk too short).
+- **Port bugs fixed:** the underwater fov's degrees were 0.0174533f (the original's constant is 0.017453292f: about
+  5 ulps off); the wobble now follows the x87's order (the time whole, its products rounded once, FSIN and FCOS
+  unrounded times the doubles holding 0.008f and 0.01f, each rounded to float). The camera animation's record has
+  the original's padding word (its turn at +0x20).
