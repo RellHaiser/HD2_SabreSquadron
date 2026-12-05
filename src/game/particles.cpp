@@ -1212,12 +1212,35 @@ void C_ParticlesModule::Update(int timeDelta)
 
 S_ActiveEmitter *C_ParticlesModule::FindActive(int handle, int *outIndex)
 {
-    auto it = std::lower_bound(m_active.begin(), m_active.end(), handle,
-                               [](const S_ActiveEmitter &entry, int h) { return entry.handle < h; });
-    if (it == m_active.end() || it->handle != handle)
-        return nullptr;
-    *outIndex = static_cast<int>(it - m_active.begin());
-    return &*it;
+    // The original's halving search (not std::lower_bound: handles can repeat, the mission started again while
+    // effects were left, and the two find different ones of them).
+    int count = static_cast<int>(m_active.size());
+    int low = 0;
+    int high = count - 1;
+    while (low <= high) {
+        int half = count / 2;
+        if (half == 0) {
+            if (count == 0 || m_active[low].handle != handle)
+                return nullptr;
+            *outIndex = low;
+            return &m_active[low];
+        }
+        const int mid = low + ((count & 1) ? half : half - 1);
+        S_ActiveEmitter &entry = m_active[mid];
+        if (entry.handle == handle) {
+            *outIndex = mid;
+            return &entry;
+        }
+        if (handle < entry.handle) {
+            high = mid - 1;
+            if (!(count & 1))
+                --half;
+        } else {
+            low = mid + 1;
+        }
+        count = half;
+    }
+    return nullptr;
 }
 
 void C_ParticlesModule::Destroy(int handle)
@@ -1377,7 +1400,8 @@ bool C_ParticlesModule::LoadGame(C_chunk &chunk)
     // Bug fix: the effects were saved last to first, but FindActive() searches the
     // list by ascending handle; without re-sorting, handles of loaded effects were
     // mostly not found (Destroy/Finish had no effect on them).
-    std::sort(m_active.begin(), m_active.end(),
-              [](const S_ActiveEmitter &a, const S_ActiveEmitter &b) { return a.handle < b.handle; });
+    // (Stable: handles can repeat; those keep their saved order.)
+    std::stable_sort(m_active.begin(), m_active.end(),
+                     [](const S_ActiveEmitter &a, const S_ActiveEmitter &b) { return a.handle < b.handle; });
     return true;
 }

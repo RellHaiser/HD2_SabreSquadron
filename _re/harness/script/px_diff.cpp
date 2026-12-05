@@ -31,6 +31,19 @@
 // the first 2 shown), the world frames' references and every call. HD2_PX_FULL: every particle, quad and saved byte
 // shown, and the states after each tick.
 //
+// Part 3 (HD2_PX_PART=3): the module (C_ParticlesModule: StartMission, StopMission, LoadMissionData, RestartMission,
+// Create, CreateAt, Update, Destroy, Finish, ToggleEmission, LoadStaticEmitters and both versions of its list,
+// SaveGame, LoadGame; 0x00443f30..0x00447c20), the original's on a block of the test's. Each case loads a made
+// effects.def (every kind with frames; now and then 44 to 48 effects: 44 and 45 are ticked while paused) or the
+// game's, a made missions\<mission>\effects.bin, the scene and starts the mission; then effects created (in range or
+// not; a matrix or a position and direction; a parent; transient or not; several at once), updated (paused or not;
+// each visual drawn in the last frame, the one before or never; parents moved), destroyed, finished or toggled by
+// handle (live ones mostly), saved and loaded back after a restart (now and then without the last handle's record),
+// the static emitters loaded (alone or by a restart), the mission stopped, started, restarted, the world and the
+// camera moved; at the end the lists cleared and the mission stopped. Compared after each step: the module's fields,
+// every active, static and pooled emitter (part 2's dump, named by address in the order first seen), the quads and
+// every call. The emitters' blocks are freed at the case's end (no address comes back within a case).
+//
 // MinGW; build_px.bat; runs px_diff.exe ("px_diff: N checks, 0 failures"). Env: HD2_PX_CASES (default 1,500;
 // HD2_PX_QUICK: 300), HD2_PX_SEED, HD2_PX_SHOW (1: the port's lines; 2: both), HD2_PX_ONLY (the case shown),
 // HD2_PX_TRACE (each step named as it starts), HD2_PX_GAME (the game's TABLES folder; default
@@ -41,6 +54,7 @@
 #include "cmd_diff.cpp"
 
 #include <functional>
+#include <map>
 
 #define private public
 #define protected public
@@ -94,8 +108,19 @@ void *operator new(size_t n, std::align_val_t a)
     std::memset(p, 0, n ? n : 1);
     return p;
 }
-void operator delete(void *p, std::align_val_t) noexcept { _aligned_free(p); }
-void operator delete(void *p, size_t, std::align_val_t) noexcept { _aligned_free(p); }
+// (Part 3: the emitters' blocks freed at the case's end, so that no address comes back within a case: the emitters
+// are named by address.)
+bool g_holdAligned;
+std::vector<void *> g_heldAligned;
+void FreeAligned(void *p)
+{
+    if (g_holdAligned && p)
+        g_heldAligned.push_back(p);
+    else
+        _aligned_free(p);
+}
+void operator delete(void *p, std::align_val_t) noexcept { FreeAligned(p); }
+void operator delete(void *p, size_t, std::align_val_t) noexcept { FreeAligned(p); }
 static C_ActorCreator *g_creatorTable[ACTOR_TYPE_COUNT];
 C_ActorCreator **g_actorCreators = g_creatorTable;
 void C_Actor::Init() {}
@@ -165,7 +190,7 @@ void *__cdecl O_AlignedMalloc(size_t size, size_t align)
     std::memset(p, 0, size ? size : 1);
     return p;
 }
-void __cdecl O_AlignedFree(void *p) { _aligned_free(p); }
+void __cdecl O_AlignedFree(void *p) { FreeAligned(p); }
 
 // ---- the original's functions ----
 constexpr uint32_t O_LOAD_EFFECTS = 0x00444140, O_FREE_EFFECTS = 0x00445980, O_IS_USABLE = 0x004454f0,
@@ -442,6 +467,7 @@ const uint16_t UNKNOWN_IDS[] = {0, 1, 2, 99, 101, 0x6A, 199, 0xCD, 299, 0x12F, 1
 const char *const TEXTURES[] = {"smoke.tga", "fire+.bmp", "", "spark", "SMOKE.TGA", "dust01.tga"};
 bool g_emitterFiles;                                    // (part 2's files: every kind with frames)
 bool g_emitterDense;                                    // (part 2's dense cases: kinds of 400 to 1,000 a second)
+bool g_moduleFiles;                                     // (part 3's files: now and then 44 to 48 effects)
 
 // A float of the file: small steps mostly, now and then another kind.
 float FileFloat(S_Rng &r, int reach, float step)
@@ -672,7 +698,10 @@ std::string MadeFile(uint32_t seed)
     if (r.P(0.02))
         return std::string();
     w.Begin(r.P(0.97) ? 1000 : uint16_t(r.I(0, 2000)));
-    for (int n = r.P(0.05) ? 0 : r.I(1, 10); n > 0; --n)
+    int effects = r.P(0.05) ? 0 : r.I(1, 10);
+    if (g_moduleFiles && r.P(0.3))                      // (part 3: the effects ticked while paused, 44 and 45)
+        effects = r.I(44, 48);
+    for (int n = effects; n > 0; --n)
         MakeEffect(w, r);
     w.End();
     // (Not cut short past its header, nor with unknown chunks: the original's loops never end on a short file, and
@@ -1524,6 +1553,7 @@ std::string ParticleBytes(uint8_t *p)
     return "def " + DefName(At<uint8_t *>(p, 0x90)) + " " + WordsText(p, 0x8C / 4) + " | " +
            WordsText(p + 0x94, (0xB0 - 0x94) / 4);
 }
+void EmText(uint8_t *em, std::string s, std::vector<std::string> &out);
 void EmitterText(int i, std::vector<std::string> &out)
 {
     uint8_t *em = g_em[g_side][i].em;
@@ -1531,8 +1561,12 @@ void EmitterText(int i, std::vector<std::string> &out)
         out.push_back(F("e%d none", i));
         return;
     }
+    EmText(em, F("e%d effect %d", i, g_em[g_side][i].effect), out);
+}
+// An emitter's fields, states, visual and particles (`s` its heading).
+void EmText(uint8_t *em, std::string s, std::vector<std::string> &out)
+{
     auto name = [](const void *p) { return NameOf(reinterpret_cast<uint32_t>(p)); };
-    std::string s = F("e%d effect %d", i, g_em[g_side][i].effect);
     const uint8_t *states;
     int nStates;
     if (g_side) {
@@ -1575,10 +1609,16 @@ void EmitterText(int i, std::vector<std::string> &out)
     for (std::string &t : shown)
         out.push_back(t);
 }
+void QuadsText(std::vector<std::string> &out);
 void EmStateText(std::vector<std::string> &out)
 {
     for (int i = 0; i < EMITTERS; ++i)
         EmitterText(i, out);
+    QuadsText(out);
+}
+// The quads given in the step and the world frames' references.
+void QuadsText(std::vector<std::string> &out)
+{
     for (const S_Quads &q : g_quads[g_side]) {
         ++g_emQuads;
         const size_t n = size_t(q.count) * 4 * sizeof(I3D_particle_vertex);
@@ -1976,6 +2016,538 @@ void RunEmCase(const S_PxCase &c)
     FreeWorld(1);
 }
 
+// ======== part 3: the module ========
+constexpr uint32_t O_MD_START = 0x00443f30, O_MD_STOP = 0x00443fe0, O_MD_LOAD_DATA = 0x00444110,
+                   O_MD_RESTART = 0x00447730, O_MD_CREATE = 0x004451b0, O_MD_CREATE_AT = 0x00445150,
+                   O_MD_UPDATE = 0x004455b0, O_MD_DESTROY = 0x00445800, O_MD_TOGGLE = 0x004458b0,
+                   O_MD_FINISH = 0x004458d0, O_MD_STATICS = 0x00445d90, O_MD_SAVE = 0x004478f0,
+                   O_MD_LOAD = 0x00447c20;
+using T_MdBool = void(OT *)(void *, uint32_t);
+using T_MdCreate = int(OT *)(void *, int, const S_matrix *, void *, uint32_t, uint32_t);
+using T_MdCreateAt = int(OT *)(void *, int, const S_vector *, const S_vector *, void *, uint32_t, uint32_t);
+using T_MdToggle = void(OT *)(void *, int, int);
+using T_MdChunk = uint32_t(OT *)(void *, C_chunk *);
+
+int g_mdCases, g_mdOps, g_mdCreates, g_mdUpdates, g_mdSaves, g_mdLoads, g_mdStatics, g_mdMostActive, g_mdMostStatic,
+    g_mdMostPooled, g_mdHandled;
+std::map<uint8_t *, int> g_mdLabels[2];                 // (the emitters' names by address: first seen, first named)
+
+// The module's lists: the original's MSVC6 vectors of 16-byte entries, the port's.
+struct S_MdEntry {
+    uint8_t *em;
+    int handle, effect, transient;
+};
+std::vector<S_MdEntry> OrigEntries(uint32_t off)
+{
+    std::vector<S_MdEntry> v;
+    uint8_t *b = At<uint8_t *>(g_origPx, off), *e = At<uint8_t *>(g_origPx, off + 4);
+    for (uint8_t *p = b; b && p != e; p += 16)
+        v.push_back({At<uint8_t *>(p, 0), At<int>(p, 4), At<int>(p, 8), int(At<uint8_t>(p, 12))});
+    return v;
+}
+std::vector<S_MdEntry> PortEntries(const std::vector<S_ActiveEmitter> &list)
+{
+    std::vector<S_MdEntry> v;
+    for (const S_ActiveEmitter &a : list)
+        v.push_back({reinterpret_cast<uint8_t *>(a.emitter), a.handle, a.effect, int(a.transient)});
+    return v;
+}
+std::vector<S_MdEntry> Active() { return g_side ? OrigEntries(0x1014) : PortEntries(g_portPx->m_active); }
+std::vector<S_MdEntry> Statics() { return g_side ? OrigEntries(0x1034) : PortEntries(g_portPx->m_static); }
+std::vector<uint8_t *> Pooled(int effect)
+{
+    if (g_side)
+        return OrigPtrs(g_origPx, 0x10 + 16 * uint32_t(effect));
+    std::vector<uint8_t *> v;
+    for (C_ParticleEmitter *e : g_portPx->m_freeEmitters[size_t(effect)])
+        v.push_back(reinterpret_cast<uint8_t *>(e));
+    return v;
+}
+int &LastHandle() { return g_side ? At<int>(g_origPx, 0x1040) : g_portPx->m_lastHandle; }
+std::string Label(uint8_t *em)
+{
+    std::map<uint8_t *, int> &m = g_mdLabels[g_side];
+    auto it = m.find(em);
+    if (it == m.end())
+        it = m.emplace(em, int(m.size())).first;
+    return F("m%d", it->second);
+}
+
+// The module's functions on the current side.
+void MdBool(uint32_t address, void (C_ParticlesModule::*fn)(bool), bool v)
+{
+    if (g_side)
+        OriginalAt<T_MdBool>(address)(g_origPx, v);
+    else
+        (g_portPx->*fn)(v);
+}
+void MdHandle(uint32_t address, void (C_ParticlesModule::*fn)(int), int v)
+{
+    if (g_side)
+        OriginalAt<T_Tick>(address)(g_origPx, v);
+    else
+        (g_portPx->*fn)(v);
+}
+// (The original's LoadGame leaves an entry's `transient` as its stack had it (0x00447c20: the word after the
+// effect read); the stack under the call cleared first: false, as the port.)
+__attribute__((noinline)) void ClearStack()
+{
+    volatile uint8_t bytes[0x4000];
+    for (size_t i = 0; i < sizeof bytes; ++i)
+        bytes[i] = 0;
+}
+// (The port sorts the effects loaded by their handles, FindActive's order: the original keeps the saved order, last to
+// first, so that Destroy, Finish and ToggleEmission miss most of them; its list sorted alike after the load.)
+void SortOrigActive()
+{
+    struct S_Raw {
+        uint8_t b[16];
+    };
+    S_Raw *b = At<S_Raw *>(g_origPx, 0x1014), *e = At<S_Raw *>(g_origPx, 0x1018);
+    if (b)
+        std::stable_sort(b, e, [](const S_Raw &x, const S_Raw &y) { return At<int>(x.b, 4) < At<int>(y.b, 4); });
+}
+void SetPaused(bool paused)
+{
+    g_origGame[0x64] = paused;
+    reinterpret_cast<C_game *>(g_portGameBuf)->m_paused = paused;
+}
+
+void ModuleText(std::vector<std::string> &out)
+{
+    const auto name = [](const void *p) { return NameOf(reinterpret_cast<uint32_t>(p)); };
+    if (g_side)
+        out.push_back(" module scene " + name(At<void *>(g_origPx, 0x100C)) +
+                      F(" last %d started %d effects %d", At<int>(g_origPx, 0x1040), int(At<uint8_t>(g_origPx, 0x1044)),
+                        int(Effects().size())));
+    else
+        out.push_back(" module scene " + name(g_portPx->m_scene) +
+                      F(" last %d started %d effects %d", g_portPx->m_lastHandle, int(g_portPx->m_started),
+                        int(Effects().size())));
+    const std::vector<S_MdEntry> active = Active(), statics = Statics();
+    g_mdMostActive = std::max(g_mdMostActive, int(active.size()));
+    g_mdMostStatic = std::max(g_mdMostStatic, int(statics.size()));
+    for (const S_MdEntry &e : active)
+        EmText(e.em, F(" active %s handle %d effect %d transient %d", Label(e.em).c_str(), e.handle, e.effect,
+                       e.transient), out);
+    // (Not a static's `transient`: the original's AddStaticEmitter leaves it as its stack had it; never read.)
+    for (const S_MdEntry &e : statics)
+        EmText(e.em, F(" static %s handle %d effect %d", Label(e.em).c_str(), e.handle, e.effect), out);
+    int pooled = 0;
+    for (int f = 0; f < C_ParticlesModule::MAX_POOLED_EFFECTS; ++f) {
+        const std::vector<uint8_t *> pool = Pooled(f);
+        if (pool.empty())
+            continue;
+        pooled += int(pool.size());
+        std::string s = F(" pool %d:", f);
+        for (uint8_t *p : pool)
+            s += " " + Label(p);
+        out.push_back(s);
+        for (uint8_t *p : pool)
+            EmText(p, "  pooled " + Label(p), out);
+    }
+    g_mdMostPooled = std::max(g_mdMostPooled, pooled);
+    QuadsText(out);
+}
+
+// missions\<mission>\effects.bin: versions 1 (0x65) and 2 (0xC9), others; records (1000) with a matrix (now and then
+// cut short: the record's effect read from it, the matrix the last record's), an effect (now and then out of range)
+// and a parent's name (a frame of the world's, or none such; its chunk's id not read); a record of another id.
+// (Not given: names without their terminator (the original's buffer keeps the last name's bytes past them), records
+// cut short inside the matrix past its first word or bytes past a record's end (read as a name's chunk: the same), a
+// header cut short inside the list (the stale id read on).)
+std::string MadeStatics(uint32_t seed)
+{
+    S_Rng r(seed);
+    if (r.P(0.03))
+        return std::string();
+    S_Writer w;
+    const int v = r.I(0, 19);
+    w.Begin(v < 9 ? 0x65 : v < 18 ? 0xC9 : uint16_t(r.P(0.5) ? 1000 : r.I(0, 300)));
+    const int effects = int(Effects().size());
+    for (int n = r.P(0.1) ? 0 : r.I(1, 6); n > 0; --n) {
+        w.Begin(r.P(0.97) ? 1000 : uint16_t(r.I(0, 999)));
+        std::string unused;
+        const S_matrix m = EmitterMatrix(r, unused);
+        const int cut = r.I(0, 19);
+        if (cut == 0) {
+            // (0 or 4 bytes: more are read as a name's chunk, the original's name buffer then its last name's.)
+            w.out.append(reinterpret_cast<const char *>(&m), r.P(0.5) ? 0 : 4);
+        } else {
+            w.Put(m);
+            if (cut > 1) {
+                w.Put(r.P(0.9) && effects ? r.I(0, effects - 1) : r.P(0.5) ? -1 : effects + r.I(0, 3));
+                if (r.P(0.6))
+                    w.Text(r.P(0.9) ? 0x3E9 : uint16_t(r.I(0, 2000)),
+                           r.P(0.75) ? W().frames[size_t(r.I(0, g_worldFrames - 1))].name : std::string("no such frame"));
+            }
+        }
+        w.End();
+    }
+    w.End();
+    return w.out;
+}
+void SetStatics(uint32_t seed, std::string &s)
+{
+    const std::string key = Lower(std::string("missions\\") + MISSION + "\\effects.bin");
+    if (seed % 41 == 0) {
+        g_overrides.erase(key);
+        s += " (no effects.bin)";
+        return;
+    }
+    const std::string bytes = MadeStatics(seed);
+    g_overrides[key] = bytes;
+    s += F(" effects.bin %u bytes hash %08x", unsigned(bytes.size()), Hash(bytes.data(), bytes.size()));
+}
+
+// Before an update: the scene's frame stamped, each emitter's visual drawn in the last one, the one before or never.
+void MdStamps(S_Rng &r)
+{
+    int &sceneStamp = At<int>(W().scene, 0x11C);
+    ++sceneStamp;
+    for (const std::vector<S_MdEntry> &list : {Active(), Statics()})
+        for (const S_MdEntry &e : list) {
+            int &stamp = At<int>(EmVisual(e.em), 0x11C);
+            const int seen = r.I(0, 9);
+            stamp = seen < 7 ? sceneStamp : seen < 9 ? sceneStamp - 1 : -1;
+        }
+}
+int PickHandle(S_Rng &r)
+{
+    const std::vector<S_MdEntry> active = Active();
+    if (!active.empty() && r.P(0.8))
+        return active[size_t(r.I(0, int(active.size()) - 1))].handle;
+    return r.I(-2, LastHandle() + 3);
+}
+
+enum {
+    MD_LOAD, MD_CREATE, MD_UPDATE, MD_DESTROY, MD_FINISH, MD_TOGGLE, MD_SAVE, MD_STATICS, MD_RESTART, MD_STOP,
+    MD_START, MD_DATA, MD_MOVE, MD_CAMERA, MD_END, MD_COUNT
+};
+const char *const MD_NAMES[] = {"Load", "Create", "Update", "Destroy", "Finish", "Toggle", "Save", "Statics",
+                                "Restart", "Stop", "Start", "MissionData", "Move", "Camera", "End"};
+
+S_PxCase RandomMdCase()
+{
+    S_PxCase c;
+    S_Rng r(U32());
+    if (!g_gameFiles.empty() && r.P(0.3))
+        c.gameFile = r.I(0, int(g_gameFiles.size()) - 1);
+    if (r.P(0.05))                                      // (an update before the scene is known)
+        c.ops.push_back({MD_UPDATE, r.Next(), 0, 0, 0, 0});
+    c.ops.push_back({MD_LOAD, r.Next(), r.Next(), r.Next(), r.Next(), r.Next()});
+    for (int n = r.I(4, 40); n > 0; --n) {
+        S_PxOp op;
+        const int k = r.I(0, 99);
+        op.kind = k < 16 ? MD_CREATE : k < 48 ? MD_UPDATE : k < 54 ? MD_DESTROY : k < 60 ? MD_FINISH : k < 64 ? MD_TOGGLE
+                  : k < 73 ? MD_SAVE : k < 78 ? MD_STATICS : k < 82 ? MD_RESTART : k < 87 ? MD_STOP : k < 91 ? MD_START
+                  : k < 93 ? MD_DATA : k < 97 ? MD_MOVE : MD_CAMERA;
+        op.a = r.Next();
+        op.b = r.Next();
+        op.c = r.Next();
+        op.d = r.Next();
+        op.e = r.Next();
+        c.ops.push_back(op);
+    }
+    c.ops.push_back({MD_END, 0, 0, 0, 0, 0});
+    return c;
+}
+
+std::string RunMdOp(const S_PxCase &c, const S_PxOp &op)
+{
+    std::string s = MD_NAMES[op.kind];
+    S_Rng r(op.a);
+    switch (op.kind) {
+    case MD_LOAD: {
+        // tables\effects.def (made: every kind with frames; or the game's), the statics' file, the scene, the start.
+        const bool game = c.gameFile >= 0 && op.c % 5 != 0;
+        g_emitterFiles = g_moduleFiles = true;
+        const std::string bytes = game ? g_gameFiles[size_t(c.gameFile)].bytes : MadeFile(op.b);
+        g_emitterFiles = g_moduleFiles = false;
+        g_overrides[Lower("tables\\effects.def")] = bytes;
+        s += F(" %u bytes hash %08x", unsigned(bytes.size()), Hash(bytes.data(), bytes.size()));
+        SetStatics(op.d, s);
+        MdBool(O_MD_LOAD_DATA, &C_ParticlesModule::LoadMissionData, false);
+        MdBool(O_MD_START, &C_ParticlesModule::StartMission, r.P(0.5));
+        return s + F(": %d effects", int(Effects().size()));
+    }
+    case MD_CREATE: {
+        // (Now and then several at once.)
+        for (int count = r.P(0.6) ? 1 : r.I(2, 6); count > 0; --count) {
+            ++g_mdCreates;
+            const int effects = int(Effects().size());
+            const int effect = effects && r.P(0.92) ? r.I(0, effects - 1) : r.P(0.5) ? -1 : effects + r.I(0, 2);
+            s += F(" effect %d", effect);
+            uint8_t *parent = PickParent(r, s);
+            const bool face = r.P(0.6), transient = r.P(0.3);
+            int handle;
+            if (r.P(0.3)) {
+                // CreateAt: a position and a direction.
+                const S_vector pos(r.Q(-400, 400, 0.25f), r.Q(-40, 40, 0.25f), r.Q(-400, 400, 0.25f));
+                S_vector dir(r.Q(-8, 8, 0.125f), r.Q(-8, 8, 0.125f), r.Q(-8, 8, 0.125f));
+                if (r.P(0.9) && dir.x == 0.0f && dir.y == 0.0f && dir.z == 0.0f)
+                    dir.z = 1.0f;
+                s += " at " + WordsText(&pos, 3) + " dir " + WordsText(&dir, 3);
+                s += F(" face %d transient %d", int(face), int(transient));
+                if (g_side)
+                    handle = OriginalAt<T_MdCreateAt>(O_MD_CREATE_AT)(g_origPx, effect, &pos, &dir, parent, face, transient);
+                else
+                    handle = g_portPx->CreateAt(effect, pos, dir, reinterpret_cast<I3D_frame *>(parent), face, transient);
+            } else {
+                const S_matrix m = EmitterMatrix(r, s);
+                s += F(" face %d transient %d", int(face), int(transient));
+                if (g_side)
+                    handle = OriginalAt<T_MdCreate>(O_MD_CREATE)(g_origPx, effect, &m, parent, face, transient);
+                else
+                    handle = g_portPx->Create(effect, m, reinterpret_cast<I3D_frame *>(parent), face, transient);
+            }
+            s += F(": %d;", handle);
+        }
+        return s;
+    }
+    case MD_UPDATE: {
+        const bool paused = r.P(0.2);
+        SetPaused(paused);
+        s += F(" paused %d", int(paused));
+        for (int n = r.P(0.6) ? 1 : r.I(2, 12); n > 0; --n) {
+            ++g_mdUpdates;
+            MdStamps(r);
+            const int time = EmStepTime(r);
+            s += F(" %d", time);
+            MdHandle(O_MD_UPDATE, &C_ParticlesModule::Update, time);
+            if (r.P(0.2)) {
+                I3D_frame *f = AsFrame(W().frames[size_t(r.I(0, g_worldFrames - 1))].bytes);
+                f->m_localMatrix.m[3][r.I(0, 2)] += r.Q(-40, 40, 0.25f);
+                InvalidateWorld();
+                s += " moved";
+            }
+        }
+        SetPaused(false);
+        return s;
+    }
+    case MD_DESTROY:
+    case MD_FINISH:
+    case MD_TOGGLE: {
+        ++g_mdHandled;
+        const int handle = PickHandle(r);
+        s += F(" %d", handle);
+        if (op.kind == MD_DESTROY)
+            MdHandle(O_MD_DESTROY, &C_ParticlesModule::Destroy, handle);
+        else if (op.kind == MD_FINISH)
+            MdHandle(O_MD_FINISH, &C_ParticlesModule::Finish, handle);
+        else if (g_side)
+            OriginalAt<T_MdToggle>(O_MD_TOGGLE)(g_origPx, handle, 0);
+        else
+            g_portPx->ToggleEmission(handle, 0);
+        return s;
+    }
+    case MD_SAVE: {
+        ++g_mdSaves;
+        C_chunk save;
+        save.Open("md_save.sav", true);
+        save.Begin(0x5000);
+        const uint32_t saved = g_side ? OriginalAt<T_MdChunk>(O_MD_SAVE)(g_origPx, &save) & 0xFF
+                                      : uint32_t(g_portPx->SaveGame(save));
+        save.Ascend();
+        save.Begin(0x3000);
+        save.Write(int(7));
+        save.Ascend();
+        save.Close();
+        std::string bytes;
+        FileText("md_save.sav", bytes);
+        s += F(": %u, %u bytes hash %08x ", saved, unsigned(bytes.size()), Hash(bytes.data(), bytes.size())) +
+             HexText(bytes.substr(0, g_emFull ? bytes.size() : 0x100));
+        if (op.c % 4 == 0)
+            return s;
+        // Loaded back after the mission's restart, or after a stop and a start (the last handle then -1), now and then
+        // without the last handle's record.
+        ++g_mdLoads;
+        if (op.e % 2) {
+            MdBool(O_MD_RESTART, &C_ParticlesModule::RestartMission, false);
+        } else {
+            s += " (stopped, started)";
+            MdBool(O_MD_STOP, &C_ParticlesModule::StopMission, false);
+            MdBool(O_MD_START, &C_ParticlesModule::StartMission, false);
+        }
+        const char *file = "md_save.sav";
+        uint32_t size = 0;
+        if (op.d % 4 == 0 && bytes.size() >= 16 && (std::memcpy(&size, &bytes[2], 4), size >= 16 && size <= bytes.size())) {
+            S_Writer w;
+            w.Begin(0x5000);
+            w.out += bytes.substr(16, size - 16);
+            w.End();
+            w.out += bytes.substr(size);
+            g_overrides[Lower("md_made.sav")] = w.out;
+            file = "md_made.sav";
+            s += " (no last handle)";
+        }
+        C_chunk chunk;
+        chunk.Open(file, false);
+        uint16_t id = 0;
+        chunk.Descend(id);
+        uint32_t loaded;
+        if (g_side) {
+            ClearStack();
+            loaded = OriginalAt<T_MdChunk>(O_MD_LOAD)(g_origPx, &chunk) & 0xFF;
+            SortOrigActive();
+        } else {
+            loaded = g_portPx->LoadGame(chunk);
+        }
+        const int depth = chunk.m_depth;
+        chunk.Ascend();
+        uint16_t after = 0;
+        chunk.Descend(after);
+        chunk.Close();
+        return s + F(" loaded %u depth %d next %04x", loaded, depth, after);
+    }
+    case MD_STATICS:
+        ++g_mdStatics;
+        SetStatics(op.b, s);
+        if (g_side)
+            OriginalAt<T_This>(O_MD_STATICS)(g_origPx);
+        else
+            g_portPx->LoadStaticEmitters();
+        return s;
+    case MD_RESTART: {
+        const bool server = r.P(0.7);
+        if (server && r.P(0.5))
+            SetStatics(op.b, s);
+        s += F(" server %d", int(server));
+        if (server)
+            ++g_mdStatics;
+        MdBool(O_MD_RESTART, &C_ParticlesModule::RestartMission, server);
+        return s;
+    }
+    case MD_STOP:
+        MdBool(O_MD_STOP, &C_ParticlesModule::StopMission, r.P(0.5));
+        // (Now and then the next mission's static emitters loaded before its start, as C_game::LoadMission does: the
+        // effects loaded again, the mission not started; effects created then keep their handles over the start.)
+        if (r.P(0.5)) {
+            ++g_mdStatics;
+            SetStatics(op.b, s);
+            s += " statics";
+            if (g_side)
+                OriginalAt<T_This>(O_MD_STATICS)(g_origPx);
+            else
+                g_portPx->LoadStaticEmitters();
+        }
+        return s;
+    case MD_START:
+        MdBool(O_MD_START, &C_ParticlesModule::StartMission, r.P(0.5));
+        return s;
+    case MD_DATA:
+        MdBool(O_MD_LOAD_DATA, &C_ParticlesModule::LoadMissionData, false);
+        return s;
+    case MD_MOVE: {
+        const int f = r.I(0, g_worldFrames - 1);
+        I3D_frame *frame = AsFrame(W().frames[size_t(f)].bytes);
+        const int axis = r.I(0, 2);
+        const float by = r.Q(-80, 80, 0.25f);
+        frame->m_localMatrix.m[3][axis] += by;
+        InvalidateWorld();
+        return s + F(" frame %d axis %d by ", f, axis) + WordsText(&by, 1);
+    }
+    case MD_CAMERA: {
+        I3D_frame *camera = AsFrame(At<uint8_t *>(W().scene, 0x15C));
+        camera->m_localMatrix = EmitterMatrix(r, s);
+        InvalidateWorld();
+        UpdateView();
+        return s;
+    }
+    case MD_END:
+    default:
+        // Everything deleted: the lists cleared, then the mission stopped (started or not).
+        MdBool(O_MD_RESTART, &C_ParticlesModule::RestartMission, false);
+        if (g_side)
+            At<uint8_t>(g_origPx, 0x1044) = 1;
+        else
+            g_portPx->m_started = true;
+        MdBool(O_MD_STOP, &C_ParticlesModule::StopMission, false);
+        return s;
+    }
+}
+
+void RunMdCase(const S_PxCase &c)
+{
+    g_caseStart = GetTickCount();
+    ++g_mdCases;
+    g_holdFrees = true;
+    g_holdAligned = true;
+    g_current = F("module case %d", g_mdCases);
+    g_pxCase = &c;
+    const uint32_t worldSeed = U32(), fakeBase = U32();
+    S_Result r;
+    for (int side = 1; side >= 0; --side) {
+        g_side = side;
+        FreeWorld(side);
+        BuildWorld(side, worldSeed);
+        g_worldFrames = int(W().frames.size());
+        g_case = "";
+        SetRole(GAME_ROLE_CLIENT);
+        SetPaused(false);
+        if (side) {
+            g_origPx = Block(0x1048);
+            Name(g_origPx, "particles");
+            At<int>(g_origPx, 0x1040) = -1;
+        } else {
+            g_portPx->m_lastHandle = -1;
+            g_portPx->m_started = false;
+            g_portPx->m_scene = nullptr;
+        }
+        ResetPx();
+        ClearPools();
+        UpdateView();
+        g_mdLabels[side].clear();
+        g_fakeBase = fakeBase;
+        g_fakeCount = 0;
+        g_log[side].clear();
+        g_quads[side].clear();
+        g_opened.clear();
+        std::vector<std::string> &out = side ? r.orig : r.port;
+        g_case = SIDE_NAMES[side];
+        for (const S_PxOp &op : c.ops) {
+            ++g_mdOps;
+            static const bool trace = std::getenv("HD2_PX_TRACE") != nullptr;
+            if (trace)
+                std::printf("trace %s op %s\n", SIDE_NAMES[side], MD_NAMES[op.kind]);
+            out.push_back(RunMdOp(c, op));
+            for (const std::string &s : g_opened)
+                out.push_back("  open " + Lower(s));
+            g_opened.clear();
+            for (const std::string &s : g_log[side])
+                out.push_back("  call " + s);
+            g_log[side].clear();
+            ModuleText(out);
+        }
+        g_case = "";
+        ResetPx();
+        g_log[side].clear();
+    }
+    g_pxCase = nullptr;
+    static const int only = std::getenv("HD2_PX_ONLY") ? std::atoi(std::getenv("HD2_PX_ONLY")) : 0;
+    if (g_pxShow && (!only || only == g_mdCases)) {
+        std::printf("%s\n", g_current.c_str());
+        for (const std::string &s : r.port)
+            std::printf("  %s\n", s.c_str());
+        if (g_pxShow == 2)
+            for (const std::string &s : r.orig)
+                std::printf("  orig: %s\n", s.c_str());
+    }
+    Compare(g_current, r);
+    ReleaseHeldFrees();
+    g_holdAligned = false;
+    for (void *p : g_heldAligned)
+        _aligned_free(p);
+    g_heldAligned.clear();
+    if (!g_overrun.empty()) {
+        ++failures;
+        std::printf("FAIL %s: the original wrote past a block\n", g_overrun.c_str());
+        g_overrun.clear();
+    }
+    FreeWorld(0);
+    FreeWorld(1);
+}
+
 }  // namespace H
 
 int main()
@@ -2010,6 +2582,20 @@ int main()
     CreateThread(nullptr, 0, Watchdog, nullptr, 0, nullptr);
     // Part 2 (HD2_PX_PART=2): the emitter.
     const char *part = std::getenv("HD2_PX_PART");
+    if (part && std::atoi(part) == 3) {
+        g_emFull = std::getenv("HD2_PX_FULL") != nullptr;
+        SetUpEmAnswers();
+        OriginalAt<T_Plain>(O_POOL_CTOR)();
+        std::memset(reinterpret_cast<void *>(O_SORT_KEYS), 0, 12);
+        for (int n = 0; n < cases; ++n)
+            RunMdCase(RandomMdCase());
+        std::printf("px_diff: module: %d cases, %d steps, %d creates, %d updates, %d handles used, %d saves (%d loaded), "
+                    "%d static loads, %d active at most, %d static, %d pooled, %d calls logged, %d skipped (overruns), "
+                    "%d checks, %d failures\n",
+                    g_mdCases, g_mdOps, g_mdCreates, g_mdUpdates, g_mdHandled, g_mdSaves, g_mdLoads, g_mdStatics,
+                    g_mdMostActive, g_mdMostStatic, g_mdMostPooled, g_calls[0], g_overruns, checks, failures);
+        return failures != 0;
+    }
     if (part && std::atoi(part) == 2) {
         g_emFull = std::getenv("HD2_PX_FULL") != nullptr;
         SetUpEmAnswers();

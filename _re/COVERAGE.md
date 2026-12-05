@@ -8611,3 +8611,46 @@ came from. From this part on the network code is compared with the original exec
   another order, an emission cycle ended where the original's interval wraps positive and goes on). Also as the
   original's x87 (no difference in the tests): the fade loaded exactly, a repeated cycle's interval from the int
   rate, the burst count (FIMUL, FIADD, __ftol), the quads' spin (FCOS and FSIN rounded once).
+
+## Particles part 3 (the module, `particles.cpp`, 2026-12-05)
+
+- **The build:** `script/build_px.bat` (`script/px_diff.cpp`, suite `particles`: its third run, `HD2_PX_PART=3`),
+  against the original's C_ParticlesModule (StartMission, StopMission, LoadMissionData, RestartMission, Create,
+  CreateAt, Update, Destroy, Finish, ToggleEmission, LoadStaticEmitters and both versions of its list, SaveGame,
+  LoadGame; 0x00443f30..0x00447c20) on a block of the test's, with part 2's engine (the visuals, textures, light,
+  quads and bounds answered and logged). The emitters' blocks are freed at the case's end, so they are named by
+  address.
+- **The cases:** a made tables\effects.def (every kind with frames; now and then 44 to 48 effects, as 44 and 45 tick
+  while paused) or the game's; a made missions\<mission>\effects.bin (versions 1 and 2, another, empty, missing;
+  records with a matrix, an effect in range or not and a parent's name, a frame of the world or none such; records
+  cut short before the effect, a record of another id); the scene set, the mission started; effects created (a
+  matrix, or a position and a direction; a parent or none; transient or not; out of range; several at once), updated
+  (paused or not; each visual drawn in the last frame, the one before or never; parents moved; before the scene is
+  known), destroyed, finished and toggled by handle (live ones mostly), saved and loaded back after a restart or a
+  stop and a start (now and then without the last handle's record), the static emitters loaded alone, by a server's
+  restart or between a stop and the next start, the mission stopped, started and restarted, the world and camera
+  moved; at the end the lists cleared and the mission stopped.
+  Compared after each step: the module's fields, every active, static and pooled emitter (part 2's dump: fields,
+  states, visual, particles), the quads, the world frames' references and every call.
+- **Not given (the original's weaknesses):** unknown chunks in a saved game (the original does not ascend from them)
+  or an effect out of range there (it indexes the effects directly; the port checks); records of effects.bin cut
+  short inside the matrix past its first word, bytes past a record's end, names without their terminator (read as
+  a name's chunk; the original's name buffer then holds its last name's bytes) or a header cut short inside the list
+  (the stale id read on). **Left out of the comparison:** a loaded effect's `transient` (the original's stack: the
+  stack under the call cleared, its value then the port's false) and a static's (the same in AddStaticEmitter; never
+  read). The original keeps loaded effects in their saved order (last to first), so that Destroy, Finish and
+  ToggleEmission miss most of them; the port sorts them by handle (its fix since the first port), and the test sorts
+  the original's list alike after each load.
+- **The tests:** 1,500 cases (about 72,000 steps, 23,000 creates, 72,000 updates, 5,900 saves of which 4,400
+  loaded back, 6,800 static loads; seeds 0, 1, 2, 4, 6, 8; 50 s a run). **Coverage:** 204 of the module's 208 lines
+  (not its destructor, at exit, nor the delete of an emitter of effect 256 or more: none such), 166 of 195 branch
+  outcomes (the rest: a free list's null entry, effects past 255, a loaded effect out of range, unknown chunks and a
+  failed Descend in a saved game or effects.def, the search's empty list (its loop never starts), the deletes' null
+  checks, library internals).
+  **Mutants:** 159 (`mutate_px3.py`), 12 not building; 133 of 147 killed. The 14 left: equivalent (effects past 255,
+  the search's upper bound, a handle equal to the middle one's, values never read or read over, a record's last byte),
+  tested by part 1 (the message for a missing effects.def).
+- **Port bugs fixed:** FindActive searched with std::lower_bound: handles repeat when the mission is started again
+  while effects are left (a stop, the static emitters' load reloading the effects, effects created, a start), and
+  the original's halving search finds another of them (Destroy or Finish hit another effect); now the original's
+  search. The sort after a load is stable (equal handles keep their saved order).

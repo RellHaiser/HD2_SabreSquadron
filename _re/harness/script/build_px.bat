@@ -1,7 +1,8 @@
 @echo off
-rem Particles parts 1 and 2: the effect definitions and the particle, then the emitter (game/particles.cpp) against the
-rem original executable's (px_diff.cpp, over cmd_diff.cpp's world and logger), MinGW; runs px_diff.exe twice, part 1
-rem then part 2 (HD2_PX_PART=2), each printing "px_diff: ... N checks, 0 failures".
+rem Particles parts 1 to 3: the effect definitions and the particle, the emitter, the module (game/particles.cpp)
+rem against the original executable's (px_diff.cpp, over cmd_diff.cpp's world and logger), MinGW; runs px_diff.exe
+rem three times, part 1, part 2 (HD2_PX_PART=2) and part 3 (HD2_PX_PART=3), each printing "px_diff: ... N checks,
+rem 0 failures".
 rem The game and the engine the particles reach are logged on both sides (px_calls.s and px_calls.inc, from
 rem gen_cmd_calls.py px: rerun it when the link reports an undefined reference). The intermediates go to %TEMP%.
 set PATH=C:\nim-2.2.6\dist\mingw32\bin;%PATH%
@@ -15,5 +16,9 @@ set HD2_PX_PART=1
 set PART1=%errorlevel%
 set HD2_PX_PART=2
 "%TEMP%\px_diff.exe"
+set PART2=%errorlevel%
+set HD2_PX_PART=3
+"%TEMP%\px_diff.exe"
 if errorlevel 1 exit /b 1
+if not "%PART2%"=="0" exit /b 1
 exit /b %PART1%
