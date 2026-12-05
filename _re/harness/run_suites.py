@@ -474,6 +474,8 @@ SUITES = [
       tree_copy="script/pl_diff.exe"),
     T("melee_tracker_route", "script/build_rt.bat", TMP + r"\rt_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/rt_diff.exe"),
+    T("vertex_anim", "script/build_va.bat", TMP + r"\va_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/va_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),

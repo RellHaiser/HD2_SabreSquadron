@@ -296,6 +296,7 @@ ORIG = {
     'S_HumanBody::RestoreCollision(bool)': ("0x005ac1b0", "thiscall", "v"),
     'S_HumanBody::GetSector() const': ("0x005ac4c0", "thiscall", "p"),
     'C_GameProfile::GetDetailSettings()': ("0x006b6a60", "thiscall", "p"),
+    'C_PlayerOptions::IsEnabled(int) const': ("0x006b3700", "thiscall", "b"),
     'C_HumanMovement::SetCameraUnderWater(bool)': ("0x00786b20", "fastcall", "v"),
     'C_HumanMovement::GetHeadWater(bool*, float*) const': ("0x00786510", "thiscall", "b"),
     'C_FirstPersonView::Show(bool)': ("0x00491fd0", "thiscall", "v"),
@@ -660,7 +661,8 @@ TESTS = {"cmd": ("build_cmd.bat", "cmd_diff", "the game command test's logged ca
          "pt": ("build_pt.bat", "pt_diff", "the path points test's logged calls"),
          "ew": ("build_ew.bat", "ew_diff", "the explosion wave test's logged calls"),
          "pl": ("build_pl.bat", "pl_diff", "the periodic links test's logged calls"),
-         "rt": ("build_rt.bat", "rt_diff", "the melee tracker route test's logged calls")}
+         "rt": ("build_rt.bat", "rt_diff", "the melee tracker route test's logged calls"),
+         "va": ("build_va.bat", "va_diff", "the vertex animation test's logged calls")}
 
 
 def main():

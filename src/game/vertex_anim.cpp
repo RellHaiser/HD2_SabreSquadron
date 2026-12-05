@@ -164,7 +164,8 @@ void S_VertexAnimPlayer::Update(int timeDelta)          // 0x00473960
     // Only a visual drawn in the last scene frame (or one never culled) is rewritten.
     if (visual->GetRenderStamp() != GetGame()->GetScene()->GetRenderStamp() && cull != 0)
         return;
-    Blend(frame, nextFrame, static_cast<float>(time) / static_cast<float>(frameTime));
+    // (FILD / FIDIV: the two ints divided exactly, rounded once; as floats, past 2^24 ms they would round first.)
+    Blend(frame, nextFrame, static_cast<float>(static_cast<double>(time) / frameTime));
 }
 
 // ---- the module ------------------------------------------------------------------------------
@@ -260,6 +261,8 @@ void C_VertexAnimModule::LoadPlayers()                  // 0x00474290
             dtaRead(file, &player->frameTime, 4) < 1 || dtaRead(file, &player->pingPong, 1) < 1 ||
             dtaRead(file, name, 0x14) < 1)
             break;
+        // (The original makes this C_str with its formatting constructor, the name as the format and no
+        // arguments: a '%' in it reads the stack. Taken as it is here.)
         player->animation = FindAnimation(C_str(name));
         if (version != 0 && dtaRead(file, &player->cull, 4) < 1)
             break;
@@ -315,8 +318,10 @@ void C_VertexAnimModule::Tick(int timeDelta)            // 0x00474740
         g_vertexAnimSortTime -= 300;
         I3D_camera *camera = GetGame()->GetScene()->GetActiveCamera();
         const S_vector eye = camera->GetWorldPos();
-        // (The original also takes the view direction's length, then drops it.)
-        const float scale = std::tan(camera->GetFOV() * 0.5f) / camera->GetAspectRatio();
+        // (The original also takes the view direction's length, then drops it. Its FPTAN leaves the tangent
+        // unrounded: only the division rounds to float.)
+        const auto scale = static_cast<float>(std::tan(static_cast<double>(camera->GetFOV() * 0.5f)) /
+                                              camera->GetAspectRatio());
         for (S_VertexAnimPlayer *player : m_players) {
             const S_vector d = player->visual->GetWorldPos() - eye;
             const float distance = LengthOf(d.z * d.z + d.y * d.y + d.x * d.x);

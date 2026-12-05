@@ -8336,3 +8336,47 @@ came from. From this part on the network code is compared with the original exec
 - **Port bugs found:** none.
 - **The original's weaknesses (not given):** WalkCorners going up from side 7 reads a fifth corner past the array (the
   port's Fix: corner 0); the route's corners and path ends leave the waypoint's w as the stack had it.
+
+## Vertex animation part 1 (the vertex animation module and its players, `vertex_anim.cpp`, 2026-12-04)
+
+- **The build:** `script/build_va.bat` (`script/va_diff.cpp`, suite `vertex_anim`), new: `cmd_diff.cpp`'s world,
+  fakes and logger, against the original's C_VertexAnimModule (0x00474a00..0x00474c90 and the player's Init, Reset
+  and Update, 0x00473790..0x00473960, called on its module at 0x0089b474, its vtable set: RestartMission calls
+  StartMission through it). The module's calls go through `va_calls.s` / `va_calls.inc` (`gen_cmd_calls.py va`; the
+  detail switch's C_PlayerOptions::IsEnabled added): the profile's switch answered from the case, the engine's (the
+  scene's FindFrame, the frames' GetVisualType, the meshes' GetLevel and GetVertices, UnlockVertices, RefreshLevels)
+  through the fake vtables, logged. rand and _aligned_malloc are the test's on both sides. The port's source is
+  included by the test (MUT_WRAPPER).
+- **The cases:** up to six visuals of the case's own (object visuals mostly; a mesh of four levels with vertex
+  buffers; the texture-LOD flag, the texture level, drawn in the scene's last frame or not; near the camera, far,
+  exactly where the size on screen is 0.02 or one float nearer, at the eye, a metre from it); a Vertanim.def
+  (animations of 1 to 7 frames and 0 to 3 levels, names of 20 characters and garbage after the NUL, special floats
+  among the vertices; cut short inside a record's header, at its counts, inside or at the last block; trailing bytes;
+  missing; or the game's own) and the mission's Vertanim.bin (version 0, 1 or other; players on the visuals, on
+  frames that are not object visuals (the rest of the record read as the next), on no frame, of animations not
+  loaded; cut anywhere, at field boundaries; missing; or the game's AFRICA1 one, the visuals named as its frames).
+  Then one sequence on both sides: Init, LoadMissionData, StartMission (rand), Tick and Update (the 300 ms sorting;
+  the sort time near 0, past 300, near 2^32), Stop / Restart / FreeMissionData, Done, players added (Init; no
+  animation now and then; kept out of the list, never initialised), removed (destroyed or not; not in the list),
+  reset, their fields set (loop, stopped, cull, the level, times up to 2^31, frames a play can reach), the role and
+  the detail switch flipped, the scene's stamp changed, a visual or the camera moved. Compared after each step: the
+  module's fields, the animations (names, counts, the data's hash), the players, the sort time, the files opened,
+  every call and every mesh level's vertices (their bits).
+- **Not compared:** a NaN's payload in a blended vertex (of two NaN terms the x87 keeps the larger payload, SSE the
+  first operand).
+- **The tests:** 1,500 cases (about 74,000 steps, 2,200 to 2,700 blends; seeds 0, 1, 2, 4, 6, 8; 0 and 1 are the
+  same run, the seed's low bit is set). **Coverage:** 223 of 224 lines of `vertex_anim.cpp` (the module's destructor:
+  the global's), 223 of 245 branch outcomes (the rest: deletes' null tests and new[]'s size checks; a cut inside the
+  frames, where the original's destructor frees blocks never made; a listed player without a visual, which the
+  original's Tick reads through; a whole animation without counts; compiler-made edges).
+  **Mutants:** 229 mutants (`mutate_va1.py`, the header's start values among them), 19 not building; 173 of the 210
+  building killed, the 37 left classified there.
+- **Port bugs fixed:** Tick's scale took the tangent as a float (`std::tan(float)`) and rounded twice; the original's
+  FPTAN leaves it unrounded, only the division rounds (a visual exactly at the 0.02 size was near in the port, far in
+  the original). Update's blend weight divided the times as floats (rounded past 2^24 ms); the original's FILD /
+  FIDIV divides the ints exactly.
+- **The original's weaknesses (not given):** a Vertanim.def cut inside the frames has the destructor free blocks
+  never made (the port's Fix: the arrays zeroed, the frames after the cut skipped); the animation's name in
+  Vertanim.bin is the format of C_fstr's formatting constructor (vsnprintf with no arguments: a '%' reads the stack;
+  the port takes the name as it is; the test's files have none); an animation of one frame (lastFrame 0) started at
+  a random frame divides by 0, and blended reads past its frames.
