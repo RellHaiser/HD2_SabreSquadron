@@ -8577,3 +8577,37 @@ came from. From this part on the network code is compared with the original exec
   z, y, x: the direction a bit off); a particle's lifetime: the original loads the duration and its variance exactly
   (FILD, FIADD) and rounds each result once (the port rounded the ints to float first; with __ftol now). The
   particle's color moved to +0x80 as in the original (`alignas(16)`: the layout had differed from its comments).
+
+## Particles part 2 (the emitter, `particles.cpp`, 2026-12-05)
+
+- **The build:** `script/build_px.bat` (`script/px_diff.cpp`, suite `particles`, its second run: HD2_PX_PART=2),
+  against the original's emitter (0x00440530..0x00443210: the constructors, Init, Restart, Stop, Tick, Draw, Finish,
+  Save, Load, the destructor; through them Emit, EmitBursts, EmitContinuous, RemoveDead, TickParticles, Sort,
+  BuildQuads), with its particle pool (built by 0x00440450) and sort keys. The engine is the test's: the visual a
+  frame of the world (CreateVisual), the texture (LoadTexture, one in 8 fails), the light (GetLightIntensity), the
+  quads (LockQuads, room for them; now and then none), the bounds (SetBoundVolume, logged by value), the camera's
+  view the inverse of its world matrix.
+- **The cases:** a made tables\effects.def (every kind with frames; one case in 10 dense: kinds of 400 to 1,000
+  particles a second, short steps only) or the game's; up to 4 emitters started (a parent from the world or none; a
+  matrix: identity, turned, moved, scaled; quads facing the camera or the emitter's z), restarted (stopped first or
+  not), ticked or drawn (one or all, short and long steps; the visual drawn in the last frame, the one before or
+  never; parents moved between ticks), stopped, finished, emission toggled, hidden, saved and loaded back into a new
+  emitter (its own records, or with a parent the scene lacks and particles of a kind out of range added), destroyed;
+  world frames and the camera moved. Compared after each step: every emitter's fields, emission states and particles
+  (their bytes), its visual's stamp, world matrix, flags and references, the quads' vertices, the world frames'
+  references and every call.
+- **Not given (the original's weaknesses):** negative burst counts (the original counts down to 0 through the whole
+  int range); the center of an empty bound (negative sizes: the original passes it as its stack had it). Not tested:
+  BuildQuadsCameraAligned (never called).
+- **The tests:** 1,500 cases (about 72,000 steps, 7,300 emitters started, 80,000 ticks, 41,000 quad lists, 3,000
+  saves; seeds 0, 1, 2, 4, 6, 8; 40 s a run). **Coverage:** all 347 lines of the part's live functions, 186 of 194
+  branch outcomes (the rest: a repeated cycle of rate 0, a parent without a name, Free of no particle, Descend
+  failing inside a record, a static's guard and library internals).
+  **Mutants:** 288 (`mutate_px2.py`), 22 not building; 248 of 266 killed. The 18 left: equivalent (compile-time
+  sizes, a spin of 1e-8 exactly, a row set afterwards, the pool's destructor and growth size, values read over or
+  never read, a matrix already current, a reserve).
+- **Port bugs fixed:** the bound's radius summed z, y, x as the original (the port x, y, z); far particles' sort
+  keys and a faded rate's emission interval through __ftol (the port's casts gave INT_MIN: far particles drawn in
+  another order, an emission cycle ended where the original's interval wraps positive and goes on). Also as the
+  original's x87 (no difference in the tests): the fade loaded exactly, a repeated cycle's interval from the int
+  rate, the burst count (FIMUL, FIADD, __ftol), the quads' spin (FCOS and FSIN rounded once).

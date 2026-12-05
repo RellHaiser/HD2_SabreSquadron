@@ -482,8 +482,9 @@ SUITES = [
       tree_copy="script/vo_diff.exe"),
     T("decorators", "script/build_dc.bat", TMP + r"\dc_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/dc_diff.exe"),
+    # (Parts 1 and 2: the particle, then the emitter; two summaries.)
     T("particles", "script/build_px.bat", TMP + r"\px_diff.exe", needs=("mingw", "original_exe"),
-      tree_copy="script/px_diff.exe"),
+      tree_copy="script/px_diff.exe", runs=2),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),

@@ -17,6 +17,20 @@
 // effects (every field of the effects, kinds and phases, the frames) after a load or a free, and every call (the
 // files opened, RandFloat, dbgPrintf).
 //
+// Part 2 (HD2_PX_PART=2): the emitter (C_ParticleEmitter, 0x00440530..0x00443210, with the particle pool and the sort
+// keys of the original's, the pool built by its constructor 0x00440450). Each case loads a made effects.def (every
+// kind with frames) or the game's, then runs up to 4 emitters on both sides: started (with or without a parent: a
+// frame of the world; a matrix; quads facing the camera or not), restarted (stopped first or not), ticked or drawn
+// (one or all, short and long steps; the visual drawn in the last frame, the one before or never; parents moved
+// between ticks), stopped, finished, emission toggled, hidden, saved and loaded back into a new emitter (its own
+// records, or with a parent the scene lacks and particles of a kind out of range added), destroyed; world frames and
+// the camera moved. The engine is the test's: the visual a frame (CreateVisual), the texture (LoadTexture, one in 8
+// fails), the light (GetLightIntensity), the quads (LockQuads: room for them, one in 32 none), the bounds
+// (SetBoundVolume, logged by value). Compared after each step: every emitter's fields, states and particles (their
+// bytes, hashed past the first 3), its visual's stamp, matrix, flags and references, the quads' vertices (hashed;
+// the first 2 shown), the world frames' references and every call. HD2_PX_FULL: every particle, quad and saved byte
+// shown, and the states after each tick.
+//
 // MinGW; build_px.bat; runs px_diff.exe ("px_diff: N checks, 0 failures"). Env: HD2_PX_CASES (default 1,500;
 // HD2_PX_QUICK: 300), HD2_PX_SEED, HD2_PX_SHOW (1: the port's lines; 2: both), HD2_PX_ONLY (the case shown),
 // HD2_PX_TRACE (each step named as it starts), HD2_PX_GAME (the game's TABLES folder; default
@@ -73,6 +87,15 @@ extern "C" void dbgPrintf(const char *format, ...)
 void *operator new(size_t n) { return std::calloc(n ? n : 1, 1); }
 void operator delete(void *p) noexcept { std::free(p); }
 void operator delete(void *p, size_t) noexcept { std::free(p); }
+// (Cleared like the original's aligned blocks: the pools' particles past the first 1,024 alike, padding included.)
+void *operator new(size_t n, std::align_val_t a)
+{
+    void *p = _aligned_malloc(n ? n : 1, size_t(a));
+    std::memset(p, 0, n ? n : 1);
+    return p;
+}
+void operator delete(void *p, std::align_val_t) noexcept { _aligned_free(p); }
+void operator delete(void *p, size_t, std::align_val_t) noexcept { _aligned_free(p); }
 static C_ActorCreator *g_creatorTable[ACTOR_TYPE_COUNT];
 C_ActorCreator **g_actorCreators = g_creatorTable;
 void C_Actor::Init() {}
@@ -417,6 +440,8 @@ struct S_Writer {
 };
 const uint16_t UNKNOWN_IDS[] = {0, 1, 2, 99, 101, 0x6A, 199, 0xCD, 299, 0x12F, 1000, 0x3F2, 0x3F3, 0xFFFF};
 const char *const TEXTURES[] = {"smoke.tga", "fire+.bmp", "", "spark", "SMOKE.TGA", "dust01.tga"};
+bool g_emitterFiles;                                    // (part 2's files: every kind with frames)
+bool g_emitterDense;                                    // (part 2's dense cases: kinds of 400 to 1,000 a second)
 
 // A float of the file: small steps mostly, now and then another kind.
 float FileFloat(S_Rng &r, int reach, float step)
@@ -525,7 +550,8 @@ void MakeKind(S_Writer &w, S_Rng &r)
                 const size_t start = w.out.size();
                 w.Put(r.I(0, 6));
                 w.Put(r.I(0, 6));
-                w.Put(r.P(0.3) ? 0 : r.I(1, 60));
+                // (An emitter's file: now and then a dense kind, 1 or 2 ms between particles, the emitters' 500 reached.)
+                w.Put(g_emitterDense && r.P(0.3) ? r.I(400, 1000) : r.P(0.3) ? 0 : r.I(1, 60));
                 w.Put(int(r.Next() % 100));
                 w.Put(FileTime(r, 3000));
                 w.Put(r.I(0, 30));
@@ -551,14 +577,15 @@ void MakeKind(S_Writer &w, S_Rng &r)
                 w.Text(0xC9, r.P(0.2) ? std::string() : F("kind%d", r.I(0, 99)));
             break;
         case 2:
-            if (r.P(0.85)) {
-                // (The loop frame inside the frames: the original reads past them otherwise.)
-                const int count = r.P(0.1) ? 0 : r.I(1, 8);
-                const int written = r.P(0.1) ? count + r.I(1, 2) : count;
+            if (g_emitterFiles || r.P(0.85)) {
+                // (The loop frame inside the frames: the original reads past them otherwise. An emitter's file always
+                // has frames: the quads read the particle's frame of them.)
+                const int count = g_emitterFiles ? r.I(1, 8) : r.P(0.1) ? 0 : r.I(1, 8);
+                const int written = !g_emitterFiles && r.P(0.1) ? count + r.I(1, 2) : count;
                 w.Begin(0xCA);
                 w.Put(count ? r.I(0, count - 1) : 0);
                 w.Put(r.P(0.1) ? r.I(-5, 0) : r.I(1, 400));
-                w.Put(r.P(0.05) ? -r.I(1, 3) : count);
+                w.Put(!g_emitterFiles && r.P(0.05) ? -r.I(1, 3) : count);
                 for (int i = 0; i < written; ++i) {
                     w.Put(r.Q(0, 16, 0.0625f));
                     w.Put(r.Q(0, 16, 0.0625f));
@@ -1286,6 +1313,669 @@ void SetUpPx()
     LoadGameFiles();
 }
 
+// ======== part 2: the emitter ========
+constexpr uint32_t O_EM_CTOR = 0x00440530, O_EM_CTOR_LOAD = 0x004405e0, O_EM_DTOR = 0x004406a0,
+                   O_EM_INIT = 0x00440800, O_EM_RESTART = 0x00440b20, O_EM_STOP = 0x00440d80,
+                   O_EM_TICK = 0x004427a0, O_EM_DRAW = 0x00442860, O_EM_FINISH = 0x00443210,
+                   O_EM_SAVE = 0x004428e0, O_EM_LOAD = 0x00442c80, O_POOL_CTOR = 0x00440450, O_POOL = 0x008999d4,
+                   O_SORT_KEYS = 0x008999ec;
+using T_EmCtorLoad = void(OT *)(void *, void *, void *);
+using T_EmInit = void(OT *)(void *, void *, void *, const S_matrix *, void *, uint32_t);
+using T_EmRestart = void(OT *)(void *, void *, void *, const S_matrix *, uint32_t);
+using T_EmTick = uint32_t(OT *)(void *, int);
+using T_Plain = void(__cdecl *)();
+
+constexpr int EMITTERS = 4;
+struct S_EmSlot {
+    uint8_t *em = nullptr;
+    int effect = -1;
+};
+S_EmSlot g_em[2][EMITTERS];
+int g_worldFrames;                                      // (the world's frames: the parents)
+struct S_Quads {
+    const uint8_t *v;
+    int count;
+};
+std::vector<S_Quads> g_quads[2];                        // (the vertices LockQuads gave in the step)
+int g_emCases, g_emOps, g_emCreates, g_emTicks, g_emSaves, g_emLoads, g_emQuads;
+int g_emMostParticles;
+bool g_emFull;                                          // (HD2_PX_FULL: every particle and quad shown)
+
+C_ParticleEmitter *PE(uint8_t *em) { return reinterpret_cast<C_ParticleEmitter *>(em); }
+I3D_scene *Scene() { return reinterpret_cast<I3D_scene *>(W().scene); }
+
+// The emitter's functions on the current side.
+uint8_t *EmNew(uint8_t *effect)
+{
+    if (g_side) {
+        uint8_t *b = Block(0xE0);
+        if (effect)
+            OriginalAt<T_EmCtorLoad>(O_EM_CTOR_LOAD)(b, effect, W().scene);
+        else
+            OriginalAt<T_This>(O_EM_CTOR)(b);
+        return b;
+    }
+    C_ParticleEmitter *e = effect ? new C_ParticleEmitter(reinterpret_cast<S_EffectDef *>(effect), Scene())
+                                  : new C_ParticleEmitter();
+    return reinterpret_cast<uint8_t *>(e);
+}
+void EmDelete(uint8_t *em)
+{
+    if (g_side)
+        OriginalAt<T_This>(O_EM_DTOR)(em);
+    else
+        delete PE(em);
+}
+void EmInit(uint8_t *em, uint8_t *parent, const S_matrix &m, uint8_t *effect, bool face)
+{
+    if (g_side)
+        OriginalAt<T_EmInit>(O_EM_INIT)(em, W().scene, parent, &m, effect, face);
+    else
+        PE(em)->Init(Scene(), reinterpret_cast<I3D_frame *>(parent), m, reinterpret_cast<S_EffectDef *>(effect), face);
+}
+void EmRestart(uint8_t *em, uint8_t *parent, const S_matrix &m, bool face)
+{
+    if (g_side)
+        OriginalAt<T_EmRestart>(O_EM_RESTART)(em, W().scene, parent, &m, face);
+    else
+        PE(em)->Restart(Scene(), reinterpret_cast<I3D_frame *>(parent), m, face);
+}
+void EmStop(uint8_t *em)
+{
+    if (g_side)
+        OriginalAt<T_This>(O_EM_STOP)(em);
+    else
+        PE(em)->Stop();
+}
+void EmFinish(uint8_t *em)
+{
+    if (g_side)
+        OriginalAt<T_This>(O_EM_FINISH)(em);
+    else
+        PE(em)->Finish();
+}
+bool EmTick(uint8_t *em, int time)
+{
+    if (g_side)
+        return OriginalAt<T_EmTick>(O_EM_TICK)(em, time) & 0xFF;
+    return PE(em)->Tick(time);
+}
+void EmDraw(uint8_t *em, int time)
+{
+    if (g_side)
+        OriginalAt<T_Tick>(O_EM_DRAW)(em, time);
+    else
+        PE(em)->Draw(time);
+}
+void EmSave(uint8_t *em, C_chunk &chunk)
+{
+    if (g_side)
+        OriginalAt<T_Chunk>(O_EM_SAVE)(em, &chunk);
+    else
+        PE(em)->Save(chunk);
+}
+void EmLoad(uint8_t *em, C_chunk &chunk)
+{
+    if (g_side)
+        OriginalAt<T_Chunk>(O_EM_LOAD)(em, &chunk);
+    else
+        PE(em)->Load(chunk);
+}
+uint32_t &EmFlags(uint8_t *em) { return g_side ? At<uint32_t>(em, 0x9C) : PE(em)->m_flags; }
+uint8_t *EmVisual(uint8_t *em) { return g_side ? At<uint8_t *>(em, 4) : reinterpret_cast<uint8_t *>(PE(em)->m_visual); }
+std::vector<uint8_t *> EmParticles(uint8_t *em)
+{
+    if (g_side)
+        return OrigPtrs(em, 0xB4);
+    std::vector<uint8_t *> v;
+    for (S_Particle *p : PE(em)->m_particles)
+        v.push_back(reinterpret_cast<uint8_t *>(p));
+    return v;
+}
+
+// The pools' free particles cleared (both sides' alike whatever the cases before left in them).
+void ClearPools()
+{
+    for (uint8_t *node = At<uint8_t *>(reinterpret_cast<void *>(O_POOL), 4); node; node = At<uint8_t *>(node, 4))
+        std::memset(At<uint8_t *>(node, 0), 0, 0xB0);
+    for (S_Particle *p : g_particlePool.m_free)
+        std::memset(static_cast<void *>(p), 0, 0xB0);
+}
+
+// The engine of the emitter: its visual (a frame of the test's), the texture, the light, the quads, the bounds.
+void SetUpEmAnswers()
+{
+    g_answers["I3D_driver::CreateVisual"] = [](const std::vector<uint32_t> &a) {
+        uint8_t *b = NewFrame(FRAME_VISUAL, F("emv%d", W().created++));
+        *reinterpret_cast<void ***>(b) = EngineVtable("I3D_particle_visual");
+        W().frames.back().visualType = a[1];
+        AsFrame(b)->m_name = W().frames.back().name.c_str();
+        At<uint32_t>(b, 0x1E0) = 0;                     // (no mesh: +0x1E1 is the emitter's byte)
+        return reinterpret_cast<uint32_t>(b);
+    };
+    g_answers["GetIGraph"] = [](const std::vector<uint32_t> &) {
+        static uint8_t *igraph[2];
+        if (!igraph[g_side]) {
+            igraph[g_side] = static_cast<uint8_t *>(std::calloc(1, 0x100));
+            *reinterpret_cast<void ***>(igraph[g_side]) = EngineVtable("IGraph");
+        }
+        Name(igraph[g_side], "igraph");
+        return reinterpret_cast<uint32_t>(igraph[g_side]);
+    };
+    g_extraQuiet.insert("GetIGraph");
+    // The textures: an image named by the file; one in 8 fails.
+    g_answers["IGraph::LoadTexture"] = [](const std::vector<uint32_t> &a) {
+        if (NextFake() % 8 == 0)
+            return 0x80004005u;
+        uint8_t *image = Block(0x20);
+        *reinterpret_cast<void ***>(image) = EngineVtable("IImage");
+        Name(image, std::string("image ") + (a[1] ? reinterpret_cast<const char *>(a[1]) : "null"));
+        *reinterpret_cast<uint8_t **>(a[4]) = image;
+        return 0u;
+    };
+    g_answers["IImage::Release"] = [](const std::vector<uint32_t> &) { return 0u; };
+    g_answers["C_game::GetLightIntensity(S_vector const&, I3D_sector*, bool)"] = [](const std::vector<uint32_t> &) {
+        static const float v[] = {1.0f, 0.5f, 0.0f, 2.0f, 0.25f, 1.5f, 0.75f, 0.33333334f};
+        return Word(v[NextFake() % 8]);
+    };
+    g_answers["I3D_scene::GetSector"] = [](const std::vector<uint32_t> &) {
+        return reinterpret_cast<uint32_t>(W().frames[9].bytes);
+    };
+    // The quads: room for them (now and then none), their vertices shown after the step.
+    g_answers["I3D_particle_visual::LockQuads"] = [](const std::vector<uint32_t> &a) {
+        const int count = int(a[1]);
+        if (count <= 0 || NextFake() % 32 == 0)
+            return 0u;
+        uint8_t *v = Block(size_t(count) * 4 * sizeof(I3D_particle_vertex));   // (4 vertices a quad)
+        Name(v, "quads");
+        g_quads[g_side].push_back({v, count});
+        return reinterpret_cast<uint32_t>(v);
+    };
+    // The bounds (by address: their contents logged; not the corners' w, the original's stack; nor the center of an
+    // empty box (min x above max x: negative sizes): the original leaves it as its stack had it).
+    g_extraQuiet.insert("I3D_visual::SetBoundVolume");
+    g_answers["I3D_visual::SetBoundVolume"] = [](const std::vector<uint32_t> &a) {
+        const uint8_t *b = reinterpret_cast<const uint8_t *>(a[1]);
+        float minX, maxX;
+        std::memcpy(&minX, b, 4);
+        std::memcpy(&maxX, b + 0x10, 4);
+        const bool empty = !(minX <= maxX);
+        g_log[g_side].push_back("I3D_visual::SetBoundVolume(" + NameOf(a[0]) + ") min " + WordsText(b, 3) + " max " +
+                                WordsText(b + 0x10, 3) + " center " + (empty ? "-" : WordsText(b + 0x20, 3)) +
+                                " radius " + WordsText(b + 0x2C, 1));
+        return 0u;
+    };
+}
+
+// ---- the dumps ----
+std::string EffectName(uint8_t *effect)
+{
+    if (!effect)
+        return "none";
+    const std::vector<uint8_t *> effects = Effects();
+    for (size_t e = 0; e < effects.size(); ++e)
+        if (effects[e] == effect)
+            return F("%d", int(e));
+    return "other";
+}
+std::string ParticleBytes(uint8_t *p)
+{
+    // (Not the color's w, +0x8C: the original copies the phase's S_vector4, its w a word its constructor never set.)
+    return "def " + DefName(At<uint8_t *>(p, 0x90)) + " " + WordsText(p, 0x8C / 4) + " | " +
+           WordsText(p + 0x94, (0xB0 - 0x94) / 4);
+}
+void EmitterText(int i, std::vector<std::string> &out)
+{
+    uint8_t *em = g_em[g_side][i].em;
+    if (!em) {
+        out.push_back(F("e%d none", i));
+        return;
+    }
+    auto name = [](const void *p) { return NameOf(reinterpret_cast<uint32_t>(p)); };
+    std::string s = F("e%d effect %d", i, g_em[g_side][i].effect);
+    const uint8_t *states;
+    int nStates;
+    if (g_side) {
+        s += " scene " + name(At<void *>(em, 0)) + " visual " + name(At<void *>(em, 4)) + " m " +
+             WordsText(em + 0x10, 16) + " local " + WordsText(em + 0x50, 16) + " parent " + name(At<void *>(em, 0x90)) +
+             F(" u94 %d range %s flags %x bright %s empty %d depth %s", At<int>(em, 0x94),
+               WordsText(em + 0x98, 1).c_str(), At<uint32_t>(em, 0x9C), WordsText(em + 0xA0, 1).c_str(),
+               int(At<uint8_t>(em, 0xA4)), WordsText(em + 0xA8, 1).c_str()) +
+             " def " + EffectName(At<uint8_t *>(em, 0xAC)) + F(" face %d", int(At<uint8_t>(em, 0xD0)));
+        states = At<const uint8_t *>(em, 0xC4);
+        nStates = states ? int((At<const uint8_t *>(em, 0xC8) - states) / 0x18) : 0;
+    } else {
+        C_ParticleEmitter *p = PE(em);
+        s += " scene " + name(p->m_scene) + " visual " + name(p->m_visual) + " m " + WordsText(&p->m_matrix, 16) +
+             " local " + WordsText(&p->m_localMatrix, 16) + " parent " + name(p->m_parent) +
+             F(" u94 %d range %s flags %x bright %s empty %d depth %s", p->m_unknown94,
+               WordsText(&p->m_rangeSq, 1).c_str(), p->m_flags, WordsText(&p->m_brightness, 1).c_str(),
+               int(p->m_empty), WordsText(&p->m_depth, 1).c_str()) +
+             " def " + EffectName(reinterpret_cast<uint8_t *>(p->m_def)) + F(" face %d", int(p->m_faceCamera));
+        states = reinterpret_cast<const uint8_t *>(p->m_states.data());
+        nStates = int(p->m_states.size());
+    }
+    out.push_back(s);
+    out.push_back(F(" states %d %s", nStates, nStates ? WordsText(states, nStates * 6).c_str() : ""));
+    uint8_t *v = EmVisual(em);
+    out.push_back(" visual stamp " + WordsText(v + 0x11C, 1) + " world " + WordsText(v + 0x40, 16) +
+                  F(" flags %08x vflags %08x b1e1 %d refs %d", At<uint32_t>(v, 0xE0), At<uint32_t>(v, 0x1D0),
+                    int(At<uint8_t>(v, 0x1E1)), int(At<int16_t>(v, 0xE4))));
+    const std::vector<uint8_t *> particles = EmParticles(em);
+    g_emMostParticles = std::max(g_emMostParticles, int(particles.size()));
+    uint32_t h = 2166136261u;
+    std::vector<std::string> shown;
+    for (size_t k = 0; k < particles.size(); ++k) {
+        const std::string t = ParticleBytes(particles[k]);
+        h = Hash(t.data(), t.size(), h);
+        if (k < 3 || g_emFull)
+            shown.push_back(F("  p%d ", int(k)) + t);
+    }
+    out.push_back(F(" particles %d hash %08x", int(particles.size()), h));
+    for (std::string &t : shown)
+        out.push_back(t);
+}
+void EmStateText(std::vector<std::string> &out)
+{
+    for (int i = 0; i < EMITTERS; ++i)
+        EmitterText(i, out);
+    for (const S_Quads &q : g_quads[g_side]) {
+        ++g_emQuads;
+        const size_t n = size_t(q.count) * 4 * sizeof(I3D_particle_vertex);
+        out.push_back(F(" quads %d hash %08x ", q.count, Hash(q.v, n)) +
+                      WordsText(q.v, std::min(q.count, g_emFull ? q.count : 2) * 4 * 6));
+    }
+    g_quads[g_side].clear();
+    // The frames' references (the parents' AddRef and Release).
+    std::string refs = " refs";
+    for (int f = 0; f < g_worldFrames; ++f)
+        refs += F(" %d", int(At<int16_t>(W().frames[size_t(f)].bytes, 0xE4)));
+    out.push_back(refs);
+}
+
+// ---- the steps ----
+enum {
+    EM_LOAD, EM_CREATE, EM_RESTART, EM_TICK, EM_DRAW, EM_STOP, EM_FINISH, EM_TOGGLE, EM_HIDE, EM_SAVE, EM_DESTROY,
+    EM_MOVE, EM_CAMERA, EM_END, EM_COUNT
+};
+const char *const EM_NAMES[] = {"Load", "Create", "Restart", "Tick", "Draw", "Stop", "Finish", "Toggle", "Hide",
+                                "Save", "Destroy", "Move", "Camera", "End"};
+
+S_PxCase RandomEmCase()
+{
+    S_PxCase c;
+    S_Rng r(U32());
+    if (!g_gameFiles.empty() && r.P(0.3))
+        c.gameFile = r.I(0, int(g_gameFiles.size()) - 1);
+    c.fill = r.P(0.1);                                  // (a dense case)
+    c.ops.push_back({EM_LOAD, r.Next(), r.Next(), r.Next(), r.Next(), r.Next()});
+    for (int n = r.I(4, 40); n > 0; --n) {
+        S_PxOp op;
+        const int k = r.I(0, 99);
+        op.kind = k < 18 ? EM_CREATE : k < 24 ? EM_RESTART : k < 58 ? EM_TICK : k < 63 ? EM_DRAW : k < 67 ? EM_STOP
+                  : k < 72 ? EM_FINISH : k < 76 ? EM_TOGGLE : k < 79 ? EM_HIDE : k < 87 ? EM_SAVE
+                  : k < 91 ? EM_DESTROY : k < 96 ? EM_MOVE : EM_CAMERA;
+        op.a = r.Next();
+        op.b = r.Next();
+        op.c = r.Next();
+        op.d = r.Next();
+        op.e = r.Next();
+        c.ops.push_back(op);
+    }
+    c.ops.push_back({EM_END, 0, 0, 0, 0, 0});
+    return c;
+}
+
+// A live emitter (the n-th from `start`), or -1; a free slot likewise.
+int LiveEm(uint32_t start)
+{
+    for (int k = 0; k < EMITTERS; ++k) {
+        const int i = int((start + uint32_t(k)) % EMITTERS);
+        if (g_em[g_side][i].em)
+            return i;
+    }
+    return -1;
+}
+int FreeEm(uint32_t start)
+{
+    for (int k = 0; k < EMITTERS; ++k) {
+        const int i = int((start + uint32_t(k)) % EMITTERS);
+        if (!g_em[g_side][i].em)
+            return i;
+    }
+    return -1;
+}
+uint8_t *PickParent(S_Rng &r, std::string &s)
+{
+    uint8_t *parent = r.P(0.4) ? nullptr : W().frames[size_t(r.I(0, g_worldFrames - 1))].bytes;
+    s += " parent " + NameOf(reinterpret_cast<uint32_t>(parent));
+    return parent;
+}
+// The camera's view: the inverse of its world matrix.
+void UpdateView()
+{
+    uint8_t *camera = At<uint8_t *>(W().scene, 0x15C);
+    S_matrix view;
+    view.Inverse(AsFrame(camera)->GetMatrix());
+    At<S_matrix>(camera, 0x150) = view;
+}
+// The world's matrices out of date (a frame moved: its children's too).
+void InvalidateWorld()
+{
+    for (int f = 0; f < g_worldFrames; ++f)
+        AsFrame(W().frames[size_t(f)].bytes)->m_frameFlags &= ~uint32_t(FRMFLAGS_WMATRIX_VALID);
+}
+int EmStepTime(S_Rng &r)
+{
+    if (g_emitterDense)                                 // (short steps only: the particles stay some hundreds)
+        return r.P(0.8) ? r.I(0, 20) : r.I(20, 200);
+    if (r.P(0.7))
+        return r.I(0, 100);
+    if (r.P(0.7))
+        return r.I(100, 2000);
+    return r.P(0.8) ? r.I(2000, 20000) : 0;
+}
+// One tick (or draw) of an emitter: the scene's frame stamped, the visual drawn in the last one or not.
+std::string TickOne(S_Rng &r, int i, bool draw)
+{
+    uint8_t *em = g_em[g_side][i].em;
+    int &sceneStamp = At<int>(W().scene, 0x11C);
+    ++sceneStamp;
+    int &stamp = At<int>(EmVisual(em), 0x11C);
+    const int seen = r.I(0, 9);
+    if (seen < 7)
+        stamp = sceneStamp;
+    else if (seen < 9)
+        stamp = sceneStamp - 1;
+    else
+        stamp = -1;
+    const int time = EmStepTime(r);
+    if (draw) {
+        EmDraw(em, time);
+        return F(" e%d draw %d seen %d", i, time, seen);
+    }
+    ++g_emTicks;
+    const bool alive = EmTick(em, time);
+    std::string s = F(" e%d %d seen %d: %d", i, time, seen, int(alive));
+    // (HD2_PX_FULL: the emission states after each tick.)
+    if (g_emFull) {
+        const uint8_t *states = g_side ? At<const uint8_t *>(em, 0xC4) : reinterpret_cast<const uint8_t *>(PE(em)->m_states.data());
+        const int n = g_side ? (states ? int((At<const uint8_t *>(em, 0xC8) - states) / 0x18) : 0) : int(PE(em)->m_states.size());
+        s += " [" + (n ? WordsText(states, n * 6) : std::string()) + "]";
+    }
+    return s;
+}
+
+std::string RunEmOp(const S_PxCase &c, const S_PxOp &op)
+{
+    std::string s = EM_NAMES[op.kind];
+    S_Rng r(op.a);
+    switch (op.kind) {
+    case EM_LOAD: {
+        const std::string key = Lower("tables\\effects.def");
+        const bool game = c.gameFile >= 0 && op.c % 5 != 0;
+        g_emitterFiles = true;
+        g_emitterDense = c.fill != 0 && !game;
+        const std::string bytes = game ? g_gameFiles[size_t(c.gameFile)].bytes : MadeFile(op.b);
+        g_emitterFiles = false;
+        g_overrides[key] = bytes;
+        CallLoadEffects();
+        return s + F(" %u bytes hash %08x: %d effects", unsigned(bytes.size()), Hash(bytes.data(), bytes.size()),
+                     int(Effects().size()));
+    }
+    case EM_CREATE: {
+        const std::vector<uint8_t *> effects = Effects();
+        if (effects.empty())
+            return s + " (no effects)";
+        const int i = FreeEm(op.b);
+        if (i < 0)
+            return s + " (no room)";
+        const int e = int(op.c % effects.size());
+        s += F(" e%d effect %d", i, e);
+        uint8_t *parent = PickParent(r, s);
+        const S_matrix m = EmitterMatrix(r, s);
+        const bool face = r.P(0.6);
+        s += F(" face %d", int(face));
+        ++g_emCreates;
+        uint8_t *em = EmNew(nullptr);
+        g_em[g_side][i] = {em, e};
+        EmInit(em, parent, m, effects[size_t(e)], face);
+        return s;
+    }
+    case EM_RESTART: {
+        const int i = LiveEm(op.b);
+        if (i < 0)
+            return s + " (none)";
+        uint8_t *em = g_em[g_side][i].em;
+        s += F(" e%d", i);
+        if (r.P(0.6)) {
+            s += " stopped";
+            EmStop(em);
+        }
+        uint8_t *parent = PickParent(r, s);
+        const S_matrix m = EmitterMatrix(r, s);
+        const bool face = r.P(0.6);
+        s += F(" face %d", int(face));
+        EmRestart(em, parent, m, face);
+        return s;
+    }
+    case EM_TICK:
+    case EM_DRAW: {
+        const bool all = r.P(0.5);
+        const int rounds = r.P(0.6) ? 1 : r.I(2, 12);
+        std::string done;
+        for (int n = 0; n < rounds; ++n) {
+            for (int k = 0; k < EMITTERS; ++k) {
+                const int i = all ? k : LiveEm(op.b);
+                if (i >= 0 && g_em[g_side][i].em)
+                    done += TickOne(r, i, op.kind == EM_DRAW);
+                if (!all)
+                    break;
+            }
+            // (Now and then a parent moves between the ticks.)
+            if (r.P(0.2)) {
+                I3D_frame *f = AsFrame(W().frames[size_t(r.I(0, g_worldFrames - 1))].bytes);
+                f->m_localMatrix.m[3][r.I(0, 2)] += r.Q(-40, 40, 0.25f);
+                InvalidateWorld();
+                done += " moved";
+            }
+        }
+        return s + (done.empty() ? " (none)" : done);
+    }
+    case EM_STOP:
+    case EM_FINISH:
+    case EM_TOGGLE:
+    case EM_HIDE:
+    case EM_DESTROY: {
+        const int i = LiveEm(op.b);
+        if (i < 0)
+            return s + " (none)";
+        uint8_t *em = g_em[g_side][i].em;
+        switch (op.kind) {
+        case EM_STOP: EmStop(em); break;
+        case EM_FINISH: EmFinish(em); break;
+        case EM_TOGGLE: EmFlags(em) ^= EMITTER_EMITTING; break;   // (ToggleEmission: inline in the original)
+        case EM_HIDE: EmFlags(em) ^= EMITTER_HIDDEN; break;
+        default:
+            EmDelete(em);
+            g_em[g_side][i] = S_EmSlot();
+            break;
+        }
+        return s + F(" e%d", i);
+    }
+    case EM_SAVE: {
+        const int i = LiveEm(op.b);
+        if (i < 0)
+            return s + " (none)";
+        ++g_emSaves;
+        C_chunk save;
+        save.Open("em_save.sav", true);
+        save.Begin(10000);
+        EmSave(g_em[g_side][i].em, save);
+        save.Ascend();
+        save.Begin(0x3000);
+        save.Write(int(7));
+        save.Ascend();
+        save.Close();
+        std::string bytes;
+        FileText("em_save.sav", bytes);
+        s += F(" e%d %u bytes hash %08x ", i, unsigned(bytes.size()), Hash(bytes.data(), bytes.size())) +
+             HexText(bytes.substr(0, g_emFull ? bytes.size() : 0x120));
+        // (Loaded back mostly: into a new emitter of the effect, in its slot or another.)
+        if (op.c % 4 != 0) {
+            ++g_emLoads;
+            int into = op.d % 2 ? i : FreeEm(op.e);
+            if (into < 0)
+                into = i;
+            const int effect = g_em[g_side][i].effect;
+            uint8_t *def = g_side ? At<uint8_t *>(g_em[g_side][i].em, 0xAC)
+                                  : reinterpret_cast<uint8_t *>(PE(g_em[g_side][i].em)->m_def);
+            if (g_em[g_side][into].em) {
+                EmDelete(g_em[g_side][into].em);
+                g_em[g_side][into] = S_EmSlot();
+            }
+            uint8_t *em = EmNew(def);
+            g_em[g_side][into] = {em, effect};
+            // (Now and then records of the test's added: a parent the scene does not have, particles of a kind out
+            // of range.)
+            const char *file = "em_save.sav";
+            uint32_t size = 0;
+            if (op.e % 4 == 0 && bytes.size() >= 6 && (std::memcpy(&size, &bytes[2], 4), size <= bytes.size())) {
+                S_Writer w;
+                w.Begin(10000);
+                w.out += bytes.substr(6, size - 6);
+                if (op.e % 8 == 0) {
+                    const std::string name = "no such frame";
+                    w.Begin(0x2AF9);
+                    w.Put(uint16_t(name.size() + 1));
+                    w.out += name;
+                    w.out += '\0';
+                    w.End();
+                }
+                const int kinds = int(Kinds(def).size());
+                w.Begin(0x2AFB);
+                w.Put(op.e % 3 == 0 ? -1 - int(op.d % 3) : kinds + int(op.d % 3));
+                w.Put(int(op.b));
+                w.End();
+                w.End();
+                w.out += bytes.substr(size);
+                g_overrides[Lower("em_made.sav")] = w.out;
+                file = "em_made.sav";
+                s += " (made records)";
+            }
+            C_chunk chunk;
+            chunk.Open(file, false);
+            uint16_t id = 0;
+            chunk.Descend(id);
+            EmLoad(em, chunk);
+            const int depth = chunk.m_depth;
+            chunk.Ascend();
+            uint16_t after = 0;
+            chunk.Descend(after);
+            chunk.Close();
+            s += F(" loaded into e%d depth %d next %04x", into, depth, after);
+        }
+        return s;
+    }
+    case EM_MOVE: {
+        const int f = r.I(0, g_worldFrames - 1);
+        I3D_frame *frame = AsFrame(W().frames[size_t(f)].bytes);
+        const int axis = r.I(0, 2);
+        const float by = r.Q(-80, 80, 0.25f);
+        frame->m_localMatrix.m[3][axis] += by;
+        InvalidateWorld();
+        return s + F(" frame %d axis %d by ", f, axis) + WordsText(&by, 1);
+    }
+    case EM_CAMERA: {
+        I3D_frame *camera = AsFrame(At<uint8_t *>(W().scene, 0x15C));
+        const S_matrix m = EmitterMatrix(r, s);
+        camera->m_localMatrix = m;
+        InvalidateWorld();
+        UpdateView();
+        return s;
+    }
+    case EM_END:
+    default: {
+        for (int i = 0; i < EMITTERS; ++i)
+            if (g_em[g_side][i].em) {
+                EmDelete(g_em[g_side][i].em);
+                g_em[g_side][i] = S_EmSlot();
+            }
+        return s;
+    }
+    }
+}
+
+void RunEmCase(const S_PxCase &c)
+{
+    g_caseStart = GetTickCount();
+    ++g_emCases;
+    g_holdFrees = true;
+    g_current = F("emitter case %d", g_emCases);
+    g_emitterDense = false;
+    g_pxCase = &c;
+    const uint32_t worldSeed = U32(), fakeBase = U32();
+    S_Result r;
+    for (int side = 1; side >= 0; --side) {
+        g_side = side;
+        FreeWorld(side);
+        BuildWorld(side, worldSeed);
+        g_worldFrames = int(W().frames.size());
+        g_case = "";
+        SetRole(GAME_ROLE_CLIENT);
+        if (side) {
+            g_origPx = Block(0x1048);
+            Name(g_origPx, "particles");
+        }
+        ResetPx();
+        ClearPools();
+        UpdateView();
+        g_fakeBase = fakeBase;
+        g_fakeCount = 0;
+        g_log[side].clear();
+        g_quads[side].clear();
+        g_opened.clear();
+        std::vector<std::string> &out = side ? r.orig : r.port;
+        g_case = SIDE_NAMES[side];
+        for (const S_PxOp &op : c.ops) {
+            ++g_emOps;
+            static const bool trace = std::getenv("HD2_PX_TRACE") != nullptr;
+            if (trace)
+                std::printf("trace %s op %s\n", SIDE_NAMES[side], EM_NAMES[op.kind]);
+            out.push_back(RunEmOp(c, op));
+            for (const std::string &s : g_opened)
+                out.push_back("  open " + Lower(s));
+            g_opened.clear();
+            for (const std::string &s : g_log[side])
+                out.push_back("  call " + s);
+            g_log[side].clear();
+            EmStateText(out);
+        }
+        g_case = "";
+        ResetPx();
+        g_log[side].clear();
+    }
+    g_pxCase = nullptr;
+    static const int only = std::getenv("HD2_PX_ONLY") ? std::atoi(std::getenv("HD2_PX_ONLY")) : 0;
+    if (g_pxShow && (!only || only == g_emCases)) {
+        std::printf("%s\n", g_current.c_str());
+        for (const std::string &s : r.port)
+            std::printf("  %s\n", s.c_str());
+        if (g_pxShow == 2)
+            for (const std::string &s : r.orig)
+                std::printf("  orig: %s\n", s.c_str());
+    }
+    Compare(g_current, r);
+    ReleaseHeldFrees();
+    if (!g_overrun.empty()) {
+        ++failures;
+        std::printf("FAIL %s: the original wrote past a block\n", g_overrun.c_str());
+        g_overrun.clear();
+    }
+    FreeWorld(0);
+    FreeWorld(1);
+}
+
 }  // namespace H
 
 int main()
@@ -1318,6 +2008,21 @@ int main()
     SetUpPx();
     SetMission(MISSION);
     CreateThread(nullptr, 0, Watchdog, nullptr, 0, nullptr);
+    // Part 2 (HD2_PX_PART=2): the emitter.
+    const char *part = std::getenv("HD2_PX_PART");
+    if (part && std::atoi(part) == 2) {
+        g_emFull = std::getenv("HD2_PX_FULL") != nullptr;
+        SetUpEmAnswers();
+        OriginalAt<T_Plain>(O_POOL_CTOR)();             // (g_particlePool: its static constructor never ran)
+        std::memset(reinterpret_cast<void *>(O_SORT_KEYS), 0, 12);   // (the sort keys': data, room, count)
+        for (int n = 0; n < cases; ++n)
+            RunEmCase(RandomEmCase());
+        std::printf("px_diff: emitters: %d cases, %d steps, %d emitters started, %d ticks, %d quad lists, %d saves "
+                    "(%d loaded), %d particles at most, %d calls logged, %d skipped (overruns), %d checks, %d failures\n",
+                    g_emCases, g_emOps, g_emCreates, g_emTicks, g_emQuads, g_emSaves, g_emLoads, g_emMostParticles,
+                    g_calls[0], g_overruns, checks, failures);
+        return failures != 0;
+    }
     for (int n = 0; n < cases; ++n)
         RunPxCase(RandomPxCase());
     std::printf("px_diff: %d cases, %d steps, %d loads (%d game files), %d inits, %d ticks, %d saves, %d calls logged, "

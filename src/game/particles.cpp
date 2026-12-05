@@ -80,10 +80,16 @@ int Ftol(float v)
     return static_cast<int>(static_cast<int64_t>(v));
 }
 
-// Milliseconds between particles at `rate` per second (0 when not emitting).
+// Milliseconds between particles at `rate` per second (0 when not emitting). (__ftol: a rate faded to a
+// tiny value gives the low word of a huge interval, which may well be positive.)
 int EmissionInterval(float rate)
 {
-    return rate == 0.0f ? 0 : static_cast<int>(1.0f / rate * 1000.0f);
+    return rate == 0.0f ? 0 : Ftol(1.0f / rate * 1000.0f);
+}
+// The same from the kind's int rate (a repeated cycle: the original divides by the int itself, FILD).
+int EmissionInterval(int rate)
+{
+    return rate == 0 ? 0 : Ftol(static_cast<float>(1.0 / rate) * 1000.0f);
 }
 
 S_EmitterState InitialState(const S_ParticleDef &def)
@@ -110,8 +116,9 @@ std::vector<S_SortKey> g_particleSortKeys;                  // 0x008999ec (count
 S_matrix ZRotation(float angle)
 {
     S_matrix m = IdentityMatrix();
-    const float c = std::cos(angle);
-    const float s = std::sin(angle);
+    // (The x87's FCOS and FSIN, rounded once when stored: in double.)
+    const float c = static_cast<float>(std::cos(static_cast<double>(angle)));
+    const float s = static_cast<float>(std::sin(static_cast<double>(angle)));
     m.m[0][0] = c;
     m.m[0][1] = s;
     m.m[1][0] = -s;
@@ -670,8 +677,9 @@ void C_ParticleEmitter::EmitBursts()
         S_ParticleDef *def = m_def->m_particles[i].get();
         if (def->m_burstMin == 0 && def->m_burstMax == 0)
             continue;
-        const int count = static_cast<int>(RandFloat() * static_cast<float>(def->m_burstMax) +
-                                           static_cast<float>(def->m_burstMin));
+        // (FIMUL and FIADD: the ints loaded exactly, each result rounded once; __ftol.)
+        const float scaled = static_cast<float>(static_cast<double>(RandFloat()) * def->m_burstMax);
+        const int count = Ftol(static_cast<float>(static_cast<double>(scaled) + def->m_burstMin));
         // (`> 0`: the original counts down to exactly 0.)
         for (int n = count; n > 0; --n) {
             UpdateMatrix();
@@ -698,7 +706,9 @@ void C_ParticleEmitter::EmitContinuous(int time)
         state.age += time;
         S_ParticleDef *def = m_def->m_particles[i].get();
         if (def->m_fadeRate != 0 && state.age > def->m_fadeStart) {
-            state.rate -= static_cast<float>(def->m_fadeRate * time) * 0.001f;
+            // (The product loaded exactly, FILD, then scaled: rounded once.)
+            const int fade = def->m_fadeRate * time;
+            state.rate -= static_cast<float>(static_cast<double>(fade) * static_cast<double>(0.001f));
             state.interval = EmissionInterval(state.rate);
         }
 
@@ -710,7 +720,7 @@ void C_ParticleEmitter::EmitContinuous(int time)
                 continue;
             state.delay = def->m_delay;
             state.rate = static_cast<float>(def->m_rate);
-            state.interval = EmissionInterval(state.rate);
+            state.interval = EmissionInterval(def->m_rate);
             state.age = 0;
             state.timer = 0;
         } else {
@@ -785,7 +795,7 @@ void C_ParticleEmitter::Sort(bool collect)
         const float depth = pos.x * view.m[0][2] + pos.z * view.m[2][2] + pos.y * view.m[1][2] + view.m[3][2];
         m_depth += depth;
         if (collect)
-            g_particleSortKeys.push_back({static_cast<int>(depth * 1000.0f), i});
+            g_particleSortKeys.push_back({Ftol(depth * 1000.0f), i});   // (__ftol: far ones wrap)
 
         // Bounds in the visual's space: the corners of the particle's quad stay
         // within sqrt(3)/2 of its size around the center.
@@ -807,7 +817,7 @@ void C_ParticleEmitter::Sort(bool collect)
     if (bound.bbox.min.x <= bound.bbox.max.x) {
         const S_vector half = (bound.bbox.max - bound.bbox.min) * 0.5f;
         bound.center = half + bound.bbox.min;
-        bound.radius = std::sqrt(half.Square());
+        bound.radius = std::sqrt((half.z * half.z + half.y * half.y) + half.x * half.x);   // (summed z, y, x)
     } else {
         bound.radius = 0.0f;
     }
