@@ -3,7 +3,8 @@
 // fakes and answers, over cmd_diff.cpp's world and call logger; the car's calls go through cr_calls.s / cr_calls.inc
 // (gen_cmd_calls.py cr). The vehicle inside the car is the port's and the original's own on each side; the seat weapons,
 // the seats' camera keepers and the texts are the test's on both sides (the original's redirected), as are the inline
-// accessors of the net objects (network games: later parts).
+// accessors of the net objects (network games: later parts). The car marks' part adds the marks op (RunMarksOp: the
+// marks' four functions called directly, unflagged marks, tiny and tied velocities), drawn from a sequence of its own.
 // MinGW; build_cr.bat; runs cr_diff.exe ("cr_diff: N checks, 0 failures").
 #define HARNESS_NAME "cr_diff"
 #define CMD_CALLS_INC "cr_calls.inc"
@@ -636,10 +637,11 @@ std::vector<std::string> CarState()
 // ---- the case ----
 enum { CR_UPDATE, CR_TICK, CR_START, CR_STOP, CR_RESTART, CR_INPUT, CR_CONTROLS, CR_DRIVER, CR_GETTERS, CR_WRITE_PROPS,
        CR_READ_PROPS, CR_RESTRICT, CR_VEHICLE, CR_COPY, CR_CREATOR, CR_CAMERA, CR_FUEL, CR_SEAT, CR_HIT, CR_CALLBACK, CR_EMITTER, CR_MESSAGE, CR_NET_STATE, CR_SAVE,
-       CR_KINDS };
+       CR_MARKS, CR_KINDS };
 const char *const CR_KIND_NAMES[] = {"Update", "Tick", "StartMission", "StopMission", "RestartMission", "SetInput", "ApplyControls",
                                      "Driver", "Getters", "WriteProperties", "ReadProperties", "Restrict", "Vehicle",
-                                     "CopyFrom", "Creator", "Camera", "Fuel", "Seat", "Hit", "Callback", "Emitters", "Message", "NetState", "Save"};
+                                     "CopyFrom", "Creator", "Camera", "Fuel", "Seat", "Hit", "Callback", "Emitters", "Message", "NetState", "Save",
+                                     "Marks"};
 // The vehicle's own operations run on the car's (vh_diff's).
 const int VEHICLE_OPS[] = {OP_GEAR, OP_THROTTLE, OP_BRAKE, OP_STEER, OP_HANDBRAKE, OP_ENGINE, OP_FUEL, OP_IMPULSE, OP_FORCE,
                            OP_FIELDS, OP_DOOR, OP_LIGHTS, OP_APPLY_PARAMS};
@@ -676,6 +678,15 @@ int g_periodicLinks[2];
 bool g_wreckLoads;                                      // (the case's: the wreck's model found)
 std::string g_modelFile;                                // (the case's model file, lower case, without a directory)
 const int FRAME_TIMES[] = {0, 10, 16, 33, 60, 83, 84, 85, 100, 250};   // (83: Update's most)
+// (The marks' op, car_marks.cpp's part: drawn from a sequence of its own, so the cases' other draws stay as they were.)
+uint32_t g_seed3 = 0x85EBCA6Bu;
+int Ic(int lo, int hi)
+{
+    g_seed3 ^= g_seed3 << 13;
+    g_seed3 ^= g_seed3 >> 17;
+    g_seed3 ^= g_seed3 << 5;
+    return lo + int(g_seed3 % uint32_t(hi - lo + 1));
+}
 
 S_CrCase RandomCrCase()
 {
@@ -775,6 +786,18 @@ S_CrCase RandomCrCase()
     }
     c.localHuman = P(0.7) ? I(0, 1000) : -1;
     c.gameType = I(0, 3);
+    // (The marks' op in half the cases, one to six: the marks and the points' counters set, the velocity made tiny.)
+    if (Ic(0, 1) == 0) {
+        for (int n = Ic(1, 6); n > 0; --n) {
+            S_CrOp op;
+            op.kind = CR_MARKS;
+            op.a = Ic(0, 100000);
+            op.b = Ic(0, 100000);
+            op.c = Ic(0, 100000);
+            op.d = Ic(0, 100000);
+            c.ops.insert(c.ops.begin() + std::ptrdiff_t(Ic(0, int(c.ops.size()))), op);
+        }
+    }
     return c;
 }
 
@@ -2359,6 +2382,66 @@ void QueueTestMessages(int n)
     }
 }
 
+// The marks (car_marks.cpp): MarkCheckpoints, ClearMarks, MarkAhead and ClearAhead called directly. Before ClearMarks
+// some marks unflagged and their points' +0x1A set (the original's records +2; no such mark in this exe otherwise);
+// before the marks now and then the vehicle's velocity made tiny, zero or a unit vector and its speed set (MarkAhead's
+// normalisation and its speed test).
+std::string RunMarksOp(const S_CrOp &op)
+{
+    if (!g_carReady[g_side])
+        return "Marks (no vehicle)";
+    const bool o = g_side != 0;
+    uint8_t *b = g_car[g_side];
+    C_Car *p = Car();
+    const int kind = op.a % 4;
+    std::string s = F("Marks %d", kind);
+    if (kind == 1) {
+        static const uint8_t counters[] = {0x00, 0x20, 0xE0, 0x1F, 0x40, 0xFF, 0xC3};
+        const size_t count = o ? OrigCount(b + 0x2598, 4) : p->m_marks.size();
+        for (size_t k = 0; k < count; ++k) {
+            if (!(op.b >> (k % 16) & 1))
+                continue;
+            uint8_t *record = o ? reinterpret_cast<uint8_t *>(reinterpret_cast<uint32_t *>(At<uint32_t>(b + 0x2598, 4))[k]) : nullptr;
+            const int point = o ? int(At<uint16_t>(record, 0)) : int(p->m_marks[k].checkpoint);
+            if (o)
+                record[2] = 0;
+            else
+                p->m_marks[k].flagged = false;
+            const uint8_t counter = counters[size_t(op.c + int(k)) % 7];
+            Mut<uint8_t>(W().points[0], 0x24 * uint32_t(point) + 0x1A) = counter;
+            s += F(" (%d unflagged, +0x1A %x)", point, counter);
+        }
+    }
+    if ((kind == 0 || kind == 2) && op.d % 3 != 0) {
+        static const float dirs[][3] = {{0, 0, 0},     {1e-5f, 0, 0}, {-1e-5f, 0, 0}, {0, 0, 1e-5f}, {0, 0, -1e-5f}, {0, 1e-5f, 0},
+                                        {0, -1e-5f, 0}, {1, 0, 0},     {0, 0, -1},     {3, 0.5f, -4}, {1e-20f, 0, 0},
+                                        // (squares of exactly 1.5 and, summed z, y, x, exactly 1e-8f: 0x38d1b713, 0x33abcc45)
+                                        {1, 0.5f, 0.5f}, {9.999996836995706e-05f, 7.999964424243444e-08f, 0}};
+        const float *v = dirs[op.d / 3 % 13];
+        const float speed = op.d / 33 % 3 == 0 ? 0.05f : op.d / 33 % 3 == 1 ? 0.1f : 2.5f;
+        uint8_t *vh = g_vehicle[g_side];
+        S_vector4 &velocity = Mut<S_vector4>(vh, o ? 0x410 : uint32_t(offsetof(C_Vehicle, m_velocity)));
+        velocity.x = v[0];
+        velocity.y = v[1];
+        velocity.z = v[2];
+        Mut<float>(vh, o ? 0x8C8 : uint32_t(offsetof(C_Vehicle, m_speed))) = speed;
+        s += " (velocity " + Fl(v[0]) + " " + Fl(v[1]) + " " + Fl(v[2]) + " speed " + Fl(speed) + ")";
+    }
+    static const uint32_t at[] = {0x004db060, 0x004dab60, 0x004dac80, 0x004dafe0};
+    if (o) {
+        OriginalAt<T_CrVoid>(at[kind])(b);
+    } else if (kind == 0) {
+        p->MarkCheckpoints();
+    } else if (kind == 1) {
+        p->ClearMarks();
+    } else if (kind == 2) {
+        p->MarkAhead();
+    } else {
+        p->ClearAhead();
+    }
+    return s;
+}
+
 std::string RunCrOp(const S_CrCase &c, const S_CrOp &op, int index)
 {
     const bool o = g_side != 0;
@@ -2557,6 +2640,8 @@ std::string RunCrOp(const S_CrCase &c, const S_CrOp &op, int index)
         return RunNetStateOp(op);
     case CR_SAVE:
         return RunSaveOp(op, index);
+    case CR_MARKS:
+        return RunMarksOp(op);
     case CR_CREATOR: {
         // The creator: a car made, the list of cars, its name, the car destroyed.
         using T_Create = void *(TC *)(void *);
@@ -3521,6 +3606,7 @@ int main()
     if (const char *s = std::getenv("HD2_CR_SEED"))
         g_seed = uint32_t(std::strtoul(s, nullptr, 10)) | 1;
     g_seed2 = (g_seed * 0x9E3779B9u) | 1;
+    g_seed3 = (g_seed * 0x85EBCA6Bu) | 1;
     if (const char *s = std::getenv("HD2_VH_FULL_EVERY"))
         g_fullEvery = std::max(1, std::atoi(s));
     if (const char *s = std::getenv("HD2_CR_SHOW"))

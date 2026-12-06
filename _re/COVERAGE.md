@@ -8762,3 +8762,21 @@ came from. From this part on the network code is compared with the original exec
 - **Port bugs fixed:** property 7 (the effect's +0x8C, a float truncated) used a 32-bit cast; the original's __ftol
   keeps the low word of a 64-bit truncation (NaN 0, 3e9 3,000,000,000, not INT_MIN). S_CarEmitter is 0x30 bytes
   as the original's (its tail +0x2A..+0x2F: g++ made it 0x2C).
+
+## Car marks (the checkpoints a car marks for the walkers' paths, `car_marks.cpp`, 2026-12-06)
+
+- **The build:** Car part 1's (`script/build_cr.bat`, `script/cr_diff.cpp`, suite `car.orig`), with a marks op
+  (RunMarksOp): the original's MarkCheckpoints (0x004db060), ClearMarks (0x004dab60), MarkAhead (0x004dac80) and
+  ClearAhead (0x004dafe0) called directly on each side's car. Its draws come from a sequence of their own, so the
+  cases' other draws stay as they were.
+- **The cases:** in half the cases one to six marks ops anywhere in the case: before ClearMarks some marks unflagged
+  (the original's records +2) and their points' +0x1A set (0, 0x20, 0xE0, 0x1F, 0x40, 0xFF, 0xC3: counted down from
+  bits 5..7, none in this exe otherwise); before MarkCheckpoints and MarkAhead now and then the vehicle's velocity
+  made zero, tiny along each axis either way, 1e-20, a unit vector, a square of exactly 1.5 or (summed z, y, x)
+  exactly 1e-8f (0x38d1b713, 0x33abcc45), and the speed 0.05, exactly 0.1 or 2.5. Compared as Car part 1's: the
+  marks, the walking network's flags and +0x1A, the getters (the marked checkpoints) after each op.
+- **The tests:** 1,500 cases (2,400 to 2,800 marks ops a seed; the default seed and 1, 2, 4, 6, 8; 3 min a run).
+  **Coverage:** all 65 lines (part 1 58), 55 of 56 branch outcomes (a call's exception edge).
+  **Mutants:** 70 (`mutate_cm.py`, which replaces mutate_cr1.py's K list: 18 of 70 left there), 4 not building;
+  62 of the 66 killed. The 4 left are equivalent: the square within 1e-8 of 1 with <= or + (only 1 itself is that
+  near), the zero vector's signs with > where the axis is not 0.
