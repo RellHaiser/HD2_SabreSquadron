@@ -8780,3 +8780,25 @@ came from. From this part on the network code is compared with the original exec
   **Mutants:** 70 (`mutate_cm.py`, which replaces mutate_cr1.py's K list: 18 of 70 left there), 4 not building;
   62 of the 66 killed. The 4 left are equivalent: the square within 1e-8 of 1 with <= or + (only 1 itself is that
   near), the zero vector's signs with > where the axis is not 0.
+
+## Vehicle effects (the vehicles' particle effects, `vehicle_effects.cpp`, 2026-12-06)
+
+- **The build:** Vehicle physics part 5's (`script/build_vh.bat`, `script/vh_diff.cpp`, suite `vehicle.orig`), with an
+  effects op (RunEffectsOp): the original's StartEffect (0x004ece20), StopEffect (0x004ecfc0), UpdateEngineSmoke
+  (0x00506f00), UpdateWheelEffects (0x00508350), UpdateExhausts (0x00508ee0) and UpdateContactEffects (0x00509540)
+  called directly. Its draws come from a sequence of their own (vh_diff's third), so the cases' other draws stay.
+- **The cases:** in half the cases one to eight effects ops anywhere in the case: StartEffect with effects -2..27 and
+  slots in and out of the pool (-7, -1, 0, the last, the count, past it), without the car's reuse or setup callback or
+  both; StopEffect on those slots; the updates with values set for the call and put back after it: the effects on
+  (the simulation's bit 0x200 and +0x2292), the second smoke's effect 0, 1, in the pool, at or past its count, the
+  first smoke's not 0 (0 in every block that runs), the smoke's slot 0 or 1, +0x610 below +0x624 and +0x628, between
+  or exactly +0x624, the speed exactly +0x62C, 3, over 3 or exactly +0x758, the campaign's mission 8 (the game's
+  +0x3C), a wheel locked on the ground with its effects and its contact's squared speed exactly 4, just over it or
+  moved across it by its y, the exhausts' effect 1, the contacts' slots on emitters of other effects. Compared as
+  part 5's: the pool, the vehicle's fields, the engine's frames, every logged call, and each call's answer.
+- **The tests:** 1,500 cases (about 7,000 effects ops; the default seed and 1, 2, 4, 6, 8; 10 min a run).
+  **Coverage:** all 163 lines, 157 of 160 branch outcomes (part 5 148): a call's exception edge and the missing
+  wheels (a port Fix: the original reads through the null wheel, so not given).
+  **Mutants:** part 5's 262 (`mutate_ve.py`), 28 not building; part 5 left 26 of the 234 building, now 6: equivalent
+  (a fourth hsv float, a refused slot of -1, the dummy wheels never on the ground), not compared (the colours' alpha,
+  which the original leaves unset and the port's Fix sets), and a carried z of exactly -0.

@@ -8,7 +8,8 @@
 // (the original's by its constructor 0x004e2900 in a block of 0x22D0, the port's by its own) and runs the same
 // sequence: Setup, then operations. After each, every field of the vehicle (the original's at its offsets, the port's
 // members: vh_fields.inc, gen_vfields.py), its wheels and body collision boxes, the frames and every call made into the
-// game and the engine are compared.
+// game and the engine are compared. The effects op (vehicle_effects.cpp) calls StartEffect, StopEffect and the four
+// effect updates directly, its draws from a sequence of its own (Id) so the other draws stay.
 // MinGW; build_vh.bat; runs vh_diff.exe ("vh_diff: N checks, 0 failures"). Env: HD2_VH_CASES (default 1,500;
 // HD2_VH_QUICK: 300), HD2_VH_SEED, HD2_VH_SHOW (1: the port's lines; 2: both), HD2_VH_ONLY (the case shown),
 // HD2_VH_TRACE (a case's operations as they start), HD2_VH_CARS (the dumps' folder).
@@ -385,11 +386,13 @@ void SetUpCarTables()
 // ---- the case ----
 enum { OP_APPLY_PARAMS, OP_START, OP_STOP, OP_STEP, OP_UPDATE, OP_TICK, OP_GEAR, OP_THROTTLE, OP_BRAKE, OP_STEER,
        OP_HANDBRAKE, OP_ENGINE, OP_FUEL, OP_SET4F23B0, OP_SET4F2630, OP_SOUNDS, OP_IMPULSE, OP_FORCE, OP_SETTLE, OP_RESET,
-       OP_RESTART, OP_SEAT_LOAD, OP_GETTERS, OP_SOLVE, OP_OPTIONS, OP_FIELDS, OP_DRIVER, OP_CAR_HIT, OP_VOLUMES, OP_STATE, OP_DOOR, OP_LIGHTS, OP_SOUNDS2, OP_BLOB, OP_KINDS };
+       OP_RESTART, OP_SEAT_LOAD, OP_GETTERS, OP_SOLVE, OP_OPTIONS, OP_FIELDS, OP_DRIVER, OP_CAR_HIT, OP_VOLUMES, OP_STATE, OP_DOOR, OP_LIGHTS, OP_SOUNDS2, OP_BLOB,
+       OP_EFFECTS, OP_KINDS };
 const char *const OP_KIND_NAMES[] = {"ApplyParams", "Start", "Stop", "Step", "Update", "Tick", "SetGear", "SetThrottle",
                                      "SetBrake", "SetSteering", "SetHandbrake", "SetEngine", "SetFuel", "Set4f23b0",
                                      "Set4f2630", "EnableSounds", "ApplyImpulse", "AddForce", "Settle", "Reset", "Restart",
-                                     "SetSeatLoad", "Getters", "Solve", "Options", "Fields", "Driver", "CarHit", "Volumes", "State", "Door", "Lights", "Sounds", "Blob"};
+                                     "SetSeatLoad", "Getters", "Solve", "Options", "Fields", "Driver", "CarHit", "Volumes", "State", "Door", "Lights", "Sounds", "Blob",
+                                     "Effects"};
 // The ground: a tilted plane (its material, or stripes of materials along x), water above it now and then, a wall
 // across x.
 constexpr int GROUND_STRIPES = 4;
@@ -1574,6 +1577,15 @@ uint32_t U32b()
 int Ib(int lo, int hi) { return lo + int(U32b() % uint32_t(hi - lo + 1)); }
 bool Pb(double p) { return (U32b() & 0xFFFFFF) < uint32_t(p * 0x1000000); }
 float RFb(int lo, int hi, float scale) { return float(Ib(lo, hi)) * scale; }
+// (The effects' and the skid marks' parts' ops from a third sequence: the earlier draws stay as they were.)
+uint32_t g_seed4 = 0xC2B2AE35u;
+int Id(int lo, int hi)
+{
+    g_seed4 ^= g_seed4 << 13;
+    g_seed4 ^= g_seed4 >> 17;
+    g_seed4 ^= g_seed4 << 5;
+    return lo + int(g_seed4 % uint32_t(hi - lo + 1));
+}
 S_VhCase RandomVhCase()
 {
     S_VhCase c;
@@ -1786,6 +1798,12 @@ S_VhCase RandomVhCase()
         const S_VhOp op = {OP_SOUNDS2, 2, 1, 0, 0};
         c.ops.insert(c.ops.begin() + Ib(0, int(c.ops.size())), op);
     }
+    // (The effects' part: one to eight effects ops in half the cases.)
+    if (Id(0, 1) == 0)
+        for (int k = Id(1, 8); k > 0; --k) {
+            const S_VhOp op = {OP_EFFECTS, Id(0, 100000), Id(0, 100000), Id(0, 100000), Id(0, 100000)};
+            c.ops.insert(c.ops.begin() + Id(0, int(c.ops.size())), op);
+        }
     return c;
 }
 // A float from an op's number: a fraction of the range lo..hi in steps of 0.01 of it, its ends now and then.
@@ -1802,6 +1820,159 @@ S_vector OpV(int n, float range)
 using T_VhVoid = void(TC *)(void *);
 bool g_started[2];
 std::vector<uint8_t> g_vhSaved[2];                      // (the case's last state saved, for a later OP_STATE)
+// The effects (vehicle_effects.cpp) called directly: StartEffect (any effect, slots in and out of the pool, without
+// the car's reuse or setup callback), StopEffect (slots out of the pool), UpdateEngineSmoke (the second smoke's
+// effect 0, in the pool or past its count; +0x610 below or above +0x624 and +0x628 for the call), UpdateWheelEffects
+// in the campaign's mission 8 (the game's +0x3C for the call), UpdateExhausts and UpdateContactEffects.
+std::string RunEffectsOp(const S_VhOp &op)
+{
+    const bool o = g_side != 0;
+    uint8_t *v = g_vehicle[g_side];
+    C_Vehicle *p = o ? nullptr : Vehicle();
+    const int count = o ? *OriginalAt<int *>(O_CAR_EMITTERS + 8) : int(g_carEmitters.size());
+    const int slots[] = {-1, 0, count - 1, count, count + 2, count ? op.c % count : 0, -7};
+    const int slot = slots[op.c / 7 % 7];
+    const int kind = op.a % 6;
+    std::string s = F("Effects %d", kind);
+    if (kind == 0) {
+        const int effect = op.b % 30 - 2;
+        void *&reuse = Mut<void *>(v, o ? 0x680 + 4 * VEHICLE_CALLBACK_REUSE_EMITTER
+                                        : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * VEHICLE_CALLBACK_REUSE_EMITTER));
+        void *&setup = Mut<void *>(v, o ? 0x680 + 4 * VEHICLE_CALLBACK_SETUP_EMITTER
+                                        : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * VEHICLE_CALLBACK_SETUP_EMITTER));
+        void *const kept[2] = {reuse, setup};
+        if (op.d % 4 & 1)
+            reuse = nullptr;
+        if (op.d % 4 & 2)
+            setup = nullptr;
+        const int r = o ? OriginalAt<int(TC *)(void *, int, int)>(0x004ece20)(v, effect, slot) : p->StartEffect(effect, slot);
+        reuse = kept[0];
+        setup = kept[1];
+        return s + F(" StartEffect(%d, %d) callbacks %d -> %d", effect, slot, op.d % 4, r);
+    }
+    if (kind == 1) {
+        const bool r = o ? OriginalAt<bool(TC *)(void *, int)>(0x004ecfc0)(v, slot) : p->StopEffect(slot);
+        return s + F(" StopEffect(%d) -> %d", slot, int(r));
+    }
+    if (!g_started[g_side])
+        return s + " (not started)";
+    // (The values set for the call, put back after it: a field's bytes kept.)
+    std::vector<std::pair<uint8_t *, std::vector<uint8_t>>> kept;
+    const auto keep = [&kept](void *at, size_t n) {
+        uint8_t *b = static_cast<uint8_t *>(at);
+        kept.emplace_back(b, std::vector<uint8_t>(b, b + n));
+    };
+    const auto field = [&](uint32_t orig, size_t port) -> uint8_t * { return v + (o ? orig : uint32_t(port)); };
+    float &speed = *reinterpret_cast<float *>(field(0x8C8, offsetof(C_Vehicle, m_speed)));
+    uint32_t &sim = *reinterpret_cast<uint32_t *>(field(0xF6C, offsetof(C_Vehicle, m_unknownF6C)));
+    uint8_t &effectsOn = *field(0x2292, offsetof(C_Vehicle, m_unknown2292));
+    // (Now and then the effects switched on for the call: the simulation's effects bit and +0x2292.)
+    if (op.d / 3 % 3 == 0) {
+        keep(&sim, 4);
+        keep(&effectsOn, 1);
+        sim |= VEHICLE_SIM_EFFECTS;
+        effectsOn = 1;
+        s += " (effects on)";
+    }
+    std::string r;
+    if (kind == 2) {
+        // The second smoke's effect 0, 1, in the pool, at or past its count; the first smoke's effect now and then not
+        // 0 (in every block that runs it is); the slot now and then 0 or 1; +0x610 below +0x624 and +0x628, between,
+        // or exactly +0x624; the speed now and then exactly +0x62C.
+        const int seconds[] = {0, 1, count - 1, count, count + 3, op.b % 40};
+        int &second = *reinterpret_cast<int *>(field(0x634, offsetof(C_Vehicle, m_unknown634)));
+        second = seconds[op.b / 40 % 6];
+        int &first = *reinterpret_cast<int *>(field(0x630, offsetof(C_Vehicle, m_unknown630)));
+        keep(&first, 4);
+        if (op.b / 240 % 3 == 1)
+            first = 1 + op.b / 720 % 12;
+        int &smokeSlot = *reinterpret_cast<int *>(field(0x638, offsetof(C_Vehicle, m_unknown638)));
+        if (op.c / 49 % 4 == 1 && count > 1)
+            smokeSlot = op.c / 196 % 2;
+        float &level = *reinterpret_cast<float *>(field(0x610, offsetof(C_Vehicle, m_unknown610)));
+        keep(&level, 4);
+        const float at624 = *reinterpret_cast<float *>(field(0x624, offsetof(C_Vehicle, m_unknown624)));
+        const float at628 = *reinterpret_cast<float *>(field(0x628, offsetof(C_Vehicle, m_unknown628)));
+        const int how = op.d % 4;
+        if (how == 1)
+            level = std::min(at624, at628) - 1.0f;
+        else if (how == 2)
+            level = std::max(at624, at628) - 0.5f;
+        else if (how == 3)
+            level = at624;
+        keep(&speed, 4);
+        if (op.d / 9 % 3 == 0)
+            speed = *reinterpret_cast<float *>(field(0x62C, offsetof(C_Vehicle, m_unknown62C)));
+        else if (op.d / 9 % 3 == 1)
+            speed = 0.0f;
+        const bool b = o ? OriginalAt<bool(TC *)(void *)>(0x00506f00)(v) : p->UpdateEngineSmoke();
+        r = F(" UpdateEngineSmoke first %d second %d slot %d level %d speed ", first, second, smokeSlot, how) + Fl(speed) +
+            F(" -> %d", int(b));
+    } else if (kind == 3) {
+        // In mission 8 or 7; the speed now and then exactly 3 or over it; one wheel now and then locked on the ground
+        // with its effects, not spinning, its contact's squared speed exactly 4, just over it, or moved across it by
+        // its y.
+        int &mission = g_side ? Mut<int>(g_origGame, 0x3C) : reinterpret_cast<C_game *>(g_portGameBuf)->m_campaignMissionNumber;
+        keep(&mission, 4);
+        mission = op.b % 2 ? 8 : 7;
+        keep(&speed, 4);
+        if (op.d / 9 % 3 == 0)
+            speed = 3.0f;
+        else if (op.d / 9 % 3 == 1)
+            speed = 5.0f;
+        const int wheels = *reinterpret_cast<int *>(field(0x7C0, offsetof(C_Vehicle, m_wheelCount)));
+        uint8_t **wheelArray = *reinterpret_cast<uint8_t ***>(field(0xF64, offsetof(C_Vehicle, m_wheels)));
+        uint8_t *w = wheels > 0 && op.c % 3 != 0 ? wheelArray[op.c / 3 % wheels] : nullptr;
+        if (w) {
+            uint32_t &flags = *reinterpret_cast<uint32_t *>(w + (o ? 0x1FC : offsetof(S_VehicleWheel, flags)));
+            float *velocity = reinterpret_cast<float *>(w + (o ? 0xA0 : offsetof(S_VehicleWheel, unknown0A0)));
+            keep(&flags, 4);
+            keep(velocity, 12);
+            flags = (flags | WHEEL_LOCKED | WHEEL_ON_GROUND | WHEEL_EFFECTS) & ~(WHEEL_SPINNING | WHEEL_DETACHED | WHEEL_DUMMY);
+            static const float speeds[][3] = {{2, 0, 0}, {0, 0, -2}, {2.2f, 0, 0}, {1.9f, 0.7f, 0}, {1.98f, 0.3f, 0}, {1, 1, 1}};
+            const float *sv = speeds[op.c / 9 % 6];
+            velocity[0] = sv[0];
+            velocity[1] = sv[1];
+            velocity[2] = sv[2];
+            r = F(" (wheel %d locked, contact ", op.c / 3 % wheels) + Fl(sv[0]) + " " + Fl(sv[1]) + " " + Fl(sv[2]) + ")";
+        }
+        if (o)
+            OriginalAt<T_VhVoid>(0x00508350)(v);
+        else
+            p->UpdateWheelEffects();
+        r = F(" UpdateWheelEffects mission %d speed ", mission) + Fl(speed) + r;
+    } else if (kind == 4) {
+        // The exhausts' effect now and then 1; the speed now and then exactly +0x758.
+        int &exhaust = *reinterpret_cast<int *>(field(0x754, offsetof(C_Vehicle, m_unknown754)));
+        keep(&exhaust, 4);
+        if (op.b % 3 == 0)
+            exhaust = 1;
+        keep(&speed, 4);
+        if (op.d / 9 % 3 == 0)
+            speed = *reinterpret_cast<float *>(field(0x758, offsetof(C_Vehicle, m_unknown758)));
+        if (o)
+            OriginalAt<T_VhVoid>(0x00508ee0)(v);
+        else
+            p->UpdateExhausts();
+        r = F(" UpdateExhausts effect %d speed ", exhaust) + Fl(speed);
+    } else {
+        // The contacts' slots now and then pool emitters of other effects (the slot's effect checked against the
+        // contact's).
+        int *slotsAt = reinterpret_cast<int *>(field(0x7A8, offsetof(C_Vehicle, m_bodyContactEffects)));
+        if (op.b % 2 && count > 0)
+            for (int k = 0; k < 3; ++k)
+                slotsAt[k] = (op.b / 2 + 5 * k) % (count + 1) - 1;
+        if (o)
+            OriginalAt<T_VhVoid>(0x00509540)(v);
+        else
+            p->UpdateContactEffects();
+        r = F(" UpdateContactEffects slots %d %d %d", slotsAt[0], slotsAt[1], slotsAt[2]);
+    }
+    for (size_t k = kept.size(); k-- > 0;)
+        std::memcpy(kept[k].first, kept[k].second.data(), kept[k].second.size());
+    return s + r;
+}
+
 std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
 {
     const bool o = g_side != 0;
@@ -2519,6 +2690,8 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
         Mut<uint8_t>(v, o ? 0x2297 : uint32_t(offsetof(C_Vehicle, m_unknown2297))) = uint8_t(op.b % 2);
         return F("Sound group %d", op.b % 2);
     }
+    case OP_EFFECTS:
+        return RunEffectsOp(op);
     case OP_BLOB: {
         // (Part 4: the block's mission-file form, as C_Car's properties keep it: written (tyre ids or their indices
         // in tables\tyres.bin, the axles' tyres now and then other types or an id the table lacks), then bytes of
@@ -2882,6 +3055,7 @@ int main()
     if (const char *s = std::getenv("HD2_VH_SEED"))
         g_seed = uint32_t(std::strtoul(s, nullptr, 10)) | 1;
     g_seed2 = (g_seed * 0x9E3779B9u) | 1;
+    g_seed4 = (g_seed * 0xC2B2AE35u) | 1;
     if (const char *s = std::getenv("HD2_VH_FULL_EVERY"))
         g_fullEvery = std::max(1, std::atoi(s));
     if (const char *s = std::getenv("HD2_VH_SHOW"))
