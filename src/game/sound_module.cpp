@@ -746,8 +746,9 @@ int C_SoundModule::Play(const S_SoundRequest &request)
         slot->volume = request.volume;
         slot->unknown28 = 0.0f;
         slot->flags = SOUND_SILENT_TO_AI;
-        // (sic: the sample of a previous use that never played stays here, and this
-        // file's sound goes into that sample's pool when it stops.)
+        // The original left the sample of a previous use here, which put this
+        // file's sound into that sample's pool when it stopped.
+        slot->sample = nullptr;
     }
     slot->pos = {soundPos.x, soundPos.y, soundPos.z, request.posW};
     slot->attachTo = request.attachTo;
