@@ -335,11 +335,12 @@
                     OB(r.docNet, ok && a->GetState() == DOCUMENTS_DELIVERED && h.removedItems.size() == 1 &&
                                      h.removedItems[0] == std::make_pair(0x1234, true) && g_streams.size() == 1 &&
                                      g_streams[0]->id == 52 && g_streams[0]->sent &&
-                                     g_streams[0]->bits == T_Bits{{0, 32}, {17, 10}, {0x1234, 16}});
+                                     g_streams[0]->bits == T_Bits{{0, 0}, {17, 10}, {0x1234, 16}});
                 else
                     OB(r.docNet, !ok && h.removedItems.empty() && g_streams.empty());
             }
-            // SetState: the clients told (the kind 1 in a word, the state in 2 bits) unless local.
+            // SetState: the clients told (the kind 1 in no bits, as the original's __ftol count; the state
+            // in 2 bits) unless local.
             const uint8_t roles[] = {GAME_ROLE_SERVER, GAME_ROLE_LOCAL};
             for (uint8_t role : roles) {
                 g_gameRole = role;
@@ -348,13 +349,13 @@
                 a->SetState(DOCUMENTS_HIDDEN);
                 OB(r.docNet, a->GetState() == DOCUMENTS_HIDDEN &&
                                  (role == GAME_ROLE_LOCAL ? g_streams.empty()
-                                                          : g_streams.size() == 1 && g_streams[0]->bits == T_Bits{{1, 32}, {2, 2}} &&
+                                                          : g_streams.size() == 1 && g_streams[0]->bits == T_Bits{{1, 0}, {2, 2}} &&
                                                                 g_streams[0]->sent));
                 reset();
                 a->SetState(DOCUMENTS_HIDDEN);
                 OB(r.docNet, g_streams.empty() && g_itLog.empty());
             }
-            // OnMessage (clients): always a delivery (the kind's word skipped): the human's item by uid
+            // OnMessage (clients): always a delivery (the kind takes no bits): the human's item by uid
             // out of his inventory, delivered.
             C_Human remote;
             remote.items.emplace_back(0x44, ObItem(0x44, -5));
@@ -368,7 +369,7 @@
                     const uint32_t kind = k == 3 ? 1 : 0;
                     const uint32_t id = k == 1 ? 24 : 23;
                     const uint32_t uid = k == 2 ? 0x1111 : 0xFFFB;   // (-5 in 16 bits)
-                    SaRead({{kind, 32}, {id, 10}, {uid, 16}});
+                    SaRead({{kind, 0}, {id, 10}, {uid, 16}});
                     reset();
                     a->OnMessage(nullptr);
                     const bool delivered = role == GAME_ROLE_CLIENT && k != 1 && k != 2;

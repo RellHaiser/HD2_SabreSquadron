@@ -57,6 +57,9 @@ _EQ_SAVES = [os.path.join(d, "eq_saves", "original_SMCAM_quick.sav")
 EQUIPMENT_SAVE = os.environ.get("EQUIPMENT_SAVE", next((p for p in _EQ_SAVES if os.path.isfile(p)), _EQ_SAVES[0]))
 # The items suite's table: the items.sav the original game read when that save was made (env ITEMS_SAV).
 ITEMS_SAV = os.environ.get("ITEMS_SAV", r"G:\Hidden & Dangerous 2\Tables\items.sav")
+# (The tests read both from the environment, the save else from %TEMP%: passed on, so the one found above is used.)
+os.environ["EQUIPMENT_SAVE"] = EQUIPMENT_SAVE
+os.environ["ITEMS_SAV"] = ITEMS_SAV
 # The original game executable, unpacked (the collision suites call its functions: collision/original_exe.h).
 ORIGINAL_EXE = os.environ.get("HD2_ORIGINAL_EXE", r"H:\Other HD2 Files\HD2_SabreSquadron_unpacked.exe")
 FACTORY_CHECKS = ["campaignscreens", "description", "equipmentdesc", "equipmentpanel", "equipmentscreen", "factory",
