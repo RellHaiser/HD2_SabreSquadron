@@ -709,7 +709,8 @@ TESTS = {"cmd": ("build_cmd.bat", "cmd_diff", "the game command test's logged ca
          "vo": ("build_vo.bat", "vo_diff", "the volumetrics test's logged calls"),
          "dc": ("build_dc.bat", "dc_diff", "the decorators test's logged calls"),
          "px": ("build_px.bat", "px_diff", "the particles test's logged calls"),
-         "ge": ("build_ge.bat", "ge_diff", "the graphic effects test's logged calls")}
+         "ge": ("build_ge.bat", "ge_diff", "the graphic effects test's logged calls"),
+         "ce": ("build_ce.bat", "ce_diff", "the car effects test's logged calls")}
 
 
 def main():

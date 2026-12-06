@@ -8733,3 +8733,32 @@ came from. From this part on the network code is compared with the original exec
   the unrounded sine and rounds once.
 - **Harness:** the first-chance report prints the registers; HD2_CMD_ECHO prints each logged call as it is made
   (for a case that crashes).
+
+## Car effects (the vehicles' particle effects and emitter pool, `car_effects.cpp`, 2026-12-05)
+
+- **The build:** `script/build_ce.bat` (`script/ce_diff.cpp`, suite `car_effects`), against the original's
+  InitCarEffects (0x004d5a50), SetupCarEmitter (0x004d5b10), ReuseCarEmitter (0x004d62c0), FreeCarEffectEmitters
+  (0x004ed0c0), UpdateCarEffectEmitters (0x004ed130) and the pool's append (0x004ecff0). cmd_diff's world and call
+  logger; the emitters' visuals are fake I3D_particle_visual frames (texture, keys, particles and emitting kept in
+  their fields by the answers); the textures IGraph::LoadTexture's. Both sides read one effects table at the same
+  address, so the colours' pointers compare equal.
+- **The cases:** a table of 0 to 12 effects (textures shared or not, alpha files of 0 to 9 characters, rectangles
+  shared, equal or NaN; ints and floats with NaN, infinities, -0, denormals and values past 2^31), then from an
+  empty pool a random sequence of InitCarEffects, FreeCarEffectEmitters, UpdateCarEffectEmitters (0 to 1,000 ms,
+  negative), SetupCarEmitter (a pool emitter or the test's; any effect, past the count), ReuseCarEmitter (any
+  effect), emitters taken by a vehicle (linked, particles), let go, poked, and the table changed (the count, a
+  texture renamed). Compared after each step: the pool (each emitter's velocities, visual, effect, flags), each
+  visual's references, parent, flags, scale, rotation, texture, keys, particles and emitting, and every call
+  (SetRenderState's values, the keys AddKey copies).
+- **Not given:** signalling NaNs in the table's floats (the original's FLD / FSTP quiets them; the game's table is
+  parsed text). **Not compared:** the emitters' velocity w and the visuals' scale w (the original's stack), the
+  pool's capacity; properties 0x15 and 0x16 by their low byte only (the original sets the byte of a stack word
+  still holding a float; LS3DF reads the byte).
+- **The tests:** 1,500 cases (about 26,700 steps: 3,900 setups (1,440 made), 5,100 reuses (580 done), 3,600
+  updates, 3,100 inits; 230,000 keys added; seeds 0, 1, 2, 4, 6, 8; 28 s a run). **Coverage:** all 122 lines, 54
+  of 56 branch outcomes (the vector index's exception edges). **Mutants:** 140 (`mutate_ce.py`), 11 not building;
+  125 of 129 killed. The 4 left: the velocities' w (not compared), the effect at the count (refused at once),
+  shrink_to_fit (memory only).
+- **Port bugs fixed:** property 7 (the effect's +0x8C, a float truncated) used a 32-bit cast; the original's __ftol
+  keeps the low word of a 64-bit truncation (NaN 0, 3e9 3,000,000,000, not INT_MIN). S_CarEmitter is 0x30 bytes
+  as the original's (its tail +0x2A..+0x2F: g++ made it 0x2C).

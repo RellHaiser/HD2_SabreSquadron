@@ -42,7 +42,8 @@ void SetProperties(S_CarEmitter &emitter, const S_CarEffectDef &def, bool all)
     if (all)
         visual->SetRenderState(0x22, Bits(def.unknownAC));
     visual->SetRenderState(6, Bits(def.unknown88));
-    visual->SetRenderState(7, static_cast<uint32_t>(static_cast<int>(def.unknown8C)));
+    // (__ftol: truncated through 64 bits, the low word kept: NaN and values past 2^31 as the original's.)
+    visual->SetRenderState(7, static_cast<uint32_t>(static_cast<int64_t>(def.unknown8C)));
     visual->SetRenderState(0xD, Bits(def.velocity.x));
     visual->SetRenderState(0xE, Bits(def.velocity.y));
     visual->SetRenderState(0xF, Bits(def.velocity.z));
