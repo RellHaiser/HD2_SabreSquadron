@@ -495,6 +495,8 @@ SUITES = [
     # (Car effects: the vehicles' particle effects and their emitter pool, script/ce_diff.cpp.)
     T("car_effects", "script/build_ce.bat", TMP + r"\ce_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/ce_diff.exe"),
+    T("sound_module", "script/build_sd.bat", TMP + r"\sd_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/sd_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),

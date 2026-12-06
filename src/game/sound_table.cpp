@@ -193,10 +193,13 @@ void C_SoundTable::Clear()
 
 void C_SoundTable::ReleaseSounds()
 {
-    for (S_SoundChapter *chapter : m_chapters) {
-        for (S_SoundGroup *group : chapter->groups) {
-            for (S_SoundSample *sample : group->samples)
-                sample->ReleaseSounds();
+    // From the last chapter, group and sample to the first.
+    for (std::size_t c = m_chapters.size(); c-- > 0;) {
+        const S_SoundChapter *chapter = m_chapters[c];
+        for (std::size_t g = chapter->groups.size(); g-- > 0;) {
+            const S_SoundGroup *group = chapter->groups[g];
+            for (std::size_t s = group->samples.size(); s-- > 0;)
+                group->samples[s]->ReleaseSounds();
         }
     }
 }

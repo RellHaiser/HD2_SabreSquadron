@@ -8823,3 +8823,34 @@ came from. From this part on the network code is compared with the original exec
   SetPosInline calls' exception edges.
   **Mutants:** part 5's 233 (`mutate_sk.py`), 37 not building; part 5 left 24 of the 196 building, now 4, all
   equivalent (the 1 test's exact difference and lost early return, <= on a sign already known not 0).
+
+## Sound module (`sound_module.cpp`, 2026-12-06)
+
+- **The build:** `script/build_sd.bat` (`script/sd_diff.cpp`, suite `sound_module`): the whole module against the
+  original's (0x00431120..0x004374d0), over cmd_diff's world and call logger, with the port's sound table and sound
+  cache linked and the original's own run on the other side. The sounds, streams, sectors and portals are fakes; the
+  speech slots, the camera's listener sector and the driver are logged.
+- **The cases:** a random table (chapters, groups, samples with pools), sectors joined by portals open or shut, then a
+  sequence of 24 kinds of steps: Play, PlayTableSound, Stop, StopAll, Update, the channels' limits, listeners, requests
+  for the AI, dubbing, the sound frames, the Doppler wobble, the music, overlay, crossfade, volumes, getters, module
+  events, saves and loads (cut, odd and nested chunks), the sector hops and distances, and pokes (water, the listener's
+  sector, the driver off, streams ending, roles). Compared after each step: the answer, every call, the module, its
+  slots, channels, listeners, frames, acoustics, the table's pools and masters, and the sounds.
+- **Not given** (the original crashes, hangs or reads garbage): AI listeners told of a sound without a human source, a
+  listener's frame without an actor, an indoor sector without acoustics, a saved track under 4 bytes, a saved chunk of
+  size 0, a channel of 0 places, music without its chapter or with null groups, PlayTableSound with a free index past
+  the free list, NaN. The cache's vector erases through a harness copy (the same entries, without the extra
+  AddRef / Release pairs of MSVC 6's).
+- **The tests:** 1,500 cases (about 47,000 steps, 94,000 calls; the default seed and 1, 2, 4, 6, 8; 6 s a run).
+  **Coverage:** 750 of 753 lines (GetSoundModule, replaced here, and the return for a sound CreateFrame did not make),
+  622 of 670 branch outcomes. **Mutants:** 621 (`mutate_sd.py`), 54 not building; 513 of 567 killed, the 54 left
+  classified there.
+- **Port bugs fixed:** heard in the game: a shot from another sector was not damped by the way between (Play scaled it
+  by the camera matrix's w, always 1), and PlayMusic turned the background music down to 0.3, not 0.15. The rest:
+  a listener's free entry is one without a callback (the port tested its frame); LoadGame's loop after a failed
+  Descend; the orders the distances' squares are summed in; SetDopplerWobble's rounding; the overlay's fade starts at
+  0; the sound table releases its sounds from the last to the first; PlayTableSound (no caller in the port)
+  takes the slot the free list holds at the last free index, adds the sound to the given scene's sector and goes on
+  without a sound device.
+- **An original flaw kept:** a file's sound (no table sample) leaves the slot's old sample pointer, so its sound can go
+  into that sample's pool. The port had guarded against it; main is faithful again.

@@ -149,7 +149,7 @@ public:
     int Play(const S_SoundRequest &request);                        // vtable +0x54 0x00433fa0 (DS 0x00459fd0)
     // Replays a table sample into the sound object of a recycled slot (see the
     // definition: free slots never keep a sound, so in practice this fails).
-    int PlayTableSound(void *owner, const S_SoundRequest &request);   // vtable +0x58 0x00435240 (DS 0x0045a010)
+    int PlayTableSound(I3D_scene *scene, const S_SoundRequest &request);   // vtable +0x58 0x00435240 (DS 0x0045a010)
     // Stops the sound in `*slot` and sets `*slot` to -1.
     void Stop(int *slot);                                           // vtable +0x5C 0x00437340 (DS 0x0045b2c0)
     I3D_sound *GetSound(int slot) const;                            // vtable +0x78 0x004374a0
@@ -203,7 +203,7 @@ private:
         C_Actor *source = nullptr;                      // +0x2C
         I3D_frame *attachTo = nullptr;                  // +0x30
         uint32_t flags = 0;                             // +0x34 SOUND_*
-        S_SoundSample *sample = nullptr;                // +0x38 table sample, null for files
+        S_SoundSample *sample = nullptr;                // +0x38 table sample (see Play for files)
     };
     struct S_Listener {                                 // 12 bytes
         I3D_frame *frame;
@@ -235,8 +235,8 @@ private:
     float m_musicFadeTarget = 1.0f;                     // +0x50
     float m_musicFade = 1.0f;                           // +0x54
     float m_musicFadeSpeed = 1.0f;                      // +0x58 per ms
-    float m_overlayFadeTarget = 1.0f;                   // +0x5C
-    float m_overlayFade = 1.0f;                         // +0x60
+    float m_overlayFadeTarget = 0.0f;                   // +0x5C
+    float m_overlayFade = 0.0f;                         // +0x60
     float m_overlayFadeSpeed = 0.0f;                    // +0x64 per ms (signed)
     ISND_stream *m_overlay = nullptr;                   // +0x68 PlayMusic track
     bool m_crossfadePending = false;                    // +0x6C

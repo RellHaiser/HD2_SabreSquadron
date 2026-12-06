@@ -294,6 +294,14 @@ ORIG = {
     'C_Controls::GetValue(int, bool)': ("0x006c76a0", "thiscall", "f"),
     'S_HumanBody::RemoveCollision(bool)': ("0x005ac1c0", "thiscall", "v"),
     'S_HumanBody::RestoreCollision(bool)': ("0x005ac1b0", "thiscall", "v"),
+    # The sound module's (sd_diff.cpp): the speech slots, the listener's sector.
+    'StopFrameSpeech(I3D_frame*)': ("0x0071e830", "fastcall", "v"),
+    'FindFreeSpeechSlot()': ("0x0071e2c0", "cdecl", "i"),
+    'AttachSpeechSlot(int, C_Human*)': ("0x0071e300", "fastcall", "v"),
+    'AttachSpeechSlot(int, I3D_frame*)': ("0x0071e860", "fastcall", "v"),
+    'PlaySpeechSlot(int, int, float, float, bool, bool)': ("0x0071ec30", "fastcall", "v"),
+    'C_Human::IsInWater() const': ("0x005a6420", "thiscall", "b"),
+    'C_CameraModule::GetListenerSector()': ("0x004650c0", "vt+0x8C", "p"),
     'S_HumanBody::GetSector() const': ("0x005ac4c0", "thiscall", "p"),
     'C_GameProfile::GetDetailSettings()': ("0x006b6a60", "thiscall", "p"),
     'C_PlayerOptions::IsEnabled(int) const': ("0x006b3700", "thiscall", "b"),
@@ -600,7 +608,7 @@ def engine_slots():
     """Every I3DMETHOD of i3d.h and of igraph.h's IGraph: (class, base, offset, name, kinds, answer)."""
     text = open(os.path.join(SRC, "ls3d", "i3d.h"), encoding="latin-1").read()
     graph = open(os.path.join(SRC, "ls3d", "igraph.h"), encoding="latin-1").read()
-    for cls in ("class IGraph {", "class IImage {", "class ISND_driver {"):
+    for cls in ("class IGraph {", "class IImage {", "class ISND_driver {", "class ISND_stream {"):
         text += "\n" + graph[graph.index(cls):graph.index("\n};", graph.index(cls)) + 3]
     slots, bases = [], {}
     cls = None
@@ -710,7 +718,8 @@ TESTS = {"cmd": ("build_cmd.bat", "cmd_diff", "the game command test's logged ca
          "dc": ("build_dc.bat", "dc_diff", "the decorators test's logged calls"),
          "px": ("build_px.bat", "px_diff", "the particles test's logged calls"),
          "ge": ("build_ge.bat", "ge_diff", "the graphic effects test's logged calls"),
-         "ce": ("build_ce.bat", "ce_diff", "the car effects test's logged calls")}
+         "ce": ("build_ce.bat", "ce_diff", "the car effects test's logged calls"),
+         "sd": ("build_sd.bat", "sd_diff", "the sound module test's logged calls")}
 
 
 def main():

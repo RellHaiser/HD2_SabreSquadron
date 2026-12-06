@@ -52,6 +52,19 @@ bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
 // Events of the module run in the server pass, or on a pure client.
 bool RunsInPass(bool server) { return server || !IsServer(); }
 
+// The length of a vector, its squares added in the order given (the original's inline copies differ); exact 0 and 1
+// for (nearly) zero and unit vectors, as S_vector::Magnitude().
+float Length(float a, float b, float c)
+{
+    const float square = a * a + b * b + c * c;
+    if (square < 1e-8f)
+        return 0.0f;
+    if (std::fabs(square - 1.0f) < 1e-8f)
+        return 1.0f;
+    return std::sqrt(square);
+}
+float LengthZYX(const S_vector &v) { return Length(v.z, v.y, v.x); }
+
 // Distance from `a` to `b`; `factor` receives how much of a sound gets from
 // sector `sectorB` into `sectorA` (sectors are looked up when null): sounds
 // between the outside and a sector are damped by that sector's opening
@@ -72,7 +85,7 @@ float SectorDistance(float &factor, const S_vector &a, const S_vector &b, I3D_se
         if (acoustics)
             factor = acoustics->outdoorFactor;
     }
-    return (a - b).Magnitude();
+    return LengthZYX(a - b);
 }
 
 // Like SectorDistance(), but between two indoor sectors the sound only gets
@@ -87,7 +100,8 @@ float PortalDistance(float &factor, const S_vector &a, const S_vector &b, I3D_se
     if (!sectorB)
         sectorB = scene->GetSector(b);
     factor = 1.0f;
-    const float distance = (a - b).Magnitude();
+    const S_vector apart = a - b;
+    const float distance = Length(apart.x, apart.z, apart.y);
     if (sectorA == sectorB)
         return distance;
 
@@ -144,7 +158,7 @@ float PortalDistance(float &factor, const S_vector &a, const S_vector &b, I3D_se
     for (int i = sectorB->NumIncomingPortals(); i-- > 0;) {
         I3D_portal *portal = sectorB->GetIncomingPortal(i);
         if (meet(portal, portal->GetOwner()))
-            return distance;
+            return Length(apart.x, apart.y, apart.z);   // (summed in another order than the others)
     }
     factor = 1.0f;
     return FLT_MAX;
@@ -275,13 +289,13 @@ bool C_SoundModule::SaveGame(C_chunk &chunk)
 
 bool C_SoundModule::LoadGame(C_chunk &chunk)
 {
-    uint16_t id = 0;
-    if (!chunk.Descend(id))
-        return true;
+    // (As the original: a Descend that fails leaves the last chunk's id, and that chunk's case runs again.)
+    uint16_t id = 0xFFFF;
+    chunk.Descend(id);
     if (id == CHUNK_SOUND_MODULE) {
-        uint16_t sub = 0;
-        while (!chunk.AtEnd() && chunk.Descend(sub)) {
-            switch (sub) {
+        while (chunk.HasMore()) {
+            chunk.Descend(id);
+            switch (id) {
             case CHUNK_MUSIC_TRACK:
                 chunk.Read(m_musicTrack);
                 break;
@@ -522,7 +536,7 @@ float SectorHopDistance(float &factor, const S_vector &a, const S_vector &b, I3D
         else
             factor = hops < 4 ? 1.0f - hops * 0.25f : 0.0f;
     }
-    return (a - b).Magnitude();
+    return LengthZYX(a - b);
 }
 
 uint8_t CountSectorHops(I3D_sector *from, I3D_sector *to, std::vector<I3D_sector *> &path, uint32_t maxPath)
@@ -691,11 +705,8 @@ int C_SoundModule::Play(const S_SoundRequest &request)
     S_vector soundPos = request.pos;
     if (request.attachTo)
         soundPos += request.attachTo->GetWorldPos();
-    const S_matrix &listener = scene->GetActiveCamera()->GetMatrix();
-    const S_vector listenerPos = listener(3);
+    const S_vector listenerPos = scene->GetActiveCamera()->GetWorldPos();
     const float distance2 = (listenerPos - soundPos).Square();
-    // (The w component of the camera's matrix, 1 in practice, scales the volume.)
-    const float listenerW = listener.m[3][3];
 
     if (!request.fileName) {
         if (static_cast<unsigned>(request.chapter) >= static_cast<unsigned>(g_soundTable.NumChapters()))
@@ -735,9 +746,8 @@ int C_SoundModule::Play(const S_SoundRequest &request)
         slot->volume = request.volume;
         slot->unknown28 = 0.0f;
         slot->flags = SOUND_SILENT_TO_AI;
-        // The original left the sample of a previous use here, which put this
-        // file's sound into that sample's pool when it stopped.
-        slot->sample = nullptr;
+        // (sic: the sample of a previous use that never played stays here, and this
+        // file's sound goes into that sample's pool when it stops.)
     }
     slot->pos = {soundPos.x, soundPos.y, soundPos.z, request.posW};
     slot->attachTo = request.attachTo;
@@ -745,16 +755,16 @@ int C_SoundModule::Play(const S_SoundRequest &request)
     slot->source = request.source;
     m_freeSlots.pop_back();
 
-    // Audible from the listener?
+    // Audible from the listener? (A shot from another sector is damped by the way between.)
+    float sectorFactor = 1.0f;
     bool audible = distance2 <= slot->farRange * slot->farRange;
     bool checkUnderwater = audible;
     if (audible && request.chapter == SOUND_CHAPTER_WEAPON_SHOOTING) {
         C_Human *shooter = AsHuman(slot->source);
         I3D_sector *sourceSector = shooter ? shooter->GetSector() : nullptr;
         I3D_sector *listenerSector = GetGame()->GetCameraModule()->GetListenerSector();
-        float factor = 1.0f;
         if (sourceSector && listenerSector &&
-            SectorDistance(factor, soundPos, listenerPos, sourceSector, listenerSector) > slot->farRange) {
+            SectorDistance(sectorFactor, soundPos, listenerPos, sourceSector, listenerSector) > slot->farRange) {
             audible = false;
             checkUnderwater = false;
         }
@@ -817,7 +827,7 @@ int C_SoundModule::Play(const S_SoundRequest &request)
             sound->SetPosInline(request.pos);
             sound->SetSoundType((request.flags & SOUND_AMBIENT) || alwaysAudible ? I3DSOUND_AMBIENT : I3DSOUND_POINT);
             sound->SetRange(slot->nearRange, slot->farRange, 0.4f, 0.3f);
-            sound->SetVolume(request.flags & SOUND_FADE_IN ? 0.0f : listenerW * slot->volume);
+            sound->SetVolume(request.flags & SOUND_FADE_IN ? 0.0f : sectorFactor * slot->volume);
             sound->SetLoop((request.flags & SOUND_LOOP) != 0);
             sound->Play(0);
             sound->SetActive(true, false);
@@ -848,9 +858,9 @@ int C_SoundModule::Play(const S_SoundRequest &request)
 #endif
 }
 
-int C_SoundModule::PlayTableSound(void *owner, const S_SoundRequest &request)
+int C_SoundModule::PlayTableSound(I3D_scene *scene, const S_SoundRequest &request)
 {
-    if (!owner)
+    if (!scene)
         return -1;
     g_soundTable.Load();
     // (sic: the group index is checked against the number of chapters)
@@ -860,8 +870,22 @@ int C_SoundModule::PlayTableSound(void *owner, const S_SoundRequest &request)
     if (!chapter || static_cast<unsigned>(request.group) >= chapter->groups.size())
         return -1;
 
-    const int index = AllocSlot();
-    S_SoundSlot *slot = m_slots[index];
+    // (sic: not AllocSlot: the last free index is returned, but the slot
+    // used is the one the free list holds at that index. The original reads
+    // past the list's end for an index beyond it; a new slot here.)
+    int index = -1;
+    S_SoundSlot *slot = nullptr;
+    if (!m_freeSlots.empty()) {
+        index = m_freeSlots.back();
+        if (static_cast<std::size_t>(index) < m_freeSlots.size())
+            slot = m_slots[m_freeSlots[index]];
+    }
+    if (!slot) {
+        slot = new S_SoundSlot;
+        m_slots.push_back(slot);
+        index = static_cast<int>(m_slots.size()) - 1;
+        m_freeSlots.push_back(index);
+    }
     // Stop() and Update() clear the sound of every slot they free, so this
     // only succeeds for a slot that was never cleaned up.
     if (!slot->sound)
@@ -903,16 +927,12 @@ int C_SoundModule::PlayTableSound(void *owner, const S_SoundRequest &request)
     std::snprintf(fileName, sizeof(fileName), "%s", sample->fileName.c_str());
     if (!std::strstr(fileName, ".wav"))
         std::strncat(fileName, ".wav", sizeof(fileName) - std::strlen(fileName) - 1);
-#ifndef HD2_DEDICATED   // no sound device on the server: the slot's sound is set up without its file
-    if (!ISndGetDriver()->IsInitialized())
-        return -1;
-#endif
-
     I3D_sound *sound = slot->sound;
-#ifndef HD2_DEDICATED
-    g_soundCache.OpenInto(sound, fileName);
+#ifndef HD2_DEDICATED   // no sound device (as on the server): the slot's sound is set up without its file
+    if (ISndGetDriver()->IsInitialized())
+        g_soundCache.OpenInto(sound, fileName);
 #endif
-    I3D_sector *outdoor = GetGame()->GetScene()->GetPrimarySector();
+    I3D_sector *outdoor = scene->GetPrimarySector();
     outdoor->AddSound(sound);
     sound->LinkTo(outdoor, 0);
     sound->SetRange(sample->nearRange, sample->farRange, 0.4f, 0.3f);
@@ -971,7 +991,7 @@ int C_SoundModule::AddListener(I3D_frame *frame, T_SoundHeardProc callback)
     const S_FrameData *data = frame ? frame->GetData() : nullptr;
     const S_Listener listener = {frame, AsHuman(data ? data->actor : nullptr), callback};
     for (std::size_t i = m_listeners.size(); i-- > 0;) {
-        if (!m_listeners[i].frame) {
+        if (!m_listeners[i].callback) {
             m_listeners[i] = listener;
             return static_cast<int>(i);
         }
@@ -1010,7 +1030,7 @@ void C_SoundModule::NotifyListeners(int index, bool occluded)
         if (!listener.callback || !listener.frame)
             continue;
         const S_vector ear = EarPosition(listener.frame);
-        float distance = (soundPos - ear).Magnitude();
+        float distance = LengthZYX(soundPos - ear);
         if (distance > slot->farRange)
             continue;
         heard.listener = listener.frame;
@@ -1154,7 +1174,7 @@ bool C_SoundModule::PlayDubbingWithNoise(C_Human *owner, I3D_frame *frame, int d
             if (!listener.callback || !listener.frame)
                 continue;
             const S_vector ear = EarPosition(listener.frame);
-            float distance = (pos - ear).Magnitude();
+            float distance = LengthZYX(pos - ear);
             if (distance > farRange)
                 continue;
             heard.listener = listener.frame;
@@ -1176,7 +1196,8 @@ bool C_SoundModule::PlayDubbingWithNoise(C_Human *owner, I3D_frame *frame, int d
 
 void C_SoundModule::SetDopplerWobble(bool on)
 {
-    const float speed = std::cos(static_cast<float>(GetGame()->GetTime()) * 0.01f) * 50.0f + 25.0f;
+    const float angle = static_cast<float>(static_cast<double>(GetGame()->GetTime()) * 0.01f);
+    const float speed = static_cast<float>(std::cos(static_cast<double>(angle)) * 50.0) + 25.0f;
     const S_vector velocity = on ? S_vector(speed, speed, speed) : S_vector(0, 0, 0);
 #ifndef HD2_DEDICATED   // no sound listener in LS3DRF.dll
     GetGame()->GetScene()->GetSoundListener()->SetVelocity(velocity);
@@ -1287,7 +1308,7 @@ void C_SoundModule::PlayMusic(int track)
     if (ok) {
         // Turn the background music down while the track plays.
         FadeOverlay(1.0f, 2000);
-        FadeBackgroundMusic(0.3f, 2000);
+        FadeBackgroundMusic(0.15f, 2000);
     }
 }
 
