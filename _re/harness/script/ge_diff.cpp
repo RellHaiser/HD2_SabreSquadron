@@ -1,13 +1,17 @@
-// GEffects part 1: the graphic effects module (game/geffects.cpp, the original's 0x00485b50..0x00489c60: the mission's
-// life cycle, Update, the lightning, the fades of visuals, humans and the screen, the underwater view, the rain, the
-// time scale, the camera animations and the small slots) against the original executable's. cmd_diff.cpp's world,
-// fakes and call logger are included (CMD_DIFF_NO_MAIN); the module's calls go through ge_calls.s / ge_calls.inc
-// (gen_cmd_calls.py ge): the decorators', volumetrics', mesh player's, birds' and clouds' (each tested on its own), the
-// team's, the camera module's, the particles' CreateAt, RayTestPastBorders, the model cache's OpenInto, and the
-// engine's (frames, lights, cameras, sounds, the scene, the driver, IGraph) are logged on both sides. The original's
-// module is a block of the test's built by its constructor (0x004860b0; its vtable the original's, so its own virtual
-// calls run its code); the port's is g_geffectsModule. RandomFloat is the original's on both sides; the LS3DF math is
-// LS3DF.dll's on both sides.
+// GEffects: the graphic effects module (game/geffects.cpp, the original's 0x00484f60..0x00489c60) against the original
+// executable's, in two parts (HD2_GE_PART). Part 1: the mission's life cycle, Update, the lightning, the fades of
+// visuals, humans and the screen, the underwater view, the rain, the time scale, the camera animations and the small
+// slots. Part 2: CreateShadow, GetShadow, the shadow parameters, SwitchFaceTexture, DressUniform and ShatterGlass.
+// cmd_diff.cpp's world, fakes and call logger are included (CMD_DIFF_NO_MAIN); the module's calls go through
+// ge_calls.s / ge_calls.inc (gen_cmd_calls.py ge): the decorators', volumetrics', mesh player's, birds' and clouds'
+// (each tested on its own), the team's, the camera module's, the particles' CreateAt, RayTestPastBorders, the item
+// definitions', the physics module's, and the engine's (frames, models, shadows, meshes, levels, face groups,
+// materials, textures, lights, cameras, sounds, the scene, the driver, IGraph) are logged on both sides. The model and
+// shadow caches are each side's own (the original's constructed in its globals by its constructors, both given the
+// data directories and cleared after each case; the original inlines their Open). The original's module is a block
+// of the test's built by its constructor (0x004860b0; its vtable the original's, so its own virtual calls run its
+// code); the port's is g_geffectsModule. RandomFloat is the original's on both sides; the LS3DF math is LS3DF.dll's on
+// both sides.
 //
 // Each case builds the same world on each side (cmd_diff's, with a backdrop sector (a "lensflare" now and then), an
 // omni sector, "mirasun", "MP_Lightning", the sea's and the ambient sounds now and then, an "a" visual on some humans'
@@ -30,16 +34,30 @@
 // rain's time and steps), every world frame (flags, references, place, turn, a visual's alpha, a light's mode and
 // power, a camera's fov and range) and every call.
 //
+// Part 2's cases build that world with the humans' frames made models, each model given a file (models\ and other
+// folders, dotted names, none), its parts (object visuals of single meshes or morphs, with or without the object
+// parameters, levels of face groups whose materials have face textures, other textures or none; target frames;
+// frames of items held), animation stages (active or not) and now and then a shadow already (its own or another
+// model's); one to three glass visuals (one level, one face group of one to three faces); item definitions (uniforms,
+// a rifle, an id with none); a physics module. The model files' loads fail now and then (not found, a bad version),
+// as do the shadows'. Then a random sequence of CreateShadow (each game role), GetShadow, SetShadowParams,
+// SwitchFaceTexture (models, other frames, none; texture names with and without the mark), DressUniform (each item
+// id, the active player or not), ShatterGlass (shard areas from 0.1 to 1e9), the world changed (the role, the active
+// player, an extra shadow, a model's file). Compared after each step: part 1's state and every call, plus the
+// materials, face groups, textures and animation stages.
+//
 // Not given (the original's weaknesses): a frame named "MP_Lightning" that is not a light (the original flickers it as
 // one), a camera animation's model without any child (the original reads the null camera frame), watercam.set's
 // version chunk shorter than 4 bytes (the original's version is the name's bytes), negative rain rates (both loop
 // about 2^32 times), a camera animation on the primary sector or one of its parents (the camera is linked under the
-// primary sector: a cycle, LS3DF recursing until the stack overflows). Left out: the fade records the original's
+// primary sector: a cycle, LS3DF recursing until the stack overflows), a model's target whose name, searched in the
+// model, finds another kind of frame first (DressUniform adds the target's frames to it as to a target). Left out: the fade records the original's
 // FadeOutModel and FadeIn drop from the other list without freeing them or giving back their reference (the port
 // frees both): the original's freed by the test, the reference given back silently, the port's Release of it left
 // out of its log.
 //
-// MinGW; build_ge.bat; runs ge_diff.exe ("ge_diff: N checks, 0 failures"). Env: HD2_GE_CASES (default 1,500;
+// MinGW; build_ge.bat; runs ge_diff.exe for each part ("ge_diff: ... N checks, 0 failures"). Env: HD2_GE_PART (1 or
+// 2; unset: 1), HD2_GE_CASES (default 1,500;
 // HD2_GE_QUICK: 300), HD2_GE_SEED, HD2_GE_SHOW (1: the port's lines; 2: both), HD2_GE_ONLY (the case shown),
 // HD2_GE_TRACE (a case's operations as they start).
 #define HARNESS_NAME "ge_diff"
@@ -49,7 +67,9 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <deque>
 #include <functional>
+#include <map>
 
 #define private public
 #define protected public
@@ -353,10 +373,66 @@ uint8_t *FindChildGlob(I3D_frame *parent, const char *name)
 }
 
 int g_geCalls[64];                                      // (answers drawn: by kind, for the summary)
-enum { A_UNDER_WATER, A_HEAD_WATER, A_RAIN_WATER, A_RAIN_GROUND, A_RAIN_MISS, A_CAM_FRAME, A_NO_ANIM };
+enum { A_UNDER_WATER, A_HEAD_WATER, A_RAIN_WATER, A_RAIN_GROUND, A_RAIN_MISS, A_CAM_FRAME, A_NO_ANIM, A_ENUMS };
+
+// LS3DF's type bits of EnumFrames' masks.
+uint32_t EnumTypeBit(int type)
+{
+    switch (type) {
+    case FRAME_VISUAL: return 0x1;
+    case FRAME_LIGHT: return 0x2;
+    case FRAME_CAMERA: return 0x4;
+    case FRAME_SOUND: return 0x8;
+    case FRAME_SECTOR: return 0x10;
+    case FRAME_DUMMY: return 0x20;
+    case FRAME_TARGET: return 0x40;
+    case FRAME_USER: return 0x100;
+    case FRAME_MODEL: return 0x80;
+    case FRAME_JOINT: return 0x400;
+    case FRAME_VOLUME: return 0x200;
+    case FRAME_AREA: return 0x1000;
+    case FRAME_SHADOW: return 0x2000;
+    default: return 0;
+    }
+}
 
 void SetUpGeAnswers()
 {
+    // EnumFrames as LS3DF's: the children first to last, depth first; 2 ends it, 1 skips the frame's children.
+    g_answers["I3D_frame::EnumFrames"] = [](const std::vector<uint32_t> &a) {
+        using T_Proc = uint32_t(__stdcall *)(void *, void *);
+        const T_Proc proc = reinterpret_cast<T_Proc>(a[1]);
+        void *context = reinterpret_cast<void *>(a[2]);
+        const uint32_t flags = a[3];
+        const char *mask = reinterpret_cast<const char *>(a[4]);
+        ++g_geCalls[A_ENUMS];
+        std::function<bool(I3D_frame *)> visit = [&](I3D_frame *f) {
+            bool match = (flags & 0xFFFF) == 0xFFFF || (flags & EnumTypeBit(f->m_type));
+            if (match && mask)
+                match = f->m_name && Glob(mask, f->m_name + f->m_nameOffset);
+            if (match) {
+                const uint32_t r = proc(f, context);
+                if (r == 2)
+                    return false;
+                if (r == 1)
+                    return true;
+            }
+            for (I3D_frame *c = f->m_firstChild; c;) {
+                I3D_frame *next = c->m_nextSibling;
+                if (!visit(c))
+                    return false;
+                c = next;
+            }
+            return true;
+        };
+        for (I3D_frame *c = reinterpret_cast<I3D_frame *>(a[0])->m_firstChild; c;) {
+            I3D_frame *next = c->m_nextSibling;
+            if (!visit(c))
+                break;
+            c = next;
+        }
+        return 0u;
+    };
     g_answers["I3D_frame::SetOn"] = [](const std::vector<uint32_t> &a) {
         I3D_frame *f = reinterpret_cast<I3D_frame *>(a[0]);
         f->m_frameFlags = (a[1] & 0xFF) ? (f->m_frameFlags | 1u) : (f->m_frameFlags & ~1u);
@@ -434,9 +510,10 @@ void SetUpGeAnswers()
         GW().animTimes[a[0]] += int(a[1]);
         return 0u;
     };
-    // The models the cache opens: always a child or more (the camera frame "*cam*" among them now and then).
-    g_answers["C_ResourceCache<I3D_model>::OpenInto"] = [](const std::vector<uint32_t> &a) {
-        uint8_t *model = reinterpret_cast<uint8_t *>(a[1]);
+    // The models the cache opens (its own, both sides'): always a child or more (the camera frame "*cam*" among them
+    // now and then); one in 8 not found.
+    g_answers["I3D_model::Open"] = [](const std::vector<uint32_t> &a) {
+        uint8_t *model = reinterpret_cast<uint8_t *>(a[0]);
         static const char *const names[] = {"Camera01", "body", "xCAMx", "dummy01", "cam", "root"};
         const int n = 1 + int(NextFake() % 3);
         for (int i = 0; i < n; ++i) {
@@ -549,6 +626,7 @@ std::string FrameState(uint8_t *b)
     case FRAME_VISUAL: s += F(" alpha %08x", At<uint32_t>(b, 0x1EC)); break;
     case FRAME_LIGHT: s += F(" mode %08x power %08x", At<uint32_t>(b, 0x160), At<uint32_t>(b, 0x168)); break;
     case FRAME_CAMERA: s += " fov " + GeWords(b + 0x120, 3); break;
+    case FRAME_SHADOW: s += F(" range %08x owner ", At<uint32_t>(b, 0x1FC)) + NameOf(Ptr(f->m_ownerModel)); break;
     default: break;
     }
     return s;
@@ -909,6 +987,52 @@ void SettleDropped(bool otherIn, const std::vector<std::pair<uint8_t *, uint8_t 
                 }
         }
     }
+}
+
+// The model and shadow caches (both sides' own: the original's DressUniform and CreateShadow inline theirs). Built
+// once; emptied at each side's end while the world's frames live (the entries released, the spare forgotten), the
+// calls not logged.
+constexpr uint32_t O_MODEL_CACHE = 0x008aeda0, O_SHADOW_CACHE = 0x008aecec;
+void SetUpCaches()
+{
+    if (*OriginalAt<uint32_t *>(0x0098bcc0) != 2) {
+        InitializeCriticalSection(OriginalAt<CRITICAL_SECTION *>(0x0098bca8));
+        *OriginalAt<uint32_t *>(0x0098bcc0) = 2;
+    }
+    OriginalAt<void (*)()>(0x006d5030)();               // (the model cache's constructor)
+    OriginalAt<void (*)()>(0x006d59c0)();               // (the shadow cache's)
+    using T_AddDir = void(OT *)(void *, const char *);
+    for (uint32_t cache : {O_MODEL_CACHE, O_SHADOW_CACHE}) {
+        *OriginalAt<uint32_t *>(cache + 0x34) = 256;
+        uint8_t *buf = static_cast<uint8_t *>(O_New(8 * 256));
+        *OriginalAt<uint8_t **>(cache + 0x18) = buf;
+        *OriginalAt<uint8_t **>(cache + 0x1C) = buf;
+        *OriginalAt<uint8_t **>(cache + 0x20) = buf + 8 * 256;
+        reinterpret_cast<T_AddDir>((*OriginalAt<void ***>(cache))[0x18 / 4])(OriginalAt<void *>(cache),
+                                                                            cache == O_MODEL_CACHE ? "models\\" : "shadows\\");
+    }
+    g_modelCache.SetMaxEntries(256);
+    g_shadowCache.SetMaxEntries(256);
+    g_modelCache.AddDir("models\\");
+    g_shadowCache.AddDir("shadows\\");
+}
+void ClearCaches()
+{
+    const char *was = g_case;
+    g_case = "";
+    if (g_side) {
+        OriginalAt<T_Void>(0x006d77e0)(OriginalAt<void *>(O_MODEL_CACHE));
+        OriginalAt<T_Void>(0x006d6dd0)(OriginalAt<void *>(O_SHADOW_CACHE));
+        *OriginalAt<uint32_t *>(O_MODEL_CACHE + 0x38) = 0;
+        *OriginalAt<uint32_t *>(O_SHADOW_CACHE + 0x38) = 0;
+    } else {
+        g_modelCache.Clear();
+        g_shadowCache.Clear();
+        g_modelCache.m_spare = nullptr;
+        g_shadowCache.m_spare = nullptr;
+    }
+    g_log[g_side].clear();
+    g_case = was;
 }
 
 uint8_t *PickFrame(uint32_t pick) { return W().frames[pick % W().frames.size()].bytes; }
@@ -1433,7 +1557,751 @@ void RunGeCase(const S_GeCase &c)
             out.push_back("  call " + s);
         g_log[side].clear();
         GeState(out);
+        ClearCaches();
         g_case = "";
+    }
+    static const int only = std::getenv("HD2_GE_ONLY") ? std::atoi(std::getenv("HD2_GE_ONLY")) : 0;
+    if (g_geShow && (!only || only == g_geCases)) {
+        std::printf("%s\n", g_current.c_str());
+        for (const std::string &s : r.port)
+            std::printf("  %s\n", s.c_str());
+        if (g_geShow == 2)
+            for (const std::string &s : r.orig)
+                std::printf("  orig: %s\n", s.c_str());
+    }
+    Compare(g_current, r);
+    ReleaseHeldFrees();
+    if (!g_overrun.empty()) {
+        ++failures;
+        std::printf("FAIL %s: the original wrote past a block\n", g_overrun.c_str());
+        g_overrun.clear();
+    }
+    FreeWorld(0);
+    FreeWorld(1);
+}
+
+// ==== Part 2 (HD2_GE_PART=2): the shadows, the face textures, the uniforms, the shattered glass ====
+int g_gePart = 1;
+constexpr uint32_t O_GET_SHADOW = 0x00489470, O_CREATE_SHADOW = 0x004894e0, O_SWITCH_FACE_TEXTURE = 0x0048a5c0,
+                   O_DRESS_UNIFORM = 0x0048a780, O_SHATTER_GLASS = 0x00485ba0, O_ITEM_DEFS = 0x0098b030,
+                   O_NO_PHYSICS_OBJECT = 0x00832cdc;
+// The test's own words in the engine's objects (past what the code reads): a face group's indices, a level's face
+// groups and vertices, a mesh's levels.
+constexpr uint32_t P_GROUP_FACES = 0x40, P_LEVEL_GROUPS = 0x80, P_LEVEL_VERTICES = 0x84, P_MESH_LEVELS = 0x60;
+constexpr int ITEM_TABLE = 500;
+uint8_t *g_portDefs[ITEM_TABLE];
+// An item definition: the bigger of the port's class and the original's, its behaviour the test's word at the end.
+constexpr size_t DEF_BYTES = (sizeof(C_ItemDef) > 0x100 ? sizeof(C_ItemDef) : 0x100) + 0x40;
+constexpr uint32_t DEF_BEHAVIOUR = uint32_t(DEF_BYTES) - 0x20;
+
+struct S_Stage {
+    uint32_t anim = 0, weight = 0;
+    bool active = false;
+    int time = 0, flags = 0;
+};
+struct S_Ge2World {
+    std::deque<std::string> texts;
+    std::vector<uint8_t *> materials, groups, textures, models, glasses;
+    std::map<std::pair<uint32_t, int>, S_Stage> stages;
+    uint8_t *physics = nullptr;
+    int made = 0, shards = 0, objects = 0;
+};
+S_Ge2World g_ge2[2];
+S_Ge2World &G2() { return g_ge2[g_side]; }
+const char *G2Text(const std::string &s)
+{
+    G2().texts.push_back(s);
+    return G2().texts.back().c_str();
+}
+int g_ge2Counts[16];
+enum { C_SHADOWS, C_SHADOWS_FOUND, C_FACES, C_DRESSED, C_SHARDS, C_PHYSICS };
+
+uint8_t *NewEngine(const char *cls, size_t size, const std::string &name)
+{
+    uint8_t *b = Block(size);
+    *reinterpret_cast<void ***>(b) = EngineVtable(cls);
+    Name(b, name);
+    return b;
+}
+uint8_t *NewTexture(const char *file, const std::string &name)
+{
+    uint8_t *t = NewEngine("I3D_texture", 0x40, name);
+    Ref<int>(t, 0x14) = 1;
+    Ref<const char *>(t, 0x18) = file ? G2Text(file) : nullptr;
+    G2().textures.push_back(t);
+    return t;
+}
+uint8_t *NewMaterial(uint8_t *texture, bool pending, const std::string &name)
+{
+    uint8_t *m = NewEngine("I3D_material", 0x60, name);
+    Ref<int>(m, 4) = 1;
+    Ref<uint32_t>(m, 8) = pending ? I3DMATERIAL_TEXTURE_PENDING_BIT : 0u;
+    Ref<uint8_t *>(m, 0xC) = texture;
+    G2().materials.push_back(m);
+    return m;
+}
+uint8_t *NewGroup(uint8_t *material, const std::string &name)
+{
+    uint8_t *g = NewEngine("I3D_face_group", 0x60, name);
+    Ref<uint8_t *>(g, 4) = material;
+    G2().groups.push_back(g);
+    return g;
+}
+uint16_t *SetFaces(uint8_t *group, int n)
+{
+    uint8_t *f = Block(size_t(6 * (n > 0 ? n : 0) + 8));
+    Ref<uint8_t *>(group, P_GROUP_FACES) = f;
+    Ref<int>(group, 8) = n;
+    return reinterpret_cast<uint16_t *>(f);
+}
+uint8_t *NewLevel(const std::string &name)
+{
+    uint8_t *l = NewEngine("I3D_mesh_level", 0xC0, name);
+    Ref<uint8_t *>(l, P_LEVEL_GROUPS) = Block(4 * 16);
+    return l;
+}
+void AddGroup(uint8_t *level, uint8_t *group, bool front)
+{
+    uint8_t **array = Ref<uint8_t **>(level, P_LEVEL_GROUPS);
+    int &n = Ref<int>(level, 0x58);
+    if (n >= 16)
+        return;
+    if (front) {
+        for (int i = n; i > 0; --i)
+            array[i] = array[i - 1];
+        array[0] = group;
+    } else {
+        array[n] = group;
+    }
+    ++n;
+    Ref<uint8_t *>(level, 0x5C) = array[0];
+}
+uint8_t *NewMesh(const std::string &name)
+{
+    uint8_t *m = NewEngine("I3D_mesh", 0x80, name);
+    Ref<uint8_t *>(m, P_MESH_LEVELS) = Block(4 * 8);
+    return m;
+}
+
+// The face textures' names (the mark "e_f0" in some, in capitals in some; a name without its extension).
+const char *const FACE_FILES[] = {"mike_e_f02.bmp", "NEW_E_F01.BMP", "face_e_f03", "x.y_e_f05.dds", "body.bmp",
+                                  "e_f1.bmp", "uniform_us.bmp", nullptr, "e_f0"};
+// A mesh: its levels (none now and then), their face groups (a material with a texture of FACE_FILES mostly; none
+// now and then), their vertices (small, some alike: triangles on a line or a point) and faces.
+uint8_t *MakeMesh(S_Rng &r, const std::string &name, int levels, int groups, int faces)
+{
+    uint8_t *mesh = NewMesh("mesh of " + name);
+    for (int l = 0; l < levels; ++l) {
+        uint8_t *level = NewLevel(F("level %d of ", l) + name);
+        const int vertices = r.I(3, 6);
+        Ref<int>(level, 0x54) = vertices;
+        float *v = reinterpret_cast<float *>(Block(size_t(0x20 * vertices + 0x20)));
+        Ref<float *>(level, P_LEVEL_VERTICES) = v;
+        for (int i = 0; i < vertices; ++i) {
+            float *x = v + 8 * i;
+            if (i > 0 && r.P(0.15)) {
+                std::memcpy(x, v + 8 * r.I(0, i - 1), 0x20);
+                continue;
+            }
+            for (int k = 0; k < 3; ++k)
+                x[k] = float(r.I(-8, 8)) * (r.P(0.2) ? 0.0625f : 0.25f);
+            if (r.P(0.15))                                  // (on a line with the last two)
+                if (i >= 2)
+                    for (int k = 0; k < 3; ++k)
+                        x[k] = v[8 * (i - 1) + k] * 2.0f - v[8 * (i - 2) + k];
+            for (int k = 3; k < 8; ++k)
+                x[k] = float(r.I(0, 16)) * 0.0625f;
+        }
+        const int n = groups >= 0 ? groups : r.I(0, 4);
+        for (int g = 0; g < n; ++g) {
+            uint8_t *material = nullptr;
+            if (!r.P(0.1)) {
+                const char *file = FACE_FILES[r.I(0, 8)];
+                uint8_t *texture = r.P(0.1) ? nullptr : NewTexture(file, F("texture %s of ", file ? file : "(none)") + name);
+                material = NewMaterial(texture, r.P(0.2), F("material %d.%d of ", l, g) + name);
+            }
+            uint8_t *group = NewGroup(material, F("face group %d.%d of ", l, g) + name);
+            const int count = faces >= 0 ? faces : r.I(1, 3);
+            uint16_t *idx = SetFaces(group, count);
+            for (int i = 0; i < 3 * count; ++i)
+                idx[i] = uint16_t(r.I(0, vertices - 1));
+            AddGroup(level, group, false);
+        }
+        Ref<uint8_t **>(mesh, P_MESH_LEVELS)[l] = level;
+    }
+    Ref<uint32_t>(mesh, 0x44) = uint32_t(levels);
+    return mesh;
+}
+// A visual under `parent` owned by `owner`: skinned mostly, with the object parameters mostly, a mesh mostly.
+uint8_t *MeshVisual(uint8_t *parent, uint8_t *owner, S_Rng &r, const std::string &name)
+{
+    uint8_t *v = Child(parent, FRAME_VISUAL, name);
+    AsFrame(v)->m_ownerModel = AsFrame(owner);
+    static const uint32_t types[] = {I3DVISUAL_SINGLEMESH, I3DVISUAL_SINGLEMORPH, I3DVISUAL_SINGLEMESH, I3DVISUAL_OBJECT};
+    W().frames.back().visualType = types[r.I(0, 3)];
+    Ref<uint32_t>(v, 0x1D0) = r.P(0.85) ? uint32_t(VISFLAGS_OBJECT_PARAMS) : 0u;
+    Ref<uint8_t *>(v, 0x1E0) = r.P(0.9) ? MakeMesh(r, NameOf(Ptr(v)), r.P(0.1) ? 0 : r.I(1, 2), -1, -1) : nullptr;
+    return v;
+}
+// A model's parts as a file gives them: a face visual "a" mostly, a hand "rw", a target, all its own.
+void ModelParts(uint8_t *model, S_Rng &r)
+{
+    if (r.P(0.8))
+        MeshVisual(model, model, r, "a");
+    if (r.P(0.5)) {
+        uint8_t *hand = Child(model, FRAME_DUMMY, "rw");
+        AsFrame(hand)->m_ownerModel = AsFrame(model);
+        if (r.P(0.5))
+            MeshVisual(hand, model, r, "glove");
+    }
+    if (r.P(0.4)) {
+        uint8_t *t = Child(model, FRAME_TARGET, r.P(0.5) ? "target1" : "aim");
+        AsFrame(t)->m_ownerModel = AsFrame(model);
+        const int n = r.I(0, 2);
+        uint8_t **frames = reinterpret_cast<uint8_t **>(Block(4 * 4));
+        for (int i = 0; i < n; ++i)
+            frames[i] = W().frames[size_t(r.I(0, 20))].bytes;
+        Ref<uint8_t **>(t, 0x120) = frames;
+        Ref<int>(t, 0x128) = n;
+    }
+}
+const char *const MODEL_FILES[] = {"models\\soldier.i3d", "MODELS\\Uni\\us.para.i3d", "plain", "", nullptr,
+                                   "a\\b\\", ".hidden", "dir.x\\name"};
+void SetModelFile(uint8_t *model, int k) { Ref<const char *>(model, 0x134) = MODEL_FILES[k] ? G2Text(MODEL_FILES[k]) : nullptr; }
+
+// The item definitions (each side's layout), the original's table read inline, the port's through GetItemDef.
+void *g_defVtable[2][0x20];
+void *g_physicsVtable[2][0x20];
+int OT FakeBehaviour(uint8_t *def) { return Ref<int>(def, DEF_BEHAVIOUR); }
+void OT FakeUnknownSlot(void *)
+{
+    std::printf("ge_diff: an unknown slot of the test's item definitions or physics module [%s]\n", g_current.c_str());
+    std::exit(3);
+}
+const int UNIFORM_IDS[] = {3, 4, 5, 6, 7};
+void MakeItemDefs(S_Rng &r)
+{
+    static const char *const files[] = {"models\\uniforms\\us_para.i3d", "uniform", "a.b.c.i3d", "w.i3d",
+                                        "MODELS\\GER_PILOT.I3D"};
+    for (int id : UNIFORM_IDS) {
+        uint8_t *def = nullptr;
+        if (id != 7) {
+            def = Block(DEF_BYTES);
+            Name(def, F("item def %d", id));
+            *reinterpret_cast<void ***>(def) = g_defVtable[g_side];
+            Ref<int>(def, DEF_BEHAVIOUR) = id == 6 ? ITEM_BEHAVIOUR_RIFLE : ITEM_BEHAVIOUR_UNIFORM;
+            const char *file = G2Text(files[r.I(0, 4)]);
+            if (g_side)
+                Ref<const char *>(def, 0x34) = file;
+            else
+                reinterpret_cast<C_ItemDef *>(def)->m_modelName = const_cast<char *>(file);
+        }
+        if (g_side)
+            OriginalAt<uint8_t **>(O_ITEM_DEFS)[id] = def;
+        else
+            g_portDefs[id] = def;
+    }
+}
+void ClearItemDefs()
+{
+    for (int id : UNIFORM_IDS) {
+        OriginalAt<uint8_t **>(O_ITEM_DEFS)[id] = nullptr;
+        g_portDefs[id] = nullptr;
+    }
+}
+
+// The physics module: CreateObject (one in 4 none) and ApplyImpulse logged.
+uint32_t OT FakeCreateObject(void *, const uint8_t *desc)
+{
+    g_log[g_side].push_back("C_PhysicsModule::CreateObject(" + NameOf(At<uint32_t>(desc, 0)) +
+                            F(" type %d callback %08x context %08x material %d bytes %08x unknown18 %d radius %08x)",
+                              At<int>(desc, 4), At<uint32_t>(desc, 8), At<uint32_t>(desc, 0xC), At<int>(desc, 0x10),
+                              At<uint32_t>(desc, 0x14), At<int>(desc, 0x18), At<uint32_t>(desc, 0x28)));
+    if (NextFake() % 4 == 0)
+        return g_side ? *OriginalAt<uint32_t *>(O_NO_PHYSICS_OBJECT) : Ptr(g_noPhysicsObject);
+    uint8_t *o = Block(0x20);
+    Name(o, F("physics object %d", G2().objects++));
+    ++g_ge2Counts[C_PHYSICS];
+    return Ptr(o);
+}
+void OT FakeApplyImpulse(void *, void *object, const float *impulse, const float *point, float factor)
+{
+    g_log[g_side].push_back("C_PhysicsModule::ApplyImpulse(" + NameOf(Ptr(object)) + " " + GeWords(impulse, 3) + " " +
+                            GeWords(point, 3) + F(" %08x)", FW(factor)));
+}
+
+S_Stage &StageOf(uint32_t model, uint32_t stage) { return G2().stages[{model, int(stage)}]; }
+
+void SetUpGe2Answers()
+{
+    // (A frame linked under another one moves 1 m up locally, as a world place kept would move it: what a caller puts
+    // back is seen.)
+    g_answers["I3D_frame::LinkTo"] = [link = g_answers["I3D_frame::LinkTo"]](const std::vector<uint32_t> &a) {
+        const uint32_t r = link(a);
+        if (a[1])
+            reinterpret_cast<I3D_frame *>(a[0])->m_localMatrix.m[3][1] += 1.0f;
+        return r;
+    };
+    // (Now and then the team without its last human: a player dressed who is not a member.)
+    g_answers["C_TeamBase::GetMemberCount"] = [](const std::vector<uint32_t> &) {
+        const uint32_t n = uint32_t(W().humans.size());
+        return n && NextFake() % 3 == 0 ? n - 1 : n;
+    };
+    for (int side = 0; side < 2; ++side)
+        for (int i = 0; i < 0x20; ++i) {
+            g_defVtable[side][i] = reinterpret_cast<void *>(&FakeUnknownSlot);
+            g_physicsVtable[side][i] = reinterpret_cast<void *>(&FakeUnknownSlot);
+        }
+    // (The port's slots one later: g++ gives the virtual destructor two.)
+    g_defVtable[1][0x10 / 4] = reinterpret_cast<void *>(&FakeBehaviour);
+    g_defVtable[0][0x14 / 4] = reinterpret_cast<void *>(&FakeBehaviour);
+    g_physicsVtable[1][0x40 / 4] = reinterpret_cast<void *>(&FakeCreateObject);
+    g_physicsVtable[1][0x48 / 4] = reinterpret_cast<void *>(&FakeApplyImpulse);
+    g_physicsVtable[0][0x44 / 4] = reinterpret_cast<void *>(&FakeCreateObject);
+    g_physicsVtable[0][0x4C / 4] = reinterpret_cast<void *>(&FakeApplyImpulse);
+    g_answers["GetItemDef"] = [](const std::vector<uint32_t> &a) {
+        const int id = int(a[0]);
+        return id >= 0 && id < ITEM_TABLE ? Ptr(g_portDefs[id]) : 0u;
+    };
+    g_extraQuiet.insert("GetItemDef");
+    g_answers["GetPhysicsModule"] = [](const std::vector<uint32_t> &) { return Ptr(G2().physics); };
+    g_extraQuiet.insert("GetPhysicsModule");
+    g_answers["C_CameraModule::GetCameraDir"] = [](const std::vector<uint32_t> &a) {
+        if (a[2])
+            for (int k = 0; k < 4; ++k)
+                reinterpret_cast<float *>(a[2])[k] = k == 3 ? 0.0f : FakeFloat();
+        return 1u;
+    };
+    // The stages of the models' animations (as the world set them; a copy's as set).
+    g_answers["I3D_model::GetAnimation"] = [](const std::vector<uint32_t> &a) { return StageOf(a[0], a[1]).anim; };
+    g_answers["I3D_model::IsAnimActive"] = [](const std::vector<uint32_t> &a) { return uint32_t(StageOf(a[0], a[1]).active); };
+    g_answers["I3D_model::GetAnimWeight"] = [](const std::vector<uint32_t> &a) { return StageOf(a[0], a[1]).weight; };
+    g_answers["I3D_model::GetAnimTime"] = [](const std::vector<uint32_t> &a) { return uint32_t(StageOf(a[0], a[1]).time); };
+    g_answers["I3D_model::GetAnimFlags"] = [](const std::vector<uint32_t> &a) { return uint32_t(StageOf(a[0], a[1]).flags); };
+    g_answers["I3D_model::SetAnimation"] = [](const std::vector<uint32_t> &a) {
+        S_Stage &s = StageOf(a[0], a[2]);
+        s.anim = a[1];
+        s.weight = a[3];
+        s.active = true;
+        return 0u;
+    };
+    g_answers["I3D_model::StopAnimation"] = [](const std::vector<uint32_t> &a) {
+        StageOf(a[0], a[1]).active = false;
+        return 0u;
+    };
+    g_answers["I3D_model::SetAnimWeight"] = [](const std::vector<uint32_t> &a) {
+        StageOf(a[0], a[1]).weight = a[2];
+        return 0u;
+    };
+    g_answers["I3D_model::SetAnimTime"] = [](const std::vector<uint32_t> &a) {
+        StageOf(a[0], a[1]).time = int(a[2]);
+        return 0u;
+    };
+    g_answers["I3D_model::SetAnimFlags"] = [](const std::vector<uint32_t> &a) {
+        StageOf(a[0], a[1]).flags = int(a[2]);
+        return 0u;
+    };
+    // A model the cache opens: its parts (one in 6 not found, one in 24 of a bad version).
+    g_answers["I3D_model::Open"] = [](const std::vector<uint32_t> &a) {
+        const uint32_t k = NextFake() % 24;
+        if (k < 4)
+            return uint32_t(I3DERR_NOFILE);
+        if (k == 4)
+            return uint32_t(I3DERR_BADFILEVERSION);
+        S_Rng r(NextFake());
+        ModelParts(reinterpret_cast<uint8_t *>(a[0]), r);
+        return 0u;
+    };
+    // A shadow file the cache opens: mostly found; not found, of a bad version or time, or a code above 0.
+    g_answers["I3D_shadow::Open"] = [](const std::vector<uint32_t> &) {
+        static const uint32_t results[] = {0u, 0u, 0u, 0u, 0u, uint32_t(I3DERR_NOFILE), uint32_t(I3DERR_NOFILE),
+                                           uint32_t(I3DERR_BADFILEVERSION), uint32_t(I3DERR_BADFILETIME), 1u};
+        return results[NextFake() % 10];
+    };
+    // The meshes' answers.
+    g_answers["I3D_mesh::GetLevel"] = [](const std::vector<uint32_t> &a) {
+        uint8_t *m = reinterpret_cast<uint8_t *>(a[0]);
+        return a[1] < Ref<uint32_t>(m, 0x44) && a[1] < 8 ? Ptr(Ref<uint8_t **>(m, P_MESH_LEVELS)[a[1]]) : 0u;
+    };
+    g_answers["I3D_mesh::SetLevel"] = [](const std::vector<uint32_t> &a) {
+        uint8_t *m = reinterpret_cast<uint8_t *>(a[0]);
+        if (a[2] < 8) {
+            Ref<uint8_t **>(m, P_MESH_LEVELS)[a[2]] = reinterpret_cast<uint8_t *>(a[1]);
+            if (Ref<uint32_t>(m, 0x44) <= a[2])
+                Ref<uint32_t>(m, 0x44) = a[2] + 1;
+        }
+        return 0u;
+    };
+    g_answers["I3D_mesh_level::GetFaceGroup"] = [](const std::vector<uint32_t> &a) {
+        uint8_t *l = reinterpret_cast<uint8_t *>(a[0]);
+        return a[1] < uint32_t(Ref<int>(l, 0x58)) ? Ptr(Ref<uint8_t **>(l, P_LEVEL_GROUPS)[a[1]]) : 0u;
+    };
+    g_answers["I3D_mesh_level::GetVertices"] = [](const std::vector<uint32_t> &a) {
+        return Ptr(Ref<uint8_t *>(reinterpret_cast<void *>(a[0]), P_LEVEL_VERTICES));
+    };
+    g_answers["I3D_mesh_level::AllocVertices"] = [](const std::vector<uint32_t> &a) {
+        uint8_t *l = reinterpret_cast<uint8_t *>(a[0]);
+        uint8_t *v = Block(size_t(0x20 * a[1] + 0x20));
+        std::memset(v, 0xCD, size_t(0x20 * a[1] + 0x20));   // (unwritten words seen; the slack logged)
+        Ref<uint8_t *>(l, P_LEVEL_VERTICES) = v;
+        Ref<int>(l, 0x54) = int(a[1]);
+        return Ptr(v);
+    };
+    g_answers["I3D_mesh_level::UnlockVertices"] = [](const std::vector<uint32_t> &a) {
+        uint8_t *l = reinterpret_cast<uint8_t *>(a[0]);
+        g_log[g_side].push_back(" vertices " + GeWords(Ref<uint8_t *>(l, P_LEVEL_VERTICES), 8 * Ref<int>(l, 0x54) + 8));
+        return 0u;
+    };
+    g_answers["I3D_mesh_level::AddFaceGroup"] = [](const std::vector<uint32_t> &a) {
+        uint8_t *g = reinterpret_cast<uint8_t *>(a[1]);
+        const uint16_t *idx = Ref<uint16_t *>(g, P_GROUP_FACES);
+        std::string s = " faces";
+        for (int i = 0; idx && i < 3 * Ref<int>(g, 8) + 1; ++i)   // (one past: the slack)
+            s += F(" %d", int(idx[i]));
+        g_log[g_side].push_back(s);
+        AddGroup(reinterpret_cast<uint8_t *>(a[0]), g, true);
+        return 0u;
+    };
+    g_answers["I3D_face_group::Lock"] = [](const std::vector<uint32_t> &a) {
+        return Ptr(Ref<uint8_t *>(reinterpret_cast<void *>(a[0]), P_GROUP_FACES));
+    };
+    g_answers["I3D_face_group::AllocFaces"] = [](const std::vector<uint32_t> &a) {
+        uint16_t *faces = SetFaces(reinterpret_cast<uint8_t *>(a[0]), int(a[1]));
+        std::memset(faces, 0xCD, size_t(6 * (int(a[1]) > 0 ? int(a[1]) : 0) + 8));   // (unwritten indices seen)
+        return Ptr(faces);
+    };
+    g_answers["I3D_face_group::SetMaterial"] = [](const std::vector<uint32_t> &a) {
+        uint8_t *g = reinterpret_cast<uint8_t *>(a[0]), *m = reinterpret_cast<uint8_t *>(a[1]);
+        if (m)
+            ++Ref<int>(m, 4);
+        if (uint8_t *old = Ref<uint8_t *>(g, 4))
+            --Ref<int>(old, 4);
+        Ref<uint8_t *>(g, 4) = m;
+        return 0u;
+    };
+    g_answers["I3D_face_group::DuplicateMaterial"] = [](const std::vector<uint32_t> &a) {
+        uint8_t *g = reinterpret_cast<uint8_t *>(a[0]);
+        uint8_t *old = Ref<uint8_t *>(g, 4);
+        uint8_t *m = NewMaterial(old ? Ref<uint8_t *>(old, 0xC) : nullptr, false, F("material copy %d", G2().made++));
+        if (old) {
+            Ref<uint32_t>(m, 8) = Ref<uint32_t>(old, 8);
+            --Ref<int>(old, 4);
+        }
+        Ref<uint8_t *>(g, 4) = m;
+        return 0u;
+    };
+    g_answers["I3D_material::SetTexture"] = [](const std::vector<uint32_t> &a) {
+        Ref<uint32_t>(reinterpret_cast<void *>(a[0]), 0xC) = a[1];
+        return 0u;
+    };
+    g_answers["I3D_material::Release"] = [](const std::vector<uint32_t> &a) {
+        return uint32_t(--Ref<int>(reinterpret_cast<void *>(a[0]), 4));
+    };
+    // (The texture resolved, or still pending: then read again.)
+    g_answers["I3D_material::ResolveTexture"] = [](const std::vector<uint32_t> &a) {
+        if (NextFake() % 2)
+            Ref<uint32_t>(reinterpret_cast<void *>(a[0]), 8) &= ~I3DMATERIAL_TEXTURE_PENDING_BIT;
+        return 0u;
+    };
+    g_answers["IGraph::LoadTexture"] = [](const std::vector<uint32_t> &a) {
+        if (NextFake() % 5 == 0)
+            return 0x80004005u;
+        uint8_t *image = NewEngine("IImage", 0x40, std::string("image ") + reinterpret_cast<const char *>(a[1]));
+        *reinterpret_cast<uint8_t **>(a[4]) = image;
+        return 0u;
+    };
+    g_answers["I3D_driver::CreateVisual"] = [](const std::vector<uint32_t> &a) {
+        uint8_t *b = NewFrame(FRAME_VISUAL, F("shard%d", G2().shards++));
+        AsFrame(b)->m_name = W().frames.back().name.c_str();
+        W().frames.back().visualType = a[1];
+        ++g_ge2Counts[C_SHARDS];
+        return Ptr(b);
+    };
+    g_answers["I3D_driver::CreateMesh"] = [](const std::vector<uint32_t> &) {
+        return Ptr(NewMesh(F("new mesh %d", G2().made++)));
+    };
+    g_answers["I3D_driver::CreateMeshLevel"] = [](const std::vector<uint32_t> &) {
+        return Ptr(NewLevel(F("new level %d", G2().made++)));
+    };
+    g_answers["I3D_driver::CreateFaceGroup"] = [](const std::vector<uint32_t> &) {
+        return Ptr(NewGroup(nullptr, F("new face group %d", G2().made++)));
+    };
+}
+
+// The world's part 2 additions: the humans' frames models; the models' files, parts, animation stages and shadows;
+// the glass; the item definitions; the physics module.
+void BuildGe2World(uint32_t seed)
+{
+    S_Ge2World &g = G2();
+    g = S_Ge2World();
+    S_Rng r(seed);
+    for (size_t i = 0; i < W().humans.size(); ++i) {
+        uint8_t *f = HumanFrame(Human(int(i)));
+        if (AsFrame(f)->m_type != FRAME_MODEL) {
+            // (A target made a model is renamed: a model's target found as another frame of its name is not given.)
+            if (AsFrame(f)->m_type == FRAME_TARGET) {
+                AsFrame(f)->m_name = const_cast<char *>(G2Text("tmodel"));
+                AsFrame(f)->m_nameOffset = 0;
+                Name(f, "frame tmodel");
+            }
+            *reinterpret_cast<void ***>(f) = EngineVtable("I3D_model");
+            AsFrame(f)->m_type = FRAME_MODEL;
+        }
+    }
+    for (const S_FakeFrame &f : W().frames)
+        if (AsFrame(f.bytes)->m_type == FRAME_MODEL)
+            g.models.push_back(f.bytes);
+    for (uint8_t *m : g.models) {
+        SetModelFile(m, r.I(0, 7));
+        ModelParts(m, r);
+        for (int stage = 0; stage < 8; ++stage) {
+            if (!r.P(0.5))
+                continue;
+            S_Stage &s = StageOf(Ptr(m), uint32_t(stage));
+            uint8_t *anim = NewEngine("I3D_animation_set", 0x100, F("anim %d of ", stage) + NameOf(Ptr(m)));
+            s.anim = Ptr(anim);
+            s.active = r.P(0.7);
+            s.weight = FW(float(r.I(0, 4)) * 0.25f);
+            s.time = r.I(0, 3000);
+            s.flags = r.I(0, 7);
+        }
+        // A shadow already (its own, or another's: not found).
+        if (r.P(0.3)) {
+            uint8_t *a = FindChildGlob(AsFrame(m), "a");
+            uint8_t *s = Child(a && r.P(0.5) ? a : m, FRAME_SHADOW, "._shad." + NameOf(Ptr(m)));
+            AsFrame(s)->m_ownerModel = AsFrame(r.P(0.8) ? m : g.models[size_t(r.I(0, int(g.models.size()) - 1))]);
+        }
+    }
+    // The glass: a visual with one level, one face group of 1 to 3 faces (one in 8 without the object parameters).
+    for (int i = r.I(1, 3); i > 0; --i) {
+        uint8_t *v = Child(r.P(0.5) ? Primary() : nullptr, FRAME_VISUAL, F("glass%d", i));
+        W().frames.back().visualType = I3DVISUAL_OBJECT;
+        Ref<uint32_t>(v, 0x1D0) = r.P(0.875) ? uint32_t(VISFLAGS_OBJECT_PARAMS) : 0u;
+        uint8_t *mesh = MakeMesh(r, NameOf(Ptr(v)), 1, 1, r.I(1, 3));
+        Ref<uint8_t *>(v, 0x1E0) = mesh;
+        // (One in 3 on two axes: its vertices the origin or a step along one of them, of 1e-4 (the shards' normals
+        // of length 1), 1e-7 (too short to normalize), 1 or 0.5 (areas equal to the largest allowed).)
+        if (r.P(0.33)) {
+            uint8_t *level = Ref<uint8_t **>(mesh, P_MESH_LEVELS)[0];
+            float *vx = Ref<float *>(level, P_LEVEL_VERTICES);
+            static const float steps[] = {1e-4f, 1e-7f, 1.0f, 0.5f};
+            const float step = steps[r.I(0, 3)];
+            const int axis0 = r.I(0, 2), axis1 = (axis0 + r.I(1, 2)) % 3;
+            for (int k = 0; k < Ref<int>(level, 0x54); ++k) {
+                float *x = vx + 8 * k;
+                x[0] = x[1] = x[2] = 0.0f;
+                const int corner = r.I(0, 2);
+                if (corner)
+                    x[corner == 1 ? axis0 : axis1] = r.P(0.5) ? step : -step;
+            }
+        }
+        g.glasses.push_back(v);
+    }
+    MakeItemDefs(r);
+    g.physics = Block(0x40);
+    *reinterpret_cast<void ***>(g.physics) = g_physicsVtable[g_side];
+    Name(g.physics, "physics module");
+}
+
+void Ge2State(std::vector<std::string> &out)
+{
+    for (uint8_t *m : G2().materials)
+        out.push_back(" material " + NameOf(Ptr(m)) + F(" refs %d flags %08x texture ", Ref<int>(m, 4), Ref<uint32_t>(m, 8)) +
+                      NameOf(Ref<uint32_t>(m, 0xC)));
+    for (uint8_t *g : G2().groups)
+        out.push_back(" face group " + NameOf(Ptr(g)) + " material " + NameOf(Ref<uint32_t>(g, 4)) +
+                      F(" faces %d", Ref<int>(g, 8)));
+    for (uint8_t *t : G2().textures)
+        out.push_back(" texture " + NameOf(Ptr(t)) + F(" refs %d", Ref<int>(t, 0x14)));
+    for (uint8_t *m : G2().models)
+        for (int stage = 0; stage < 8; ++stage) {
+            auto it = G2().stages.find({Ptr(m), stage});
+            if (it != G2().stages.end())
+                out.push_back(" stage " + NameOf(Ptr(m)) + F(" %d ", stage) + NameOf(it->second.anim) +
+                              F(" active %d weight %08x time %d flags %d", int(it->second.active), it->second.weight,
+                                it->second.time, it->second.flags));
+        }
+}
+
+enum { OP2_CREATE_SHADOW, OP2_GET_SHADOW, OP2_SHADOW_PARAMS, OP2_FACE, OP2_DRESS, OP2_SHATTER, OP2_WORLD, OP2_KINDS };
+const char *const OP2_KIND_NAMES[] = {"CreateShadow", "GetShadow", "ShadowParams", "SwitchFaceTexture", "DressUniform",
+                                      "ShatterGlass", "World"};
+int g_op2Counts[OP2_KINDS];
+
+S_GeCase RandomGe2Case()
+{
+    S_GeCase c;
+    c.seed = U32();
+    c.lensflare = P(0.5);
+    c.humanEffects = P(0.5);
+    const int count = I(3, 16);
+    for (int i = 0; i < count; ++i) {
+        S_GeOp op;
+        const int r = I(0, 99);
+        op.kind = r < 22 ? OP2_CREATE_SHADOW : r < 32 ? OP2_GET_SHADOW : r < 40 ? OP2_SHADOW_PARAMS : r < 58 ? OP2_FACE
+                  : r < 76 ? OP2_DRESS : r < 90 ? OP2_SHATTER : OP2_WORLD;
+        op.a = U32();
+        op.b = U32();
+        op.c = U32();
+        op.d = U32();
+        c.ops.push_back(op);
+    }
+    return c;
+}
+
+uint8_t *PickModel(uint32_t pick)
+{
+    const std::vector<uint8_t *> &m = G2().models;
+    return pick % 12 == 0 || m.empty() ? nullptr : m[(pick / 12) % m.size()];
+}
+std::string RunGe2Op(const S_GeOp &op)
+{
+    const bool o = g_side != 0;
+    uint8_t *ge = g_origGe;
+    C_GEffectsModule *pe = g_portGe;
+    switch (op.kind) {
+    case OP2_CREATE_SHADOW: {
+        uint8_t *model = PickModel(op.a);
+        static const uint32_t roles[] = {GAME_ROLE_LOCAL, GAME_ROLE_CLIENT, GAME_ROLE_SERVER | GAME_ROLE_CLIENT,
+                                         GAME_ROLE_SERVER, GAME_ROLE_LOCAL};
+        SetRole(roles[op.b % 5]);
+        const uint32_t made = o ? OriginalAt<uint32_t(OT *)(void *, void *)>(O_CREATE_SHADOW)(ge, model)
+                                : Ptr(pe->CreateShadow(AsFrame(model)));
+        g_ge2Counts[C_SHADOWS] += made != 0;
+        return F("CreateShadow role %u ", roles[op.b % 5]) + NameOf(Ptr(model)) + " -> " + NameOf(made);
+    }
+    case OP2_GET_SHADOW: {
+        uint8_t *model = PickModel(op.a);
+        const uint32_t found = o ? OriginalAt<uint32_t(OT *)(void *, void *)>(O_GET_SHADOW)(ge, model)
+                                 : Ptr(pe->GetShadow(AsFrame(model)));
+        g_ge2Counts[C_SHADOWS_FOUND] += found != 0;
+        return "GetShadow " + NameOf(Ptr(model)) + " -> " + NameOf(found);
+    }
+    case OP2_SHADOW_PARAMS: {
+        S_Rng r(op.a);
+        S_ShadowParams p;
+        p.color = {float(r.I(0, 4)) * 0.25f, float(r.I(0, 4)) * 0.25f, float(r.I(0, 4)) * 0.25f, float(r.I(0, 4)) * 0.25f};
+        for (uint32_t &u : p.unknown10)
+            u = r.Next();
+        p.maxHeight = float(r.I(-2, 20)) * 0.5f;
+        p.depth = float(r.I(0, 40)) * 0.5f;
+        p.range = float(r.I(0, 300));
+        p.width = 1 << r.I(3, 9);
+        p.height = r.P(0.8) ? p.width : 1 << r.I(3, 9);
+        if (o)
+            OriginalAt<void(OT *)(void *, const void *)>(O_SET_SHADOW_PARAMS)(ge, &p);
+        else
+            pe->SetShadowParams(&p);
+        return "SetShadowParams " + GeWords(&p, 0x34 / 4);
+    }
+    case OP2_FACE: {
+        static const char *const textures[] = {"mike_e_f02.bmp", "NEW_E_F01.BMP", "face_e_f03", "e_f0", "x.y_e_f05.dds",
+                                               "body.bmp", "e_f1.bmp", "", "a.b"};
+        uint8_t *model = op.b % 4 == 0 ? (op.a % 12 ? PickFrame(op.a) : nullptr) : PickModel(op.a);
+        const char *texture = textures[op.c % 9];
+        const bool done = o ? (OriginalAt<uint32_t(OT *)(void *, void *, const char *)>(O_SWITCH_FACE_TEXTURE)(
+                                   ge, model, texture) & 0xFF) != 0
+                            : pe->SwitchFaceTexture(AsFrame(model), texture);
+        g_ge2Counts[C_FACES] += done;
+        return "SwitchFaceTexture " + NameOf(Ptr(model)) + " \"" + texture + F("\" -> %d", int(done));
+    }
+    case OP2_DRESS: {
+        if (W().humans.empty())
+            return "DressUniform (no human)";
+        uint8_t *human = Human(int(op.a % W().humans.size()));
+        static const int uniforms[] = {-1, 3, 4, 5, 6, 7, 600, -5, 3, 5};
+        const int uniform = uniforms[op.b % 10];
+        // (Now and then the active player: its view kept.)
+        if (op.c % 3 == 0)
+            GW().activePlayer = int(op.a % W().humans.size());
+        const bool done = o ? (OriginalAt<uint32_t(OT *)(void *, void *, int)>(O_DRESS_UNIFORM)(ge, human, uniform) &
+                               0xFF) != 0
+                            : pe->DressUniform(reinterpret_cast<C_Human *>(human), uniform);
+        g_ge2Counts[C_DRESSED] += done;
+        return "DressUniform " + NameOf(Ptr(human)) + F(" %d -> %d", uniform, int(done));
+    }
+    case OP2_SHATTER: {
+        uint8_t *glass = G2().glasses[op.a % G2().glasses.size()];
+        static const float areas[] = {1e9f, 4.0f, 1.0f, 0.25f, 0.1f, 0.5f};
+        const float area = areas[op.b % 6];
+        if (o)
+            OriginalAt<void(OT *)(void *, void *, float)>(O_SHATTER_GLASS)(ge, glass, area);
+        else
+            pe->ShatterGlass(AsFrame(glass), area);
+        return "ShatterGlass " + NameOf(Ptr(glass)) + F(" %08x", FW(area));
+    }
+    case OP2_WORLD: {
+        switch (op.a % 4) {
+        case 0: {
+            static const uint32_t roles[] = {GAME_ROLE_LOCAL, GAME_ROLE_SERVER, GAME_ROLE_SERVER | GAME_ROLE_CLIENT,
+                                             GAME_ROLE_CLIENT};
+            SetRole(roles[op.b % 4]);
+            return F("role %u", roles[op.b % 4]);
+        }
+        case 1:
+            GW().activePlayer = W().humans.empty() || op.b % 4 == 0 ? -1 : int(op.b % W().humans.size());
+            return F("active player %d", GW().activePlayer);
+        case 2: {
+            uint8_t *model = PickModel(op.b);
+            if (!model)
+                return "no shadow";
+            uint8_t *s = Child(model, FRAME_SHADOW, "._shad.extra");
+            AsFrame(s)->m_ownerModel = AsFrame(op.c % 4 ? model : PickModel(op.d));
+            return "shadow under " + NameOf(Ptr(model)) + " owned by " + NameOf(Ptr(AsFrame(s)->m_ownerModel));
+        }
+        default: {
+            uint8_t *model = PickModel(op.b);
+            if (model)
+                SetModelFile(model, int(op.c % 8));
+            return "file of " + NameOf(Ptr(model)) + F(" %d", int(op.c % 8));
+        }
+        }
+    }
+    default: return "?";
+    }
+}
+
+void RunGe2Case(const S_GeCase &c)
+{
+    g_caseStart = GetTickCount();
+    ++g_geCases;
+    g_holdFrees = true;
+    g_current = F("case %d", g_geCases);
+    const uint32_t worldSeed = U32(), fakeBase = U32(), randSeed = U32();
+    g_overrides.erase(Lower(std::string("missions\\") + MISSION + "\\watercam.set"));
+    S_Result r;
+    for (int side = 1; side >= 0; --side) {
+        g_side = side;
+        FreeWorld(side);
+        BuildWorld(side, worldSeed);
+        BuildGeWorld(c);
+        BuildGe2World(c.seed ^ 0x3C3C3C3Cu);
+        SetStartState(c);
+        SetRole(GAME_ROLE_LOCAL);
+        g_fakeBase = fakeBase;
+        g_fakeCount = 0;
+        std::srand(randSeed);
+        g_log[side].clear();
+        std::vector<std::string> &out = side ? r.orig : r.port;
+        g_case = SIDE_NAMES[side];
+        GeState(out);
+        Ge2State(out);
+        static const int trace = std::getenv("HD2_GE_TRACE") ? std::atoi(std::getenv("HD2_GE_TRACE")) : -1;
+        for (size_t i = 0; i < c.ops.size(); ++i) {
+            ++g_op2Counts[c.ops[i].kind];
+            if (trace == g_geCases)
+                std::printf("trace %s op %d kind %s a %u b %u c %u d %u\n", SIDE_NAMES[side], int(i),
+                            OP2_KIND_NAMES[c.ops[i].kind], c.ops[i].a, c.ops[i].b, c.ops[i].c, c.ops[i].d);
+            out.push_back(RunGe2Op(c.ops[i]));
+            for (const std::string &s : g_log[side])
+                out.push_back("  call " + s);
+            g_log[side].clear();
+            GeState(out);
+            Ge2State(out);
+        }
+        ClearCaches();
+        g_case = "";
+        ClearItemDefs();
     }
     static const int only = std::getenv("HD2_GE_ONLY") ? std::atoi(std::getenv("HD2_GE_ONLY")) : 0;
     if (g_geShow && (!only || only == g_geCases)) {
@@ -1489,6 +2357,7 @@ void SetUpGe()
     std::memset(g_origGe, 0, 0x320);
     g_side = 1;
     OriginalAt<void *(OT *)(void *, int, const char *)>(O_GE_CTOR)(g_origGe, MODULE_GEFFECTS, "GEffects");
+    SetUpCaches();
     // The constructors set the decorators' global (0x0089bbb0) to their module's decorators.
     ++checks;
     if (*OriginalAt<uint8_t **>(0x0089bbb0) != g_origGe + 0x20 ||
@@ -1534,6 +2403,23 @@ int main()
     SetUpGe();
     SetMission(MISSION);
     CreateThread(nullptr, 0, Watchdog, nullptr, 0, nullptr);
+    if (const char *part = std::getenv("HD2_GE_PART"))
+        g_gePart = std::atoi(part);
+    if (g_gePart == 2) {
+        SetUpGe2Answers();
+        for (int n = 0; n < cases; ++n)
+            RunGe2Case(RandomGe2Case());
+        std::string ops;
+        for (int i = 0; i < OP2_KINDS; ++i)
+            ops += F("%s%s %d", i ? ", " : "", OP2_KIND_NAMES[i], g_op2Counts[i]);
+        std::printf("ge_diff: part 2: %d cases (%s), shadows made %d, found %d, faces switched %d, uniforms dressed %d, "
+                    "shards %d, physics objects %d, enumerations %d, %d calls logged, %d skipped (overruns), %d checks, "
+                    "%d failures\n",
+                    g_geCases, ops.c_str(), g_ge2Counts[C_SHADOWS], g_ge2Counts[C_SHADOWS_FOUND], g_ge2Counts[C_FACES],
+                    g_ge2Counts[C_DRESSED], g_ge2Counts[C_SHARDS], g_ge2Counts[C_PHYSICS], g_geCalls[A_ENUMS],
+                    g_calls[0], g_overruns, checks, failures);
+        return failures != 0;
+    }
     for (int n = 0; n < cases; ++n)
         RunGeCase(RandomGeCase());
     std::string ops;

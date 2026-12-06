@@ -485,9 +485,10 @@ SUITES = [
     # (Parts 1 to 3: the particle, the emitter, the module; three summaries.)
     T("particles", "script/build_px.bat", TMP + r"\px_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/px_diff.exe", runs=3),
-    # (GEffects part 1 on: the graphic effects module against the original executable, script/ge_diff.cpp.)
+    # (GEffects parts 1 and 2: the graphic effects module against the original executable, script/ge_diff.cpp; two
+    # summaries.)
     T("geffects", "script/build_ge.bat", TMP + r"\ge_diff.exe", needs=("mingw", "original_exe"),
-      tree_copy="script/ge_diff.exe"),
+      tree_copy="script/ge_diff.exe", runs=2),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),

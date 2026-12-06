@@ -349,6 +349,7 @@ const char *FrameClass(int type)
     case FRAME_TARGET: return "I3D_target";
     case FRAME_MODEL: return "I3D_model";
     case FRAME_JOINT: return "I3D_joint";
+    case FRAME_SHADOW: return "I3D_shadow";
     default: return "I3D_frame";
     }
 }
@@ -1387,8 +1388,13 @@ uint64_t Call(uint32_t index, uint32_t *regs)
     // (The game's plain getters answer unlogged: the original fetches some twice where the port keeps the first.)
     static const std::set<std::string> quiet = {"C_game::GetCameraModule", "GetGEffects", "GetSoundModule",
                                                 "GetLightMapGroups", "C_TShiftModule::GetEntry"};
-    if (!quiet.count(key) && !g_extraQuiet.count(key))
+    if (!quiet.count(key) && !g_extraQuiet.count(key)) {
+        // (HD2_CMD_ECHO: every logged call printed as it is made, for a case that crashes.)
+        static const bool echo = std::getenv("HD2_CMD_ECHO") != nullptr;
+        if (echo)
+            std::printf("echo %d %s\n", g_side, line.c_str()), std::fflush(stdout);
         g_log[g_side].push_back(line);
+    }
     ++g_calls[g_side];
     return answer;
 }

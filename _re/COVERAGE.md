@@ -8698,3 +8698,38 @@ came from. From this part on the network code is compared with the original exec
   5 ulps off); the wobble now follows the x87's order (the time whole, its products rounded once, FSIN and FCOS
   unrounded times the doubles holding 0.008f and 0.01f, each rounded to float). The camera animation's record has
   the original's padding word (its turn at +0x20).
+
+## GEffects part 2 (shadows, face textures, uniforms, glass, `geffects.cpp`, 2026-12-05)
+
+- **The build:** `script/build_ge.bat` runs `ge_diff.exe` twice; part 2 (HD2_GE_PART=2) tests CreateShadow,
+  GetShadow, the shadow parameters, SwitchFaceTexture, DressUniform and ShatterGlass (with their helpers:
+  0x00484f60, 0x00485ba0, 0x00489470..0x0048a780) against the original's. Both parts now use each side's own
+  model and shadow caches (the original's constructed in its globals by its constructors, given the data
+  directories, cleared after each case; the original inlines their Open). Item definitions, the physics module,
+  models, shadows, meshes, levels, face groups, materials and textures are logged fakes.
+- **The cases:** cmd_diff's world with the humans' frames made models, each given a file (folders, dots, none),
+  parts (single meshes or morphs, with or without the object parameters, face groups with face textures, other
+  textures or none; targets; held frames), animation stages and now and then a shadow (its own or another
+  model's); one to three glass visuals (a third on two axes with steps of 1e-4, 1e-7, 1 or 0.5); item definitions
+  (uniforms, a rifle, an id with none); model and shadow loads failing now and then. Then a random sequence of
+  CreateShadow (each game role), GetShadow, SetShadowParams, SwitchFaceTexture, DressUniform (each item id, the
+  active player or not, the team without the human now and then), ShatterGlass (areas 0.1 to 1e9) and world
+  changes. Compared after each step: part 1's state, every call, the materials, face groups, textures and stages;
+  the shards' vertex and face buffers with their slack.
+- **Not given (the original's weakness):** a model's target whose name, searched in the model, finds another kind
+  of frame first (DressUniform adds the target's frames to it as to a target: the original crashed on a world frame
+  "target1" made a model; such frames are renamed).
+- **The tests:** 1,500 cases (about 30,300 steps: 6,300 shadow creations (2,850 made), 5,000 face switches (580
+  done), 5,000 uniforms (870 dressed), 4,000 glass shatters (20,200 shards); seeds 0, 1, 2, 4, 6, 8; 10 s a run).
+  **Coverage:** all 270 of the part's lines, 289 of 305 branch outcomes (the rest: exception edges, a null search
+  context, a shadow cache answering OK with nothing, a human without movement, a normalized edge of zero).
+  **Mutants:** 315 (`mutate_ge2.py`), 51 not building; 250 of 264 killed (244 before the buffers' slack, LinkTo's
+  move, the axis glass and the team without the human were given). The 14 left: equivalent (the shadow search's
+  callback results, FindFaceGroups' clear, the shard normal's float boundaries, the longest edge's tie, an unlogged
+  GetItemDef(-1), the reload's flags on a cached file) and the dedicated server's branch (not built).
+- **Port bugs fixed:** a shard's vertices were written through AllocVertices' result; the original locks them with
+  GetVertices(0) after it. FindFaceGroups asked a visual's type twice (the original once, both types compared).
+  The shadow's opacity, sin(10 degrees) squared, rounded the sine to float first (one ulp off); the original squares
+  the unrounded sine and rounds once.
+- **Harness:** the first-chance report prints the registers; HD2_CMD_ECHO prints each logged call as it is made
+  (for a case that crashes).

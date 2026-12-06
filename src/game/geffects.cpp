@@ -126,8 +126,9 @@ I3D_material *FindFaceGroups(I3D_frame *frame, const char *mark, std::vector<I3D
 {
     groups.clear();
     auto *visual = static_cast<I3D_visual *>(frame);
+    uint32_t type;
     if (frame->GetType() == FRAME_VISUAL && (visual->VisualFlags() & VISFLAGS_OBJECT_PARAMS) &&
-        (frame->GetVisualType() == I3DVISUAL_SINGLEMESH || frame->GetVisualType() == I3DVISUAL_SINGLEMORPH)) {
+        ((type = frame->GetVisualType()) == I3DVISUAL_SINGLEMESH || type == I3DVISUAL_SINGLEMORPH)) {
         if (I3D_mesh *mesh = visual->GetVisualMesh()) {
             I3D_material *found = nullptr;
             for (uint32_t l = 0; l < mesh->NumLevels(); ++l) {
@@ -237,7 +238,8 @@ void MakeShard(const S_vector &p0, const S_vector &p1, const S_vector &p2, float
     auto *shard = static_cast<I3D_object_visual *>(driver->CreateVisual(I3DVISUAL_OBJECT));
     I3D_mesh *mesh = driver->CreateMesh();
     I3D_mesh_level *level = driver->CreateMeshLevel();
-    auto *vertices = static_cast<S_ShardVertex *>(level->AllocVertices(6));
+    level->AllocVertices(6);
+    auto *vertices = static_cast<S_ShardVertex *>(level->GetVertices(0));
     const S_vector a = (p2 - p1) * 10000.0f;
     const S_vector b = (p0 - p1) * 10000.0f;
     const S_vector normal = NormalizedZYX(S_vector(b.z * a.y - b.y * a.z, b.x * a.z - a.x * b.z, a.x * b.y - b.x * a.y));
@@ -1336,9 +1338,9 @@ I3D_frame *C_GEffectsModule::CreateShadow(I3D_frame *frame)
     I3D_frame *body = model->FindChildFrame("a", FRAME_MASK_ANY);
     shadow->LinkTo(body && body->GetOwnerModel() == model ? body : model, 0);
     model->AddModelFrame(shadow);
-    // sin(10 degrees) squared.
-    const float sine = static_cast<float>(std::sin(0x1.6571855555556p-3));
-    shadow->SetOpacity(sine * sine);
+    // sin(10 degrees) squared (the sine unrounded, the square rounded once).
+    const double sine = std::sin(0x1.6571855555556p-3);
+    shadow->SetOpacity(static_cast<float>(sine * sine));
     shadow->SetColor(m_shadowParams.color);
     shadow->SetSize(m_shadowParams.width, m_shadowParams.height);
     shadow->SetUnknown1FC(m_shadowParams.range);
