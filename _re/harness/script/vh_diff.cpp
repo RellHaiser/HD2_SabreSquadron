@@ -9,7 +9,8 @@
 // sequence: Setup, then operations. After each, every field of the vehicle (the original's at its offsets, the port's
 // members: vh_fields.inc, gen_vfields.py), its wheels and body collision boxes, the frames and every call made into the
 // game and the engine are compared. The effects op (vehicle_effects.cpp) calls StartEffect, StopEffect and the four
-// effect updates directly, its draws from a sequence of its own (Id) so the other draws stay.
+// effect updates directly, its draws from a sequence of its own (Id) so the other draws stay; the skids op
+// (vehicle_skid_marks.cpp) calls LaySkidMark directly, its draws after the effects op's on the same sequence.
 // MinGW; build_vh.bat; runs vh_diff.exe ("vh_diff: N checks, 0 failures"). Env: HD2_VH_CASES (default 1,500;
 // HD2_VH_QUICK: 300), HD2_VH_SEED, HD2_VH_SHOW (1: the port's lines; 2: both), HD2_VH_ONLY (the case shown),
 // HD2_VH_TRACE (a case's operations as they start), HD2_VH_CARS (the dumps' folder).
@@ -387,12 +388,12 @@ void SetUpCarTables()
 enum { OP_APPLY_PARAMS, OP_START, OP_STOP, OP_STEP, OP_UPDATE, OP_TICK, OP_GEAR, OP_THROTTLE, OP_BRAKE, OP_STEER,
        OP_HANDBRAKE, OP_ENGINE, OP_FUEL, OP_SET4F23B0, OP_SET4F2630, OP_SOUNDS, OP_IMPULSE, OP_FORCE, OP_SETTLE, OP_RESET,
        OP_RESTART, OP_SEAT_LOAD, OP_GETTERS, OP_SOLVE, OP_OPTIONS, OP_FIELDS, OP_DRIVER, OP_CAR_HIT, OP_VOLUMES, OP_STATE, OP_DOOR, OP_LIGHTS, OP_SOUNDS2, OP_BLOB,
-       OP_EFFECTS, OP_KINDS };
+       OP_EFFECTS, OP_SKIDS, OP_KINDS };
 const char *const OP_KIND_NAMES[] = {"ApplyParams", "Start", "Stop", "Step", "Update", "Tick", "SetGear", "SetThrottle",
                                      "SetBrake", "SetSteering", "SetHandbrake", "SetEngine", "SetFuel", "Set4f23b0",
                                      "Set4f2630", "EnableSounds", "ApplyImpulse", "AddForce", "Settle", "Reset", "Restart",
                                      "SetSeatLoad", "Getters", "Solve", "Options", "Fields", "Driver", "CarHit", "Volumes", "State", "Door", "Lights", "Sounds", "Blob",
-                                     "Effects"};
+                                     "Effects", "Skids"};
 // The ground: a tilted plane (its material, or stripes of materials along x), water above it now and then, a wall
 // across x.
 constexpr int GROUND_STRIPES = 4;
@@ -1804,6 +1805,12 @@ S_VhCase RandomVhCase()
             const S_VhOp op = {OP_EFFECTS, Id(0, 100000), Id(0, 100000), Id(0, 100000), Id(0, 100000)};
             c.ops.insert(c.ops.begin() + Id(0, int(c.ops.size())), op);
         }
+    // (The skid marks' part: one to eight skids ops in half the cases, after the effects' draws.)
+    if (Id(0, 1) == 0)
+        for (int k = Id(1, 8); k > 0; --k) {
+            const S_VhOp op = {OP_SKIDS, Id(0, 100000), Id(0, 100000), Id(0, 100000), Id(0, 100000)};
+            c.ops.insert(c.ops.begin() + Id(0, int(c.ops.size())), op);
+        }
     return c;
 }
 // A float from an op's number: a fraction of the range lo..hi in steps of 0.01 of it, its ends now and then.
@@ -1971,6 +1978,201 @@ std::string RunEffectsOp(const S_VhOp &op)
     for (size_t k = kept.size(); k-- > 0;)
         std::memcpy(kept[k].first, kept[k].second.data(), kept[k].second.size());
     return s + r;
+}
+
+// The skid marks (vehicle_skid_marks.cpp): LaySkidMark called directly on one wheel. The wheel's inputs are set for
+// the call and put back after it: on the ground or not, a dummy, a surface with or without marks, the ground (a
+// volume of the test's, water or not, or none), +0x21C below, at or above 0, the contact, its normal and velocity.
+// The marks' state is set and left as the call leaves it: the ring's current mark, its active and fresh, the mark's
+// start, direction and end corners. The answer shows that state and the frames of the marks around the current.
+uint8_t g_skidGround[2][0x40];
+std::string SkidText(uint8_t *w, bool o)
+{
+    const S_VehicleWheel *pw = reinterpret_cast<const S_VehicleWheel *>(w);
+#define WH_FIELD(off, member) (o ? static_cast<const void *>(w + (off)) : static_cast<const void *>(&pw->member))
+    std::string s = " left " + V3(WH_FIELD(0xF0, skidLeft)) + " right " + V3(WH_FIELD(0x100, skidRight)) + " dir " +
+                    V3(WH_FIELD(0x110, skidDir)) + " start " + V3(WH_FIELD(0x120, skidStart));
+#undef WH_FIELD
+    uint8_t *first = o ? At<uint8_t *>(w, 0x204 + 4) : reinterpret_cast<uint8_t *>(const_cast<S_VehicleSkidMark *>(pw->skidMarks.data()));
+    const uint32_t count = o ? uint32_t((At<uint8_t *>(w, 0x204 + 8) - first) / 12) : uint32_t(pw->skidMarks.size());
+    const uint32_t current = o ? At<uint32_t>(w, 0x218) : pw->skidMark;
+    s += F(" mark %u/%u", current, count);
+    for (uint32_t k = 0; k < count && k < 64; ++k) {
+        const uint8_t *m = first + 12 * k;
+        s += F(" %d%d%d", int(m[8]), int(m[9]), int(m[10]));
+    }
+    for (int d = -1; d <= 1 && count; ++d) {
+        const uint32_t k = (current + count + uint32_t(d)) % count;
+        for (int f = 0; f < 2; ++f) {
+            uint8_t *frame = At<uint8_t *>(first + 12 * k, 4 * f);
+            if (!frame)
+                continue;
+            const I3D_frame *fr = AsFrame(frame);
+            s += F(" m%u.%d %08x ", k, f, fr->m_frameFlags) + VN(&fr->m_localMatrix, 16) + " " + V3(&fr->m_scale);
+        }
+    }
+    return s;
+}
+std::string RunSkidsOp(const S_VhOp &op)
+{
+    const bool o = g_side != 0;
+    uint8_t *v = g_vehicle[g_side];
+    C_Vehicle *p = o ? nullptr : Vehicle();
+    const int kind = op.a % 6;
+    std::string s = F("Skids %d", kind);
+    if (!g_started[g_side])
+        return s + " (not started)";
+    const auto field = [&](uint32_t orig, size_t port) -> uint8_t * { return v + (o ? orig : uint32_t(port)); };
+    const int wheels = *reinterpret_cast<int *>(field(0x7C0, offsetof(C_Vehicle, m_wheelCount)));
+    uint8_t **wheelArray = *reinterpret_cast<uint8_t ***>(field(0xF64, offsetof(C_Vehicle, m_wheels)));
+    if (wheels <= 0 || !wheelArray || !wheelArray[op.c % wheels])
+        return s + " (no wheel)";
+    const int index = op.c % wheels;
+    uint8_t *w = wheelArray[index];
+    const auto wf = [&](uint32_t orig, size_t port) -> uint8_t * { return w + (o ? orig : uint32_t(port)); };
+    S_vector &contact = *reinterpret_cast<S_vector *>(wf(0x50, offsetof(S_VehicleWheel, unknown050)));
+    S_vector &normal = *reinterpret_cast<S_vector *>(wf(0x80, offsetof(S_VehicleWheel, unknown080)));
+    S_vector &velocity = *reinterpret_cast<S_vector *>(wf(0xA0, offsetof(S_VehicleWheel, unknown0A0)));
+    S_vector &left = *reinterpret_cast<S_vector *>(wf(0xF0, offsetof(S_VehicleWheel, skidLeft)));
+    S_vector &right = *reinterpret_cast<S_vector *>(wf(0x100, offsetof(S_VehicleWheel, skidRight)));
+    S_vector &dir = *reinterpret_cast<S_vector *>(wf(0x110, offsetof(S_VehicleWheel, skidDir)));
+    S_vector &start = *reinterpret_cast<S_vector *>(wf(0x120, offsetof(S_VehicleWheel, skidStart)));
+    int &surface = *reinterpret_cast<int *>(wf(0x188, offsetof(S_VehicleWheel, surface)));
+    uint32_t &flags = *reinterpret_cast<uint32_t *>(wf(0x1FC, offsetof(S_VehicleWheel, flags)));
+    uint8_t *&ground = *reinterpret_cast<uint8_t **>(wf(0x200, offsetof(S_VehicleWheel, ground)));
+    const float width = *reinterpret_cast<float *>(wf(0x214, offsetof(S_VehicleWheel, width)));
+    uint32_t &current = *reinterpret_cast<uint32_t *>(wf(0x218, offsetof(S_VehicleWheel, skidMark)));
+    float &angle = *reinterpret_cast<float *>(wf(0x21C, offsetof(S_VehicleWheel, unknown21C)));
+    uint8_t *first = o ? At<uint8_t *>(w, 0x204 + 4)
+                       : reinterpret_cast<uint8_t *>(reinterpret_cast<S_VehicleWheel *>(w)->skidMarks.data());
+    const uint32_t count = o ? uint32_t((At<uint8_t *>(w, 0x204 + 8) - first) / 12)
+                             : uint32_t(reinterpret_cast<S_VehicleWheel *>(w)->skidMarks.size());
+    std::vector<std::pair<uint8_t *, std::vector<uint8_t>>> kept;
+    const auto keep = [&kept](void *at, size_t n) {
+        uint8_t *b = static_cast<uint8_t *>(at);
+        kept.emplace_back(b, std::vector<uint8_t>(b, b + n));
+    };
+    keep(&contact, 12);
+    keep(&normal, 12);
+    keep(&velocity, 12);
+    keep(&surface, 4);
+    keep(&flags, 4);
+    keep(&ground, 4);
+    keep(&angle, 4);
+    // On the ground, not a dummy, a surface with marks, a dry ground of the test's, +0x21C as it is (all as asked).
+    flags = (flags | WHEEL_ON_GROUND) & ~WHEEL_DUMMY;
+    const auto surfaceWith = [&](bool marks) {
+        for (int k = 0; k < 256; ++k) {
+            const int m = (op.b + k) % 256;
+            if ((g_carSurfaces[size_t(g_carSurfaceOfMaterial[m])].skidMarks != 0) == marks)
+                return m;
+        }
+        return 0;
+    };
+    surface = surfaceWith(true);
+    uint8_t *volume = g_skidGround[g_side];
+    std::memset(volume, 0, sizeof g_skidGround[0]);
+    ground = volume;
+    if (angle < 0.0f)
+        angle = 0.3f;
+    // The ring's current mark now and then any, the count or past it (put back after: the ring's end reads it).
+    if (op.d % 5 == 0) {
+        keep(&current, 4);
+        current = op.b % (count + 2);
+    }
+    uint8_t *mark = current < count ? first + 12 * current : nullptr;
+    const float half = width * 0.5f;
+    if (kind == 0) {
+        // The mark ended: off the ground, a dummy, a surface without marks, no ground, water, +0x21C under 0; or it
+        // goes on: +0x21C exactly 0.
+        const int how = op.b / 256 % 7;
+        if (how == 0)
+            flags &= ~WHEEL_ON_GROUND;
+        else if (how == 1)
+            flags |= WHEEL_DUMMY;
+        else if (how == 2)
+            surface = surfaceWith(false);
+        else if (how == 3)
+            ground = nullptr;
+        else if (how == 4)
+            *reinterpret_cast<uint32_t *>(volume) = COLLISION_FLAG_WATER | (op.d & 1 ? 0x1u : 0u);
+        else if (how == 5)
+            angle = -0.25f;
+        else
+            angle = 0.0f;
+        s += F(" end %d", how);
+    } else if (kind == 1) {
+        // A new mark: along the contact's velocity, normalised: its square exactly 1, 1.5, 1e-8, under it with x, z or
+        // only y not 0, or 0.
+        static const float velocities[][3] = {{1, 0, 0}, {1, 0.5f, 0.5f}, {9.999996836995706e-05f, 7.999964424243444e-08f, 0},
+                                              {1e-5f, 0, 0}, {-1e-5f, 2e-6f, 3e-6f}, {0, 1e-6f, 1e-5f}, {0, 0, -1e-5f},
+                                              {0, 1e-5f, 0}, {0, -1e-6f, 0}, {0, 0, 0}, {3, -1, 2}};
+        const int which = op.b / 256 % 12;
+        if (which < 11)
+            velocity = S_vector(velocities[which][0], velocities[which][1], velocities[which][2]);
+        else
+            velocity = OpV(op.d, 6.0f);
+        if (op.d / 5 % 2)
+            contact = OpV(op.b, 4.0f);
+        if (mark)
+            mark[8] = 0;
+        s += F(" new %d", which);
+    } else if (kind == 2 || kind == 3) {
+        // A mark being laid: its start at 0, the contact (lifted by the normal's 0.05) along x, z or both from it,
+        // stretched exactly 0.05, under it, exactly 5, over it, exactly 0.3, or between; its direction x, the contact's
+        // velocity along it, against it or exactly across it; fresh or not (the corner before: its end corners
+        // either side, the pivot either one, the strip straight or turned).
+        static const float lengths[] = {0.05f, 0.049f, 5.0f, 5.5f, 0.3f, 0.2f, 1.0f, 0.31f, 0.6f};
+        const int lw = op.b / 256 % 10;
+        const float a = lw < 9 ? lengths[lw] : OpF(op.b / 2560, 0.0f, 6.0f);
+        const int along = op.d / 10 % 3;
+        normal = S_vector(0, 1, 0);
+        start = S_vector(0, 0, 0);
+        contact = along == 0 ? S_vector(a, -0.05f, 0) : along == 1 ? S_vector(0, -0.05f, a) : S_vector(a * 0.6f, -0.05f, a * 0.8f);
+        dir = S_vector(1, 0, 0);
+        static const float velocities[][3] = {{1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {-1, 0, 0}, {2, 0.2f, 0.1f}, {0.6f, 0, 0.8f}};
+        const int vw = op.b / 25600 % 7;
+        velocity = vw < 6 ? S_vector(velocities[vw][0], velocities[vw][1], velocities[vw][2]) : OpV(op.d, 3.0f);
+        static const float across[] = {0.0f, -0.1f, 0.1f, 0.3f, -0.3f};
+        const float rx = across[op.d / 30 % 5];
+        left = S_vector(0, 0, half);
+        right = S_vector(rx, 0, -half);
+        if (op.d / 150 % 2) {
+            left = S_vector(0, 0, -half);
+            right = S_vector(rx, 0, half);
+        }
+        if (kind == 3) {
+            // (Turned: the contact anywhere near, the ground's real normal, the corners and direction anywhere.)
+            normal = OpV(op.d / 300, 1.0f);
+            if (op.d / 300 % 3 == 0)
+                normal = S_vector(0.1f, 0.98f, -0.15f);
+            contact = OpV(op.b / 7, 0.8f);
+            left = OpV(op.d / 11, 1.0f);
+            right = OpV(op.d / 13 + 5, 1.0f);
+            dir = OpV(op.d / 17 + 3, 1.0f);
+        }
+        if (mark) {
+            mark[8] = 1;
+            mark[9] = uint8_t(op.d / 2 % 2);
+        }
+        s += F(" lay %d %d %d %d", lw, along, vw, op.d / 30 % 10);
+    } else {
+        // As it was: the physics' contact moved on by up to a metre or by over 5.
+        const S_vector by = OpV(op.b / 3, kind == 4 ? 0.7f : 4.0f);
+        contact = S_vector(start.x + by.x, start.y + by.y, start.z + by.z);
+        if (kind == 5)
+            contact.x += 5.5f;
+        s += F(" on %d", kind);
+    }
+    s += " contact " + V3(&contact) + " normal " + V3(&normal) + " velocity " + V3(&velocity) + F(" surface %d", surface);
+    if (o)
+        OriginalAt<void(TC *)(void *, int)>(0x004fcbd0)(v, index);
+    else
+        p->LaySkidMark(index);
+    const std::string after = SkidText(w, o);
+    for (size_t k = kept.size(); k-- > 0;)
+        std::memcpy(kept[k].first, kept[k].second.data(), kept[k].second.size());
+    return s + F(" wheel %d ->", index) + after;
 }
 
 std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
@@ -2692,6 +2894,13 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
     }
     case OP_EFFECTS:
         return RunEffectsOp(op);
+    case OP_SKIDS: {
+        // (Started first if it is not: Start makes the marks.)
+        std::string started;
+        if (!g_started[g_side])
+            started = RunVhOp(c, S_VhOp{OP_START, 0, 0, 0, 0}, index) + "; ";
+        return started + RunSkidsOp(op);
+    }
     case OP_BLOB: {
         // (Part 4: the block's mission-file form, as C_Car's properties keep it: written (tyre ids or their indices
         // in tables\tyres.bin, the axles' tyres now and then other types or an id the table lacks), then bytes of

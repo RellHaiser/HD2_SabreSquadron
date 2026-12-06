@@ -8802,3 +8802,24 @@ came from. From this part on the network code is compared with the original exec
   **Mutants:** part 5's 262 (`mutate_ve.py`), 28 not building; part 5 left 26 of the 234 building, now 6: equivalent
   (a fourth hsv float, a refused slot of -1, the dummy wheels never on the ground), not compared (the colours' alpha,
   which the original leaves unset and the port's Fix sets), and a carried z of exactly -0.
+
+## Vehicle skid marks (a sliding wheel's skid marks, `vehicle_skid_marks.cpp`, 2026-12-06)
+
+- **The build:** Vehicle physics part 5's (`script/build_vh.bat`, `script/vh_diff.cpp`, suite `vehicle.orig`), with a
+  skids op (RunSkidsOp): the original's LaySkidMark (0x004fcbd0) called directly on one wheel, the vehicle started
+  first when it is not (Start makes the marks). Its draws come after the effects op's on the same sequence, so the
+  cases' other draws stay.
+- **The cases:** in half the cases one to eight skids ops anywhere in the case. The wheel's inputs set for the call
+  and put back after it (on the ground or not, a dummy, a surface with or without marks, a ground volume of the test's,
+  water or not, or none, +0x21C under, at or over 0, the contact, its normal and velocity); the marks' state set and
+  left as the call leaves it (the ring's current mark, at or past its count now and then, active, fresh, the start,
+  direction and end corners). Kinds: the mark ended; a new mark with velocities of squares exactly 1, 1.5, 1e-8f, near
+  zero with x, z or only y not 0, or 0; a mark being laid from 0 along x, z or both, stretched exactly 0.05, under it,
+  exactly 5, over it, exactly 0.3 or between, its velocity along, against or exactly across the mark, the corner's
+  pivot either side; the same turned (normals, corners and directions anywhere); the physics' contact moved on by up
+  to a metre or over 5. The answer: the wheel's skid fields, every mark's flags, the frames around the current mark.
+- **The tests:** 1,500 cases (about 6,500 skids ops; the default seed and 1, 2, 4, 6, 8).
+  **Coverage:** all 121 lines (part 5 lines 22..27, 47..48 and 84..86 not), 60 of 66 branch outcomes: the six
+  SetPosInline calls' exception edges.
+  **Mutants:** part 5's 233 (`mutate_sk.py`), 37 not building; part 5 left 24 of the 196 building, now 4, all
+  equivalent (the 1 test's exact difference and lost early return, <= on a sign already known not 0).
