@@ -103,12 +103,13 @@ bool C_ItemStock::SaveGame(C_chunk &chunk)              // 0x006a5a80
 bool C_ItemStock::LoadGame(C_chunk &chunk)              // 0x006a5b60
 {
     Reset();
+    // (A chunk whose header is cut off has the last one's id, one too short the last one's type.)
+    uint16_t id = 0;
+    int type = -1;
     while (chunk.RemainingSize() > 0) {
-        uint16_t id = 0;
         chunk.Descend(id);
         if (id != CHUNK_ITEM_STOCK_ENTRY)
             return false;
-        int type = -1;
         chunk.Read(type);
         chunk.Ascend();
         int count = 0;
@@ -195,9 +196,8 @@ bool S_HudOption::SaveGame(C_chunk &chunk)              // 0x006a68c0
 bool S_HudOption::LoadGame(C_chunk &chunk)              // 0x006a69c0
 {
     uint16_t id = 0;
-    if (!chunk.Descend(id))
-        return false;
-    if (id != CHUNK_HUD_OPTION) {
+    // (Ascends when no chunk was entered too, out of the parent.)
+    if (!chunk.Descend(id) || id != CHUNK_HUD_OPTION) {
         chunk.Ascend();
         return false;
     }
@@ -336,37 +336,48 @@ bool C_Diary::SaveGame(C_chunk &chunk)                  // 0x006a7ce0
 bool C_Diary::LoadGame(C_chunk &chunk)                  // 0x006a7f30
 {
     Clear();
-    uint16_t id = 0;
+    // One id for both levels: a chunk whose header is cut off has the last one's, one too short for its text the last text.
+    uint16_t id = 0xFFFF;
+    int text = 0, currentText = 0, oldText = 0;
     while (chunk.RemainingSize() > 0) {
-        uint16_t next;
-        if (chunk.Descend(next))
-            id = next;
+        chunk.Descend(id);
         switch (id) {
         case CHUNK_DIARY_OLD_TEXTS:
-        case CHUNK_DIARY_OLD_CURRENT:
             // Old saves: a chunk per text.
             while (chunk.RemainingSize() > 0) {
-                chunk.Descend(next);
-                int text = 0;
-                chunk.Read(text);
+                chunk.Descend(id);
+                chunk.Read(oldText);
                 chunk.Ascend();
-                (id == CHUNK_DIARY_OLD_TEXTS ? m_texts : m_current).push_back(text);
+                m_texts.push_back(oldText);
+            }
+            break;
+        case CHUNK_DIARY_OLD_CURRENT:
+            while (chunk.RemainingSize() > 0) {
+                chunk.Descend(id);
+                int old = 0;
+                chunk.Read(old);
+                chunk.Ascend();
+                m_current.push_back(old);
             }
             break;
         case CHUNK_DIARY_TEXTS:
+            while (chunk.RemainingSize() > 0) {
+                chunk.Descend(id);
+                if (id == CHUNK_DIARY_TEXT)
+                    chunk.Read(text);
+                chunk.Ascend();
+                if (id == CHUNK_DIARY_TEXT)
+                    m_texts.push_back(text);
+            }
+            break;
         case CHUNK_DIARY_CURRENT:
             while (chunk.RemainingSize() > 0) {
-                uint16_t textId = 0;
-                if (!chunk.Descend(textId))
-                    break;
-                if (textId == CHUNK_DIARY_TEXT) {
-                    int text = 0;
-                    chunk.Read(text);
-                    chunk.Ascend();
-                    (id == CHUNK_DIARY_TEXTS ? m_texts : m_current).push_back(text);
-                } else {
-                    chunk.Ascend();
-                }
+                chunk.Descend(id);
+                if (id == CHUNK_DIARY_TEXT)
+                    chunk.Read(currentText);
+                chunk.Ascend();
+                if (id == CHUNK_DIARY_TEXT)
+                    m_current.push_back(currentText);
             }
             break;
         default:

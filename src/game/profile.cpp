@@ -365,8 +365,8 @@ bool C_GameProfile::LoadGame(C_chunk &chunk)            // 0x006b7100
     bool ok = true;
     // While a game runs, the parts it set up stay as they are.
     const bool inGame = GetGame() != nullptr;
+    uint16_t id = 0xFFFF;                               // (a chunk whose header is cut off has the last one's)
     while (chunk.RemainingSize() > 0) {
-        uint16_t id = 0xFFFF;
         chunk.Descend(id);
         switch (id) {
         case CHUNK_PROFILE_CAMPAIGN:

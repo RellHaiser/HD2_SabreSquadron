@@ -8928,3 +8928,24 @@ came from. From this part on the network code is compared with the original exec
   text 0 where the original has -1: the options listed them with the first group, and giving one of their keys to
   another action there unbound them. An `Options.bin` the port wrote before has the zeros until the defaults are set
   again.
+
+## Game profile and its smaller objects (`profile.cpp`, `profile_misc.cpp`, 2026-12-07)
+
+- **The builds:** `profile/build_gprofile_diff.bat` (`profile/gprofile_diff.cpp`, suite `profile_game`): the language,
+  the resets, the player chosen, the difficulty, the save names, the profile's part of a saved game and the play mode,
+  against the original's (0x006b49d0..0x006b8170); the registry and the functions of the objects the profile owns are
+  the test's, logged. `profile/build_misc_diff.bat` (`profile/misc_diff.cpp`, suite `profile_misc`): the item stocks,
+  game.cfg, the HUD option, the debriefing, the movies and the diary (0x006a5a80..0x006a83c0); game.cfg's reader is the
+  test's. The chunks are real on both sides.
+- **The cases:** random objects and saves (chunks old, unknown, short, cut off in a header), then a sequence over every
+  function, the fields changed between. Compared after each step: the answer, the calls, the objects, the chunk's place,
+  the files written byte by byte.
+- **Not given:** see the tests' headers. One flaw is shared: an empty `language` value in the registry makes GetLanguage
+  and IsLanguage call each other until the stack is full.
+- **The tests:** 1,500 cases each (the default seed and 1, 2, 4, 6, 8; about 180,000 and 280,000 checks).
+  **Coverage:** `profile.cpp` all 258 lines, 162 of 167 branch outcomes; `profile_misc.cpp` all 184 lines, 126 of 130.
+  **Mutants:** `mutate_gprofile.py` 145, 7 not building, 128 of 138 killed; `mutate_misc.py` 104, 5 not building, 92 of
+  99 killed; the ones left classified there.
+- **Port bugs fixed** (saves cut off or damaged only): the profile, the item stocks and the diary keep the last chunk's
+  id when a header is cut off, and the last type or text when one is too short; the HUD option leaves its parent when
+  there is no chunk to enter.
