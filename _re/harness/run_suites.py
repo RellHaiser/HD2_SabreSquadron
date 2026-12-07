@@ -513,6 +513,18 @@ SUITES = [
       tree_copy="profile/misc_diff.exe"),
     T("profile_game", "profile/build_gprofile_diff.bat", TMP + r"\gprofile_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="profile/gprofile_diff.exe"),
+    # (The small files beside them: the dialogue subtitles, the loadout presets, the multiplayer settings,
+    # the equipment menus' store lists, the crash report.)
+    T("quick_messages_diff", "profile/build_quick_diff.bat", TMP + r"\quick_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="profile/quick_diff.exe"),
+    T("loadout_presets", "profile/build_presets_diff.bat", TMP + r"\presets_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="profile/presets_diff.exe"),
+    T("mp_settings", "profile/build_mpset_diff.bat", TMP + r"\mpset_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="profile/mpset_diff.exe"),
+    T("store_list", "profile/build_store_diff.bat", TMP + r"\store_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="profile/store_diff.exe"),
+    T("crash_report_diff", "profile/build_crash_diff.bat", TMP + r"\crash_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="profile/crash_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),

@@ -9003,3 +9003,18 @@ came from. From this part on the network code is compared with the original exec
   left classified there.
 - **Port bug fixed:** `UpdateType` answers false for an item type that does not exist (the port said true), so
   `TakeItem` does too.
+
+## Crash report (`crash_report.cpp`, 2026-12-07)
+
+- **The build:** `profile/build_crash_diff.bat` (`profile/crash_diff.cpp`, suite `crash_report_diff`): the exception
+  filter, the report's text, the call stack with its symbols and local variables, the fatal error's file and the dialog,
+  against the original's (0x006e1ad0, 0x006e2db0..0x006e4060, 0x00731e10). Windows' functions, dbghelp's and the files
+  are the test's on both sides, logged: nothing faults and no file is written (`script_module/crash_test.cpp` crashes
+  for real).
+- **The cases:** a machine, modules with random section tables, a call stack (symbols, lines and dbghelp's functions
+  missing at times), then a sequence over every function; addresses at the sections' edges, a report nearly full.
+  Compared after each step: the answer, the calls, the report. **Not given:** see the test's header.
+- **The tests:** 1,500 cases (the default seed and 1, 2, 4, 6, 8; about 140,000 checks). **Coverage:** 230 of 232 lines,
+  90 of 92 branch outcomes. **Mutants:** `mutate_crash.py` 223, 46 not building, 158 of 177 killed; the ones left
+  classified there.
+- **Port bug fixed:** the frame's backing store offset is passed to `SymSetContext`, as the original does.

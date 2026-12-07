@@ -167,6 +167,7 @@ void ReportCallStack(CONTEXT *context)
         locals.ReturnOffset = frame.AddrReturn.Offset;
         locals.FrameOffset = frame.AddrFrame.Offset;
         locals.StackOffset = frame.AddrStack.Offset;
+        locals.BackingStoreOffset = frame.AddrBStore.Offset;
         locals.FuncTableEntry = static_cast<LONG>(reinterpret_cast<DWORD_PTR>(frame.FuncTableEntry));
         for (int i = 0; i < 4; ++i)
             locals.Params[i] = frame.Params[i];
