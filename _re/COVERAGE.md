@@ -8911,3 +8911,20 @@ came from. From this part on the network code is compared with the original exec
   values past an int convert as `__ftol`.
 - **`net.gsutil` was flaky:** one round's BucketSetToString (no caller in the port) wrote past its block on both sides
   (the original's quirk: it grows once per bucket) and compared heap rubbish; such sets are no longer given.
+
+## Key bindings (`key_bindings.cpp`, 2026-12-07)
+
+- **The build:** `profile/build_keys_diff.bat` (`profile/keys_diff.cpp`, suite `profile_keys`): the default layouts, the
+  binding and unbinding of keys, the applying to the controls, the file, the names and the texts' key tags, against the
+  original's (0x006a8470..0x006ac4f8). The chunks are real on both sides; the controls, the texts, the language and the
+  graph's key names are the test's.
+- **The cases:** a default layout or random bindings, files of every version, chunks unknown, missing or empty; then a
+  sequence over every function. Compared after each step: the answer, the calls, every binding, the files written.
+- **Not given** (the original never ends, reads what it never set or overruns a buffer): see the test's header.
+- **The tests:** 1,500 cases (the default seed and 1, 2, 4, 6, 8; about 960,000 checks each). **Coverage:** all 217
+  lines, 202 of 204 branch outcomes (a null key name; the guard for a short last record). **Mutants:** 180
+  (`mutate_keys.py`), 14 not building; 155 of 166 killed, the 11 left classified there.
+- **Port bug fixed:** the 16 hidden actions (menu clicks, mouse axes, Escape...) of both default layouts had group 0 and
+  text 0 where the original has -1: the options listed them with the first group, and giving one of their keys to
+  another action there unbound them. An `Options.bin` the port wrote before has the zeros until the defaults are set
+  again.

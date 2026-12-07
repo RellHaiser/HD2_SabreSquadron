@@ -499,13 +499,15 @@ SUITES = [
       tree_copy="script/sd_diff.exe"),
     T("speech_slots", "script/build_sl.bat", TMP + r"\sl_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/sl_diff.exe"),
-    # (The profile group against the original executable: the soldier roster, the mission squad, the player.)
+    # (The profile group against the original executable: the soldier roster, the mission squad, the player, the keys.)
     T("profile_roster", "profile/build_roster_diff.bat", TMP + r"\roster_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="profile/roster_diff.exe"),
     T("profile_squad", "profile/build_squad_diff.bat", TMP + r"\squad_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="profile/squad_diff.exe"),
     T("profile_player", "profile/build_player_diff.bat", TMP + r"\player_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="profile/player_diff.exe"),
+    T("profile_keys", "profile/build_keys_diff.bat", TMP + r"\keys_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="profile/keys_diff.exe"),
     # Builds that run on the game data with their own judging.
     T("checkpoints", "checkpoints/build.bat", "checkpoints/harness.exe", summary=r"(\d+) missions, (\d+) failures",
       needs=("mingw", "data"), hardcoded_data=True),
