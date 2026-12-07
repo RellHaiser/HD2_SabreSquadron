@@ -1979,10 +1979,10 @@ void GameMenuTest(I3D_scene *scene)
         g_epRemoved = {1};
         okc &= clicked(head, 0) && MrHas("remove 1 -1 0 1");
         okc &= !clicked(0x0E201000, 7) && GfLogIs({"stock take 7 1"});
-        // From the store: not there, false; there: taken, dropped (no item type: given back).
+        // From the store: not there, false; there: taken, dropped (no item type: false, not given back).
         okc &= !clicked(store, 7) && GfLogIs({"stock take 7 1"});
         g_slCounts[7] = 1;
-        okc &= clicked(store, 7) && GmInOrder(Join(g_gfLog), {"stock take 7 1", "stock add 7 1"});
+        okc &= !clicked(store, 7) && GfLogIs({"stock take 7 1"});
         // (A type the soldier takes: on the head when free, not forced; what it displaced back; its
         // own type: the item back.)
         C_SlDef d7(ITEM_STATIC, 0, -1, -1);
@@ -2014,7 +2014,7 @@ void GameMenuTest(I3D_scene *scene)
         okc &= clicked(store, 8) && g_gfLog.empty();
         // (Not large: taken, the large one there or not.)
         g_slCounts[9] = 1;
-        okc &= clicked(store, 9) && MrHas("stock take 9 1");
+        okc &= !clicked(store, 9) && MrHas("stock take 9 1");
         sq.hands = EpMake(-1, -1, 0);
         WM(r.gmClicked, okc);
 
@@ -2379,13 +2379,13 @@ void GameMenuTest(I3D_scene *scene)
         bool oki = !m.AddPresetItem(ITEM_FITS_HEAD, -1, 1);
         g_slCounts = {{0, 1}};
         g_gfLog.clear();
-        oki &= m.AddPresetItem(ITEM_FITS_HEAD, 0, 1) && MrHas("stock take 0 1");
+        oki &= !m.AddPresetItem(ITEM_FITS_HEAD, 0, 1) && MrHas("stock take 0 1");
         g_slCounts = {{3, 0}};
         g_gfLog.clear();
         oki &= !m.AddPresetItem(ITEM_FITS_HEAD, 3, 1) && GfLogIs({"stock take 3 1"});
-        // (No item type: nothing left.)
+        // (No item type: false.)
         g_slCounts = {{3, 2}};
-        oki &= m.AddPresetItem(ITEM_FITS_HEAD, 3, 2);
+        oki &= !m.AddPresetItem(ITEM_FITS_HEAD, 3, 2);
         C_SlDef d3(ITEM_STATIC, 0, -1, -1);
         g_gfItemDefs = {{3, &d3}};
         g_epAllowed[&d3] = 1;
@@ -3048,6 +3048,12 @@ void GameMenuTest(I3D_scene *scene)
         g_slCounts = {{3, 1}, {5, 1}, {6, 2}, {7, 1}, {10, 1}};
         m.m_panel.m_squadSoldier = &sq;
         m.m_storeList.SetStock(m.m_stock1E4);
+        // (A type without a definition counts as not taken.)
+        C_SlDef taken(ITEM_STATIC, 0, -1, -1);
+        const std::map<int, C_ItemDef *> untakenDefs = g_gfItemDefs;
+        for (int t : {3, 5, 6, 7, 9, 10, 12})
+            g_gfItemDefs[t] = &taken;
+        m.m_storeList.m_entries.resize(500);
         g_epRemoved.clear();
         g_gfLog.clear();
         m.TakeSoldierItems();
@@ -3067,6 +3073,7 @@ void GameMenuTest(I3D_scene *scene)
         m.TakeSoldierItems();
         oki &= MsLogIs({"stock take 9 1", "stock take 11 1", "remove 40 8 11 1", "stock take 10 1", "update load"}, g_gfLog) &&
                sq.backpack.typeId == 9 && sq.backpackContents.size() == 2;
+        g_gfItemDefs = untakenDefs;
         WM(r.gmTakeItems, oki);
         m.m_panel.m_squadSoldier = &first;
 

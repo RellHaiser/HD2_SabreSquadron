@@ -282,7 +282,7 @@ bool C_StoreList::UpdateType(int typeId)
 {
     C_ItemDef *def = GetItemDef(typeId);
     if (!def)
-        return true;
+        return false;
     // (The stock asked only for a message.)
     const auto count = [&] { return static_cast<uint32_t>(m_stock->Get(typeId)); };
     if (def->GetRecordType() == ITEM_AMMO) {

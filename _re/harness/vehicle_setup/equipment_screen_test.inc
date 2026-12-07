@@ -205,6 +205,12 @@ void EquipmentScreenTest(I3D_scene *scene)
         sb.backpackContents = {EpMake(7, 10, 1), EpMake(8, 11, 1)};
         squad.states = {&sq, &sb};
         g_slCounts = {{3, 1}, {5, 1}, {6, 2}, {7, 1}, {10, 2}, {12, 1}};
+        // (A type without a definition counts as not taken.)
+        C_SlDef taken(ITEM_STATIC, 0, -1, -1);
+        const std::map<int, C_ItemDef *> untakenDefs = g_gfItemDefs;
+        for (int t : {3, 5, 6, 7, 9, 10, 12})
+            g_gfItemDefs[t] = &taken;
+        m.m_storeList.m_entries.resize(500);
         g_epRemoved.clear();
         g_gfLog.clear();
         m.TakeSquadItems();
@@ -218,6 +224,7 @@ void EquipmentScreenTest(I3D_scene *scene)
                sb.backpackContents.size() == 2;
         squad.states.clear();
         g_slCounts.clear();
+        g_gfItemDefs = untakenDefs;
         WM(r.esTake, okt);
     }
 
@@ -266,12 +273,12 @@ void EquipmentScreenTest(I3D_scene *scene)
         // (Type 0 an item too.)
         g_epRemoved = {1};
         okc &= clicked(head, 0) && MrHas("remove 1 -1 0 1");
-        // From the store (or another control): not there, false; there: taken, dropped (no type the
-        // soldier takes: given back), no notification.
+        // From the store (or another control): not there, false; there: taken, dropped (no item
+        // type: false, not given back), no notification.
         okc &= !clicked(store, 7) && GfLogIs({"stock take 7 1"}) && GmQueue().empty();
         okc &= !clicked(0x04201000, 7) && GfLogIs({"stock take 7 1"});
         g_slCounts[7] = 1;
-        okc &= clicked(store, 7) && GmInOrder(Join(g_gfLog), {"stock take 7 1", "stock add 7 1"}) && GmQueue().empty();
+        okc &= !clicked(store, 7) && GfLogIs({"stock take 7 1"}) && GmQueue().empty();
         C_SlDef d7(ITEM_STATIC, 0, -1, -1);
         g_gfItemDefs = {{7, &d7}};
         g_epAllowed[&d7] = 1;

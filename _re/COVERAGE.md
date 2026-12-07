@@ -8988,3 +8988,18 @@ came from. From this part on the network code is compared with the original exec
 - **The tests:** 1,500 cases (the default seed and 1, 2, 4, 6, 8; about 180,000 checks). **Coverage:** 170 of 173 lines,
   74 of 86 branch outcomes (the rest: "Fix:" guards, null checks in a delete). **Mutants:** `mutate_mpset.py` 178, 12
   not building, 143 of 166 killed; the ones left classified there. No port bugs.
+
+## Store lists (`store_list.cpp`, 2026-12-07)
+
+- **The build:** `profile/build_store_diff.bat` (`profile/store_diff.cpp`, suite `store_list`): the in-game menu's and
+  the equipment screen's item lists: their descriptions and pages, the tabs, the item controls' callbacks, the counts,
+  items put back and taken, against the original's (0x0067aa70..0x0067d400). The engine's frames, the item definitions,
+  the stock and the menu are the test's, logged; the original posts to its own message queue, read back.
+- **The cases:** up to 40 item types, a screen's model (frames missing at times), then a sequence over every function.
+  Compared after each step: the answer, the calls, the messages posted, the list's fields, every description with its
+  messages; at the end the frames' bytes. **Not given:** see the test's header.
+- **The tests:** 1,500 cases (the default seed and 1, 2, 4, 6, 8; about 1,250,000 checks). **Coverage:** 194 of 195
+  lines, 119 of 123 branch outcomes. **Mutants:** `mutate_store.py` 196, 27 not building, 166 of 169 killed; the ones
+  left classified there.
+- **Port bug fixed:** `UpdateType` answers false for an item type that does not exist (the port said true), so
+  `TakeItem` does too.

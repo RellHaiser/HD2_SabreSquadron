@@ -166,7 +166,7 @@ void StoreListTest(I3D_scene *)
     }
 
     // --- a type's entry: its count (no entry: nothing); ammunition: the weapons that take it (the last
-    // first) their second count; head gear: the uniforms that come with it; no definition: nothing ---
+    // first) their second count; head gear: the uniforms that come with it; no definition: false ---
     {
         bool ok = true;
         g_controlMessages.clear();
@@ -182,7 +182,7 @@ void StoreListTest(I3D_scene *)
         l.m_entries[31] = 0;
         ok &= l.UpdateType(30) && MsLogIs({EpMsg(0x1021, 0x1000082, 6)}, EpMessages());
         l.m_entries[50] = 0;
-        ok &= l.UpdateType(50) && l.UpdateType(99) && l.UpdateType(-1) && EpMessages().empty();
+        ok &= l.UpdateType(50) && !l.UpdateType(99) && !l.UpdateType(-1) && EpMessages().empty();
         // Type 0: a weapon taking 30 and a uniform with 40 (the loops reach it, last).
         C_SlDef d0(ITEM_ANIMATED, 15, 30, 40);
         g_gfItemDefs[0] = &d0;
