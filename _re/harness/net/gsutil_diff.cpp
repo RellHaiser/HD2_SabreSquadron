@@ -295,6 +295,32 @@ std::string BucketText(const S_Bucket *b)
         return s + Bytes(&b->value.asDouble, 8);
     return s + N(b->value.asInt);
 }
+// Whether BucketSetToString writes past its block on these buckets (it grows once per bucket, to twice its size): both
+// sides then return what the heap holds there, or fault.
+struct S_TextSize {
+    int size, length;
+    bool over;
+};
+void AddBucketSize(void *element, void *data)
+{
+    const S_Bucket *b = static_cast<const S_Bucket *>(element);
+    S_TextSize *t = static_cast<S_TextSize *>(data);
+    char text[400];
+    const int value = b->type == BUCKET_INT ? std::snprintf(text, sizeof text, "%d", b->value.asInt)
+                      : b->type == BUCKET_DOUBLE ? std::snprintf(text, sizeof text, "%f", b->value.asDouble)
+                                                 : int(std::strlen(b->value.asString));
+    const int name = int(std::strlen(b->name));
+    if (t->size <= name + 3 + t->length + (b->type == BUCKET_STRING ? value : 16))
+        t->size *= 2;
+    t->length += name + 2 + value;
+    t->over |= t->length >= t->size;
+}
+bool TextOverruns(S_BucketSet *set)
+{
+    S_TextSize t = {0x80, 0, false};
+    TableMap((set ? set : g_bucketSet)->buckets, AddBucketSize, &t);
+    return t.over;
+}
 std::string SetText(const S_BucketSet &set)
 {
     if (!set.buckets)
@@ -957,6 +983,8 @@ void Call()
             Run("BucketConcat " + std::string(name), [&] { return static_cast<long long>(BucketConcat(ps, name, sv) != nullptr); },
                 [&] { return static_cast<long long>(O_CALL(0x00733700, void *(FAST *)(S_BucketSet *, const char *, const char *))(os, name, sv) != nullptr); });
         } else {
+            if (TextOverruns(ps))
+                break;
             std::string pt, ot;
             Run("BucketSetToString", [&] {
                     char *t = BucketSetToString(ps);

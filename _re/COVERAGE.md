@@ -8889,3 +8889,25 @@ came from. From this part on the network code is compared with the original exec
   (`mutate_squad.py`), 18 not building, 279 of 289 killed; the 19 and 10 left classified there.
 - **Port fixes** (only damaged files or huge values show them): a stat or an old load's capacity past an int converts
   as the original's `__ftol`; a saved squad cut off in a chunk's header gets one more, empty, soldier.
+
+## Player's profile (`player_profile.cpp`, 2026-12-06)
+
+- **The build:** `profile/build_player_diff.bat` (`profile/player_diff.cpp`, suite `profile_player`): the profile
+  directories and their name map, profile.sav and the old profile.pr, Options.bin and what the options set, the
+  progress, the last save and the save slots, against the original's (0x006ae7c0..0x006b495b). The diary, the movies
+  and the chunks are real on both sides; the directories, profile.pr's reader, the texts, the campaign, the key
+  bindings, the sound module, the controls, the graph and the driver are the test's.
+- **The cases:** the unicode font on or off, directories there, taken or refused, every chunk (old, short, unknown,
+  missing, cut off); then a sequence over every function, the fields, the play mode and the world changed between.
+  Compared after each step: the answer, the calls (the gamma ramp whole), the player's fields, the name map, the
+  script's save values, the files written byte by byte.
+- **Not given** (the original crashes, reads what it never set or overruns a buffer): see the test's header.
+- **The tests:** 1,500 cases (the default seed and 1, 2, 4, 6, 8; about 500,000 checks each). **Coverage:** 530 of 531
+  lines (the one left is the guard for a name the map lacks), 468 of 488 branch outcomes. **Mutants:** 423
+  (`mutate_player.py`), 27 not building; 374 of 396 killed, the 22 left classified there.
+- **Port bugs fixed:** the gamma ramp's step was one too small where the original's float sum rounds up to a whole
+  number; Load answered true with neither profile.sav nor profile.pr; a progress key profile.pr lacks takes the value of
+  the key before; an Options.bin without its last chunk keeps the last id (no defaults set when it is the options');
+  values past an int convert as `__ftol`.
+- **`net.gsutil` was flaky:** one round's BucketSetToString (no caller in the port) wrote past its block on both sides
+  (the original's quirk: it grows once per bucket) and compared heap rubbish; such sets are no longer given.

@@ -77,8 +77,14 @@ constexpr double VOICE_SCALE = 0.01;
 constexpr float MOUSE_SCALE_BASE = 1000.0f;
 constexpr float MOUSE_SCALE_PER_POINT = -9.0f;
 constexpr int MOUSE_SCALE_Z = 120;
-constexpr double GAMMA_LINEAR = 50.0;
-constexpr double GAMMA_BASE_STEP = 255.0;
+constexpr float GAMMA_LINEAR = 50.0f;
+constexpr float GAMMA_BASE_STEP = 255.0f;
+
+// As the original's __ftol: the low 32 bits of the 64-bit value.
+int Ftol(float v)
+{
+    return static_cast<int>(static_cast<int64_t>(v));
+}
 // The 3D driver state the hardware option sets.
 constexpr int DRIVER_STATE_2B = 0x2B;
 
@@ -424,13 +430,14 @@ bool C_PlayerProfile::LoadOldProfile()                  // 0x006af740
     Reset();
     SetWorkingDirectory(PROFILES_DIRECTORY, m_name.c_str());
     C_ConfigFile file;
-    if (file.Load(C_str("profile.pr"))) {
+    const bool loaded = file.Load(C_str("profile.pr"));
+    if (loaded) {
         file.GetInt("GAME_DIFFICULTY", &m_difficulty);
-        // Fix: a key the file lacks took the value of the key before (the first time an
-        // uninitialised one).
+        // (A key the file lacks takes the value of the key before. Fix: the first one an
+        // uninitialised one.)
         const char *const progressKeys[4] = {"LASTGAME", "LASTCAMPAIGN", "LASTLONEWOLF", "LASTCARNAGE"};
+        int progress = -1;
         for (int i = 0; i < 4; ++i) {
-            int progress = -1;
             file.GetInt(progressKeys[i], &progress);
             m_progress[0][i] = progress;
         }
@@ -445,7 +452,7 @@ bool C_PlayerProfile::LoadOldProfile()                  // 0x006af740
     }
     SetWorkingDirectory(nullptr);
     CheckSaves();
-    return true;
+    return loaded;
 }
 
 bool C_PlayerProfile::Load()                            // 0x006afdb0
@@ -662,8 +669,9 @@ bool C_PlayerProfile::ReadOptions()                     // 0x006b30a0
     // Fix: the original also left a chunk when it had entered none (here and below).
     if (entered)
         chunk.Ascend();
+    // (The last id stays when there is no chunk.)
     entered = chunk.Descend(id);
-    if (entered && id == CHUNK_OPTIONS)
+    if (id == CHUNK_OPTIONS)
         m_options.Load(chunk);
     else
         SetDefaultOptions();
@@ -705,7 +713,7 @@ void C_PlayerProfile::ApplyGamma()                      // 0x006b3530
 {
     // A linear ramp whose step grows with the gamma (255 at 50), at least 255 after the
     // first entry and at most 0xFFFF.
-    const int step = static_cast<int>((m_options.gamma - GAMMA_LINEAR) * 2.0 + GAMMA_BASE_STEP);
+    const int step = Ftol((m_options.gamma - GAMMA_LINEAR) * 2.0f + GAMMA_BASE_STEP);
     uint16_t ramp[3][256];
     uint32_t value = 0;
     for (int i = 0; i < 256; ++i) {
@@ -735,14 +743,14 @@ void C_PlayerProfile::ApplyMusicVolume()                // 0x006b35f0
 
 void C_PlayerProfile::ApplyMouse()                      // 0x006b3610
 {
-    const int scale = static_cast<int>(m_options.mouseSensitivity * MOUSE_SCALE_PER_POINT + MOUSE_SCALE_BASE);
+    const int scale = Ftol(m_options.mouseSensitivity * MOUSE_SCALE_PER_POINT + MOUSE_SCALE_BASE);
     g_controls.SetMouseScale(scale, scale, MOUSE_SCALE_Z);
     g_controls.SetInvertMouse(m_options.invertMouse);
 }
 
 void C_PlayerProfile::ApplyVoiceValue()                 // 0x006b3640
 {
-    g_netGame.SetVoiceValue(static_cast<int>(m_options.voiceValue * VOICE_SCALE));
+    g_netGame.SetVoiceValue(Ftol(static_cast<float>(m_options.voiceValue * VOICE_SCALE)));
 }
 
 void C_PlayerProfile::ApplyHardwareOption()             // 0x006b3660
