@@ -258,9 +258,11 @@ bool C_MissionItems::Load()
     const int file = dtaOpen(MISSION_ITEMS_FILE, false);
     if (file < 0)
         return false;
-    int version = 0, unused = 0;
+    // (One word for the unused one and the records' counts, one pair for all: a read past the file's end keeps the last.)
+    int version = 0, word = 0;
+    std::pair<int, int> pair(-1, 0);
     dtaRead(file, &version, 4);
-    dtaRead(file, &unused, 4);
+    dtaRead(file, &word, 4);
     // (A header the game skips.)
     uint8_t header[200];
     dtaRead(file, header, version == 1 ? 0x3C : 200);
@@ -270,9 +272,8 @@ bool C_MissionItems::Load()
     count = std::min(count, MAX_RECORDS);
     for (int i = 0; i < count; ++i) {
         S_MissionItems *&record = m_records[i];
-        int present = 0;
-        dtaRead(file, &present, 4);
-        if (present == 0) {
+        dtaRead(file, &word, 4);
+        if (word == 0) {
             if (record) {
                 record->required.clear();
                 for (S_MissionItems::S_Slot &slot : record->slots)
@@ -283,18 +284,16 @@ bool C_MissionItems::Load()
         if (!record)
             record = new S_MissionItems();
         dtaRead(file, &record->kind, 4);
-        int slots = 0;
-        dtaRead(file, &slots, 4);
+        dtaRead(file, &word, 4);
+        const int slots = word;
         // Fix: the original read past the ten slots for more.
         dtaRead(file, record->slots, std::min(slots, static_cast<int>(S_MissionItems::SLOTS)) * 12);
         for (int j = S_MissionItems::SLOTS; j < slots; ++j) {
             S_MissionItems::S_Slot skipped;
             dtaRead(file, &skipped, 12);
         }
-        int pairs = 0;
-        dtaRead(file, &pairs, 4);
-        for (int j = 0; j < pairs; ++j) {
-            std::pair<int, int> pair(-1, 0);
+        dtaRead(file, &word, 4);
+        for (int j = 0; j < word; ++j) {
             dtaRead(file, &pair, 8);
             record->required.push_back(pair);
         }

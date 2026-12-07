@@ -8964,3 +8964,16 @@ came from. From this part on the network code is compared with the original exec
 - **Port bugs fixed:** the subtitles' rectangle is computed from the original's double constants (a last bit's
   difference at some screen sizes); a dubbing's length is taken unsigned; files and saves cut off in a header keep the
   last chunk's id, as the original.
+
+## Loadout presets and missions' items (`loadout_presets.cpp`, 2026-12-07)
+
+- **The build:** `profile/build_presets_diff.bat` (`profile/presets_diff.cpp`, suite `loadout_presets`): presets.def,
+  the profile's user_presets.def, miss_itm.def and the lookups in them, against the original's (0x0067a3c0..0x0067e850).
+- **The cases:** the three files (missing, of every version, cut off), then a sequence over every function, the files
+  changed between. Compared after each step: the answer, the calls, every preset's bytes, every record, the files
+  written. **Not given:** see the test's header. One flaw is shared: a user_presets.def with a count under 24 that is
+  not a multiple of four puts a preset past the list's end.
+- **The tests:** 1,500 cases (the default seed and 1, 2, 4, 6, 8; about 640,000 checks). **Coverage:** 150 of 152 lines,
+  87 of 90 branch outcomes (the rest: more than ten slots, a "Fix:"). **Mutants:** `mutate_presets.py` 110, 6 not
+  building, 93 of 104 killed; the ones left classified there.
+- **Port bug fixed** (damaged files only): a miss_itm.def cut off keeps the last count and pair read, as the original.
