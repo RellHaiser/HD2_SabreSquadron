@@ -58,6 +58,12 @@ constexpr int NAME_BUFFER_SIZE = 1000;
 // The old stats chunks: where the record's ints go (the int at 0 is unknown44).
 constexpr int OLD_STATS_INDEX[9] = {1, 2, 4, 5, 7, 9, 6, 13, 12};
 
+// The original's __ftol: 64 bits, the low word kept (a stat from a broken file).
+int Ftol(float v)
+{
+    return static_cast<int>(static_cast<int64_t>(v));
+}
+
 C_str ReadName(C_chunk &chunk)
 {
     // Fix: the original read at most 999 chars without adding a terminator (the files store
@@ -448,12 +454,12 @@ void C_HumanStore::GetStats(int *stats, int index, int level) const   // 0x006a1
     if (!profile)
         return;
     const float scale = static_cast<float>(level) * STAT_LEVEL_SCALE + 1.0f;
-    stats[STAT_HEALTH] = static_cast<int>(profile->stats[STAT_HEALTH]);
-    stats[STAT_STRENGTH] = static_cast<int>(profile->stats[STAT_STRENGTH]);
-    stats[STAT_ENDURANCE] = static_cast<int>(scale * profile->stats[STAT_ENDURANCE]);
+    stats[STAT_HEALTH] = Ftol(profile->stats[STAT_HEALTH]);
+    stats[STAT_STRENGTH] = Ftol(profile->stats[STAT_STRENGTH]);
+    stats[STAT_ENDURANCE] = Ftol(scale * profile->stats[STAT_ENDURANCE]);
     // (STAT_MORALE keeps the caller's value.)
     for (int stat = STAT_SHOOTING; stat <= STAT_LOCKPICK; ++stat)
-        stats[stat] = static_cast<int>(scale * profile->stats[stat]);
+        stats[stat] = Ftol(scale * profile->stats[stat]);
     if (stats[STAT_ENDURANCE] > STAT_MAX)
         stats[STAT_ENDURANCE] = STAT_MAX;
     for (int stat = STAT_SHOOTING; stat <= STAT_LOCKPICK; ++stat) {

@@ -36,6 +36,12 @@ constexpr float BELT_VOLUME = 12.0f;                    // 0x00863868
 // What a multiplayer soldier's stats are without a profile.
 constexpr int DEFAULT_STATS[STAT_COUNT] = {800, 80, 80, 80, 80, 80, 50, 30, 20, 50, 0, 80};
 
+// The original's __ftol: 64 bits, the low word kept (an old save's broken load).
+int Ftol(float v)
+{
+    return static_cast<int>(static_cast<int64_t>(v));
+}
+
 // The volume of one item: twice its inventory size, 1 when that is 0.
 int GetItemVolume(const C_ItemDef *def)
 {
@@ -587,7 +593,7 @@ bool S_SquadSoldier::LoadGame(C_chunk &chunk)           // 0x006a4c10
             // (The old load kept the capacity as a float.)
             float capacity;
             std::memcpy(&capacity, &load.capacity, sizeof(capacity));
-            load.capacity = static_cast<int>(capacity);
+            load.capacity = Ftol(capacity);
             chunk.Ascend();
             break;
         }
@@ -676,8 +682,9 @@ bool S_MissionSquad::SaveGame(C_chunk &chunk)           // 0x006a22f0
 bool S_MissionSquad::LoadGame(C_chunk &chunk)           // 0x006a2420
 {
     Clear();
+    // (A file cut off in a chunk's header keeps the last id: one more, empty, soldier.)
+    uint16_t id = 0;
     while (chunk.RemainingSize() > 0) {
-        uint16_t id = 0;
         chunk.Descend(id);
         if (id == CHUNK_SQUAD_SOLDIER) {
             if (S_SquadSoldier *soldier = AddSoldier())

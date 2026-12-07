@@ -8873,3 +8873,19 @@ came from. From this part on the network code is compared with the original exec
   left classified there.
 - **Port fix:** a time times a rate is rounded once, as the original's FILD and FMUL do; it shows only past 2^24 ms,
   which the game does not reach. Nothing else differed.
+
+## Soldier roster and mission squad (`profile_roster.cpp`, `profile_squad.cpp`, 2026-12-06)
+
+- **The build:** `profile/build_roster_diff.bat` and `build_squad_diff.bat` (suites `profile_roster`, `profile_squad`)
+  over `profile/profile_kit.inc`: the original's functions in-process, the chunks real on both sides over data files in
+  memory. Every function of both sources; the original's S_SquadSoldier SaveToFile and LoadFromFile (0x006a4350,
+  0x006a4650) have no callers and are not ported.
+- **The cases:** files with every chunk, the old ones, chunks too short, unknown or missing, files cut off; then a
+  sequence over every function, the fields poked between. Compared after each step: the answer, the calls, the fields,
+  the files written byte by byte.
+- **Not given** (the original crashes, reads what it never set or overruns a buffer): see each test's header.
+- **The tests:** 1,500 cases each (the default seed and 1, 2, 4, 6, 8). **Coverage:** all 288 and 393 lines, 186 of 193
+  and 225 of 229 branch outcomes. **Mutants:** 197 (`mutate_roster.py`), 24 not building, 154 of 173 killed; 307
+  (`mutate_squad.py`), 18 not building, 279 of 289 killed; the 19 and 10 left classified there.
+- **Port fixes** (only damaged files or huge values show them): a stat or an old load's capacity past an int converts
+  as the original's `__ftol`; a saved squad cut off in a chunk's header gets one more, empty, soldier.
