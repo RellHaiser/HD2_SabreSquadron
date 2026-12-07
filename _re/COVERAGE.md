@@ -8977,3 +8977,14 @@ came from. From this part on the network code is compared with the original exec
   87 of 90 branch outcomes (the rest: more than ten slots, a "Fix:"). **Mutants:** `mutate_presets.py` 110, 6 not
   building, 93 of 104 killed; the ones left classified there.
 - **Port bug fixed** (damaged files only): a miss_itm.def cut off keeps the last count and pair read, as the original.
+
+## Multiplayer settings (`mp_settings.cpp`, 2026-12-07)
+
+- **The build:** `profile/build_mpset_diff.bat` (`profile/mpset_diff.cpp`, suite `mp_settings`): the session's defaults,
+  rules, maps, what the server sends of them and the description file, against the original's (0x006acc10..0x006adb00).
+  The set-up's map list and a map's own writing and reading are the test's; the bit streams are real.
+- **The cases:** random map lists, rules and fields, then a sequence over every function. Compared after each step: the
+  answer, the calls, every field, the maps, the stream's bits, the file's text. **Not given:** see the test's header.
+- **The tests:** 1,500 cases (the default seed and 1, 2, 4, 6, 8; about 180,000 checks). **Coverage:** 170 of 173 lines,
+  74 of 86 branch outcomes (the rest: "Fix:" guards, null checks in a delete). **Mutants:** `mutate_mpset.py` 178, 12
+  not building, 143 of 166 killed; the ones left classified there. No port bugs.
