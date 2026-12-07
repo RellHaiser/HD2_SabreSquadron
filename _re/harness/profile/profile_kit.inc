@@ -34,8 +34,10 @@ struct S_OpenFile {
 };
 std::map<int, S_OpenFile> g_openFiles;
 int g_nextFile = 1;
-int FileOpen(const char *name, bool write)
+int FileOpen(const char *name, bool write, int flag)
 {
+    if (flag != (write ? 2 : 0))
+        Log("dta open flag %d", flag);
     if (write ? g_writeFails : !g_files.count(name)) {
         Log("dta open %s %d -> -1", name, write);
         return -1;
@@ -90,8 +92,8 @@ bool FileClose(int handle)
     Log("dta close %d", handle);
     return g_openFiles.erase(handle) != 0;
 }
-int __stdcall O_dtaOpen(const char *name, bool) { return FileOpen(name, false); }
-int __stdcall O_dtaOpenWrite(const char *name, int) { return FileOpen(name, true); }
+int __stdcall O_dtaOpen(const char *name, bool flag) { return FileOpen(name, false, flag); }
+int __stdcall O_dtaOpenWrite(const char *name, int flag) { return FileOpen(name, true, flag); }
 int __stdcall O_dtaSeek(int h, int offset, int origin) { return FileSeek(h, offset, origin); }
 int __stdcall O_dtaRead(int h, void *data, int size) { return FileRead(h, data, size); }
 int __stdcall O_dtaWrite(int h, const void *data, int size) { return FileWrite(h, data, size); }
@@ -118,11 +120,11 @@ std::string Chunk(int id, const std::string &payload)
 }
 std::string Hex(const std::string &s)
 {
-    std::string out;
-    char t[4];
-    for (unsigned char c : s) {
-        std::snprintf(t, sizeof t, "%02x", c);
-        out += t;
+    const char *const digits = "0123456789abcdef";
+    std::string out(s.size() * 2, ' ');
+    for (size_t k = 0; k < s.size(); ++k) {
+        out[k * 2] = digits[uint8_t(s[k]) >> 4];
+        out[k * 2 + 1] = digits[uint8_t(s[k]) & 15];
     }
     return out;
 }
@@ -178,8 +180,8 @@ int Rounds()
 }
 
 }  // namespace H
-int RW_DATA_CALL dtaOpen(const char *name, bool) { return H::FileOpen(name, false); }
-int RW_DATA_CALL dtaOpenWrite(const char *name, int) { return H::FileOpen(name, true); }
+int RW_DATA_CALL dtaOpen(const char *name, bool flag) { return H::FileOpen(name, false, flag); }
+int RW_DATA_CALL dtaOpenWrite(const char *name, int flag) { return H::FileOpen(name, true, flag); }
 int RW_DATA_CALL dtaSeek(int h, int offset, int origin) { return H::FileSeek(h, offset, origin); }
 int RW_DATA_CALL dtaRead(int h, void *data, int size) { return H::FileRead(h, data, size); }
 int RW_DATA_CALL dtaWrite(int h, const void *data, int size) { return H::FileWrite(h, data, size); }

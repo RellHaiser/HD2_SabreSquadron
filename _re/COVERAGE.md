@@ -8949,3 +8949,18 @@ came from. From this part on the network code is compared with the original exec
 - **Port bugs fixed** (saves cut off or damaged only): the profile, the item stocks and the diary keep the last chunk's
   id when a header is cut off, and the last type or text when one is too short; the HUD option leaves its parent when
   there is no chunk to enter.
+
+## Dialogue subtitles (`quick_messages.cpp`, 2026-12-07)
+
+- **The build:** `profile/build_quick_diff.bat` (`profile/quick_diff.cpp`, suite `quick_messages_diff`): the dialogue
+  files, the subtitles and dubbing shown, their time, the saved game, against the original's (0x0048eb70..0x0049015f).
+  The chunks are real on both sides; the text box and the graph are the test's, logged.
+- **The cases:** the two dialogue files (missing, of another version, with bad, unknown and cut-off chunks), then a
+  sequence over every function. Compared after each step: the answer, the calls (the box's rectangle bit by bit), the
+  fields, the dialogues, the files written. **Not given:** see the test's header.
+- **The tests:** 1,500 cases (the default seed and 1, 2, 4, 6, 8; about 420,000 checks). **Coverage:** all 171 lines,
+  135 of 136 branch outcomes. **Mutants:** `mutate_quick.py` 165, 10 not building, 145 of 155 killed; the ones left
+  classified there.
+- **Port bugs fixed:** the subtitles' rectangle is computed from the original's double constants (a last bit's
+  difference at some screen sizes); a dubbing's length is taken unsigned; files and saves cut off in a header keep the
+  last chunk's id, as the original.

@@ -70,20 +70,21 @@ static bool LoadDialogs(std::vector<S_QuickDialog *> &dialogs)
 {
     static const char *const FILES[] = {"Dialogs.bin", "Dialogs_DD.bin"};
     bool ok = true;
+    uint16_t id = 0xFFFF;                               // (A chunk whose header is cut off has the last one's id.)
+    int version = 0;
     C_chunk chunk;
     for (const char *const name : FILES) {
         C_str path = g_gameProfile.GetTextDirectory();
         path += name;
         if (!chunk.Open(path.c_str(), false))
             return false;
-        uint16_t id = 0xFFFF;
         chunk.Descend(id);
         if (id == CK_DIALOGS) {
             while (chunk.HasMore()) {
-                if (!chunk.Descend(id))                 // (Fix: the original goes on with the id it had.)
+                // (Fix: the original never ends when the file is cut off and that id is neither.)
+                if (!chunk.Descend(id) && id != CK_VERSION && id != CK_DIALOG)
                     break;
                 if (id == CK_VERSION) {
-                    int version = 0;
                     chunk.Read(&version, 4);
                     chunk.Ascend();
                     ok = ok && version == 1;
@@ -133,14 +134,14 @@ void C_QuickMessages::ShowSubtitles(bool on)
 {
     if (m_box && on) {
         IGraph *const graph = GetIGraph();
-        const float width = static_cast<float>(graph->ScrnX());
-        const float height = static_cast<float>(graph->ScrnY());
+        const double width = graph->ScrnX();
+        const double height = graph->ScrnY();
         m_layer = 0;
         float rect[7];
-        rect[0] = width * (1.0f / 15.0f);
-        rect[2] = width - rect[0];
-        rect[1] = height * 0.85f;
-        rect[3] = height * 0.74f;
+        rect[0] = static_cast<float>(width * (1.0 / 15.0));
+        rect[2] = static_cast<float>(width - rect[0]);
+        rect[1] = static_cast<float>(height * 0.85);
+        rect[3] = static_cast<float>(height * 0.74);
         rect[4] = rect[2] - rect[0];
         rect[5] = rect[1] - rect[3];
         rect[6] = SUBTITLE_DEPTH;
@@ -200,7 +201,7 @@ void C_QuickMessages::ShowDubbing(int dubbing, int length)
         return;
     }
     if (length != -1)
-        m_timeLeft = static_cast<int>(static_cast<float>(length) * 1.2f);
+        m_timeLeft = static_cast<int>(static_cast<int64_t>(static_cast<float>(static_cast<double>(static_cast<uint32_t>(length)) * 1.2f)));
     if (m_timeLeft < 1501)
         m_timeLeft = 1500;
     m_box->SetText(m_text, m_style, 0);
@@ -254,10 +255,9 @@ bool C_QuickMessages::SaveGame(C_chunk &chunk)
 
 bool C_QuickMessages::LoadGame(C_chunk &chunk)
 {
+    uint16_t id = 0xFFFF;                               // (A chunk whose header is cut off has the last one's id.)
     while (chunk.HasMore()) {
-        uint16_t id = 0;
-        if (!chunk.Descend(id))                         // (Fix: the original goes on with the id it had.)
-            break;
+        chunk.Descend(id);
         if (id != CK_SAVE) {
             chunk.Ascend();
             continue;
