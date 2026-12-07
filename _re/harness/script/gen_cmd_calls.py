@@ -262,6 +262,7 @@ ORIG = {
     # (A static member: the port's cdecl, the original's __fastcall: ECX the dubbing, EDX the frame.)
     'C_HumanMovement::PlayDubbing(int, I3D_frame*, C_Human*, float, float)': ("0x00786a70", "fastcall", "v"),
     'C_HumanMovement::UpdateModelNames()': ("0x00786b30", "thiscall", "v"),
+    'C_QuickMessages::ShowDubbing(int, int)': ("0x0048f180", "thiscall", "v"),
     'C_QuickMessages::SetSubtitle(int)': ("0x0048f080", "thiscall", "v"),
     'C_QuickMessages::ShowSubtitles(bool)': ("0x0048ee50", "thiscall", "v"),
     'C_ResourceCache<I3D_model>::OpenInto(I3D_model*, char const*, unsigned int, void*, void*, int)':
@@ -719,7 +720,8 @@ TESTS = {"cmd": ("build_cmd.bat", "cmd_diff", "the game command test's logged ca
          "px": ("build_px.bat", "px_diff", "the particles test's logged calls"),
          "ge": ("build_ge.bat", "ge_diff", "the graphic effects test's logged calls"),
          "ce": ("build_ce.bat", "ce_diff", "the car effects test's logged calls"),
-         "sd": ("build_sd.bat", "sd_diff", "the sound module test's logged calls")}
+         "sd": ("build_sd.bat", "sd_diff", "the sound module test's logged calls"),
+         "sl": ("build_sl.bat", "sl_diff", "the speech slot test's logged calls")}
 
 
 def main():

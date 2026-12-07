@@ -8854,3 +8854,22 @@ came from. From this part on the network code is compared with the original exec
   without a sound device.
 - **An original flaw kept:** a file's sound (no table sample) leaves the slot's old sample pointer, so its sound can go
   into that sample's pool. The port had guarded against it; main is faithful again.
+
+## Speech slots (`speech_slots.cpp`, 2026-12-06)
+
+- **The build:** `script/build_sl.bat` (`script/sl_diff.cpp`, suite `speech_slots`): the 16 slots of played dubbing and
+  the mouths they move, with the material tables' load and the debug lines beside them, against the original's
+  (0x0071e1e0..0x0071fe43), over cmd_diff's world and call logger. The sounds, mouths ('SMMR' visuals) and files are
+  the test's.
+- **The cases:** speakers (humans and plain frames) with or without a mouth, another kind of visual as the mouth, the
+  head under it or not; lip-sync files of 1 to 12 frames, empty or missing; samples that open, warn or are missing;
+  then a sequence over every function, with the slots' states, timers, fades, sounds' positions (round the 300 ms
+  before their end), the resync count and the frames' flags poked between. Compared after each step: the 16 slots (the
+  lip data by its bytes), the resync count, the sounds, the frames, the lines, the tables, the files opened, the
+  answer and every call (each SetWeight).
+- **Not given** (the original reads before or past the lip data): a file that says 0 frames or holds fewer than it says.
+- **The tests:** 1,500 cases (about 48,000 steps, 362,000 calls; the default seed and 1, 2, 4, 6, 8). **Coverage:** all
+  304 lines, all 165 branch outcomes. **Mutants:** 342 (`mutate_sl.py`), 31 not building; 294 of 311 killed, the 17
+  left classified there.
+- **Port fix:** a time times a rate is rounded once, as the original's FILD and FMUL do; it shows only past 2^24 ms,
+  which the game does not reach. Nothing else differed.

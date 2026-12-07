@@ -30,6 +30,12 @@ constexpr float BYTE_TO_WEIGHT = 0.00392156886f;        // 0x0080f6ec
 constexpr float CLOSE_RATE = 0.005f;                    // per ms left: 1 / MOUTH_CLOSE_TIME
 constexpr float FADE_IN_RATE = 0.008f;                  // per ms
 
+// A time's product with a rate, rounded once (the original's FILD keeps the whole time).
+float TimesRate(uint32_t time, float rate)
+{
+    return static_cast<float>(static_cast<double>(time) * rate);
+}
+
 // What drives the mouth: the six values of a lip-sync frame, as 0..1.
 struct S_MouthPose {
     float a, b, c, d, e, f;
@@ -166,7 +172,7 @@ void UpdateSpeakingMouth(S_SpeechSlot &slot, uint32_t lipFrame, int timeDelta)
     p.e = static_cast<float>(bytes[4]) * BYTE_TO_WEIGHT;
     p.f = static_cast<float>(bytes[5]) * BYTE_TO_WEIGHT;
     if (slot.fadeIn < 1.0f) {
-        const float fade = static_cast<float>(static_cast<uint32_t>(timeDelta)) * FADE_IN_RATE + slot.fadeIn;
+        const float fade = TimesRate(static_cast<uint32_t>(timeDelta), FADE_IN_RATE) + slot.fadeIn;
         slot.fadeIn = fade;
         if (fade < 1.0f) {
             const float from = 1.0f - fade;
@@ -187,7 +193,7 @@ void UpdateClosingMouth(S_SpeechSlot &slot)
     if (!slot.lipData || !slot.morph)
         return;
     const auto *bytes = reinterpret_cast<const uint8_t *>(slot.lipData) + slot.lipData[0] * 8 - 8;
-    const float left = static_cast<float>(slot.timer) * CLOSE_RATE;
+    const float left = TimesRate(slot.timer, CLOSE_RATE);
     slot.poseB = static_cast<float>(bytes[1]) * BYTE_TO_WEIGHT * left;
     slot.poseA = static_cast<float>(bytes[0]) * BYTE_TO_WEIGHT * left;
     slot.poseC = static_cast<float>(bytes[2]) * BYTE_TO_WEIGHT;
