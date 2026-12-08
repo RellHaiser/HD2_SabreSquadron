@@ -207,7 +207,8 @@ HRESULT C_ResourceCache<T>::GetWithFlags(const char *fileName, T **out, uint32_t
         return I3DERR_GENERIC;
     const HRESULT result = OpenFromDirs(m_spare, fileName, flags | (onError ? CACHE_OPEN_REPORT : 0u));
     if (result < 0) {
-        if (onError)
+        // (Those two end the search at once, unreported.)
+        if (onError && result != I3DERR_OUTOFMEM && result != I3DERR_CANCELED)
             onError(C_fstr("Failed to load file: %s", fileName), context);
         return result;
     }
@@ -232,16 +233,6 @@ void C_ResourceCache<T>::Clear()
         if (entry.object)
             entry.object->Release();
     }
-    m_entries.clear();
-    m_byName.clear();
-    if (m_spare)
-        m_spare->Release();
-    m_spare = nullptr;
-}
-
-template <class T>
-void C_ResourceCache<T>::Forget()
-{
     m_entries.clear();
     m_byName.clear();
     if (m_spare)

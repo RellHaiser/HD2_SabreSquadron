@@ -96,7 +96,7 @@ public:
     C_SoundTable(const C_SoundTable &) = delete;
     C_SoundTable &operator=(const C_SoundTable &) = delete;
 
-    // Loads the table once (again with `reload`).
+    // Loads the table once (again with `reload`). True only when it was loaded already.
     bool Load(bool reload = false);                     // 0x00439080
     void Clear();                                       // 0x004398b0
     // Releases every loaded sound of every sample (mission end).

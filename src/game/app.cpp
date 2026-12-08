@@ -662,13 +662,13 @@ void RunExitSequence()
     ClearCommandProcessor();
 }
 
-// (The middle of 0x006dc770.) The caches, not their objects.
+// (The middle of 0x006dc770.) The caches, but the animations'.
 void FreeResourceCaches()
 {
-    g_modelCache.Forget();
-    g_soundCache.Forget();
-    g_shadowCache.Forget();
-    g_versionModelCache.Forget();
+    g_modelCache.Clear();
+    g_soundCache.Clear();
+    g_shadowCache.Clear();
+    g_versionModelCache.Clear();
 }
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*prevInstance*/, LPSTR cmdLine, int /*showCmd*/)

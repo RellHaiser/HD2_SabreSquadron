@@ -54,8 +54,6 @@ public:
                          void *context = nullptr);
     // Releases every cached object.
     void Clear();                                                       // vtable +0x10; models 0x006d77e0 (DS 0x0071f050), sounds 0x006d87a0 (DS 0x00720450), animations 0x006d9890 (DS 0x007219d0), shadows 0x006d6dd0 (DS 0x0071e370)
-    // Forgets what it has without releasing it, the spare released (what the game's shutdown does: the driver's Close comes next; 0x006dc770).
-    void Forget();
 
     void SetMaxEntries(uint32_t count) { m_maxEntries = count; }        // vtable +0x00; models 0x006d77d0 (DS 0x0071f030), sounds 0x006d81e0 (DS 0x0071fd10), animations 0x006d91a0 (DS 0x00721110), shadows 0x006d6130 (DS 0x0071d390)
     int NumEntries() const { return static_cast<int>(m_entries.size()); }   // vtable +0x34; models 0x006d81a0 (DS 0x0071fca0), sounds 0x006d9160 (DS 0x007210a0), animations 0x006da250 (DS 0x00722620), shadows 0x006d7790 (DS 0x0071efc0)

@@ -52,9 +52,9 @@
 extern "C" unsigned int __cdecl _controlfp(unsigned int value, unsigned int mask);
 IGraph *TestGetIGraph();                                // (the kit's GetIGraph and I3DGetDriver always answer)
 I3D_driver *TestI3DGetDriver();
-template <> void C_ResourceCache<I3D_model>::Forget();
-template <> void C_ResourceCache<I3D_sound>::Forget();
-template <> void C_ResourceCache<I3D_shadow>::Forget();
+template <> void C_ResourceCache<I3D_model>::Clear();
+template <> void C_ResourceCache<I3D_sound>::Clear();
+template <> void C_ResourceCache<I3D_shadow>::Clear();
 int __attribute__((noipa)) RunGame();                   // (WinMain's call goes to the test's: patched at its start)
 
 HRESULT WINAPI TestCoInitializeEx(void *reserved, DWORD mode);
@@ -828,12 +828,12 @@ void C_NetGame::ReceiveMessages(int time, bool first) { H::NetReceive(this, time
 void C_NetGame::SendMessages(int time) { H::NetSend(this, time); }
 void C_GameProfile::FreeObjects() { H::FreeProfile(this); }
 C_str C_GameProfile::GetLanguage() { return C_str(H::g_w.language.c_str()); }
-template <> void C_ResourceCache<I3D_model>::Forget()
+template <> void C_ResourceCache<I3D_model>::Clear()
 {
     H::Log("%s cache forgotten", static_cast<void *>(this) == static_cast<void *>(&g_modelCache) ? "model" : "version");
 }
-template <> void C_ResourceCache<I3D_sound>::Forget() { H::Log("sound cache forgotten"); }
-template <> void C_ResourceCache<I3D_shadow>::Forget() { H::Log("shadow cache forgotten"); }
+template <> void C_ResourceCache<I3D_sound>::Clear() { H::Log("sound cache forgotten"); }
+template <> void C_ResourceCache<I3D_shadow>::Clear() { H::Log("shadow cache forgotten"); }
 void C_SpeechSets::Clear() { H::Log("speech sets cleared"); }
 C_SpeechSets *C_Human::GetSpeechSets()
 {

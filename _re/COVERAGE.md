@@ -9173,3 +9173,27 @@ header; the mutants left are classified in `mutate_game.py` and `mutate_game_rou
 - **Port bugs fixed:** `Start` clears the round state's time; `GetLightIntensity` sums in the original's order and
   normalizes the spot's direction as the game does; the spectator's candidate check also needs a game type up to
   co-operative. A dead second `ShowGameMenuMessage` was removed.
+
+## The small core files (2026-12-08)
+
+`core/build_core_diff.bat` (suite `human.core_files`): the modules, the sound table, the resource caches, the actors'
+base, the console, the functions of `globals.cpp` and the multiplayer text ids against the original's, 1,500 rounds on
+the default seed and 1, 2, 4, 6, 8, 3.94 to 3.97 million checks each. What it does not give is in its header; the
+mutants left are classified in each `core/mutations/mutate_*.py`.
+
+| File | Lines | Branch outcomes | Mutants killed |
+| --- | --- | --- | --- |
+| `module` | 55 of 55 | 39 of 40 | 17 of 20 |
+| `sound_table` | 136 of 136 | 100 of 104 | 78 of 86 |
+| `resource_cache` | 185 of 190 | 108 of 122 | 97 of 105 |
+| `actor` | 174 of 176 | 133 of 138 | 128 of 143 |
+| `console` | 135 of 135 | 43 of 50 | 75 of 80 |
+| `globals` | 69 of 69 | 34 of 35 | 56 of 76 |
+| `mp_text_ids` | 4 of 4 | 4 of 4 | 5 of 7 |
+
+- **Port bugs fixed, actors:** `Activate` keeps the frame's local position without rebuilding its matrix and normalizes
+  the direction in the game's order; `GetBoxCorners` multiplies as the original; a save's empty parent name is looked
+  up too.
+- **Port bugs fixed, the rest:** `RandomFloat` scales by exactly 1 / 32768; the caches report no error when a load is
+  cancelled or out of memory; the caches' objects are released when the game ends; `C_SoundTable::Load` answers as the
+  original; the sound, module and actor loaders keep the last chunk id at a cut-off header.

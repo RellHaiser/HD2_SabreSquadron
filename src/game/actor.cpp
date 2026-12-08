@@ -136,7 +136,7 @@ void C_Actor::Done()
 void C_Actor::Activate(bool server)
 {
     const S_matrix &world = m_frame->GetMatrix();
-    const S_vector dir = world(2).Normalized();
+    const S_vector dir = world(2).NormalizedGame();
     m_direction = {dir.x, dir.y, dir.z, world.m[2][3]};
     m_position = {world.m[3][0], world.m[3][1], world.m[3][2], world.m[3][3]};
 
@@ -145,8 +145,8 @@ void C_Actor::Activate(bool server)
             m_initialParent = m_frame->GetParent();
             if (m_initialParent)
                 m_initialParent->AddRef();
-            const S_matrix &local = m_frame->GetLocalMatrix();
-            m_initialPos = {local.m[3][0], local.m[3][1], local.m[3][2], local.m[3][3]};
+            const S_vector &pos = m_frame->GetPos();
+            m_initialPos = {pos.x, pos.y, pos.z, m_frame->GetPosW()};
             m_initialRot = m_frame->GetRot();
         }
         if (server || !IsServer())
@@ -237,15 +237,16 @@ bool C_Actor::LoadGame(C_chunk &chunk)
     LoadActorItems(this, chunk);
 
     bool on = true;
-    uint16_t sub;
-    while (chunk.RemainingSize() > 0 && chunk.Descend(sub)) {
+    uint16_t sub = id;
+    while (chunk.HasMore()) {
+        chunk.Descend(sub);             // (a cut-off header keeps the last id, as the original)
         switch (sub) {
         case CHUNK_ACTOR_PARENT: {
             char name[MAX_PARENT_NAME + 1] = {};
             chunk.Read(name, std::min(chunk.RemainingSize(), MAX_PARENT_NAME));
             chunk.Ascend();
-            I3D_frame *parent = name[0] ? Scene()->FindFrame(name, FIND_ANY_FRAME) : nullptr;
-            m_frame->LinkTo(parent, 0);
+            // (An empty name is looked up too.)
+            m_frame->LinkTo(Scene()->FindFrame(name, FIND_ANY_FRAME), 0);
             break;
         }
         case CHUNK_ACTOR_POSITION:
@@ -320,12 +321,9 @@ void C_Actor::GetBoxCorners(S_vector4 corners[8])
         }
     }
     const S_matrix world = m_frame->GetMatrix();
-    for (int k = 0; k < 8; ++k) {
-        const S_vector v = S_vector(corners[k].x, corners[k].y, corners[k].z) * world;
-        corners[k].x = v.x;
-        corners[k].y = v.y;
-        corners[k].z = v.z;
-    }
+    // (operator*= sums in another order than operator*.)
+    for (int k = 0; k < 8; ++k)
+        reinterpret_cast<S_vector &>(corners[k]) *= world;
 }
 
 int GetFrameMaterialId(const I3D_frame *frame)
