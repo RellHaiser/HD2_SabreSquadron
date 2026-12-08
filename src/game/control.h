@@ -104,7 +104,7 @@ struct S_ControlDesc {                                  // 0x40 bytes, vtable 0x
 };
 // A message added to a description's (after the others).
 void AddDescMessage(S_ControlDesc *desc, uint32_t target, uint32_t id, uint32_t value);   // 0x00614e80
-void AddDescMessage(S_ControlDesc *desc, uint32_t target, uint32_t id, uint32_t value, uintptr_t value2);   // 0x00614f10
+void AddDescMessage(S_ControlDesc *desc, uint32_t target, uint32_t id, uint32_t value, uintptr_t value2);   // 0x00614f10, 0x00625ed0 (DS 0x006551b0)
 void AddDescMessage(S_ControlDesc *desc, uint32_t target, uint32_t id, uint32_t value, uintptr_t value2,
                     uintptr_t value3);                  // 0x0061e100 (the callbacks')
 void AddDescMessage(S_ControlDesc *desc, uint32_t target, uint32_t id, uint32_t value, const C_str &text);   // 0x00614fa0

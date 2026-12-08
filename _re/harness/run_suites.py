@@ -532,6 +532,19 @@ SUITES = [
     # (The application core: the start, the main loop, the end, profile/app_diff.cpp.)
     T("app_diff", "profile/build_app_diff.bat", TMP + r"\app_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="profile/app_diff.exe"),
+    # (The menus: the cursor, the screens, the menu state, the controls' factory, the XML files and text styles, the fonts.)
+    T("menu_cursor", "menu/build_cursor_diff.bat", TMP + r"\cursor_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="menu/cursor_diff.exe"),
+    T("menu_screen", "menu/build_screen_diff.bat", TMP + r"\screen_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="menu/screen_diff.exe"),
+    T("menu_state", "menu/build_menu_state_diff.bat", TMP + r"\menu_state_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="menu/menu_state_diff.exe"),
+    T("menu_factory", "menu/build_factory_diff.bat", TMP + r"\factory_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="menu/factory_diff.exe"),
+    T("menu_xml", "menu/build_xml_diff.bat", TMP + r"\xml_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="menu/xml_diff.exe"),
+    T("menu_font", "menu/build_font_diff.bat", TMP + r"\font_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="menu/font_diff.exe"),
     T("crash_report_diff", "profile/build_crash_diff.bat", TMP + r"\crash_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="profile/crash_diff.exe"),
     # Builds that run on the game data with their own judging.
