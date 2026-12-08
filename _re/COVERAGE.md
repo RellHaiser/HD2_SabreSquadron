@@ -9018,3 +9018,20 @@ came from. From this part on the network code is compared with the original exec
   90 of 92 branch outcomes. **Mutants:** `mutate_crash.py` 223, 46 not building, 158 of 177 killed; the ones left
   classified there.
 - **Port bug fixed:** the frame's backing store offset is passed to `SymSetContext`, as the original does.
+
+## Versions: the destructible objects (`versions.cpp`, 2026-12-07)
+
+- **The build:** `script/build_vr.bat` (`script/vr_diff.cpp`, suite `versions`): the parts, their models, the collision
+  boxes, the module, its saved games and network state, against the original's (0x0043adb0..0x0043f1e0). The collision
+  world, the particles, the sounds, the physics module, the messages and the engine's slots are the test's, logged; the
+  model caches are each side's own.
+- **The cases:** one to five models with their parts and versions files (missing or bad at times), then a sequence over
+  every function. Compared after each step: the answer, the calls, the models, parts, stages and boxes, every frame the
+  module may touch. **Not given:** see the test's header. One flaw is shared: a visual without an owner model keeps a
+  pointer to a part already gone.
+- **The tests:** 1,500 cases (the default seed and 1, 2, 4, 6, 8; about 304,000 calls logged). **Coverage:** 519 of 521
+  lines, 403 of 442 branch outcomes (the rest: null checks). **Mutants:** `mutate_vr.py` 455, 40 not building, 379 of
+  415 killed; the ones left classified there.
+- **Port bugs fixed:** the boxes' radius and the parts' directions are summed as the original does (a last bit's
+  difference); the versions' models are opened with its flag 0x10; a saved game that uses up a model's last part stops
+  there (the port went on with the model deleted).

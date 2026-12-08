@@ -187,6 +187,13 @@ HRESULT C_ResourceCache<T>::OpenInto(T *object, const char *fileName, uint32_t f
 template <class T>
 HRESULT C_ResourceCache<T>::Get(const char *fileName, T **out, T_CacheErrorProc onError, void *context)
 {
+    return GetWithFlags(fileName, out, 0, onError, context);
+}
+
+template <class T>
+HRESULT C_ResourceCache<T>::GetWithFlags(const char *fileName, T **out, uint32_t flags, T_CacheErrorProc onError,
+                                         void *context)
+{
     *out = nullptr;
     if (T *cached = Find(fileName)) {
         AddRefObject(cached);
@@ -198,7 +205,7 @@ HRESULT C_ResourceCache<T>::Get(const char *fileName, T **out, T_CacheErrorProc 
         m_spare = Create();
     if (!m_spare)
         return I3DERR_GENERIC;
-    const HRESULT result = OpenFromDirs(m_spare, fileName, onError ? CACHE_OPEN_REPORT : 0);
+    const HRESULT result = OpenFromDirs(m_spare, fileName, flags | (onError ? CACHE_OPEN_REPORT : 0u));
     if (result < 0) {
         if (onError)
             onError(C_fstr("Failed to load file: %s", fileName), context);

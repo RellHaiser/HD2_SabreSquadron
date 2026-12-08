@@ -28,7 +28,7 @@ using T_CacheErrorProc = void(__fastcall *)(const char *message, void *context);
 // Open() flag bits added by the caches.
 enum : uint32_t {
     CACHE_OPEN_REPORT = 0x04,      // a callback was passed (problems are reported)
-    CACHE_OPEN_INTO = 0x10,        // always added by OpenInto (meaning not identified)
+    CACHE_OPEN_INTO = 0x10,        // always added by OpenInto and for the versions (meaning not identified)
 };
 
 template <class T>
@@ -49,6 +49,9 @@ public:
     // Shared instance of `fileName`; the caller receives one reference.
     HRESULT Get(const char *fileName, T **out, T_CacheErrorProc onError = nullptr,
                 void *context = nullptr);                               // vtable +0x08
+    // Get with Open flags of the caller's (the versions': CACHE_OPEN_INTO).
+    HRESULT GetWithFlags(const char *fileName, T **out, uint32_t flags, T_CacheErrorProc onError = nullptr,
+                         void *context = nullptr);
     // Releases every cached object.
     void Clear();                                                       // vtable +0x10; models 0x006d77e0 (DS 0x0071f050), sounds 0x006d87a0 (DS 0x00720450), animations 0x006d9890 (DS 0x007219d0), shadows 0x006d6dd0 (DS 0x0071e370)
     // Forgets what it has without releasing it, the spare released (what the game's shutdown does: the driver's Close comes next; 0x006dc770).

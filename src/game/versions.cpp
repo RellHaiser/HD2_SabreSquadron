@@ -34,6 +34,18 @@ constexpr int VERSION_SOUND_CHAPTER = 7;
 // Effects of parts that lose all hit points at once (saved games, net state).
 constexpr int DESTROY_ALL_DAMAGE = 1000000;
 
+// Half the diagonal of a box (inline in the original: no special cases, summed y, z, x).
+float BoxRadius(const S_vector &half)
+{
+    return std::sqrt((half.y * half.y + half.z * half.z) + half.x * half.x);
+}
+
+// Normalized world z axis of `frame` (the square summed as the original's inline copies do).
+S_vector WorldDir(const I3D_frame *frame)
+{
+    return frame->GetMatrix()(2).NormalizedGame();
+}
+
 // Game data of `frame`, created with default values if the frame has none yet.
 S_FrameData *EnsureFrameData(I3D_frame *frame)
 {
@@ -124,7 +136,7 @@ S_VersionCollision::S_VersionCollision(I3D_frame *frame, bool transparent)
         if (box.min.x <= box.max.x) {
             const S_vector half = (box.max - box.min) * 0.5f;
             center = box.min + half;
-            radius = half.Magnitude();
+            radius = BoxRadius(half);
         }
     }
 
@@ -279,7 +291,7 @@ void C_VersionKeeper::SpawnDebris(I3D_frame *debris, bool physics)
     // Place the stage frame holding the debris where the part is.
     if (I3D_frame *holder = debris->GetParent()) {
         holder->SetPos(m_frame->GetWorldPos());
-        holder->SetDir(m_frame->GetWorldDir(), 0.0f);
+        holder->SetDir(WorldDir(m_frame), 0.0f);
         holder->SetScale(m_frame->GetWorldScale());
         holder->Update();
     }
@@ -302,7 +314,7 @@ void C_VersionKeeper::SpawnDebris(I3D_frame *debris, bool physics)
             piece->LinkTo(scene->GetPrimarySector(), 0);
             piece->Update();
             piece->SetPos(pos);
-            piece->SetDir(source->GetWorldDir(), 0.0f);
+            piece->SetDir(WorldDir(source), 0.0f);
             piece->SetScale(source->GetWorldScale());
             piece->Update();
             scene->UpdateFrameSector(piece, piece->GetWorldPos());
@@ -364,7 +376,9 @@ void C_VersionKeeper::SwapVisual(I3D_frame *source)
     visual->Duplicate(source);
     visual->LinkTo(m_frame->GetParent(), 0);
     visual->SetPosInline(m_frame->GetPos());
-    visual->SetWorldDir(m_frame->GetLocalDir(), 0.0f);
+    bool normalize = false;
+    const S_vector dir = m_frame->GetLocalDirUnnormalized(&normalize);
+    visual->SetWorldDir(normalize ? dir.NormalizedGame() : dir, 0.0f);
     visual->SetScale(m_frame->GetScale());
     visual->Update();
     EnsureFrameData(visual)->versionMaster = m_master;
@@ -530,7 +544,7 @@ bool C_VersionMaster::OnKeeperDamaged(C_VersionKeeper *keeper)
         if (box.min.x <= box.max.x) {
             const S_vector half = (box.max - box.min) * 0.5f;
             center = box.min + half;
-            radius = half.Magnitude();
+            radius = BoxRadius(half);
         }
         m_collision->volume.radius = radius;
         m_collision->volume.bbox = box;
@@ -592,9 +606,9 @@ void C_VersionMaster::LoadVersionsModel()
     const char *slash = std::strrchr(path, '\\');
     const C_fstr fileName("d%s", slash ? slash + 1 : path);
 
-    // The original inlines this cache lookup (logging "Version cache : ..." texts).
+    // The original inlines this cache lookup (logging "Version cache : ..." texts; its Open flags 0x10).
     I3D_model *model = nullptr;
-    g_versionModelCache.Get(fileName, &model);
+    g_versionModelCache.GetWithFlags(fileName, &model, CACHE_OPEN_INTO);
     m_versionsModel = model;
     if (model && !g_versionsLoading) {
         if (const S_FrameData *data = m_frame->GetData(); data && data->script)
@@ -621,6 +635,7 @@ void C_VersionMaster::SaveGame(C_chunk &chunk)
 void C_VersionMaster::LoadGame(C_chunk &chunk)
 {
     g_versionsLoading = true;
+    const int index = m_index;
     uint16_t id = 0;
     for (std::size_t i = 0; i < m_keepers.size(); ++i) {
         chunk.Descend(id);
@@ -640,6 +655,9 @@ void C_VersionMaster::LoadGame(C_chunk &chunk)
             }
         }
         chunk.Ascend();
+        // The last part going removes (deletes) this model.
+        if (!g_versionsModule.GetMaster(index))
+            break;
     }
     g_versionsLoading = false;
 }
