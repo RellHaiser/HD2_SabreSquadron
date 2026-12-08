@@ -9050,3 +9050,20 @@ came from. From this part on the network code is compared with the original exec
 - **Port bugs fixed** (saves cut off or damaged only): `HasQuickSave`, `LoadGame` and `GetQuickSaveMission` start a
   mission number they cannot read from what the original's variable holds; the quick save's went to the profile as
   mission 0.
+
+## Application core (`app.cpp`, 2026-12-07)
+
+- **The build:** `profile/build_app_diff.bat` (`profile/app_diff.cpp`, suite `app_diff`): WinMain, the engine's set-up,
+  the archives, the main loop, the window's messages, the end, against the original's (0x006db440..0x006ddac0). Windows'
+  functions, the engine, the files and the game behind it are the test's on both sides, logged: nothing is started.
+- **The cases:** a machine (the registry's set-up, the archives, the command line, window.cfg, the timer), then WinMain,
+  the game run whole for a few frames, its parts alone. Compared after each step: the answer, the calls, the core's
+  variables; once, their first values. **Not given:** the port's deliberate differences (a set-up of another version,
+  `-window`, `-nowait`); see the test's header.
+- **The tests:** 1,500 cases (the default seed and 1, 2, 4, 6, 8; about 220,000 checks). **Coverage:** all 365 lines,
+  195 of 206 branch outcomes. **Mutants:** `mutate_app.py` 339, 39 not building, 268 of 300 killed; the ones left
+  classified there.
+- **Port bugs fixed:** the main loop sets the FPU to 24-bit precision, as the original (the port set 53); the speech
+  sets are made at the start and deleted at the end; the archives' loading takes as many random numbers as the
+  original's, and a missing archive is reported for slots 4 and 6 too; at game speed 0 the frame's whole time is carried
+  over; the set-up's adapter is signed.

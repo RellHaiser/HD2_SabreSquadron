@@ -10,7 +10,7 @@
 #pragma pack(push, 1)
 struct S_LS3DSetup {
     uint8_t version;              // +0x00 must be 0x0C
-    uint8_t adapter;              // +0x01 display adapter index
+    int8_t adapter;               // +0x01 display adapter index (signed)
     uint32_t width;               // +0x02
     uint32_t height;              // +0x06
     uint32_t bitsPerPixel;        // +0x0A

@@ -56,9 +56,9 @@ enum : int {
     TEXT_SPAWN_PROTECTION = 0x4F59,
 };
 
-C_SpeechSets *g_speechSets = nullptr;                   // 0x008ac448
-
 }  // namespace
+
+C_SpeechSets *g_speechSets = nullptr;                   // 0x008ac448
 
 // ---------------------------------------------------------------------------------- creator
 

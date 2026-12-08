@@ -495,6 +495,12 @@ SUITES = [
     # (Car effects: the vehicles' particle effects and their emitter pool, script/ce_diff.cpp.)
     T("car_effects", "script/build_ce.bat", TMP + r"\ce_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/ce_diff.exe"),
+    # (Versions: the destructible objects, script/vr_diff.cpp.)
+    T("versions", "script/build_vr.bat", TMP + r"\vr_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/vr_diff.exe"),
+    # (The application: the state machine, the save and load commands, script/ga_diff.cpp.)
+    T("game_app", "script/build_ga.bat", TMP + r"\ga_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/ga_diff.exe"),
     T("sound_module", "script/build_sd.bat", TMP + r"\sd_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="script/sd_diff.exe"),
     T("speech_slots", "script/build_sl.bat", TMP + r"\sl_diff.exe", needs=("mingw", "original_exe"),
@@ -523,6 +529,9 @@ SUITES = [
       tree_copy="profile/mpset_diff.exe"),
     T("store_list", "profile/build_store_diff.bat", TMP + r"\store_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="profile/store_diff.exe"),
+    # (The application core: the start, the main loop, the end, profile/app_diff.cpp.)
+    T("app_diff", "profile/build_app_diff.bat", TMP + r"\app_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="profile/app_diff.exe"),
     T("crash_report_diff", "profile/build_crash_diff.bat", TMP + r"\crash_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="profile/crash_diff.exe"),
     # Builds that run on the game data with their own judging.

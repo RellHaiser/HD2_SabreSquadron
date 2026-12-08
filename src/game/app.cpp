@@ -13,6 +13,7 @@
 #include "common/c_str.h"
 #include "common/chunk.h"
 #include "game/game.h"
+#include "game/human.h"
 #include "game/human_anim_tables.h"
 #include "game/module.h"
 #include "game/pending.h"
@@ -67,17 +68,6 @@ int g_timeScaleRemainder;                          // 0x008aee30
 LONG g_originalWndProc;                            // 0x008aee3c
 bool g_pollKeyboard = true;                        // 0x00843534
 C_DtaArchive *g_archives[16];                      // 0x008aeb08
-
-// Object at 0x008ac448: a C_chunk plus a list of entries, created at startup and
-// closed straight away. Its purpose is not identified yet.
-struct S_StartupChunkHolder {
-    uint8_t allocator;
-    void *entriesBegin = nullptr;
-    void *entriesEnd = nullptr;
-    void *entriesCapacity = nullptr;
-    C_chunk chunk;                                 // +0x10
-};
-S_StartupChunkHolder *g_startupChunkHolder;
 
 // Make the executable's directory the working directory.  0x006dc330
 void SetCurrentDirectoryToExe()
@@ -236,11 +226,17 @@ void MountDataArchives()
         {0xB038D1A1, 0xF26520FA},
     };
 
+    // The random masks of the keys below. The numbers drawn matter to the modules started later
+    // (the generator is seeded at the end of InitGame).
+    uint32_t maskHigh = std::rand() & 0xFFFF;
+    uint32_t maskLow = static_cast<uint32_t>(std::rand()) << 16;
+    maskLow |= std::rand() & 0xFFFF;
+
     const C_str language = g_gameProfile.GetLanguage();
     const C_fstr languageArchive("Lang%s.dta", static_cast<const char *>(language));
 
     const char *names[16] = {
-        "PatchX03.dta", "PatchX02.dta", "PatchX01.dta", "SabreSquadron.dta", nullptr,
+        "PatchX03.dta", "PatchX02.dta", "PatchX01.dta", "SabreSquadron.dta", "",
         languageArchive, "LangEnglish.dta", "Patch.dta", "Models.dta", "Missions.dta",
         "Maps.dta", "Sounds.dta", "Scripts.dta", "Others.dta", "Maps_C.dta", "Maps_U.dta",
     };
@@ -248,8 +244,8 @@ void MountDataArchives()
     for (int i = 0; i < 16; ++i)
         g_archives[i] = nullptr;
     for (int i = 0; i < 16; ++i) {
-        if (!names[i])
-            continue;
+        if (i == 4)
+            continue;                              // (an archive left out of the release)
         if (i == 6 && g_archives[5])
             continue;                              // English only when the language archive is missing
         g_archives[i] = dtaCreate(names[i]);
@@ -257,15 +253,14 @@ void MountDataArchives()
 
     for (int i = 0; i < 16; ++i) {
         if (C_DtaArchive *archive = g_archives[i]) {
-            // The original applies the key in two XOR steps with a random mask
-            // in between; the resulting key is exactly keys[i].
-            const uint32_t maskLow = (static_cast<uint32_t>(std::rand()) << 16) | (std::rand() & 0xFFFF);
-            const uint32_t maskHigh = std::rand() & 0xFFFF;
+            // The key is applied in two steps with a random mask in between; the resulting key is exactly keys[i].
+            maskHigh = maskHigh << 16 | maskLow >> 16;
+            maskLow = maskLow << 16 | (std::rand() & 0xFFFF);
             archive->XorKey(keys[i].low ^ maskLow, keys[i].high ^ maskHigh);
             const uint64_t current = archive->GetKey();
             archive->XorKey(static_cast<uint32_t>(current) ^ keys[i].low,
                             static_cast<uint32_t>(current >> 32) ^ keys[i].high);
-        } else if (names[i] && !(i == 6 && g_archives[5])) {
+        } else {                                   // (said of the archives not tried too)
             dbgPrintf(C_fstr("# ERROR DATAFILE : datafile '%s' missing", names[i]));
         }
     }
@@ -457,7 +452,8 @@ int ScaleFrameTime(int timeDelta)
         return timeDelta;
     const int total = timeDelta + g_timeScaleRemainder;
     const int scaled = static_cast<int>(static_cast<float>(total) * speed);
-    g_timeScaleRemainder = total - static_cast<int>(static_cast<float>(scaled) / speed);
+    // (Time stopped, 0: the original's 0 / 0 is 0 as a whole number, all of it is carried.)
+    g_timeScaleRemainder = speed != 0.0f ? total - static_cast<int>(static_cast<float>(scaled) / speed) : total;
     return scaled;
 }
 
@@ -526,9 +522,7 @@ int RunGame()
     if (!app->Init(false))
         return -1;
 
-    if (!g_startupChunkHolder)
-        g_startupChunkHolder = new S_StartupChunkHolder();
-    g_startupChunkHolder->chunk.Close();
+    C_Human::GetSpeechSets();                      // (made here; the original also closes its file)
 
     // Route the window messages through the game first.
 #ifndef HD2_DEDICATED   // no window
@@ -631,7 +625,7 @@ int RunGame()
         if (g_gameRole & GAME_ROLE_CLIENT)
             GetIGraph()->Flip();
 #endif
-        _controlfp(_PC_53, _MCW_PC);
+        _controlfp(_PC_24, _MCW_PC);                // (0x006dd626: Direct3D's single precision, kept)
     }
 
 #ifndef HD2_DEDICATED   // no window
@@ -642,11 +636,8 @@ int RunGame()
         app->Shutdown();
     delete app;
 
-    if (S_StartupChunkHolder *holder = g_startupChunkHolder) {
-        holder->chunk.Close();
-        delete holder;
-        g_startupChunkHolder = nullptr;
-    }
+    delete g_speechSets;
+    g_speechSets = nullptr;
 
     RunExitSequence();
     ShutdownGame();
@@ -680,7 +671,7 @@ void FreeResourceCaches()
     g_versionModelCache.Forget();
 }
 
-int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*prevInstance*/, LPSTR /*cmdLine*/, int /*showCmd*/)
+int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*prevInstance*/, LPSTR cmdLine, int /*showCmd*/)
 {
 #ifdef HD2_DEDICATED
     // (DS 0x007263d0) Any number of servers may run, beside a client too; the key is read but not checked.
@@ -727,7 +718,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*prevInstance*/, LPSTR /*cmdLi
         // Restart requested (e.g. after changing the video setup).
         char exePath[MAX_PATH + 4];
         GetModuleFileNameA(instance, exePath, MAX_PATH);
-        const C_fstr command("%s %s", exePath, GetCommandLineA());
+        const C_fstr command("%s %s", exePath, cmdLine);
         _spawnl(_P_NOWAIT, exePath, static_cast<const char *>(command), nullptr);
     }
     if (g_instanceMutex && !CloseHandle(g_instanceMutex))

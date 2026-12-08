@@ -329,6 +329,7 @@ private:
     std::vector<C_SpeechSet *> m_sets;                  // +0x04
     // (+0x10: the C_chunk Acquire reads Tables\speech.set with.)
 };
+extern C_SpeechSets *g_speechSets;                      // 0x008ac448
 
 // Sound codes of speech samples (9S VV NNNN).
 uint32_t SpeechCode_Base(uint32_t code);                // 0x005b0440 __fastcall (90 00 NNNN)
