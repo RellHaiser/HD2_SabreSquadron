@@ -42,14 +42,19 @@ std::string Word(uintptr_t w)
 
 // ---- the messages ----
 // The values a message does not have are left unset by the original's constructors: those of these codes are compared.
-std::vector<uint32_t> g_value2Codes = {0x1000007, 0x1000015}, g_value3Codes = {0x1000007};
+std::vector<uint32_t> g_value2Codes = {0x1000007, 0x1000015}, g_value3Codes = {0x1000007}, g_noValueCodes;   // (the last: no value; a control asked: no target)
 bool HasCode(const std::vector<uint32_t> &codes, uint32_t id) { return std::find(codes.begin(), codes.end(), id & 0x3000FFF) != codes.end(); }
-std::string MessageText(const S_ControlMessage &m)
+// (A part's text for a value2 that points to something: "" for the others.)
+std::string (*g_value2Text)(const S_ControlMessage &m);
+std::string MessageText(const S_ControlMessage &m, bool direct = false)
 {
-    return HexWord(m.target) + " " + HexWord(m.id) + " " + HexWord(m.value) + " " + (HasCode(g_value2Codes, m.id) ? Word(m.value2) : "-") + " " +
+    std::string value2 = g_value2Text ? g_value2Text(m) : "";
+    if (value2.empty())
+        value2 = HasCode(g_value2Codes, m.id) ? Word(m.value2) : "-";
+    return (direct && HasCode(g_noValueCodes, m.id) ? "-" : HexWord(m.target)) + " " + HexWord(m.id) + " " + (HasCode(g_noValueCodes, m.id) ? "-" : HexWord(m.value)) + " " + value2 + " " +
            (HasCode(g_value3Codes, m.id) ? Word(m.value3) : "-") + " " + Quote(m.text);
 }
-void LogMessage(const std::string &what, const S_ControlMessage &m) { g_log.push_back(what + " " + MessageText(m)); }
+void LogMessage(const std::string &what, const S_ControlMessage &m) { g_log.push_back(what + " " + MessageText(m, what[0] == 'c')); }
 struct S_ODeque {                                       // (MSVC 6's; blocks of 170 messages)
     uint32_t allocator;
     S_ControlMessage *first, *last, *next, **map;
@@ -147,6 +152,8 @@ template <class D> void LogMenuDesc(const D &d)
 std::vector<uint8_t> g_answers;
 size_t g_nextAnswer;
 int Answer() { return g_answers.empty() ? 0 : g_answers[g_nextAnswer++ % g_answers.size()]; }
+std::vector<uint32_t> g_valueAnswers;                   // (a part's values for a message answered, else the answer's byte)
+void (*g_messageAnswered)(S_ControlMessage *m, int answer);   // (a part's further answers)
 std::vector<const void *> g_fakes[2];                   // (their names: c0, c1 ...)
 int FakeIndex(const void *p)
 {
@@ -173,7 +180,9 @@ bool FakeMessage(const void *c, const char *slot, S_ControlMessage *m)
     const int answer = Answer();
     LogMessage("c" + std::to_string(FakeIndex(c)) + " " + slot + (answer & 1 ? " true" : " false"), *m);
     if (answer & 2)
-        m->value = uint32_t(answer);
+        m->value = g_valueAnswers.empty() ? uint32_t(answer) : g_valueAnswers[size_t(answer >> 2) % g_valueAnswers.size()];
+    if (g_messageAnswered)
+        g_messageAnswered(m, answer);
     return answer & 1;
 }
 void FakeDelete(const void *c) { Log("c%d deleted", FakeIndex(c)); }

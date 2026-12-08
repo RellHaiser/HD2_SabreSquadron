@@ -86,19 +86,19 @@ public:
     // False out of range.
     bool RemoveRun(int index);                          // 0x00644bb0
     void Clear();                                       // 0x00644c80
-    C_str GetRunText(int index) const;                  // 0x00643dd0 (out of range: none)
+    C_str GetRunText(int16_t index) const;              // 0x00643dd0 (out of range: none)
     int NumRuns() const { return static_cast<int>(m_runs.size()); }
 
     // The edited run: `index` begins its edit (false when one is being edited); out of range: the
     // edit ends, the selection `index`.
-    bool EditRun(int index);                            // 0x00643c20
+    bool EditRun(int16_t index);                        // 0x00643c20
     // The caret's blink (half a second on of each second) while a run is edited.
     void TickCaret(int time);                           // 0x00644280
     // The selected run (out of range: the nearest; none: -1).
     int16_t GetSelection();                             // 0x00643fb0
     // The run `index` selected and its line (the same index) scrolled to; -1 while editing or out of
     // range.
-    int16_t SelectRun(int index);                       // 0x00643f50
+    int16_t SelectRun(int16_t index);                   // 0x00643f50
     // The selected run's text (none: empty) and its replacement.
     C_str GetSelectedText() const;                      // 0x006443a0
     bool SetSelectedText(const C_str &text);            // 0x00644320
@@ -111,12 +111,12 @@ public:
     int16_t SelectHovered();                            // 0x00643f10
 
     // The line scrolled into the box (false when it is higher than the box or in it already).
-    bool ScrollToLine(int line);                        // 0x00643e40
+    bool ScrollToLine(int16_t line);                    // 0x00643e40
     int GetScroll() const { return m_scroll; }          // 0x00644270 (DS 0x006762e0)
     int16_t GetScrollRange();                           // 0x00644230 (after the layout)
     // A line's centre in the interface's coordinates (x of the box's centre; the line outside the
     // box: 0, 0).
-    S_vector4 GetLineCentre(int line);                  // 0x00643ca0
+    S_vector4 GetLineCentre(int16_t line);              // 0x00643ca0
 
     // Takes the visual's screen rectangle (the interface scene's coordinates).
     void AttachTo(I3D_scene *scene, I3D_frame *visual); // 0x00644da0

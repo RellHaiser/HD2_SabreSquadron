@@ -1134,7 +1134,7 @@ void MainMenuTest(I3D_scene *scene)
             WM(r.mpSaveSlot, ok);
         }
         {
-            // A mission picked: kept, its slot, load on, its picture, its description (from its text 0x1194 on).
+            // A mission picked: kept, its slot, load on, its picture, its description (its text less 1, from 0x1194 on).
             bool ok = true;
             const auto PickIs = [](const std::string &expected) {
                 const std::string queue = CsQueue();
@@ -1148,12 +1148,12 @@ void MainMenuTest(I3D_scene *scene)
             C_MpLine line(0x14700005, 4), second(0x14700007, 1);
             g_mmMissionCounts = {3, 4};
             m.m_operationPicked = true;
-            g_mmMissionText = 0x1193;
+            g_mmMissionText = 0x1194;
             g_gfLog.clear();
             ok &= C_MainMenu::OnMissionPick(&m, nullptr, &line, CONTROL_NOTIFY_CLICK, 0) && m.m_mission == 4 && !m.m_operationPicked &&
                   MsLogIs({"mission text 1 1 1"}, g_gfLog) &&
                   PickIs("14b00000 1000002 0 0; 14400000 1000002 0 0; 14300000 2000018 0 0; 14200000 100003a 0 0 'img1_1'; ");
-            g_mmMissionText = 0x1200;
+            g_mmMissionText = 0x1201;
             g_textEmptyFrom = 0x1206;
             const std::string head = "14b00000 1000001 0 0; 14400000 1000002 0 0; 14300000 2000018 0 0; 14200000 100003a 0 0 'img0_1'; "
                                      "14300000 1000017 2 8d7; 14300000 1000017 d 1201; 14300000 1000017 2 1202; "
@@ -1168,7 +1168,7 @@ void MainMenuTest(I3D_scene *scene)
                                    "14300000 1000017 2 1207; 14300000 1000017 2 1208; 14300000 1000017 2 1209; ");
             // The second campaign's first mission (at the first's count); a text id of 0x1194 described.
             C_MpLine third(0x14700009, 3);
-            g_mmMissionText = 0x1194;
+            g_mmMissionText = 0x1195;
             g_textEmptyFrom = 0x1198;
             g_gfLog.clear();
             ok &= C_MainMenu::OnMissionPick(&m, nullptr, &third, CONTROL_NOTIFY_CLICK, 0) && m.m_mission == 3 &&

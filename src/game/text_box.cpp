@@ -343,14 +343,14 @@ void C_TextBox::Clear()
     m_dirty = true;
 }
 
-C_str C_TextBox::GetRunText(int index) const
+C_str C_TextBox::GetRunText(int16_t index) const
 {
     if (index < 0 || index > NumRuns() - 1)
         return C_str();
     return m_runs[index].text;
 }
 
-bool C_TextBox::EditRun(int index)
+bool C_TextBox::EditRun(int16_t index)
 {
     if (index < 0 || index > NumRuns() - 1) {
         m_selection = index;
@@ -392,7 +392,7 @@ int16_t C_TextBox::GetSelection()
     return static_cast<int16_t>(m_selection);
 }
 
-int16_t C_TextBox::SelectRun(int index)
+int16_t C_TextBox::SelectRun(int16_t index)
 {
     if (m_editing || index < 0 || index > NumRuns() - 1)
         return -1;
@@ -462,7 +462,7 @@ int16_t C_TextBox::LineAt(int, int y) const
     return -1;
 }
 
-bool C_TextBox::ScrollToLine(int index)
+bool C_TextBox::ScrollToLine(int16_t index)
 {
     if (m_dirty)
         Layout();
@@ -492,7 +492,7 @@ int16_t C_TextBox::GetScrollRange()
     return static_cast<int16_t>(m_scrollRange);
 }
 
-S_vector4 C_TextBox::GetLineCentre(int index)
+S_vector4 C_TextBox::GetLineCentre(int16_t index)
 {
     if (m_dirty)
         Layout();
@@ -1227,7 +1227,8 @@ void C_TextBox::Render()
             if (m_style->flags30 & STYLE_CENTRED) {
                 m_penY = static_cast<int16_t>(m_penY - (line->gap - FontSize()) / 2);
                 drawn = DrawString(word->text, colour);
-                m_penY = static_cast<int16_t>(line->y - m_scroll);
+                if (drawn)
+                    m_penY = static_cast<int16_t>(line->y - m_scroll);
             } else {
                 drawn = DrawString(word->text, colour);
             }

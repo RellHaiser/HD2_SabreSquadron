@@ -473,8 +473,9 @@ void *__attribute__((thiscall)) OB_GetSelectedText(void *b, void *out)
     new (out) C_str(g_box.selected);
     return out;
 }
-void *__attribute__((thiscall)) OB_GetRunText(void *b, void *out, int index)
+void *__attribute__((thiscall)) OB_GetRunText(void *b, void *out, int word)
 {
+    const int16_t index = int16_t(word);                // (16 bits, as EditRun's)
     Log("%s GetRunText %d", BoxName(b).c_str(), index);
     new (out) C_str(RunText(index));
     return out;
@@ -1273,15 +1274,15 @@ void C_TextBox::Clear() { BoxClear(this); }
 void C_TextBox::AttachTo(I3D_scene *scene, I3D_frame *visual) { BoxAttach(this, scene, visual); }
 // (Not this part's: they fail the test.)
 bool C_TextBox::InsertText(const C_str &text, uint8_t style, int index) { return OB_InsertText(this, text, style, index); }
-C_str C_TextBox::GetRunText(int index) const
+C_str C_TextBox::GetRunText(int16_t index) const
 {
     Log("%s GetRunText %d", BoxName(this).c_str(), index);
     return RunText(index);
 }
-bool C_TextBox::EditRun(int run) { return OB_EditRun(this, run); }
+bool C_TextBox::EditRun(int16_t run) { return OB_EditRun(this, run); }
 void C_TextBox::TickCaret(int time) { OB_TickCaret(this, time); }
 int16_t C_TextBox::GetSelection() { return OB_GetSelection(this); }
-int16_t C_TextBox::SelectRun(int run) { return OB_SelectRun(this, run); }   // (logged as 16 bits, as the original's)
+int16_t C_TextBox::SelectRun(int16_t run) { return OB_SelectRun(this, run); }
 C_str C_TextBox::GetSelectedText() const
 {
     Log("%s GetSelectedText", BoxName(this).c_str());
@@ -1293,7 +1294,7 @@ bool C_TextBox::HoverAt(int x, int y) { return OB_HoverAt(this, x, y); }
 bool C_TextBox::ClearHover() { return OB_ClearHover(this); }
 int16_t C_TextBox::SelectHovered() { return OB_SelectHovered(this); }
 int16_t C_TextBox::GetScrollRange() { return OB_GetScrollRange(this); }
-S_vector4 C_TextBox::GetLineCentre(int line)
+S_vector4 C_TextBox::GetLineCentre(int16_t line)
 {
     Log("%s GetLineCentre %d", BoxName(this).c_str(), int16_t(line));
     return S_vector4{g_box.centreX, g_box.centreY, 0.0f, 0.0f};

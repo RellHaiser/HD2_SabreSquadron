@@ -268,6 +268,7 @@ int main()
                 LoadTextStyles();
                 LoadTextStyles();
                 OThis<void>(0x00642150, OriginalAt<void *>(0x008ae3f8));
+                CHECK(size_t(NumTextStyles()) == OriginalAt<S_OStyles *>(0x008ae3f8)->styles.Size(), "the defaults");
             }
         }
     }

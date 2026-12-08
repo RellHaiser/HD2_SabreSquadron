@@ -9067,3 +9067,97 @@ came from. From this part on the network code is compared with the original exec
   sets are made at the start and deleted at the end; the archives' loading takes as many random numbers as the
   original's, and a missing archive is reported for slots 4 and 6 too; at game speed 0 the frame's whole time is carried
   over; the set-up's adapter is signed.
+
+## Menus, part 1: the base (`cursor`, `screen`, `menu_state`, `game_state`, `control_factory`, 2026-12-08)
+
+Four tests over `menu/menu_kit.inc`, each against the original's functions, 1,500 cases each on the default seed and
+1, 2, 4, 6, 8. What each does not give is in its header: calls on which the original crashes or reads what nothing has
+set.
+
+- **The cursor** (`build_cursor_diff.bat`, suite `menu_cursor`, 412,000 checks): its texture, its place, the clicks and
+  double clicks, what it draws. All 176 lines, 77 of 80 branch outcomes; mutants 143 of 162 killed.
+- **The screens** (`build_screen_diff.bat`, suite `menu_screen`, 205,000 checks): the menus' files, the screens built
+  and opened, the message box. All 287 lines, 152 of 154 branch outcomes; mutants 129 of 137 killed.
+- **The menu state** (`build_menu_state_diff.bat`, suite `menu_state`, 830,000 checks): the start and the end, every
+  message, the keys and typed characters, the cursor's input, the drawing; the base state with it. All 481 and 26 lines,
+  325 of 346 and 2 of 2 branch outcomes; mutants 336 of 356 killed.
+- **The controls' factory** (`build_factory_diff.bat`, suite `menu_factory`, 5,993 checks): every type from -2 to 0x2A,
+  fake classes with the original's tables and sizes. All 52 lines, 47 of 48 branch outcomes; every mutant that builds
+  killed. The values the original's constructors set were compared with the port's defaults in `controls.h`: the same.
+- **No port bugs found.** An unused overload of `AddScreenMessage` with a wrong address was removed.
+  `equipment_frames.cpp` is inlined in the soldiers' functions and comes with them.
+
+## Menus, part 2: the texts (`xml_node`, `text_style`, `font`, the text boxes, 2026-12-08)
+
+Three tests over `menu/menu_kit.inc`, each against the original's functions, 1,500 cases each on the default seed and
+1, 2, 4, 6, 8. What each does not give is in its header; the mutants left are classified in each `mutate_*.py`.
+
+- **The XML files and the styles** (`build_xml_diff.bat`, suite `menu_xml`, 369,000 to 493,000 checks). `xml_node`: 120
+  of 122 lines, 112 of 125 branch outcomes; mutants 93 of 105 killed. `text_style`: all 40 lines, 27 of 30; 115 of 125.
+- **The fonts** (`build_font_diff.bat`, suite `menu_font`, 568,000 to 601,000 checks). 417 of 419 lines (the other two
+  cannot be reached), 312 of 346; mutants 275 of 318 killed.
+- **The text boxes** (`build_text_box_diff.bat`, suite `menu_text_box`, 10.4 to 12.2 million checks): the plain, the
+  paged and the movies' boxes. `text_box`: 793 of 803 lines (`S_TextLine::Reset` is never called), 629 of 675; mutants
+  589 of 678 killed. `paged_text_box`: all 251 lines, 237 of 265; 154 of 196. `video_text_box`: all 30 lines and 16
+  branch outcomes; 30 of 32.
+- **Port bugs fixed:** the text boxes' indexes are 16-bit, as the original's; the pen moves on past a centred word that
+  is not drawn.
+
+## Menus, part 3: the small screens (loading, movies, session, statistics, debriefing, 2026-12-08)
+
+Four tests over `menu/menu_kit.inc` and `menu/menu_fake.inc`, each against the original's functions, 1,500 cases each on
+the default seed and 1, 2, 4, 6, 8. What each does not give is in its header; the mutants left are classified in each
+`mutate_*.py`.
+
+- **The loading screen** (`build_loader_diff.bat`, suite `menu_loader`, 338,000 to 365,000 checks). `loader_screen`: all
+  190 lines, 194 of 200 branch outcomes; mutants 181 of 183 killed.
+- **The movies and the game's texts** (`build_video_diff.bat`, suite `menu_video`, 510,000 to 522,000 checks).
+  `video_state`: all 324 lines, 216 of 222; mutants 324 of 343 killed. `game_texts`: all 57 lines, 67 of 73; 46 of 60.
+- **The session, the hero's statistics, the operation's end** (`build_small_diff.bat`, suite `menu_small`, 367,000 to
+  379,000 checks). `session_menu`: all 196 lines, 66 of 70; mutants 139 of 145 killed. `hero_stats_menu`: all 141 lines,
+  71 of 77; 115 of 119. `operation_end`: all 44 lines, 32 of 35; 58 of 60.
+- **The debriefing** (`build_debriefing_diff.bat`, suite `menu_debriefing`, about 600,000 checks). `debriefing`:
+  all 239 lines, 180 of 186; mutants 205 of 217 killed. `debriefing_screens`: all 281 lines, 167 of 169; 290 of 297.
+- **Port bugs fixed:** the movies' text boxes are drawn at the original's depth (0.764355); a squad soldier's progress
+  is cleared once the debriefing has kept it in the profile.
+
+## Menus, part 4: the in-game menu, the options, the soldier and the equipment panel (2026-12-08)
+
+Four tests over `menu/menu_kit.inc` and `menu/menu_fake.inc` (the equipment's types, soldiers and stocks in
+`menu/equip_kit.inc`), each against the original's functions, 1,500 cases each on the default seed and 1, 2, 4, 6, 8.
+What each does not give is in its header; the mutants left are classified in each `mutate_*.py`.
+
+- **The options screen** (suite `menu_options_handler`, 280,000 to 307,000 checks). All 372 lines, 185 of 191 branch
+  outcomes; mutants 330 of 335 killed.
+- **The menus' soldier** (suite `menu_soldier`, 565,000 to 590,000 checks). `menu_soldier`: 462 of 465 lines, 272 of
+  281; mutants 417 of 455 killed. `equipment_frames`: all 31 lines, all 28; 76 of 110 (most of those left: "no
+  holsters").
+- **The equipment panel** (suite `menu_panel`, 268,000 to 290,000 checks). 470 of 471 lines, 349 of 356; mutants 377 of
+  404 killed.
+- **The in-game menu** (suite `menu_game_menu`, 1.63 to 1.69 million checks). 1,098 of 1,106 lines (the destructor and
+  guards), 848 of 892; mutants 855 of 918 killed.
+- **Port bug fixed:** changing sides deactivates the control 0x0CB00000, not the load button.
+
+## Menus, part 5: the squad menu and the equipment screen (2026-12-08)
+
+Two tests, as part 4's.
+
+- **The squad menu** (suite `menu_squad_menu`, 1.37 to 1.40 million checks). 725 of 727 lines, 483 of 506 branch
+  outcomes; mutants 623 of 656 killed.
+- **The equipment screen** (suite `menu_equipment_screen`, 3.52 to 3.69 million checks). 1,002 of 1,004 lines, 856 of
+  885; mutants 838 of 907 killed.
+- **Port bugs fixed:** the last operation's Defence Medal counts soldier 0; the automatic equipping gives a soldier
+  medkits by his round plus one, as the original.
+
+## Menus, part 6: the main menu (2026-12-08)
+
+`build_main_menu_diff.bat` (suite `menu_main_menu`), 1,500 rounds on six seeds, 1.33 to 1.38 million checks each: the
+screens' descriptions, every callback, the messages, the map drags, the servers found and their statuses, the browser,
+the server's set-up and the connection. What it does not give is in its header.
+
+- **Coverage:** 2,028 of 2,029 lines (the last an empty function), 1,088 of 1,128 branch outcomes.
+- **Mutants:** 1,521 of 1,571 killed; those left are classified in `mutate_main_menu.py`.
+- **Port bugs fixed:** a mission's description starts at its text less 1 (every line was one text too far);
+  `RandomLetters`, which nothing calls, rounds as the original.
+- **Older tests brought up to date:** `vehicle.factory` expected the values the menus' fixes changed, and the controls'
+  kit (`controls/controls_kit.inc`) had the text box's old 32-bit indexes.

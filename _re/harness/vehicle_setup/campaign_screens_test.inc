@@ -1138,7 +1138,7 @@ void CampaignScreensTest(I3D_scene *)
                   v.m_musicPosition == 1234 && v.m_textStyle == 8 && v.m_video == video;
             ok &= MsLogIs({"crossfade 37 2000 0", "exists " + dir + "credits.txt", "texts load " + dir + "credits.txt",
                            "texts clear"}, g_gfLog);
-            ok &= dynamic_cast<C_VideoTextBox *>(v.m_box) && rectOf(v.m_box) == "16 588 784 12 768 576 0.764" &&
+            ok &= dynamic_cast<C_VideoTextBox *>(v.m_box) && rectOf(v.m_box) == "16 588 784 12 768 576 0.764355" &&
                   static_cast<S_VsBoxPeek *>(v.m_box)->m_scroll == -546 && v.m_scroll == -546.875f &&
                   v.m_scrollSpeed == static_cast<float>(800) * 0.0009765625f * 100.0f * 0.001f;
             std::string want;
@@ -1238,7 +1238,7 @@ void CampaignScreensTest(I3D_scene *)
                   v.m_subtitles[0].text == "Hello" && v.m_subtitles[1].start == 30 && v.m_subtitles[1].text == "Bye" &&
                   v.m_voices.size() == 2 && v.m_voices[0].time == 5 && v.m_voices[0].sound == As<ISND_sound>(s1) &&
                   v.m_voices[1].time == 7 && v.m_voices[1].sound == As<ISND_sound>(s2) && g_vsSounds.empty();
-            ok &= v.m_box && !dynamic_cast<C_VideoTextBox *>(v.m_box) && rectOf(v.m_box) == "100 588 700 492 600 96 0.764";
+            ok &= v.m_box && !dynamic_cast<C_VideoTextBox *>(v.m_box) && rectOf(v.m_box) == "100 588 700 492 600 96 0.764355";
             // Stopped: the stream closed and released, the player stopped and released, the voices released.
             g_gfLog.clear();
             ok &= v.Stop() && !v.m_stream && !v.m_voicePlayer && v.m_voices.empty() && v.m_subtitles.empty() && !v.m_box &&
@@ -2868,7 +2868,7 @@ void CampaignScreensTest(I3D_scene *)
             ok &= start(2) && MsLogIs({"operation index 1", "return all 3", "return all 4"}, g_gfLog);
             g_csOperation = 7;
             ok &= start(2) && p[1]->unknown28 == std::vector<int>({6}) && p[26]->unknown28 == std::vector<int>({6}) &&
-                  p[27]->unknown28 == std::vector<int>({6}) && p[28]->unknown28.empty() && p[0]->unknown28.empty();
+                  p[27]->unknown28 == std::vector<int>({6}) && p[28]->unknown28.empty() && p[0]->unknown28 == std::vector<int>({6});
             g_csOperation = 3;
             ok &= start(2) && p[22]->unknown28 == std::vector<int>({6}) && p[2]->unknown28 == std::vector<int>({6}) &&
                   p[23]->unknown28.empty();
@@ -2879,7 +2879,7 @@ void CampaignScreensTest(I3D_scene *)
             }
             for (int i : {4, 10, 23, 24, 28, 29, 3, 6, 13, 21, 25, 14, 15, 18, 20})
                 ok &= p[i]->unknown28 == std::vector<int>({6});
-            ok &= p[0]->unknown28.empty() && p[9]->unknown28.empty() && p[30]->unknown28.empty();
+            ok &= p[9]->unknown28.empty() && p[30]->unknown28.empty();
             for (int i = 0; i < 36; ++i)
                 p[i]->unknown28.clear();
             p[9]->dead = false;

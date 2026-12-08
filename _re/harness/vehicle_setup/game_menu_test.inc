@@ -2984,7 +2984,7 @@ void GameMenuTest(I3D_scene *scene)
         okt &= GmInOrder(q, {"c104000 100006d 1 0 ; ", "c105000 100006d 0 0 ; ", "1000002 0 0 ; ", "c200000 1000002 0 0 ; ",
                              "c101000 100000b c102000 0 ; ", "c102000 1000003 0 0 ; ", "c103000 1000004 0 0 ; ",
                              "c102000 20000aa 5 0 ; ", "c200000 2000018 0 0 ; "}) &&
-               q.find("ca00000") == std::string::npos;
+               q.find("cb00000") == std::string::npos;
         okt &= GmInOrder(Join(g_gfLog), {"get stats 5 0", "set profile 5 0", "update load"}) && logHas("return items") == 0;
         g_pickedSoldierA = 0;
         // (No soldier for the rest: returning the items would reset its models.)
@@ -2998,7 +2998,7 @@ void GameMenuTest(I3D_scene *scene)
         m.SetTeam(TEAM_AXIS);
         q = GmQueue();
         okt &= m.m_team == TEAM_AXIS && first.team == TEAM_AXIS && m.m_storeList.GetStock() == m.m_stock1E8 &&
-               GmInOrder(q, {"c105000 100006d 1 0 ; ", "c104000 100006d 0 0 ; ", "ca00000 1000001 0 0 ; ",
+               GmInOrder(q, {"c105000 100006d 1 0 ; ", "c104000 100006d 0 0 ; ", "cb00000 1000001 0 0 ; ",
                              "c101000 100000b c103000 0 ; ", "c102000 1000004 0 0 ; ", "c103000 1000003 0 0 ; ",
                              "c103000 20000aa 4 0 ; ", "c200000 2000018 0 0 ; "}) &&
                q.find("c200000 1000002") == std::string::npos &&
@@ -3022,7 +3022,7 @@ void GameMenuTest(I3D_scene *scene)
         g_coop = true;
         m.SetTeam(TEAM_ALLIES);
         q = GmQueue();
-        okt &= m.m_team == TEAM_ALLIES && q.find("100006d") == std::string::npos && q.find("ca00000 1000001") != std::string::npos;
+        okt &= m.m_team == TEAM_ALLIES && q.find("100006d") == std::string::npos && q.find("cb00000 1000001") != std::string::npos;
         g_gfLog.clear();
         m.SetTeam(3);
         okt &= m.m_team == 3 && first.team == 3 && m.m_storeList.GetStock() == m.m_stock1E4 &&

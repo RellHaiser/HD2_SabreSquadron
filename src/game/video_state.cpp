@@ -35,7 +35,7 @@ constexpr uint32_t STREAM_VIDEO = 0x400;
 // The credits' end: their last line gone (ms); D_Outro's fade (ms) and its end.
 constexpr uint32_t CREDITS_END_WAIT = 3000, OUTRO_END = 1200;
 // The box's depth.
-constexpr float BOX_DEPTH = 0.764f;
+constexpr float BOX_DEPTH = 0.764355f;
 
 const char *const CREDITS_INTROS[2] = {"IntroAlps.bik", "IntroBurma.bik"};   // 0x008415a0
 

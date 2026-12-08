@@ -1026,7 +1026,7 @@ bool C_MainMenu::OnMissionPick(void *menu, void *, C_Control *control, uint32_t,
     PostTo(base | MISSIONS_LOAD, CONTROL_MSG_ACTIVATE, 0);
     PostTo(base | MISSIONS_TEXT, CONTROL_MSG_CLEAR, 0);
     PostText(base | MISSIONS_PICTURE, CONTROL_MSG_LOAD_TEXTURE, 0, image);
-    const int text = campaign->GetMissionText(campaignIndex, missionNumber, 1);
+    const int text = campaign->GetMissionText(campaignIndex, missionNumber, 1) - 1;
     if (text < FIRST_MISSION_TEXT)
         return true;
     const uint32_t description = base | MISSIONS_TEXT;
@@ -3424,9 +3424,10 @@ const char *RandomLetters(int minLength, int maxLength)     // 0x00636b80 (DS 0x
     static char s_text[100];
     if (minLength < 100 && maxLength < 100) {
         const float toUnit = 3.0518509e-05f;              // 1 / RAND_MAX
-        const int count = static_cast<int>(static_cast<double>(std::rand()) * toUnit * (maxLength - minLength) + minLength);
+        const int count = static_cast<int>(static_cast<float>(std::rand()) * toUnit * static_cast<float>(maxLength - minLength) +
+                                           static_cast<float>(minLength));
         for (int i = 0; i < count; ++i)
-            s_text[i] = static_cast<char>(static_cast<int>(static_cast<double>(std::rand()) * toUnit * 57.0f + 65.0f));
+            s_text[i] = static_cast<char>(static_cast<int>(static_cast<float>(std::rand()) * toUnit * 57.0f + 65.0f));
         s_text[count] = 0;
     }
     return s_text;

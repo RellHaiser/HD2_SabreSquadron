@@ -161,6 +161,7 @@ uintptr_t FloatValue(float value)
 
 // The network games' controls (UpdateLoadButton, UpdateNetStatus).
 constexpr uint32_t LOAD_BUTTON = 0x0CA00000;
+constexpr uint32_t SIDE_CHANGE_OFF = 0x0CB00000;        // deactivated when the side changes
 constexpr uint32_t COOP_PLAYERS = 0x0D300000;           // a list: a row per player
 constexpr uint32_t ALLIES_COUNT = 0x0C104000;
 constexpr uint32_t AXIS_COUNT = 0x0C105000;
@@ -1059,7 +1060,7 @@ void C_GameMenu::SetTeam(int team)
         m_storeList.SetActive(true);
         Post(static_cast<uint32_t>(m_soldierTypes), CONTROL_MSG_ACTIVATE, 0);
     } else {
-        Post(LOAD_BUTTON, CONTROL_MSG_DEACTIVATE, 0);
+        Post(SIDE_CHANGE_OFF, CONTROL_MSG_DEACTIVATE, 0);
         m_panel.ReturnItems(m_storeList.GetStock());
     }
     m_storeList.ClearPages();

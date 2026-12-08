@@ -312,10 +312,11 @@ void C_DebriefingMenu::ApplyResults()
 
 void C_DebriefingMenu::StoreProgress()
 {
-    S_SoldierProgress sum;
-    sum.unknown00 = sum.unknown04 = sum.endurance = sum.morale = sum.shooting = sum.stealth = sum.firstAid =
-        sum.lockpick = 0.0f;
-    sum.experience = 0;
+    S_SoldierProgress none;
+    none.unknown00 = none.unknown04 = none.endurance = none.morale = none.shooting = none.stealth = none.firstAid =
+        none.lockpick = 0.0f;
+    none.experience = 0;
+    S_SoldierProgress sum = none;
     int living = 0;
     C_HumanStore *store = g_gameProfile.m_humanStore;
     std::vector<S_SquadSoldier *> &states = g_gameProfile.m_missionSquad->states;
@@ -356,6 +357,8 @@ void C_DebriefingMenu::StoreProgress()
             sum.firstAid += p.firstAid;
             sum.lockpick += p.lockpick;
         }
+        // (Kept once: the next mission's starts from none.)
+        soldier->progress = none;
     }
     // The dead taken off the squad (the last first).
     for (size_t i = states.size(); i-- > 0;) {
