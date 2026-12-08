@@ -9035,3 +9035,18 @@ came from. From this part on the network code is compared with the original exec
 - **Port bugs fixed:** the boxes' radius and the parts' directions are summed as the original does (a last bit's
   difference); the versions' models are opened with its flag 0x10; a saved game that uses up a model's last part stops
   there (the port went on with the model deleted).
+
+## Application: the state machine (`game_app.cpp`, 2026-12-07)
+
+- **The build:** `script/build_ga.bat` (`script/ga_diff.cpp`, suite `game_app`): the application's states and steps, the
+  save, load and restart commands, the saved games' headers, against the original's (0x006c0a70..0x006c5260). The states
+  (movies, menus, the game, the console) are the test's, logged; the files are in memory.
+- **The cases:** a campaign, the settings, a command line, then a sequence over every function; the files good, of other
+  chunks, cut off. Compared after each step: the answer, the calls, the application's fields, every state there is, the
+  file written. **Not given:** see the test's header.
+- **The tests:** 1,500 cases (the default seed and 1, 2, 4, 6, 8; about 42,000 calls logged). **Coverage:** 495 of 499
+  lines, 385 of 414 branch outcomes (the rest: a "Fix:" for screens of kind 7 or more, null checks). **Mutants:**
+  `mutate_ga.py` 308, 32 not building, 258 of 276 killed; the ones left classified there.
+- **Port bugs fixed** (saves cut off or damaged only): `HasQuickSave`, `LoadGame` and `GetQuickSaveMission` start a
+  mission number they cannot read from what the original's variable holds; the quick save's went to the profile as
+  mission 0.

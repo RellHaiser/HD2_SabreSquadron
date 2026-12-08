@@ -232,21 +232,32 @@ bool g_holdFrees;
 // original's GroupRange past its list) is reported with the case that made it.
 std::string g_overrun;
 int g_overruns;
+// The mark before a guarded block (where the C runtime's block would have its heap header): a block that crossed over
+// from the test's own operator new (a string handed to the original) is freed as what it is, and the other way round.
+// Its last word, just before the block, is 0: the original reads it as a list's element -1 (the Junkers' seats).
+const char GUARD_MARK[8] = {'H', 'D', '2', 'G'};
+bool IsGuarded(const void *q) { return std::memcmp(static_cast<const uint8_t *>(q) - 8, GUARD_MARK, 8) == 0; }
 void *__cdecl O_New(size_t size)
 {
     uint8_t *p = static_cast<uint8_t *>(std::calloc(1, size + 32));
     std::memcpy(p, &size, sizeof size);
+    std::memcpy(p + 8, GUARD_MARK, 8);
     std::memset(p + 16 + size, 0xAB, 16);
     return p + 16;
 }
 void FreeBlock(void *q)
 {
+    if (!IsGuarded(q)) {
+        std::free(q);
+        return;
+    }
     uint8_t *p = static_cast<uint8_t *>(q) - 16;
     size_t size;
     std::memcpy(&size, p, sizeof size);
     for (int i = 0; i < 16; ++i)
         if (p[16 + size + i] != 0xAB && g_overrun.empty())
             g_overrun = g_current;
+    std::memset(p + 8, 0, 8);
     std::free(p);
 }
 void __cdecl O_Delete(void *p)

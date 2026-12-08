@@ -56,13 +56,25 @@ int GetSavedMissionNumber()
     return mission;
 }
 
+// What the original's number variable holds before the saved mission's number is read over it (a
+// file cut off there leaves it, or a part of it): the first four bytes of the number's chunk
+// header, the id and the size's low half.
+int GetHeaderStart(const C_chunk &chunk, uint16_t id)
+{
+    return static_cast<int>(id | static_cast<uint32_t>(chunk.RemainingSize() + 6) << 16);
+}
+
 // Enters chunk 0x4E8C and its mission chunk (2998 or 2999).
-bool EnterSavedMission(C_chunk &chunk)
+bool EnterSavedMission(C_chunk &chunk, uint16_t *missionId = nullptr)
 {
     uint16_t id = 0xFFFF;
     if (!chunk.Descend(id) || id != CHUNK_SAVED_GAME || chunk.RemainingSize() <= 0)
         return false;
-    return chunk.Descend(id) && (id == CHUNK_SAVED_MISSION_OLD || id == CHUNK_SAVED_MISSION);
+    if (!chunk.Descend(id) || (id != CHUNK_SAVED_MISSION_OLD && id != CHUNK_SAVED_MISSION))
+        return false;
+    if (missionId)
+        *missionId = id;
+    return true;
 }
 
 // Three cleared frames before a load or a restart.
@@ -697,7 +709,7 @@ bool C_GameApp::LoadGame(const C_str &fileName, bool inGame)   // 0x006c3660 (DS
     if (!chunk.Open(fileName, false) || !EnterSavedMission(chunk))
         return false;
     const int expected = GetSavedMissionNumber();
-    int saved = 0;
+    int saved = inGame;     // (the original reads the number over its argument)
     chunk.Read(saved);
     chunk.Ascend();
     // Only a saved game of the mission played.
@@ -760,9 +772,10 @@ bool C_GameApp::HasQuickSave()                          // 0x006c4f10
     if (!m_state || m_state->GetTypeId() != GAME_STATE_TYPE_GAME)
         return false;
     C_chunk chunk;
-    if (!chunk.Open(g_gameProfile.GetQuickSaveFileName(), false) || !EnterSavedMission(chunk))
+    uint16_t id;
+    if (!chunk.Open(g_gameProfile.GetQuickSaveFileName(), false) || !EnterSavedMission(chunk, &id))
         return false;
-    int saved = 0;
+    int saved = GetHeaderStart(chunk, id);
     chunk.Read(saved);
     chunk.Ascend();
     return saved == GetSavedMissionNumber();
@@ -783,12 +796,14 @@ bool C_GameApp::GetQuickSaveMission(const C_str &fileName, int *mission)   // 0x
         return false;
     // (Any chunk id above 0x4E8B passes.)
     bool ok = id >= CHUNK_SAVED_GAME;
-    chunk.Descend(id);
+    // (Refused, the caller still looks for the mission's save: without a chunk it is 0xFFFF, no
+    // real mission's number.)
+    int saved = 0xFFFF;
+    if (chunk.Descend(id))
+        saved = GetHeaderStart(chunk, id);
     if (id != CHUNK_SAVED_MISSION_OLD && id != CHUNK_SAVED_MISSION)
         ok = false;
-    // (The original counts the first campaign's missions and does not use the count; a short
-    // read left part of the chunk header in `*mission`.)
-    int saved = 0;
+    // (The original counts the first campaign's missions and does not use the count.)
     chunk.Read(saved);
     chunk.Ascend();
     if (mission)
