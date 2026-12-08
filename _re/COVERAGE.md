@@ -9161,3 +9161,15 @@ the server's set-up and the connection. What it does not give is in its header.
   `RandomLetters`, which nothing calls, rounds as the original.
 - **Older tests brought up to date:** `vehicle.factory` expected the values the menus' fixes changed, and the controls'
   kit (`controls/controls_kit.inc`) had the text box's old 32-bit indexes.
+## The running game (2026-12-08)
+
+`game_save/build_game_diff.bat` (suite `human.game`): `game.cpp` and `game_rounds.cpp` against the original's functions,
+1,500 cases on the default seed and 1, 2, 4, 6, 8, 3.05 to 3.06 million checks each. What it does not give is in its
+header; the mutants left are classified in `mutate_game.py` and `mutate_game_rounds.py`.
+
+- **`game`:** 427 of 429 lines (the rest the empty `PrintColored`), 352 of 365 branch outcomes; mutants 372 of 396
+  killed.
+- **`game_rounds`:** 780 of 781 lines (the last dead in the original too), 802 of 823; mutants 643 of 694 killed.
+- **Port bugs fixed:** `Start` clears the round state's time; `GetLightIntensity` sums in the original's order and
+  normalizes the spot's direction as the game does; the spectator's candidate check also needs a game type up to
+  co-operative. A dead second `ShowGameMenuMessage` was removed.

@@ -207,18 +207,6 @@ void FaceTargetZone(S_vector4 *dir, const S_vector4 &pos, int team)   // 0x0069e
     dir->z *= scale;
 }
 
-namespace {
-
-// Shows a message in the in-game menu when it is open.
-void ShowGameMenuMessage(int textId)                // 0x0069e9b0
-{
-    C_GameState *state = GetGameApp()->m_state;
-    if (textId >= 0 && state && state->GetTypeId() == GAME_STATE_TYPE_GAME_MENU)
-        static_cast<C_GameMenu *>(state)->ShowMessage(textId, -1);
-}
-
-} // namespace
-
 // Sends message `type` to each connected player but the local one.
 void C_game::SendToPlayers(int type)                // 0x00699560
 {
@@ -1269,7 +1257,7 @@ void C_game::UpdateSpectatorCamera(float *, float *pressed)   // 0x0069ad80 (DS 
                     C_Human *candidate = static_cast<C_Human *>(g_actorsModule.GetActorById(next & 31));
                     if (candidate && candidate != g_netGame.GetLocalHuman() &&
                         candidate->IsAlive() && !g_netGame.IsPlayerSpectating(candidate->GetNetId()) &&
-                        candidate->IsInPlay() && IsTeamGame() &&
+                        candidate->IsInPlay() && IsTeamGame() && g_mpSettings->gameType <= MP_GAME_COOPERATIVE &&
                         (g_netGame.GetLocalHuman()->GetTeam(false) == candidate->GetTeam(false) ||
                          g_netGame.GetLocalHuman()->GetTeam(false) == TEAM_NONE)) {
                         g_teamManager.GetPlayerTeam()->SetWatchedHuman(candidate);

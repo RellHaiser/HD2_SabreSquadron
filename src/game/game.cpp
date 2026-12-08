@@ -222,6 +222,7 @@ bool C_game::Start(void *arg)                       // 0x00698c80 (DS 0x006d99e0
     m_vipSlot = -1;
     m_respawnRequest = 0;
     m_roundState = IsLocalGame() || !IsServer() ? ROUND_PLAYING : ROUND_WARMUP;
+    m_roundStateTime = 0;
     m_respawnWaveTime = 0;
     m_cameraMode = GAME_CAMERA_FOLLOW;
     m_spectatedSlot = -1;
@@ -669,9 +670,9 @@ float C_game::GetLightIntensity(const S_vector &pos, I3D_sector *sector, bool oc
         const uint32_t mode = light->GetMode();
         if (!(mode & 1) || !(mode & 0x40))
             continue;
-        // Luminance of the light's color.
+        // Luminance of the light's color (the sums here in the original's order).
         const S_vector &color = light->GetEffectiveColor();
-        float value = (color.x + color.x) * 0.3f + (color.y + color.y) * 0.6f + (color.z + color.z) * 0.1f;
+        float value = (color.z + color.z) * 0.1f + (color.y + color.y) * 0.6f + (color.x + color.x) * 0.3f;
         const int type = light->GetLightType();
         if (type == I3DLIGHT_AMBIENT) {
             ambient += value;
@@ -682,10 +683,10 @@ float C_game::GetLightIntensity(const S_vector &pos, I3D_sector *sector, bool oc
         if (type == I3DLIGHT_SPOT || type == I3DLIGHT_POINT) {
             const S_vector &lightPos = light->GetLightPos();
             if (type == I3DLIGHT_SPOT) {
-                S_vector dir = {pos.x - lightPos.x, pos.y - lightPos.y, pos.z - lightPos.z};
-                dir.Normalize();
+                const S_vector dir =
+                    S_vector(pos.x - lightPos.x, pos.y - lightPos.y, pos.z - lightPos.z).NormalizedGame();
                 const S_vector &axis = light->GetLightDir();
-                const float cosine = dir.x * axis.x + dir.y * axis.y + dir.z * axis.z;
+                const float cosine = dir.z * axis.z + dir.y * axis.y + dir.x * axis.x;
                 if (cosine <= light->GetConeOuterCos())
                     continue;
                 if (cosine <= light->GetConeInnerCos())
@@ -694,7 +695,7 @@ float C_game::GetLightIntensity(const S_vector &pos, I3D_sector *sector, bool oc
             const float dx = pos.x - lightPos.x;
             const float dy = pos.y - lightPos.y;
             const float dz = pos.z - lightPos.z;
-            const float distSq = dx * dx + dy * dy + dz * dz;
+            const float distSq = dz * dz + dy * dy + dx * dx;
             float dist;
             if (distSq < 1e-8f)
                 dist = 0.0f;
