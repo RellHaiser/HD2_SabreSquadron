@@ -1307,6 +1307,7 @@ void C_PagedTextBox::SetPage(int page) { OPB_SetPage(this, page); }
 void C_PagedTextBox::Relayout() { OPB_Relayout(this); }
 int C_PagedTextBox::LastPageBreak() const { return OPB_LastPageBreak(const_cast<C_PagedTextBox *>(this)); }
 
+#ifndef HD2_DEDICATED   // (the server review's mode: the server has no cursor; cursor.h's inline constants)
 C_Cursor *C_Cursor::Acquire(I3D_scene *scene) { return static_cast<C_Cursor *>(OC_Acquire(scene)); }
 void C_Cursor::Release() { OC_Release(this); }
 bool C_Cursor::IsButtonDown(uint32_t buttons) const { return OC_IsButtonDown(const_cast<C_Cursor *>(this), buttons); }
@@ -1315,6 +1316,7 @@ void C_Cursor::GetPosition(S_vector *position) const { OC_GetPosition(const_cast
 int C_Cursor::GetStillTime() const { return *reinterpret_cast<const int *>(reinterpret_cast<const uint8_t *>(this) + 0x40); }
 void C_Cursor::GetMove(S_vector *move) const { OC_GetMove(const_cast<C_Cursor *>(this), move); }
 void C_Cursor::GetScreenPosition(float *x, float *y, float *buttons) const { OC_GetScreen(const_cast<C_Cursor *>(this), x, y, buttons); }
+#endif
 
 // (The original's own on both sides: text_box.cpp's is a later part's.)
 int EncodeUtf8(char *out, const uint32_t *codePoint, int maxBytes)
@@ -1344,7 +1346,9 @@ int GetGameTypeTextId(int) { Unexpected("GetGameTypeTextId"); return 0; }
 const C_Controls::S_Press *C_Controls::PollPress(int, bool) { Unexpected("C_Controls::PollPress"); return nullptr; }
 bool C_KeyBindings::Bind(int, int, int, int) { Unexpected("C_KeyBindings::Bind"); return false; }
 C_str C_KeyBindings::GetBindingName(int) const { Unexpected("C_KeyBindings::GetBindingName"); return C_str(); }
+#ifndef HD2_DEDICATED
 void C_Cursor::SetDelay(int) { Unexpected("C_Cursor::SetDelay"); }
+#endif
 #endif
 // (Not in the movie's build: it fakes it, and I3DGetDriver, itself.)
 #ifndef CONTROLS_KIT_HAS_MOVIE

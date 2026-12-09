@@ -185,6 +185,8 @@ static std::vector<S_SavedEntry> g_savedEntries;
 
 void RedirectOriginal(uint32_t at, const void *to)
 {
+    if (at < kAbsentLimit)
+        return;     // (the server review's mode: a client function the server does not have; nothing calls it)
     uint8_t *p = OriginalAt<uint8_t *>(at);
     if (p[0] == 0xFF && p[1] == 0x25) {
         uint32_t slot;
@@ -204,6 +206,8 @@ void RedirectOriginal(uint32_t at, const void *to)
 
 bool RestoreOriginal(uint32_t at)
 {
+    if (at < kAbsentLimit)
+        return true;
     for (const S_SavedEntry &e : g_savedEntries)
         if (e.at == at) {
             std::memcpy(OriginalAt<uint8_t *>(at), e.bytes, 5);

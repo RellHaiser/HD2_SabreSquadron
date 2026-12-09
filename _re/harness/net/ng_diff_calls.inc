@@ -719,6 +719,9 @@ void Call()
         Run("ResetPlayerStats", [&] { net.ResetPlayerStats(); return 0; }, [&] { O_CALL(0x0072ec60, FT0)(on); return 0; });
         break;
     case 25: {
+#ifdef HD2_DEDICATED
+        break;      // (the server review's mode: the server has SetPlayer only inlined into its callers)
+#endif
         const int slot = P(0.7) ? I(0, g_slots - 1) : I(g_slots, g_slots + 4), connection = I(0, 60);
         char name[0x34];
         std::snprintf(name, sizeof name, "New%d", I(0, 9));
@@ -978,7 +981,9 @@ int main()
         {0x00723dc0, reinterpret_cast<const void *>(OAnswerQueries)},
         {0x00732730, reinterpret_cast<const void *>(OConfigureFirewall)},
         {0x00724820, reinterpret_cast<const void *>(OStopVoiceClient)},
+#ifndef HD2_DEDICATED   // (the server review's mode: no StopVoiceServer of its own in the server)
         {0x00724720, reinterpret_cast<const void *>(OStopVoiceServer)},
+#endif
         {0x007235f0, reinterpret_cast<const void *>(ODeleteReplication)},
         {0x00738760, reinterpret_cast<const void *>(OStopGameSpyQueries)},
         {0x007252b0, reinterpret_cast<const void *>(OServerEntryReset)},

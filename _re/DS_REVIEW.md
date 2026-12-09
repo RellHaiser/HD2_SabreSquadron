@@ -31,3 +31,34 @@ displacements of other memory operands) against the changes the port's server bu
 - **Group A2 is therefore covered by the client's suites, as group A.**
 - A slot loaded into a register (`mov ecx, [eax+N]` ... `call ecx`) and the compiler's temporaries made most of the
   first run's apparent differences; the tool counts the first as a call and the port compare ignores the second.
+
+## Part 2: the harness's server mode, first baseline (2026-12-09)
+
+`_re/harness/ds_translate.py` runs the client's suites against the server's original: it copies `src/`, the DLL
+ports and `_re/harness/` to a work folder, rewrites every client address in the harness copy to the server's (the
+pair map for functions, the same instruction in a pair of equal length for addresses inside one, imports by name,
+`ds_compare.py`'s voted data map for globals and the nearest vote's delta between them), points the harness's
+`LS3DF.dll` lookups at `LS3DRF.dll`, compiles the suites' port side with `-DHD2_DEDICATED`
+(`ds_server_stubs.cpp`: the autorestart watchdog's calls) and runs them with `HD2_ORIGINAL_EXE` set to the server.
+`--all` runs every suite through the copy's `run_suites.py`; `ds_bats.json` lists, per suite, the original
+functions it reaches and their `ds_compare` verdicts, and `absent.json` the client functions the server lacks.
+
+A client function with no server counterpart becomes a sentinel address in the null page (one per function), so a
+suite that reaches one faults at an address naming it; `RedirectOriginal` and `RestoreOriginal` skip sentinels
+(`original_exe.h`'s `kAbsentLimit`). Without this, a redirect of an untranslated client address wrote a jump into
+whatever server code was there. The harness keeps its client behaviour: `controls_kit.inc`'s cursor bridge and two
+`ng_diff_calls.inc` cases are left out only under `HD2_DEDICATED`; the ten suites they touch pass in client mode.
+
+First run, 246 suites:
+
+| Result | Suites | What it means |
+| --- | ---: | --- |
+| pass | 50 | 39 of them compare with the server's original (the net layer: bits, chan, sock, trans, track, repl, cons, gcd, qr2, voice, autorestart; the menus' bar, edit, hide, list, skill, control base; the animation tables, campaign, speech sets, mixer...) |
+| fail | 9 | 4 port-only suites whose expectations are the client's (console's window and `dedicated`, quick messages' render, the crash handler); 5 comparisons to read (controls group / medium / server, game save, `net.fw`) |
+| crashed, at a sentinel | 52 | the suite drives client-only code (the interface's HUD, `IsPlayerSpectating`, the movie control) or a static initialiser the server merged (`net.cvar`): suite-specific work or out of scope |
+| crashed, silently or elsewhere | 92 | to read one by one (a fault under an MSVC6 exception frame leaves no report) |
+| build-failed | 25 | the port's server build has a different interface (stand-ins `IGraph` lacks, a server-only call such as `GetSoundModule` / `GetConsole` in `net_session` / `net_commands`) |
+| missing data, timeout | 18 | as in client mode (`cars`, `missions`, `mp_data`); `net.msgs` timed out |
+
+Next: the five comparison fails, then the silent crashes by harness (net, physics, items, human), and suite variants
+where the server inlined or merged what a suite calls.

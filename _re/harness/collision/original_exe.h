@@ -15,6 +15,10 @@ bool RunReservingOriginalBase(int &exitCode);
 // Maps the executable once; false (with a message) when it or a DLL is missing or the base is taken.
 bool LoadOriginalExe();
 bool OriginalExeLoaded();
+// The server review's mode (ds_translate.py) rewrites a client function the dedicated server does not have to an
+// address below this (in the null page: a call faults there, and the fault address names the function in
+// ds_translate's absent.json); RedirectOriginal and RestoreOriginal skip them.
+constexpr uint32_t kAbsentLimit = 0x10000;
 // An address of the original (its own addresses: the image is at its preferred base).
 template <class T> T OriginalAt(uint32_t address) { return reinterpret_cast<T>(static_cast<uintptr_t>(address)); }
 // The original's function at `at` goes to `to` instead (in the loaded copy only): an import's thunk (jmp [slot]) by
