@@ -9197,3 +9197,16 @@ mutants left are classified in each `core/mutations/mutate_*.py`.
 - **Port bugs fixed, the rest:** `RandomFloat` scales by exactly 1 / 32768; the caches report no error when a load is
   cancelled or out of memory; the caches' objects are released when the game ends; `C_SoundTable::Load` answers as the
   original; the sound, module and actor loaders keep the last chunk id at a cut-off header.
+
+## The multiplayer game's set-up (2026-12-08)
+
+`profile/build_mpgame_diff.bat` (suite `mp_game_setup`): `mp_game_setup.cpp` against the original's functions, 1,500 rounds
+on the default seed and 1, 2, 4, 6, 8, 0.92 to 0.94 million checks each: the map list, `MPSetings.sav`, `ServerList.bin`,
+the rotations, the browser's filter and lists, the maps sent to the clients. What it does not give is in its header.
+
+- **Coverage:** 604 of 604 lines, 402 of 413 branch outcomes (the rest null deletes and the like).
+- **Mutants:** 381 of 401 killed (34 more do not compile); those left are classified in `mutate_mp_game_setup.py`.
+- **Port bugs fixed, all in damaged files:** the server list's loaders keep the last chunk id at a cut-off header and stop
+  past a chunk's end; a rotation's deathmatch and teamplay lists take an empty name chunk for the last name again.
+- **Kept from the original's fault:** a server's string of 0x33 bytes or more is skipped properly (the original loses its
+  place in the file).

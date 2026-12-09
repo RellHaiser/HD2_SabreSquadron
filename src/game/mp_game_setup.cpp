@@ -113,6 +113,8 @@ void S_MpRotation::Clear()
 void S_MpRotation::Load(C_chunk &chunk, const C_MpGameSetup &setup)
 {
     Clear();
+    // (The first two lists' buffers stay: a name not read, a header cut off or nothing in its chunk, is the list's last.)
+    char texts[2][MAX_NAME_READ + 1] = {};
     uint16_t id = 0;
     while (!chunk.AtEnd()) {
         chunk.Descend(id);
@@ -129,10 +131,9 @@ void S_MpRotation::Load(C_chunk &chunk, const C_MpGameSetup &setup)
             C_str name;
             if (type < 2) {
                 // (The original reads the bytes left, at most 999, as a string: those of a name chunk.)
-                char text[1000] = {};
                 const int remaining = chunk.RemainingSize();
-                chunk.Read(text, remaining < MAX_NAME_READ + 1 ? remaining : MAX_NAME_READ);
-                name = text;
+                chunk.Read(texts[type], remaining < MAX_NAME_READ + 1 ? remaining : MAX_NAME_READ);
+                name = texts[type];
                 chunk.Ascend();
             } else {
                 name = ReadRemainingString(chunk);
@@ -734,11 +735,11 @@ void DeleteServers(std::vector<S_ServerEntry *> &list)
 }
 
 // A list's chunks (the caller leaves the list): its count (room made), its servers (each reset, then read); 0x294 (and
-// in the Internet's list 0x28F) skipped; any other ends the list.
-void LoadServers(C_chunk &chunk, std::vector<S_ServerEntry *> &list, bool found)
+// in the Internet's list 0x28F) skipped; any other ends the list. (The id is the caller's: a header cut off keeps the
+// last, a server's adds one not read.)
+void LoadServers(C_chunk &chunk, uint16_t &id, std::vector<S_ServerEntry *> &list, bool found)
 {
-    while (chunk.HasMore()) {
-        uint16_t id = 0;
+    while (!chunk.AtEnd()) {
         chunk.Descend(id);
         if (id == CHUNK_SERVER_COUNT) {
             int count = 0;
@@ -788,12 +789,12 @@ void C_MpMenuSettings::LoadServerList()
         chunk.Close();
         return;
     }
-    while (chunk.HasMore()) {
+    while (!chunk.AtEnd()) {
         chunk.Descend(id);
         if (id == CHUNK_FOUND_SERVERS)
-            LoadServers(chunk, m_servers, true);
+            LoadServers(chunk, id, m_servers, true);
         else if (id == CHUNK_FAVORITE_SERVERS)
-            LoadServers(chunk, m_servers2, false);
+            LoadServers(chunk, id, m_servers2, false);
         chunk.Ascend();
     }
     chunk.Ascend();
@@ -840,8 +841,9 @@ bool S_ServerEntry::Save(C_chunk &chunk) const
 
 bool S_ServerEntry::Load(C_chunk &chunk)
 {
-    while (chunk.HasMore()) {
-        uint16_t id = 0;
+    // (A header cut off keeps the last id.)
+    uint16_t id = 0;
+    while (!chunk.AtEnd()) {
         chunk.Descend(id);
         if (id == CHUNK_SERVER_ENTRY) {
             chunk.ReadSizedString(name, SERVER_STRING_SIZE);

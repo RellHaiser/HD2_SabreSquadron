@@ -531,6 +531,8 @@ SUITES = [
       tree_copy="profile/presets_diff.exe"),
     T("mp_settings", "profile/build_mpset_diff.bat", TMP + r"\mpset_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="profile/mpset_diff.exe"),
+    T("mp_game_setup", "profile/build_mpgame_diff.bat", TMP + r"\mpgame_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="profile/mpgame_diff.exe"),
     T("store_list", "profile/build_store_diff.bat", TMP + r"\store_diff.exe", needs=("mingw", "original_exe"),
       tree_copy="profile/store_diff.exe"),
     # (The application core: the start, the main loop, the end, profile/app_diff.cpp.)
