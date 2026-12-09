@@ -115,7 +115,7 @@ bool DeleteDirectoryTree(const char *path)          // 0x006e9170
     if (ChangeDirectory(path) != 0)
         return false;
     _finddata_t found;
-    const intptr_t handle = FileFindFirst("*.*", &found);
+    const intptr_t handle = FileFindFirst("*", &found);
     if (handle == -1) {
         ChangeDirectory(saved);
         return false;

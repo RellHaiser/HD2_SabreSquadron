@@ -30,6 +30,16 @@ I3D_lmap_visual *AsLmap(I3D_frame *frame)
     return static_cast<I3D_lmap_visual *>(frame);
 }
 
+constexpr int NAME_SIZE = 1000;
+
+// The rest of the chunk over `text`'s start (a chunk without any leaves it as it was). The last byte stays 0.
+void ReadName(C_chunk &chunk, char (&text)[NAME_SIZE])
+{
+    const int left = chunk.RemainingSize();
+    if (left > 0)
+        chunk.Read(text, left < NAME_SIZE ? left : NAME_SIZE - 1);
+}
+
 }  // namespace
 
 C_LightMapGroupsModule *GetLightMapGroups()             // 0x0048cb00 (DS 0x004a2660)
@@ -106,8 +116,8 @@ bool C_LightMapGroupsModule::LoadGame(C_chunk &chunk)   // 0x0048c920 (DS 0x004a
 {
     int count = 0;
     chunk.Read(count);
+    int lightmap = 0;                                   // (one not read is the last)
     for (; count != 0; --count) {
-        int lightmap = 0;
         chunk.Read(lightmap);
         char name[0x400];
         // Fix: a longer name is skipped; the original read its rest into one byte on the stack.
@@ -139,24 +149,22 @@ bool C_LightMapGroupsModule::LoadGroups(C_chunk *chunk)   // 0x0048cd70
     DeleteChanges();
     // (The id of a header that failed to read is the last one's.)
     uint16_t id = 0xFFFF;
-    for (;;) {
-        // Until the chunk's end (a position past it goes on; -1 stops, as a failed Tell does).
-        const int left = chunk->RemainingSize();
-        if (left == 0 || left == -1)
-            break;
+    // (The original's buffers too stay between the chunks: a name not read is the last of its kind, one without its
+    // terminator goes on in the last's. The files' carry theirs. Fix: they start empty.)
+    char groupText[NAME_SIZE] = "";
+    char frameText[NAME_SIZE] = "";
+    // (A position past the chunk's end goes on.)
+    while (chunk->HasMore()) {
         chunk->Descend(id);
-        // (The original reads the strings without a terminator; the files' carry theirs.)
         if (id == CHUNK_GROUP) {
-            char text[1000];
-            chunk->ReadString(text, sizeof text);
-            const C_str name(text);
+            ReadName(*chunk, groupText);
+            const C_str name(groupText);
             chunk->Ascend();
             if (!FindGroup(name) && std::strlen(name) != 0)
                 m_groups.push_back(new S_LightmapGroup(name));
         } else if (id == CHUNK_GROUP_FRAME) {
-            char text[1000];
-            chunk->ReadString(text, sizeof text);
-            const C_str name(text);
+            ReadName(*chunk, frameText);
+            const C_str name(frameText);
             chunk->Ascend();
             // Fix: a frame before the first group is dropped; the original read before the vector.
             S_LightmapGroup *group = m_groups.empty() ? nullptr : m_groups.back();

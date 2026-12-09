@@ -10,6 +10,16 @@
 
 namespace {
 
+constexpr int NAME_SIZE = 1000;
+
+// The rest of the chunk over `text`'s start (a chunk without any leaves it as it was). The last byte stays 0.
+void ReadName(C_chunk &chunk, char (&text)[NAME_SIZE])
+{
+    const int left = chunk.RemainingSize();
+    if (left > 0)
+        chunk.Read(text, left < NAME_SIZE ? left : NAME_SIZE - 1);
+}
+
 // The mesh of a mesh visual (LMAP, MRPH, SNGM, SMMR, OBJ_), null for others. (0x004846a0)
 I3D_mesh *VisualMesh(I3D_frame *frame)
 {
@@ -70,27 +80,27 @@ void C_MeshPlayer::Load()
     std::vector<I3D_frame *> frames;
     uint16_t id;
     if (chunk.Open(fileName, false) && chunk.Descend(id)) {
-        for (;;) {
-            const int left = chunk.RemainingSize();
-            if (left == 0 || left == -1)
-                break;
-            chunk.Descend(id);
-            char text[1000];
+        // (The original's buffers too stay between the chunks: a name not read is the last of its kind, one without
+        // its terminator goes on in the last's. Fix: they start empty.)
+        char movieText[NAME_SIZE] = "";
+        char frameText[NAME_SIZE] = "";
+        while (chunk.HasMore()) {
+            chunk.Descend(id);                          // (a header cut off keeps the last id)
             if (id == 0x44C) {
-                // (The original's buffer is not terminated: a name without its 0 ran on.)
-                chunk.ReadString(text, sizeof text);
-                m_movie = text;
+                ReadName(chunk, movieText);
+                m_movie = movieText;
                 chunk.Ascend();
             } else if (id == 0x4B0) {
-                chunk.ReadString(text, sizeof text);
+                ReadName(chunk, frameText);
                 chunk.Ascend();
-                if (I3D_frame *frame = GetGame()->GetScene()->FindFrame(text, FRAME_MASK_ANY))
+                if (I3D_frame *frame = GetGame()->GetScene()->FindFrame(frameText, FRAME_MASK_ANY))
                     frames.push_back(frame);
             } else {
                 chunk.Ascend();
             }
         }
     }
+    chunk.Close();
     const C_str movie = m_movie;
     Play(frames, movie);
 }

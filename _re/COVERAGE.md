@@ -9210,3 +9210,18 @@ the rotations, the browser's filter and lists, the maps sent to the clients. Wha
   past a chunk's end; a rotation's deathmatch and teamplay lists take an empty name chunk for the last name again.
 - **Kept from the original's fault:** a server's string of 0x33 bytes or more is skipped properly (the original loses its
   place in the file).
+
+## The last small files (2026-12-08)
+
+`core/build_small_diff.bat` (suite `human.small_files`): `lightmap_groups.cpp`, `mesh_player.cpp`, `tshift.cpp`, `car_tables.cpp`,
+`perf_timer.cpp`, `config_file.cpp`, `os_files.cpp` and `color.cpp` against the original's functions, 3,000 rounds (each source compiled
+alone, `part_*.cpp`; the system and C library calls faked on both sides; the data files in memory).
+- **Port fixes:** the lightmap groups' and mesh player's loaders go on past their chunk's end as the original's do, and keep a name of
+  each kind between chunks (an empty chunk repeats the last); a saved lightmap not read is the last one; `GetInt`'s word buffer is 20
+  bytes; a settings line keeps a 0 within it; the directory listing's pattern is `*`; the performance clock before `InitPerfTime` gives
+  the original's `INT64_MIN`; the mesh player closes its file before playing.
+- **Updated:** `vehicle_setup/world_modules_test.inc`: two lightmap expectations that followed the port's old behaviour.
+- **Coverage:** lines all 561 of the eight files; branches 402 of 415 (the rest: frees of nothing, `Save`'s failed open).
+- **Mutants:** 424 of 457 killed (55 more do not compile); those left are classified in `core/mutations/mutate_*.py`.
+- **Not given:** names with a `%`, or of 999 characters or more not ended; a first name of its kind not read; files their loops never
+  end in; cut tyre files; more than 256 materials; settings lines of 1,024 characters or more; `GetInt` words of 20 or more.

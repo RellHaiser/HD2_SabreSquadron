@@ -7,6 +7,7 @@ struct S_OpenFile {
 };
 std::map<int, S_OpenFile> g_openFiles;
 int g_nextFile = 1;
+int g_readCut = 0, g_writesLeft = -1;   // bytes each read gives too few, writes until one fails (-1: none does; -2: no file opened for them)
 int __stdcall FileOpen(const char *name, bool archivesFirst)
 {
     const int h = g_files.count(name) ? g_nextFile++ : -1;
@@ -17,6 +18,10 @@ int __stdcall FileOpen(const char *name, bool archivesFirst)
 }
 int __stdcall FileOpenWrite(const char *name, int flags)
 {
+    if (g_writesLeft == -2) {
+        Log("dtaOpenWrite %s %x -> -1", name, flags);
+        return -1;
+    }
     g_files[name].clear();
     g_openFiles[g_nextFile] = S_OpenFile{name, 0};
     Log("dtaOpenWrite %s %x -> %d", name, flags, g_nextFile);
@@ -36,7 +41,7 @@ int __stdcall FileRead(int handle, void *data, int size)
         return -1;
     S_OpenFile &o = g_openFiles[handle];
     const std::string &f = g_files[o.name];
-    const int got = o.at < 0 || o.at >= int(f.size()) ? 0 : std::max(0, std::min(int(f.size()) - o.at, size));
+    const int got = o.at < 0 || o.at >= int(f.size()) ? 0 : std::max(0, std::min(int(f.size()) - o.at, size - g_readCut));
     if (got)
         std::memcpy(data, f.data() + o.at, size_t(got));
     o.at += got;
@@ -44,6 +49,10 @@ int __stdcall FileRead(int handle, void *data, int size)
 }
 int __stdcall FileWrite(int handle, const void *data, int size)
 {
+    if (g_writesLeft == 0)
+        return 0;
+    if (g_writesLeft > 0)
+        --g_writesLeft;
     S_OpenFile &o = g_openFiles[handle];
     std::string &f = g_files[o.name];
     if (o.at + size > int(f.size()))

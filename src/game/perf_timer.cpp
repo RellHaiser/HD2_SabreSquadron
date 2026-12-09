@@ -6,7 +6,7 @@
 
 namespace {
 LARGE_INTEGER g_perfBase;                               // 0x00983108
-LARGE_INTEGER g_perfFrequency = {{1, 0}};               // 0x00983110
+LARGE_INTEGER g_perfFrequency;                          // 0x00983110
 }  // namespace
 
 void InitPerfTime()                                     // 0x00748da0
@@ -19,6 +19,8 @@ int64_t GetPerfTimeMs()                                 // 0x00748dc0
 {
     LARGE_INTEGER counter;
     QueryPerformanceCounter(&counter);
+    if (g_perfFrequency.QuadPart == 0)                  // before InitPerfTime (__ftol of the division by 0; its low word 0)
+        return INT64_MIN;
     // The quotient in the game's float precision (the x87 in D3D's 24-bit mode), times 1000,
     // truncated.
     const float seconds = static_cast<float>(static_cast<double>(counter.QuadPart - g_perfBase.QuadPart) /
