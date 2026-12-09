@@ -1,4 +1,5 @@
-// The last small files against the original's: game/lightmap_groups.cpp (0x0048c790 .. 0x0048d4e0), mesh_player.cpp
+// The last small files against the original's: game/copy_protection.cpp's frame data (0x006e9ea0 .. 0x006e9f40; its
+// InitProtectionTables a pass-through, the original's seed unknown), game/lightmap_groups.cpp (0x0048c790 .. 0x0048d4e0), mesh_player.cpp
 // (0x00484100 .. 0x00484ae0), tshift.cpp (0x0048e190 .. 0x0048e780), car_tables.cpp (0x004d57a0, 0x004d6900, 0x004ec980 ..
 // 0x004ecde0), perf_timer.cpp (0x0073ee20 .. 0x0073ee90, 0x00748da0, 0x00748dc0), common/config_file.cpp (0x006e92a0 ..
 // 0x006e9e40), os_files.cpp (0x006e9170, 0x006edc30 .. 0x006edd30), color.cpp (0x006e9fe0, 0x006ea100). MinGW;
@@ -33,6 +34,7 @@
 #include <map>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 #define protected public
@@ -42,6 +44,7 @@
 #include "common/config_file.h"
 #include "common/os_files.h"
 #include "game/car_tables.h"
+#include "game/copy_protection.h"
 #include "game/game.h"
 #include "game/lightmap_groups.h"
 #include "game/mesh_player.h"
@@ -144,6 +147,7 @@ int main()
         Colors();
         Tyres();
         Surfaces();
+        FrameData();
     }
     std::printf("small_diff: %d checks, %d failures\n", checks, failures);
     std::fflush(stdout);

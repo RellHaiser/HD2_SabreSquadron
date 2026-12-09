@@ -9225,3 +9225,22 @@ alone, `part_*.cpp`; the system and C library calls faked on both sides; the dat
 - **Mutants:** 424 of 457 killed (55 more do not compile); those left are classified in `core/mutations/mutate_*.py`.
 - **Not given:** names with a `%`, or of 999 characters or more not ended; a first name of its kind not read; files their loops never
   end in; cut tyre files; more than 256 materials; settings lines of 1,024 characters or more; `GetInt` words of 20 or more.
+
+## The dedicated server's autorestart and the copy protection's frame data (2026-12-09)
+
+`net/build_autorestart_diff.bat` (suite `net.autorestart`): `net_autorestart.cpp` against the dedicated server's own functions
+(`HD2_ORIGINAL_EXE` set to `HD2DS_SabreSquadron.exe`, which maps at 0x400000 like the game's), 3,000 rounds on the default seed and
+1 to 8, about 6,000 checks each: the watchdog loop, `StartServerProcess`, `WatchSession` and `UnwatchSession`. The 20 Windows calls are
+faked on both sides with the same answers; the pipe thread runs inside the faked `Sleep` and leaves through `ConnectNamedPipe` when its
+batch of messages ends.
+- **Coverage:** 83 of 83 lines, 38 of 38 branch outcomes.
+- **Mutants:** 78 of 87 killed (21 more do not compile); those left are classified in `net/mutations/mutate_autorestart.py`.
+- **No port bugs found.**
+- **Not given:** more than 64 sessions; real processes and pipes; the thread's timing against the watchdog.
+
+`core/build_small_diff.bat` (suite `human.small_files`) now also tests `copy_protection.cpp`'s frame data (0x006e9ea0 to 0x006e9f40:
+set, free, free all over a fake scene's frames).
+- **Coverage:** 16 of 19 lines, 10 of 10 branch outcomes; the lines left are `InitProtectionTables`, a pass-through to `srand`
+  seeded from the clock, not comparable.
+- **Mutants:** 6 of 8 killed (1 more does not compile): the `srand` pass-through, and a dropped `delete` (a leak).
+- **No port bugs found.**

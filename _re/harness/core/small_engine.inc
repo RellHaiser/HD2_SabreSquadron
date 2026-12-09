@@ -630,4 +630,68 @@ void TShift()
 }
 }  // namespace H
 
+namespace H {
+// game/copy_protection.cpp's frames' game data: set, freed, freed over a scene (its EnumFrames: any other slot logs).
+void *g_dataSceneVt[40];
+S_Fake g_dataScene{g_dataSceneVt};
+template <int SLOT> void __stdcall DS_Slot(void *) { Log("scene slot %x", SLOT * 4); }
+template <int... S> void FillDataScene(std::integer_sequence<int, S...>)
+{
+    ((g_dataSceneVt[S] = reinterpret_cast<void *>(DS_Slot<S>)), ...);
+}
+int g_enumStop;
+void __stdcall DS_EnumFrames(void *, uint32_t(__stdcall *callback)(I3D_frame *, void *), void *context, uint32_t mask, uint32_t flags)
+{
+    Log("scene EnumFrames %p %x %x", context, mask, flags);
+    for (int i = 0; i < 8; ++i)
+        Log(" %d -> %u", i, callback(FrameAt(i), context));
+}
+void LogFrameData(const void *before[8])
+{
+    for (int i = 0; i < 8; ++i) {
+        const S_FrameData *const d = At<const S_FrameData *>(FrameAt(i), 0xEC);
+        Log("frame %d: %s%s", i, d ? Hex(Bytes(*d)).c_str() : "none", d && d == before[i] ? " (the same block)" : "");
+    }
+}
+void FrameData()
+{
+    static_assert(offsetof(I3D_frame, m_data) == 0xEC && sizeof(S_FrameData) == 0x20, "the frame's data");
+    if (g_dataSceneVt[0] == nullptr) {
+        FillDataScene(std::make_integer_sequence<int, 40>());
+        g_dataSceneVt[0x44 / 4] = reinterpret_cast<void *>(DS_EnumFrames);
+    }
+    const int ops = I(1, 10);
+    int op[10], frame[10];
+    S_FrameData data[10];
+    for (int k = 0; k < 10; ++k) {
+        op[k] = I(0, 9);
+        frame[k] = I(0, 7);
+        for (uint32_t o = 0; o < 0x20; o += 4)
+            Put(&data[k], o, U32());
+    }
+    RunSides("FrameData", [] {
+        for (int i = 0; i < 8; ++i)
+            Put(FrameAt(i), 0xEC, static_cast<void *>(nullptr));
+    }, [&] {
+        const void *before[8];
+        for (int k = 0; k < ops; ++k) {
+            for (int i = 0; i < 8; ++i)
+                before[i] = At<const void *>(FrameAt(i), 0xEC);
+            I3D_frame *const f = FrameAt(frame[k]);
+            I3D_scene *const scene = op[k] == 9 ? nullptr : reinterpret_cast<I3D_scene *>(&g_dataScene);
+            Log("op %d %d", op[k], frame[k]);
+            if (op[k] < 5)
+                g_side ? SetFrameData(f, data[k]) : Fast<void>(0x006e9ea0, f, &data[k]);
+            else if (op[k] < 7)
+                g_side ? FreeFrameData(f) : Fast<void>(0x006e9ef0, f);
+            else
+                g_side ? FreeAllFrameData(scene) : Fast<void>(0x006e9f20, scene);
+            LogFrameData(before);
+        }
+        for (int i = 0; i < 8; ++i)
+            g_side ? FreeFrameData(FrameAt(i)) : Fast<void>(0x006e9ef0, FrameAt(i));
+    });
+}
+}  // namespace H
+
 C_game *GetGame() { return reinterpret_cast<C_game *>(H::O_GetGame()); }
