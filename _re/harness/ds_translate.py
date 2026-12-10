@@ -35,17 +35,20 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(ROOT, "_re", "tools"))
 import ds_compare  # noqa: E402
+import ds_vtslots  # noqa: E402  (here: the harness folder is the script's own)
 
 DS_EXE = r"H:\Other HD2 Files\HD2DS_SabreSquadron.exe"
 CL_EXE = r"H:\Other HD2 Files\HD2_SabreSquadron_unpacked.exe"
-LITERAL = re.compile(r"\b0x00([4-9a-bA-B][0-9a-fA-F]{5})\b")
+LITERAL = re.compile(r"\b0x00([4-9a-bA-B][0-9a-fA-F]{5})(?=[uUlL]*\b)")    # (0x00773ef0u too)
 HEX = re.compile(r"0x([0-9a-fA-F]+)")
+DATA_SECTIONS = (".rdata", ".data", ".tls", ".bss")
 
 
 class AddressMap:
     def __init__(self, work):
         j = json.load(open(os.path.join(work, "ds_pairs.json")))
         self.pairs = {int(c, 16): (int(r["server"], 16), r) for c, r in j["pairs"].items()}
+        self.dropped = self.drop_wrong_pairs()
         self.data = {int(c, 16): int(s, 16) for c, s in j["data_map"].items()}
         self.data_keys = sorted(self.data)
         self.cl = ds_compare.Image(CL_EXE, work, "cl")
@@ -58,6 +61,118 @@ class AddressMap:
         self.dsize = {int(k, 16): v for k, v in sizes.items()}
         self.names = {int(k, 16): v.get("name", "") for k, v in index.items()}
         self.absent = {}        # client function / import -> its sentinel (original_exe.h's kAbsentLimit)
+
+    def drop_wrong_pairs(self):
+        """ds_compare.py's learned pairs that cannot be right: another client function owns the same server function
+        with the verdict "same" and this one, of another size, does not (ShowSquadMember, 186 bytes, on the server's
+        GetGame, 6 bytes: a redirect of it replaced GetGame), or the two share no code and their sizes differ more
+        than twice. (The linker's folded copies, several client functions of one size on one server function, stay.)"""
+        owners = collections.defaultdict(list)
+        for c, (s, r) in self.pairs.items():
+            owners[s].append(c)
+        dropped, verdicts = {}, {c: r.get("verdict") for c, (s, r) in self.pairs.items()}
+        for c, (s, r) in list(self.pairs.items()):
+            if r.get("source") != "learned" or r.get("verdict") == "same":
+                continue
+            size = r.get("size") or [0, 0]
+            shared = size[0] != size[1] and any(verdicts[o] == "same" for o in owners[s] if o != c)
+            unlike = r.get("hunks", {}).get("ratio") == 0.0 and min(size) and max(size) > 2 * min(size)
+            if shared or unlike:
+                dropped[c] = self.pairs.pop(c)
+        return dropped
+
+    def through_ilt(self, d):
+        """A server incremental-link thunk (JMP rel32 below 0x41a010) -> the function it jumps to."""
+        ins = self.ds.ins.get(d)
+        if d < 0x41a010 and ins and ins[0] == "jmp" and "[" not in ins[1]:
+            h = HEX.findall(ins[1])
+            if len(h) == 1:
+                return int(h[0], 16)
+        return d
+
+    def known(self, c):
+        """A client address's server address by the pair map, the voted data or (a function the static initialisers
+        jump to: StaticInit_CheckpointDirections, jmp InitCheckpointDirections) by_shape; else None."""
+        if c in self.pairs:
+            return self.pairs[c][0]
+        if c in self.data:
+            return self.data[c]
+        if c in self.csize:
+            return self.by_shape(c)
+        return None
+
+    def by_shape(self, a):
+        if not hasattr(self, "_shapes"):
+            self._shapes = {}
+        if a not in self._shapes:
+            self._shapes[a] = None          # (a guard while it is being found)
+            self._shapes[a] = self.shape_of(a)
+        return self._shapes[a]
+
+    def shape_of(self, a):
+        """An unpaired client function (a static initialiser such as InitHumanJointNames, 0x007830e0): the one place
+        in the server's code with the same instructions (mnemonics, at least 8), wherever its function was never
+        made (the server's 0x7f12e0 is reached only through a jump)."""
+        if not hasattr(self, "_ds_text"):
+            addrs = sorted(self.ds.ins)
+            self._ds_addrs = addrs
+            parts, self._ds_line_at = [], {}
+            pos = 1
+            for x in addrs:
+                self._ds_line_at[pos] = x
+                mn = self.ds.ins[x][0]
+                parts.append(mn)
+                pos += len(mn) + 1
+            self._ds_text = "\n" + "\n".join(parts) + "\n"
+        body = self.cl.body(a, self.csize[a])
+        if not body:
+            return None
+        # A short body (a static initialiser: mov ecx, G / jmp the constructor, 0x006d5030) only counts when every
+        # function it names can be checked. Several places with the same mnemonics (InitCheckpointDirections and
+        # InitSquadCompass, one shape): the operands pick the one place, if any operand can be checked.
+        short = len(body) < 8
+        if short:
+            for x in body:
+                for h in HEX.findall(self.cl.ins[x][1]):
+                    c = int(h, 16)
+                    if self.cl.section(c) == ".text" and self.known(c) is None:
+                        return None
+        pattern = "\n" + "\n".join(self.cl.ins[x][0] for x in body) + "\n"
+        found, first = [], self._ds_text.find(pattern)
+        while first >= 0 and len(found) < 10 ** 6:
+            found.append(first)
+            first = self._ds_text.find(pattern, first + 1)
+        hits = []
+        for first in found:
+            s = self._ds_line_at.get(first + 1)
+            if s is None or s % 16:         # (a function's start: MSVC aligns them; else a piece of another)
+                continue
+            # The operands that can be checked agree: functions name their server functions, data its server address
+            # (voted, or near a voted one); the rest of a short body's numbers are equal, or both data.
+            i = bisect.bisect_left(self._ds_addrs, s)
+            ok, checked = True, 0
+            for x, y in zip(body, self._ds_addrs[i:i + len(body)]):
+                cn = [int(h, 16) for h in HEX.findall(self.cl.ins[x][1])]
+                sn = [int(h, 16) for h in HEX.findall(self.ds.ins[y][1])]
+                if len(cn) != len(sn):
+                    ok = False
+                    break
+                for c, d in zip(cn, sn):
+                    want = self.known(c) if short else self.pairs[c][0] if c in self.pairs else self.data.get(c)
+                    if want is None and self.cl.section(c) in DATA_SECTIONS:
+                        want = self.data_near(c)
+                    if want is not None:
+                        checked += 1
+                        if want != d and want != self.through_ilt(d):
+                            ok = False
+                    elif short and c != d and not (self.cl.section(c) in DATA_SECTIONS and
+                                                   self.ds.section(d) in DATA_SECTIONS):
+                        ok = False
+                if not ok:
+                    break
+            if ok and (checked or len(found) == 1):
+                hits.append(s)
+        return hits[0] if len(hits) == 1 else None
 
     def sentinel(self, a):
         if a not in self.absent:
@@ -160,6 +275,9 @@ class AddressMap:
         sec = self.cl.section(a)
         if sec == ".text":
             if a in self.csize:     # a client function with no server counterpart
+                s = self.by_shape(a)
+                if s is not None:
+                    return s, "function by shape", None
                 return self.sentinel(a), "absent function", None
             r = self.code_inside(a)
             if r:
@@ -202,8 +320,9 @@ def suite_files(bat, bat_text):
     return named
 
 
-def translate_tree(tree, amap):
-    """Rewrites every harness file of the copy; per file: {"kinds", "unmapped", "used"}."""
+def translate_tree(tree, amap, smap, slot_counts):
+    """Rewrites every harness file of the copy; per file: {"kinds", "unmapped", "used"}. smap: ds_vtslots.slot_map,
+    for the fake engine vtables' slots."""
     info = {}
     for path in harness_files(tree):
         text = open(path, newline="", errors="replace").read()
@@ -228,6 +347,8 @@ def translate_tree(tree, amap):
         new = LITERAL.sub(sub, text)
         # The server imports LS3DRF.dll (the same exports by name, fewer) where the client imports LS3DF.dll.
         new = new.replace('"LS3DF.dll"', '"LS3DRF.dll"')
+        # LS3DRF.dll's interfaces lack the render slots: the fake engine vtables' later slots move down.
+        new = ds_vtslots.rewrite(new, smap, slot_counts)
         if new != text:
             open(path, "w", newline="").write(new)
         info[path] = rec
@@ -286,7 +407,9 @@ def main():
     shutil.copytree(os.path.join(ROOT, "_re", "harness"), os.path.join(tree, "_re", "harness"),
                     ignore=shutil.ignore_patterns("*.exe", "*.o", "log.txt", "__pycache__"))
     amap = AddressMap(args.pairs)
-    info = translate_tree(tree, amap)
+    slot_counts = collections.Counter()
+    info = translate_tree(tree, amap, ds_vtslots.slot_map(os.path.join(ROOT, "src")), slot_counts)
+    print("fake engine vtable slots:", ", ".join("%s %s %d" % (c, k, n) for (c, k), n in sorted(slot_counts.items())))
     hdir = os.path.join(tree, "_re", "harness")
     bats = [args.bat] if not args.all else sorted(
         os.path.relpath(os.path.join(r, f), hdir).replace(os.sep, "/")

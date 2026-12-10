@@ -91,12 +91,78 @@ bool RunReservingOriginalBase(int &exitCode)
     return false;
 }
 
+namespace {
+// HD2_FIRST_CHANCE=1: every suite's faults as they happen (an original's MSVC6 exception frame otherwise hides one:
+// the suite ends with no crash report). The first 16, to stderr: code, EIP, the address read, the stack's top words.
+// HD2_TRACE_AT=<hex address in the original>: from there on, single steps; a fault prints the last 64 (EIP, ESP).
+uint32_t g_traceAt;
+uint8_t g_traceByte;
+struct S_Step {
+    uint32_t eip, esp;
+};
+S_Step g_steps[64];
+unsigned g_stepCount;
+LONG CALLBACK FirstChanceFault(EXCEPTION_POINTERS *e)
+{
+    static int shown;
+    const DWORD code = e->ExceptionRecord->ExceptionCode;
+    CONTEXT *ctx = e->ContextRecord;
+    if (g_traceAt && code == EXCEPTION_BREAKPOINT && ctx->Eip == g_traceAt) {
+        *reinterpret_cast<uint8_t *>(g_traceAt) = g_traceByte;
+        FlushInstructionCache(GetCurrentProcess(), reinterpret_cast<void *>(g_traceAt), 1);
+        ctx->EFlags |= 0x100;
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+    if (g_traceAt && code == EXCEPTION_SINGLE_STEP) {
+        g_steps[g_stepCount++ % 64] = {static_cast<uint32_t>(ctx->Eip), static_cast<uint32_t>(ctx->Esp)};
+        ctx->EFlags |= 0x100;
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+    if (g_traceAt && g_stepCount && code == EXCEPTION_ACCESS_VIOLATION) {
+        std::fprintf(stderr, "trace (%u steps), last:", g_stepCount);
+        for (unsigned i = g_stepCount > 64 ? g_stepCount - 64 : 0; i < g_stepCount; ++i)
+            std::fprintf(stderr, " %08x/%08x", g_steps[i % 64].eip, g_steps[i % 64].esp);
+        std::fprintf(stderr, "\n");
+    }
+    if (code != 0x406D1388u && code != DBG_PRINTEXCEPTION_C && shown < 16) {   // (not thread names, OutputDebugString)
+        ++shown;
+        const CONTEXT *c = e->ContextRecord;
+        const ULONG_PTR at = e->ExceptionRecord->NumberParameters > 1 ? e->ExceptionRecord->ExceptionInformation[1] : 0;
+        std::fprintf(stderr, "first chance %08lx at %08lx (address %08lx); eax %08lx ebx %08lx ecx %08lx edx %08lx "
+                     "esi %08lx edi %08lx ebp %08lx esp %08lx; stack:", static_cast<unsigned long>(code),
+                     static_cast<unsigned long>(c->Eip), static_cast<unsigned long>(at), c->Eax, c->Ebx, c->Ecx,
+                     c->Edx, c->Esi, c->Edi, c->Ebp, c->Esp);
+        const uint32_t *sp = reinterpret_cast<const uint32_t *>(c->Esp);
+        for (int i = 0; i < 12 && !IsBadReadPtr(sp + i, 4); ++i)
+            std::fprintf(stderr, " %08x", sp[i]);
+        // (Deeper: the words that look like return addresses, the original's code or this program's; this program's
+        // shown as at its link base, 0x20000000, for addr2line: the relaunched copy is relocated.)
+        const uint32_t self = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(GetModuleHandleA(nullptr)));
+        std::fprintf(stderr, "; code words:");
+        int found = 0;
+        for (int i = 0; i < 4096 && found < 24 && !IsBadReadPtr(sp + i, 4); ++i)
+            if (sp[i] >= 0x401000u && sp[i] < 0x880000u && sp[i] % 16) {
+                std::fprintf(stderr, " %08x", sp[i]);
+                ++found;
+            } else if (sp[i] >= self + 0x1000u && sp[i] < self + 0x400000u) {
+                std::fprintf(stderr, " P%08x", sp[i] - self + 0x20000000u);
+                ++found;
+            }
+        std::fprintf(stderr, "\n");
+        std::fflush(stderr);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+}  // namespace
+
 bool LoadOriginalExe()
 {
     static bool tried;
     if (tried)
         return g_loaded;
     tried = true;
+    if (std::getenv("HD2_FIRST_CHANCE"))
+        AddVectoredExceptionHandler(1, FirstChanceFault);
     const std::string exe = ExePath();
     const std::string game = Env("HD2_GAME_DIR", "H:\\HD2_Unmodified");
     // The file's sections copied to their places at its base by hand (the loader maps files of its own while
@@ -190,6 +256,13 @@ bool LoadOriginalExe()
         else
             std::printf("  (the server pin at %08x: other bytes there, not applied)\n", pin.at);
 #endif
+    if (const char *t = std::getenv("HD2_TRACE_AT")) {
+        g_traceAt = static_cast<uint32_t>(std::strtoul(t, nullptr, 16));
+        g_traceByte = base[g_traceAt - 0x400000u];
+        base[g_traceAt - 0x400000u] = 0xCC;
+        if (!std::getenv("HD2_FIRST_CHANCE"))
+            AddVectoredExceptionHandler(1, FirstChanceFault);
+    }
     g_loaded = true;
     return true;
 }

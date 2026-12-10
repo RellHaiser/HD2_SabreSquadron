@@ -104,3 +104,60 @@ Server mode, 246 suites:
 
 Next: the crashes (the 92 silent ones by harness, then the 52 sentinel ones: suite variants or out of scope), the
 build failures, then the four port-only suites.
+
+## Part 4a: the crashes the translator caused (2026-12-10)
+
+Most of part 3's 144 crashes were the translator's, not the port's: the original was called at client offsets or
+client addresses. Fixed in `ds_translate.py` and the new `ds_vtslots.py`; the port was not changed.
+
+- **Fake engine vtables at client offsets.** LS3DRF.dll lacks the render slots, so the server's original and the
+  port's server build call the harness's fake engine objects at the server's slots (`I3D_driver::FindFrame` 0x88 ->
+  0x58: `C_CollisionWorld::Load` called a null slot). `ds_vtslots.py` preprocesses `src/ls3d/i3d.h` and `igraph.h`
+  both ways and maps each class's client slot to its server slot (or none). The translator moves `NAME[0xNN / 4]`
+  for fake vtables named after a moving class (driver, scene, IGraph, the particle / lmap / projector / billboard /
+  object visuals; a dropped slot goes to a dummy), and the script tests' generated `ENGINE_SLOTS` rows (a dropped
+  slot's row is commented out): the cmd_diff family's "a call through an unknown slot".
+- **Wrong Phase 0 pairs.** `ds_compare.py` learned 18 pairs that cannot be right: another client function owns the
+  same server function with the verdict "same" and this one, of another size, does not, or the two share no code
+  and differ more than twice in size. `ShowSquadMember` (186 bytes) sat on the server's `GetGame` (6 bytes): its
+  redirect replaced `GetGame`, and the logger's `RET 4` broke the stack of every caller (`C_AIDriver`'s
+  constructor). The translator drops them (`drop_wrong_pairs`); DS_INVENTORY's groups still list them.
+- **Functions with no pair, by shape.** A client function with no pair (a static initialiser, an inline-only
+  helper) is looked for in the server's whole instruction stream: the same mnemonics at a 16-aligned start, with
+  the operands that can be checked agreeing (functions by their pairs, through the server's ILT thunks; data voted
+  or near a voted address). A short body (`mov ecx, G / jmp ctor`) counts only when every function it names
+  resolves (recursively: `StaticInit_CheckpointDirections` jumps to `InitCheckpointDirections`); several places of
+  one shape (`InitCheckpointDirections` and `InitSquadCompass`) are told apart by their operands. 111 of the 847
+  absent functions the suites name are found (`InitHumanJointNames`, the model / sound / shadow caches, the
+  creators' static initialisers, `StartMission`). Matching by call sites was tried and dropped: where the server
+  left a call out, the alignment named a neighbouring call (`ShowSquadMember` again on `GetGame`).
+- **Suffixed literals.** `0x00773ef0u` was not translated (`\b` after the digits); the mixer's restores and seven
+  other human suites stopped on "was not redirected".
+- **Diagnosis.** `original_exe.cpp` prints first-chance faults (`HD2_FIRST_CHANCE=1`: registers, stack, the code
+  words on the stack with the harness's rebased to its link address) and traces single steps from a breakpoint
+  (`HD2_TRACE_AT=<hex>`: the last 64 steps before an access violation). Off unless set.
+
+Server mode, 246 suites:
+
+| Result | Part 3 | Part 4a |
+| --- | ---: | ---: |
+| pass | 56 | 89 |
+| fail | 4 | 25 |
+| crashed | 144 | 90 |
+| build-failed | 25 | 25 |
+| missing data, timeout | 17 | 17 |
+
+No suite got worse: 27 crashed suites pass, 9 fail, one fail passes. Client mode: all 245 pass (`mp_setup`
+lacks its data).
+
+A port finding the new fails show: the server's `C_HumanWeaponPose` is a 0x24-byte stub (its constructor, DS
+0x00805cc0, clears 0x00 .. 0x20; the destructor is empty). The server keeps the weapon at +0x08 (client +0x62E0),
+the hand at +0x0C (+0x62D8) and the stance at +0x10 (+0x62D0), and its `ChangeStance` / `UpdateInteraction` set no
+prone fit. The port's server build keeps the client's class, so the human suites differ at `weaponPose+16`.
+
+The 90 crashes left: 41 call a client function the server lacks (the HUD's `Init`s and the inventory screens, the
+pose / ragdoll / IK solvers, menus, `C_SightModule`, volumetrics, particles: client-only suites or cases), 12 read
+an absent global, the other 37 are silent or fault in the server's own code (`human.squad` / `commander` at DS
+0x00595101, the checkpoint pair at DS 0x0055dac8, the net browser family).
+
+Next (part 4b): the server weapon pose, then the remaining crashes by cluster, marking the client-only suites.
