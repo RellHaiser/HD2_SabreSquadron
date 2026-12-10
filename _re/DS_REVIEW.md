@@ -161,3 +161,49 @@ an absent global, the other 37 are silent or fault in the server's own code (`hu
 0x00595101, the checkpoint pair at DS 0x0055dac8, the net browser family).
 
 Next (part 4b): the server weapon pose, then the remaining crashes by cluster, marking the client-only suites.
+
+## Part 4b: the server's weapon pose and the client-only suites (2026-12-10)
+
+- **Server stand-ins in the suites.** The server build (`hd2ds_sabresquadron/build.py`) replaces the client-only
+  game files with `hd2ds_sabresquadron/src/*_ds.cpp`, which follow the server's own code (the 0x24-byte weapon
+  pose: DS 0x00805cc0 constructor, `SetModel`, `RaiseWeapon`, `LowerWeapon`, `SetMode`, `SetSupportHand`). The
+  harness's server mode still compiled the client's files. `ds_translate.py` now swaps each client-only file in
+  a suite's g++ lines for its stand-in, or drops it where the server build has none (`human_pose_ragdoll.cpp`,
+  `human_pose_hold.cpp`). Part 4a's note that "the port's server build keeps the client's class" was wrong: only
+  the harness did.
+- **The pose in the server's layout.** The human harness shared one pose object between the two sides. Under
+  `HD2_DEDICATED` the original now gets its own copy in the server's layout (flags +0x00, movement +0x04, weapon
+  +0x08, hand +0x0C, stance +0x10, raised +0x14, blend +0x18), filled from the port's before each call and
+  compared field by field after it. The harness's `SetStanceChange` / `SetSeatStance` fakes set the stance only
+  in server mode, as the server's inline versions do. `human`: 633 failures before, none now.
+- **Out of scope.** 17 suites test only code the server does not have: the ragdoll, IK, weapon / body / dead
+  pose solvers and the pose's saves (`human.base`, `.ik`, `.weapon`, `.body`, `.dead`, `.core`, `.save`), the
+  stains (`stains`, `human.stains`), `car_effects` and the HUD (`human.interface_overlays`, `_signals`, `_ui`,
+  `_compass`, `_command`, `_commandb`, `_commandc`). `ds_translate.py --all` leaves them out and lists them with
+  the reason (`OUT_OF_SCOPE`). `human_pose_ik.cpp` is still in the server build although the server has none of
+  its functions.
+- **A timing flake.** `net.replication`'s loopback test read the sender's counter before the sender thread had
+  counted the message (once in a loaded run); it now waits 20 ms first.
+
+Server mode, 246 suites:
+
+| Result | Part 4a | Part 4b |
+| --- | ---: | ---: |
+| pass | 89 | 90 |
+| fail | 25 | 24 |
+| crashed | 90 | 79 |
+| build-failed | 25 | 19 |
+| missing data, timeout | 17 | 17 |
+| out of scope | - | 17 |
+
+No suite got worse. Client mode: all 245 pass (`mp_setup` lacks its data).
+
+Left for later parts:
+
+- 19 build failures, all harness gaps in server code: the net suites (`session`, `messages`, `commands`,
+  `cmds`, `sess`) and `app_diff` miss `GetSoundModule` / `GetConsole` / `g_netMaxFreq` in the server build; the
+  menus and `human.controls_hotkey` define fake `C_Cursor` methods the server header already has inline (no
+  cursor on the server); `geffects` tests the client's module, not the server's shell.
+- 24 fails, 79 crashes, by cluster: `human.squad` / `commander` (DS 0x00595101), the checkpoint pair (DS
+  0x0055dac8), the net family (`ng`, `search`, `gsutil`, `browser`, `misc`, `cvar`, `game`), the `controls_*`
+  jumps, `human.morph` / `work` (DS 0x007ee800), menus, profiles, and sentinel calls into absent functions.

@@ -487,8 +487,28 @@ template <class P, class O> int DiffCall(const char *what, P port, O original)
     };
     if (why.empty())
         why = sharedDiffers(after.equipment, g_h.equipment, "equipment");
+#ifdef HD2_DEDICATED
+    // (The server's pose: the original's own copy, o_pose; the port's fields in its layout.)
+    if (why.empty()) {
+        uint8_t mine[sizeof o_pose] = {};
+        for (const S_ServerPoseField &f : kServerPoseFields)
+            std::memcpy(mine + f.server, after.pose.data() + f.port, f.size);
+        Remap(mine, sizeof mine, PointerMap());
+        for (const S_ServerPoseField &f : kServerPoseFields)
+            if (std::memcmp(mine + f.server, o_pose + f.server, f.size) != 0) {
+                uint32_t x = 0, y = 0;
+                std::memcpy(&x, mine + f.server, f.size);
+                std::memcpy(&y, o_pose + f.server, f.size);
+                char values[64];
+                std::snprintf(values, sizeof values, " (port %08x original %08x)", x, y);
+                why = std::string("weaponPose ") + f.name + values;
+                break;
+            }
+    }
+#else
     if (why.empty())
         why = sharedDiffers(after.pose, g_h.pose, "weaponPose");
+#endif
     if (why.empty()) {
         // The volumes: their places and sizes (where each side files them is its world's business).
         for (int i = 0; i < 6 && why.empty(); ++i) {

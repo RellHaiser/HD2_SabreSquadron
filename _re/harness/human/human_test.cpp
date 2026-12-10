@@ -310,6 +310,9 @@ void C_HumanVisual::SetNetworkPosition(const S_vector4 &pos) { LogV(this, "SetNe
 void C_HumanWeaponPose::SetStanceChange(int stance)
 {
     m_stance = stance;
+#ifdef HD2_DEDICATED
+    return;   // (the server's, hd2ds_sabresquadron/src/human_weapon_pose_ds.cpp: the stance only)
+#endif
     if (stance == POSE_STANCE_PRONE) {
         m_proneFit = true;
         m_proneSettle = 500;
@@ -469,6 +472,26 @@ alignas(16) uint8_t o_human[0x1000];
 alignas(16) uint8_t o_movement[0xE00];
 alignas(16) uint8_t o_work[0x100];
 void *o_humanVt[96];
+#ifdef HD2_DEDICATED
+// The server's weapon pose is its own 0x24-byte class (its constructor DS 0x00805cc0; hd2ds_sabresquadron/src's
+// stand-ins keep the same fields in the client's layout): the original gets this copy, not the shared one.
+alignas(16) uint8_t o_pose[0x40];
+struct S_ServerPoseField {
+    size_t port, server, size;
+    char kind;
+    const char *name;
+};
+const S_ServerPoseField kServerPoseFields[] = {
+    {offsetof(C_HumanWeaponPose, m_flags), 0x00, 4, 'i', "m_flags"},
+    {offsetof(C_HumanWeaponPose, m_movement), 0x04, 4, 'p', "m_movement"},
+    {offsetof(C_HumanWeaponPose, m_weapon), 0x08, 4, 'p', "m_weapon"},
+    {offsetof(C_HumanWeaponPose, m_hand), 0x0C, 4, 'i', "m_hand"},
+    {offsetof(C_HumanWeaponPose, m_stance), 0x10, 4, 'i', "m_stance"},
+    {offsetof(C_HumanWeaponPose, m_raised), 0x14, 1, 'i', "m_raised"},
+    // (+0x18 .. +0x20 the blend, floats: UpdateCarryTrack writes them, nothing on the server reads them; the
+    // stand-ins keep none.)
+};
+#endif
 void *p_humanVt[128];
 // The network game's settings (both sides read the same block) and the human's controller (its type at +0x48: 1 is
 // the local player's, as the original's IsLocalPlayer reads it in a local game).
@@ -595,6 +618,9 @@ std::vector<std::pair<const void *, void *>> PointerMap()
             {&m->m_visual, o_movement + 0xCD0},
             {&m->m_owner, o_movement + 0x258},
             {g_portAssumedGround, OriginalAt<void *>(0x00983350)}};
+#ifdef HD2_DEDICATED
+    map.emplace_back(g_h.pose, o_pose);
+#endif
     map.insert(map.end(), g_extraPointers.begin(), g_extraPointers.end());
     return map;
 }
@@ -636,10 +662,19 @@ void ToOriginal()
     for (const S_LayoutField &f : kMovementFields)
         std::memcpy(o_movement + f.orig, pm + f.port, f.size);
     std::memcpy(o_work, static_cast<const void *>(g_h.work), sizeof(C_HumanWork));
+#ifdef HD2_DEDICATED
+    std::memset(o_pose, 0, sizeof o_pose);
+    for (const S_ServerPoseField &f : kServerPoseFields)
+        std::memcpy(o_pose + f.server, g_h.pose + f.port, f.size);
+    std::memcpy(o_pose + 0x18, g_h.pose + offsetof(C_HumanWeaponPose, m_blend), 4);
+#endif
     const auto map = PointerMap();
     Remap(o_human, sizeof o_human, map);
     Remap(o_movement, sizeof o_movement, map);
     Remap(o_work, sizeof o_work, map);
+#ifdef HD2_DEDICATED
+    Remap(o_pose, sizeof o_pose, map);
+#endif
     *OriginalAt<uint32_t *>(O_GAME_ROLE) = g_gameRole;
     *OriginalAt<void **>(O_MP_SETTINGS) = g_mpBlock;
     *OriginalAt<int *>(O_LOCAL_PLAYER_SLOT) = g_script.localPlayer ? g_h.human->m_netId : 99;

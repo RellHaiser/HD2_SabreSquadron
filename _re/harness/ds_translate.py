@@ -21,6 +21,7 @@ Usage: python ds_translate.py BAT [--work DIR] [--run] [--keep]
   BAT    the suite's build script, relative to _re/harness (e.g. net/build_bits.bat)
 """
 import argparse
+import ast
 import bisect
 import collections
 import difflib
@@ -355,6 +356,55 @@ def translate_tree(tree, amap, smap, slot_counts):
     return info
 
 
+def client_only():
+    """hd2ds_sabresquadron/build.py's CLIENT_ONLY: the game's files the server build leaves out."""
+    text = open(os.path.join(ROOT, "hd2ds_sabresquadron", "build.py")).read()
+    return ast.literal_eval(re.search(r"CLIENT_ONLY = (\[.*?\])", text, re.S).group(1))
+
+
+# Suites that test only code the server does not have (part 4b): --all leaves them out and lists them.
+OUT_OF_SCOPE = {
+    "human.base": "the ragdoll (human_pose_ragdoll.cpp; not in the server build)",
+    "human.ik": "the pose's IK (human_pose_ik.cpp): the server has none of its functions",
+    "human.weapon": "the weapon pose solver (human_pose_weapon.cpp; the server's 0x24-byte pose instead)",
+    "human.body": "the body pose (human_pose_body.cpp; client-only)",
+    "human.dead": "the dead pose (human_pose_dead.cpp; client-only)",
+    "human.core": "the weapon pose's core (human_weapon_pose.cpp; client-only)",
+    "human.save": "the weapon pose's saves (human_weapon_pose.cpp; the server's pose saves nothing)",
+    "stains": "the stains (human_stains.cpp; client-only)",
+    "human.stains": "the stains (human_stains.cpp; client-only)",
+    "car_effects": "the car effects (car_effects.cpp; client-only)",
+    "human.interface_overlays": "the interface (interface_overlays.cpp; client-only)",
+    "human.interface_signals": "the interface (interface_signals.cpp; client-only)",
+    "human.interface_ui": "the interface (interface.cpp; client-only)",
+    "human.interface_compass": "the interface (interface.cpp; client-only)",
+    "human.interface_command": "the interface (interface.cpp; client-only)",
+    "human.interface_commandb": "the interface (interface.cpp; client-only)",
+    "human.interface_commandc": "the interface (interface.cpp; client-only)",
+}
+
+
+def server_sources(tree, bat, text):
+    """The suite's g++ lines build what the server build builds: a client-only file's server stand-in
+    (hd2ds_sabresquadron/src/X_ds.cpp) in its place, or nothing where the server build has none (human_pose_ragdoll.cpp,
+    human_pose_hold.cpp). A suite that then fails to link tests client-only code."""
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if "g++" not in line:
+            continue
+        for f in client_only():
+            name = os.path.basename(f)
+            stub = os.path.join(tree, "hd2ds_sabresquadron", "src", name.replace(".cpp", "_ds.cpp"))
+            pattern = r"[^\s\"]*[\\/]game[\\/]" + re.escape(name) + r"(?=[\s\"]|$)"
+            if os.path.exists(stub):
+                rel = os.path.relpath(stub, os.path.dirname(bat)).replace("/", "\\")
+                line = re.sub(pattern, lambda m: rel, line)
+            else:
+                line = re.sub(r" ?" + pattern, "", line)
+        lines[i] = line
+    return "\n".join(lines)
+
+
 def patch_bat(tree, bat):
     """The port side as the server (-DHD2_DEDICATED, the server-only stand-ins); the server exe as the original."""
     bat_text = open(bat, errors="replace").read()
@@ -364,6 +414,7 @@ def patch_bat(tree, bat):
     extra = "" if "net_autorestart.cpp" in bat_text else stubs.replace("/", "\\") + " "
     new_bat = re.sub(r"(?m)^(\s*g\+\+ )(?!.*\s-c\s)", lambda m: m.group(1) + "-DHD2_DEDICATED " + extra, bat_text)
     new_bat = re.sub(r"(?m)^(\s*g\+\+ )(?=.*\s-c\s)", r"\1-DHD2_DEDICATED ", new_bat)   # compile-only lines
+    new_bat = server_sources(tree, bat, new_bat)
     if "set PATH=" in new_bat:
         new_bat = new_bat.replace("set PATH=", "set HD2_ORIGINAL_EXE=%s\nset PATH=" % DS_EXE, 1)
     else:
@@ -404,6 +455,7 @@ def main():
         if os.path.isdir(os.path.join(ROOT, d)):
             shutil.copytree(os.path.join(ROOT, d), os.path.join(tree, d),
                             ignore=shutil.ignore_patterns("*.exe", "*.o", "*.obj", "*.pdb", "*.ilk", "__pycache__"))
+    shutil.copytree(os.path.join(ROOT, "hd2ds_sabresquadron", "src"), os.path.join(tree, "hd2ds_sabresquadron", "src"))
     shutil.copytree(os.path.join(ROOT, "_re", "harness"), os.path.join(tree, "_re", "harness"),
                     ignore=shutil.ignore_patterns("*.exe", "*.o", "log.txt", "__pycache__"))
     amap = AddressMap(args.pairs)
@@ -447,8 +499,13 @@ def main():
         return
     json.dump(per_bat, open(os.path.join(args.work, "ds_bats.json"), "w"), indent=1)
     env = dict(os.environ, HD2_ORIGINAL_EXE=DS_EXE)
+    listed = subprocess.run([sys.executable, os.path.join(hdir, "run_suites.py"), "--list"], capture_output=True,
+                            text=True, cwd=hdir).stdout.split("\n")
+    names = [line.split()[0] for line in listed if line.strip()]
+    for n in sorted(OUT_OF_SCOPE):
+        print("out of scope: %s (%s)" % (n, OUT_OF_SCOPE[n]))
     r = subprocess.run([sys.executable, os.path.join(hdir, "run_suites.py"), "--work", os.path.join(args.work, "suites"),
-                        "--jobs", args.jobs], env=env, cwd=hdir)
+                        "--jobs", args.jobs] + [n for n in names if n not in OUT_OF_SCOPE], env=env, cwd=hdir)
     print("run_suites exit", r.returncode, "| report:", os.path.join(args.work, "suites", "report.md"))
 
 

@@ -32,6 +32,9 @@ void C_HumanWeaponPose::SetSeatWeaponPose(I3D_animation_set *anim) { Log(this, (
 void C_HumanWeaponPose::SetSeatStance(int stance)
 {
     m_stance = stance;
+#ifdef HD2_DEDICATED
+    return;   // (the server's, hd2ds_sabresquadron/src/human_weapon_pose_ds.cpp: the stance only)
+#endif
     if (stance == POSE_STANCE_PRONE) {
         m_proneFit = true;
         m_proneSettle = 500;
