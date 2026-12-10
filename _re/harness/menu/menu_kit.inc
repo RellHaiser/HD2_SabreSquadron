@@ -33,6 +33,8 @@ std::string Word(uintptr_t w)
 {
     if (w == 0)
         return "0";
+    if (!g_side)
+        w = OriginalFunction(uint32_t(w));  // (the server passes its functions' thunks)
     for (const S_FnName &f : g_fnNames)
         if (w == (g_side ? f.port : f.orig))
             return f.name;

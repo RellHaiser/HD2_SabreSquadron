@@ -631,7 +631,9 @@ void SetUp()
     *OriginalAt<void **>(0x008aea2c) = g_player;
     g_gameProfile.m_player = reinterpret_cast<C_PlayerProfile *>(g_player);
     *OriginalAt<const void **>(0x00815668) = Fn(O_NodeDelete);
+#ifndef HD2_DEDICATED   // (the server has no copy protection: nothing calls the slot)
     *OriginalAt<const void **>(0x00a59000) = Fn(VideoProtection);
+#endif
     DWORD protection;
     VirtualProtect(OriginalAt<void *>(0x0080f1c4), 8, PAGE_READWRITE, &protection);
     *OriginalAt<const void **>(0x0080f1c4) = Fn(O_Frequency);

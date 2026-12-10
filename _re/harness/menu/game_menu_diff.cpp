@@ -570,6 +570,9 @@ void Test(std::vector<std::string> *logs)
             case 4:
             case 5:
             case 6: {                                   // a drag: its start, its moves, its drop
+#ifdef HD2_DEDICATED   // (the server has no cursor: its menus are never dragged; the original reads an unset place)
+                break;
+#endif
                 if (!ready || (!known && type >= 0))
                     break;
                 g_index = type;
@@ -622,6 +625,10 @@ void Test(std::vector<std::string> *logs)
                 break;
             case 12:
             case 13:
+#ifdef HD2_DEDICATED   // (as the escape below: the server's uninitialised info screen, read on both sides)
+                if (GF(0x4BC, m_infoScreen))
+                    break;
+#endif
                 Log("OnItemHover %d", menuCall(&C_GameMenu::OnItemHover, 0x00680ea0, s.b ? c : nullptr, s.notify));
                 break;
             case 14:
@@ -651,7 +658,14 @@ void Test(std::vector<std::string> *logs)
                 ShowScreens(screens);
                 if (s.b % 5 == 0 && GF(0x4BC, m_infoScreen))
                     OI_Show(nullptr, 1);
-                if ((m.id & CONTROL_MSG_MASK) != 0x20000B8 || hasGame)
+#ifdef HD2_DEDICATED
+                // (The server's info screen is made but never initialised: its frame null, an escape reads it on both
+                // sides, the original's DS 0x006bce43 and the port's IsShown. A flaw both have; not compared.)
+                const bool skip = (m.id & CONTROL_MSG_MASK) == MENU_MSG_ESCAPE && GF(0x4BC, m_infoScreen);
+#else
+                const bool skip = false;
+#endif
+                if (!skip && ((m.id & CONTROL_MSG_MASK) != 0x20000B8 || hasGame))
                     side ? p->OnMessage(&m) : OThis<void>(0x0067f850, o, &m);
                 Ref<void *>(g_theGame[side], side ? offsetof(C_game, m_mission) : 0xA8) = g_theMission[side];
                 ForgetMan(before);

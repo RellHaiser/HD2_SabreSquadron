@@ -109,8 +109,9 @@ I3D_frame *NewFrame(int type)
     Ref<void **>(f, 0) = g_vts[vt];
     Ref<void *>(f, 0x1E0) = FrameAt(MESH);
     if (type == FRAME_SCENE) {
-        Ref<void *>(f, 0x1F8) = FrameAt(SECTOR);
-        std::memcpy(&Ref<int>(f, 0x244), g_viewport, sizeof g_viewport);
+        auto *const scene = f;
+        Ref<void *>(scene, 0x1F8) = FrameAt(SECTOR);
+        std::memcpy(&Ref<int>(scene, 0x244), g_viewport, sizeof g_viewport);
     }
     return f;
 }
@@ -185,7 +186,9 @@ C_str *__cdecl O_Fstr(C_str *out, const char *, ...) { return new (out) C_str();
 
 // ---- the cursor (one block for both sides; the port's layout is the original's) ----
 alignas(8) uint8_t g_cursorBlock[0x54];
+#ifndef HD2_DEDICATED   // (the server review's mode: the server has no cursor; cursor.h's inline constants)
 static_assert(sizeof(C_Cursor) == 0x54 && offsetof(C_Cursor, m_clicked) == 0x49 && offsetof(C_Cursor, m_wheel) == 0x1C, "the cursor's layout");
+#endif
 struct S_CursorState {
     bool updated, moved, pressed, released, down, clicked, doubleClicked;
     float wheel;
@@ -768,6 +771,8 @@ void Run(const S_Op &op)
         o ? Virtual<void>(0x10, op.b) : p->Tick(op.b);
         break;
     case OP_TYPED: {
+        if (0x0066b680 < kAbsentLimit)     // (the server has no ReadTypedChars: no keyboard)
+            break;
         wchar_t out[16];
         for (wchar_t &c : out)
             c = 0x1234;
@@ -1067,6 +1072,7 @@ void SetUp()
 
 // ---- the port's side ----
 uint32_t g_gameRole;
+#ifndef HD2_DEDICATED   // (the server review's mode: the server has no cursor; cursor.h's inline constants)
 C_Cursor *C_Cursor::Acquire(I3D_scene *scene) { return static_cast<C_Cursor *>(H::O_Acquire(scene)); }
 void C_Cursor::Release() { H::O_CursorRelease(this); }
 bool C_Cursor::Update(int time) { return H::O_CursorUpdate(this, time); }
@@ -1077,6 +1083,7 @@ bool C_Cursor::IsPressed(uint32_t buttons) const { return H::O_Pressed(this, but
 bool C_Cursor::IsReleased(uint32_t buttons) const { return H::O_Released(this, buttons); }
 void C_Cursor::GetPosition(S_vector *pos) const { H::O_Position(this, pos); }
 bool C_Cursor::HasMoved() const { return H::O_Moved(this); }
+#endif
 template <> HRESULT C_ResourceCache<I3D_model>::OpenInto(I3D_model *o, const char *file, uint32_t flags, void *cb, void *ctx, int u)
 {
     return H::OpenModel(o, file, flags, cb, ctx, u);

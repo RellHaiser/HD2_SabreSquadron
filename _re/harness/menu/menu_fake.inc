@@ -365,6 +365,7 @@ I3D_frame *C_MenuState::LoadModel(const char *name, const char *file) { return s
 bool CloneFrameTree(I3D_frame *&copy, I3D_frame *source, I3D_frame *parent) { return H::CloneTree(&copy, source, parent); }
 
 // (What screen.cpp and control.cpp name besides: not called.)
+#ifndef HD2_DEDICATED   // (the server review's mode: the server has no cursor; cursor.h's inline constants)
 C_Cursor *C_Cursor::Acquire(I3D_scene *) { return nullptr; }
 void C_Cursor::Release() { H::O_CursorRelease(this); }
 bool C_Cursor::IsButtonDown(uint32_t) const { return false; }
@@ -374,6 +375,7 @@ void C_Cursor::GetPosition(S_vector *position) const
         *position = *H::g_cursorGiven;
 }
 int C_Cursor::GetStillTime() const { return 0; }
+#endif
 bool C_Control::CreateChild(I3D_frame *, I3D_frame *, const S_ControlDesc *) { return false; }
 #define GROUP_UNUSED(NAME) \
     int C_ControlGroup::NAME(int) { return 0; }

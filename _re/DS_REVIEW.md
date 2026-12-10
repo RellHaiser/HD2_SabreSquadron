@@ -260,3 +260,60 @@ failures each time, so the crash is intermittent and goes with its failures.
 Left for part 4d: the menus and `human.controls_hotkey` (fake `C_Cursor` methods clash with the server's inline
 no-op cursor), `app_diff` (the server's core differs; needs `g_netMaxFreq` and the watchdog) and `geffects`
 (the server's effects shell). Then the crash clusters listed under part 4b.
+
+## Part 4d: the menus and hot keys in server mode (2026-12-10)
+
+The thirteen remaining build failures were mostly the menus: their harnesses defined `C_Cursor` methods, and
+the server's cursor is `cursor.h`'s inline no-op. With the fakes client-only, the suites built and showed real
+differences: three port bugs and a set of translator gaps.
+
+- **Port fix: no hot keys on the server.** The server's `C_HotKeyControl::Tick` (DS 0x00681dd0) is an empty
+  `ret 4`. The port's server build armed and fired bound keys from it (`src/game/controls.cpp`).
+- **Port fix: no mouse or gamma settings on the server.** `C_PlayerProfile::ApplyMouse` (DS 0x006f58e0) and
+  `ApplyGamma` (DS 0x006f5850) are a bare `ret` on the server. The port set the controls' mouse scale and
+  inversion, and kept ApplyGamma's ramp calculation (`src/game/player_profile.cpp`).
+- **Port fix: no keyboard polling on the server.** The server has no `SetKeyboardPolling`, and its menu
+  state's `HandleMessage` (DS 0x006a53d0) calls none. The port called it when an edit stopped and on the
+  keyboard-off message (`src/game/menu_state.cpp`).
+- **Translator.**
+  - The server engine's scene has no render fields, so its fields from the camera on are 0x20 lower (camera
+    0x13C, primary sector 0x1D8, backdrop 0x1DC, dynamic 0x1E0, viewport 0x224). `SCENE_FIELD` rewrites a
+    harness's raw scene offsets; the port's `i3d.h` already had them.
+  - `set(VT_..., 0x.., ...)` vtable writes now move with the server's slot map, or are dropped.
+  - Data the matcher could not place is now found by its vtable: two or more paired slots, one unique
+    server table (`data_by_vtable`). This placed several vtables of the crashing suites.
+  - Code with no server pair becomes an absent sentinel instead of a wrong guess.
+  - Three pairs set by hand: `IgnoreServer` and `DeleteProfile` (reached through thunks) and
+    `ApplyMusicVolume` (the matcher had put it on `ApplyMouse`).
+  - Out of scope: `menu_cursor` (the server's cursor is the inline no-op) and `geffects` (the server's module is
+    stubs under `HD2_DEDICATED`; their returns, 1.0f, true, false and null, checked by hand against DS).
+- **Harness.** In server mode the menu suites leave the copy-protection slot alone (nothing on the server calls
+  it), skip drag steps (no cursor: the original reads an unset stack place) and steps for functions the server
+  lacks (`RenderSoldier`, `ReadTypedChars`), and name the server's thunks by their targets. The menu state's
+  scene and slot writes go through the translator's rewrites.
+- **Shared flaw, not compared.** The server news its `C_InfoScreen` but never initialises it; an escape
+  message or an item hover reads its null frame in both the original server (DS 0x006bce43) and the port.
+  A dedicated server shows no menus, so this is probably unreachable; `game_menu_diff` skips the two steps.
+  If it can be reached, the fix belongs on its own branch.
+
+The port's server build: 267 files, no messages, links. The eleven changed suites pass in client mode.
+
+Server mode, 246 suites:
+
+| Result | Part 4c | Part 4d |
+| --- | ---: | ---: |
+| pass | 95 | 108 |
+| fail | 23 | 29 |
+| crashed | 80 | 73 |
+| build-failed | 14 | 1 |
+| missing data, timeout | 17 | 17 |
+| out of scope | 17 | 18 |
+
+New passes: the nine menu suites, `human.controls_hotkey` (10.6 million checks), and `air.attack`, `birds`,
+`fowl_generator` (crashed before). `decorators`, `junkers`, `net.game`, `net.ng`, `physics` (9 failures, was
+48) and `script.commands` went from crashed to fail: they now run to the end. The one build failure is
+`geffects`, marked out of scope after the run. No suite got worse.
+
+Left: `app_diff` builds but stops at its first absent function (the client's window, graphics and input
+set-up; part 4e). `menu_squad_menu` crashes in `DescribeRoster` (DS 0x006d14bc) on a stack word holding a
+harness string: a fake pops the wrong amount on the server; it goes with the crash clusters.

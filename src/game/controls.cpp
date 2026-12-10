@@ -4976,6 +4976,9 @@ bool C_HotKeyControl::Create(I3D_frame *frame, I3D_frame *root, const S_ControlD
 
 void C_HotKeyControl::Tick(int time)
 {
+#ifdef HD2_DEDICATED   // (DS 0x00681dd0: an empty ret 4) no keys on the server: never armed, nothing bound
+    (void)time;
+#else
     if (!m_edit->IsEditing())
         return;
     m_edit->Tick(time);
@@ -5004,6 +5007,7 @@ void C_HotKeyControl::Tick(int time)
         cursor->SetDelay(HOT_KEY_CURSOR_DELAY);
         cursor->Release();
     }
+#endif
 }
 
 bool C_HotKeyControl::Unknown20(int key)

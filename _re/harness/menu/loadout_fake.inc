@@ -220,7 +220,9 @@ void SetUpLoadout()
     g_frameVt[0xA0 / 4] = const_cast<void *>(Fn(F_OwnMesh));
     g_meshVt[0x18 / 4] = const_cast<void *>(Fn(M_Materials));
     g_graphVt[0x48 / 4] = const_cast<void *>(Fn(G_Window));
+#ifndef HD2_DEDICATED   // (the server has no copy protection: nothing calls the slot)
     *OriginalAt<const void **>(0x00a59000) = Fn(O_Protection);
+#endif
     for (const S_Redirect &r : LOADOUT_REDIRECTS)
         RedirectOriginal(r.at, r.to);
     NameFn(&C_EquipmentPanel::OnScroll, 0x00671ac0, "OnScroll");
@@ -252,5 +254,7 @@ void C_MissionItems::Setup() { H::MI_Setup(this); }
 void C_StoreList::BuildDescription(S_ScreenDesc *, I3D_frame *model) { H::StoreDescription(this, model); }
 void C_StoreList::BuildEquipmentDescription(S_ScreenDesc *, I3D_frame *model) { H::StoreDescription(this, model); }
 C_str C_GameTexts::Get(int id) const { return H::TextOf(id); }
+#ifndef HD2_DEDICATED   // (the server review's mode: the server has no cursor; cursor.h's inline constants)
 void C_Cursor::GetMove(S_vector *move) const { *move = H::g_move; }
+#endif
 I3D_frame *C_MenuState::PickFrame() { return static_cast<I3D_frame *>(H::O_Pick(this)); }

@@ -401,6 +401,9 @@ void Test(std::vector<std::string> *logs)
             case 5:
             case 6:
             case 7:                                     // a drag: its start, its moves, its drop
+#ifdef HD2_DEDICATED   // (the server has no cursor: its menus are never dragged; the original reads an unset place)
+                break;
+#endif
                 if (!ready || (!known && type >= 0))
                     break;
                 g_index = type;

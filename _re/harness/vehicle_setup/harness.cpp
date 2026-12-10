@@ -1769,7 +1769,8 @@ I3D_scene *MakeScene()
     g_sector->m_localMatrix.Identity();
     g_sector->m_scale = S_vector(1.0f, 1.0f, 1.0f);
     g_sector->m_rot.Identity();
-    *reinterpret_cast<I3D_frame **>(mem + 0x1F8) = g_sector;
+    auto *const scene = mem;
+    *reinterpret_cast<I3D_frame **>(scene + 0x1F8) = g_sector;
     return reinterpret_cast<I3D_scene *>(mem);
 }
 I3D_scene *g_carScene;

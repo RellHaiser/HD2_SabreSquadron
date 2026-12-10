@@ -453,7 +453,9 @@ void SetUp()
     g_moduleVt[0x60 / 4] = const_cast<void *>(Fn(O_SetMusic));
     g_moduleVt[0x64 / 4] = const_cast<void *>(Fn(O_Fade));
     Ref<void *>(g_module, 0) = g_moduleVt;
+#ifndef HD2_DEDICATED   // (the server has no copy protection: nothing calls the slot)
     *OriginalAt<const void **>(0x00a59000) = Fn(O_Protection);
+#endif
     const S_Redirect redirects[] = {
         {0x006a1f50, Fn(O_Get)},     {0x006a2bf0, Fn(O_ReturnItems)}, {0x006b91e0, Fn(O_MissionNumber)}, {0x006b92b0, Fn(O_Operation)},
         {0x006b94b0, Fn(O_Mission)}, {0x006ae7c0, Fn(O_Diary)},       {0x006dcd10, Fn(O_App)},           {0x004336c0, Fn(O_Module)},

@@ -111,7 +111,9 @@ C_str C_KeyBindings::GetBindingName(int index) const
     Log("%s GetBindingName %d", BindingsName(this, true), index);
     return BindingName(index);
 }
+#ifndef HD2_DEDICATED   // (the server review's mode: the server has no cursor; cursor.h's inline constants)
 void C_Cursor::SetDelay(int time) { Log("%s SetDelay %d", static_cast<void *>(this) == g_arena.cursor ? "cursor" : "cursor?", time); }
+#endif
 
 namespace {
 #include "controls_kinds.inc"

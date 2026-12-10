@@ -206,8 +206,10 @@ void *__stdcall DR_CreateFrame(void *, int type)
         return nullptr;
     void **const vt = type == FRAME_SCENE ? g_madeSceneVt : type == FRAME_LIGHT ? g_lightVt : type == FRAME_CAMERA ? g_cameraVt : g_frameVt;
     Ref<void *>(f, 0) = vt;
-    if (type == FRAME_SCENE)
-        Ref<void *>(f, 0x1F8) = &g_sector;
+    if (type == FRAME_SCENE) {
+        auto *const scene = f;
+        Ref<void *>(scene, 0x1F8) = &g_sector;
+    }
     return f;
 }
 // A model opened: its file's name set. (A set of holsters may be missing: "in_...".)

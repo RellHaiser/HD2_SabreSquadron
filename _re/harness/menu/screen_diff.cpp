@@ -565,7 +565,8 @@ void SetUp()
                      {0x00656e40, Fn(O_GroupEnter)}, {0x00656eb0, Fn(O_GroupLeave)}, {0x0065d470, Fn(O_CreateChild)}};
     for (const auto &r : redirects)
         RedirectOriginal(r.at, r.to);
-    CHECK(OriginalAt<uint32_t *>(0x00815540)[0x30 / 4] == 0x00656e40 && OriginalAt<uint32_t *>(0x00815540)[0x34 / 4] == 0x00656eb0, "the screen's enter and leave");
+    CHECK(OriginalFunction(OriginalAt<uint32_t *>(0x00815540)[0x30 / 4]) == 0x00656e40 &&
+              OriginalFunction(OriginalAt<uint32_t *>(0x00815540)[0x34 / 4]) == 0x00656eb0, "the screen's enter and leave");
     RedirectSlot(0x00813cc0, 0x18, Fn(O_TitleRefresh));
     RedirectSlot(0x00813cc0, 0x2C, Fn(O_TitleCreate));
     RedirectSlot(0x00813cc0, 0x6C, Fn(O_TitleMessage));
@@ -578,11 +579,13 @@ void SetUp()
 }  // namespace H
 
 // ---- the port's side ----
+#ifndef HD2_DEDICATED   // (the server review's mode: the server has no cursor; cursor.h's inline constants)
 C_Cursor *C_Cursor::Acquire(I3D_scene *scene) { return static_cast<C_Cursor *>(H::O_Acquire(scene)); }
 void C_Cursor::Release() { H::O_CursorRelease(this); }
 bool C_Cursor::IsButtonDown(uint32_t buttons) const { return H::O_ButtonDown(nullptr, buttons); }
 void C_Cursor::GetPosition(S_vector *pos) const { H::O_Position(nullptr, pos); }
 int C_Cursor::GetStillTime() const { return m_stillTime; }
+#endif
 bool C_Control::CreateChild(I3D_frame *frame, I3D_frame *root, const S_ControlDesc *desc)
 {
     H::CreateChildOf(frame, root, desc);

@@ -29,6 +29,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 
@@ -43,6 +44,10 @@ CL_EXE = r"H:\Other HD2 Files\HD2_SabreSquadron_unpacked.exe"
 LITERAL = re.compile(r"(?<!DS_ONLY\()(?<!DS )\b0x00([4-9a-bA-B][0-9a-fA-F]{5})(?=[uUlL]*\b)")    # (0x00773ef0u too)
 # (DS_ONLY(0x...) and comments' "DS 0x...": server addresses in a harness file, left as they are.)
 HEX = re.compile(r"0x([0-9a-fA-F]+)")
+# A fake scene's field by its LS3DF.dll offset (part 4d): "scene + 0x1F8", "W().scene, 0x15C", "g_gameScene) + 0x15C",
+# "g_scenes[0], 0x1F8", "scene, uint32_t(0x244 + ...": the active camera, the primary / backdrop / omni sectors, the
+# first-person root, the viewport. (Not the camera module's m_sceneCamera, +0x244 there.)
+SCENE_FIELD = re.compile(r"(?i)(scene(?!\w*camera)\w*(?:\(\))?(?:\.\w+)?(?:\[[^\]]*\])?\)?\s*[+,]\s*(?:uint32_t\()?)0x(15C|1F8|1FC|200|204|244)\b")
 DATA_SECTIONS = (".rdata", ".data", ".tls", ".bss")
 # Pairs read by hand where ds_compare.py's are wrong or missing (part 4c): client -> server.
 PAIR_FIXES = {
@@ -50,6 +55,12 @@ PAIR_FIXES = {
     0x00724720: (0x0077BC90, 25, "StopVoiceServer"),    # (+0x10 deleted) unpaired
     0x0072D590: (0x00786EB0, 0, "the replication's factory"),       # (C_NetGame::MakeReplication's +0xE4)
     0x0072D5C0: (0x00786EF0, 0, "the replication's state reader"),  # (+0xE0)
+    # (Part 4d: functions the index does not start, inside its FUN_00635710 / RenameProfileName; their callers' server
+    # copies, "same", name them through thunks 0x0040a614 / 0x0040c7b1.)
+    0x00635980: (0x00668C60, 0, "IgnoreServer"),
+    0x006AEF40: (0x006F0030, 152, "DeleteProfile"),
+    # (The learned pair put it on ApplyMouse's, DS 0x006f58e0, an empty ret on the server; its copy is the one before.)
+    0x006B35F0: (0x006F58B0, 32, "ApplyMusicVolume"),
 }
 
 
@@ -244,6 +255,38 @@ class AddressMap:
                 return None
         return None
 
+    def data_by_vtable(self, a):
+        """An unvoted vtable (or a place in one: C_Screen's 0x00815540, part 4d): its slots, the client functions,
+        read until one is not code; the one place in the server's .rdata whose words name the same functions (a
+        server thunk read through), every slot with a pair agreeing and at least two of them."""
+        cl_code = [(lo, hi) for name, lo, hi, raw, rsize in self.cl.sections if name == ".text"]
+        slots = []
+        while len(slots) < 128:
+            w = self.cl.read(a + 4 * len(slots), 4)
+            if len(w) < 4:
+                break
+            f = struct.unpack("<I", w)[0]
+            if not any(lo <= f < hi for lo, hi in cl_code):
+                break
+            slots.append(f)
+        want = [(i, self.pairs[f][0]) for i, f in enumerate(slots) if f in self.pairs]
+        if len(want) < 2:
+            return None
+        if not hasattr(self, "_ds_words"):
+            self._ds_words = collections.defaultdict(list)
+            for name, lo, hi, raw, rsize in self.ds.sections:
+                if name == ".rdata":
+                    blob = self.ds.read(lo, hi - lo)
+                    for o in range(0, len(blob) - 3, 4):
+                        self._ds_words[self.through_ilt(struct.unpack_from("<I", blob, o)[0])].append(lo + o)
+        i0, f0 = want[0]
+        found = []
+        for at in self._ds_words.get(f0, ()):
+            start = at - 4 * i0
+            if all(start + 4 * i in self._ds_words.get(f, ()) for i, f in want[1:]):
+                found.append(start)
+        return found[0] if len(found) == 1 else None
+
     def alignment_votes(self, a, reach):
         ops = self.operand_index()
         keys = self._operand_keys
@@ -294,7 +337,9 @@ class AddressMap:
             r = self.code_inside(a)
             if r:
                 return r[0], "inside", r[1]
-            return None, "code with no pair", None
+            # (A function the index does not start there, its container unpaired: IgnoreServer 0x00635980 inside
+            # FUN_00635710. Left as it was, a redirect patched whatever server code is at the client's address.)
+            return self.sentinel(a), "absent code with no pair", None
         if sec in (".rdata", ".data", ".tls", ".bss"):
             if a in self.data:
                 return self.data[a], "data", None
@@ -304,6 +349,9 @@ class AddressMap:
             n = self.data_by_alignment(a)
             if n is not None:
                 return n, "data aligned", None
+            n = self.data_by_vtable(a)
+            if n is not None:
+                return n, "vtable", None
             # (A fault names it, where the client's address would read or write whatever the server has there.)
             return self.sentinel(a), "absent data", None
         return None, "outside the sections (" + str(sec) + ")", None
@@ -361,6 +409,8 @@ def translate_tree(tree, amap, smap, slot_counts):
         new = new.replace('"LS3DF.dll"', '"LS3DRF.dll"')
         # LS3DRF.dll's interfaces lack the render slots: the fake engine vtables' later slots move down.
         new = ds_vtslots.rewrite(new, smap, slot_counts)
+        # LS3DRF.dll's scene has no render fields: the camera on (+0x15C) is 0x20 lower (i3d.h's HD2_DEDICATED part).
+        new = SCENE_FIELD.sub(lambda m: m.group(1) + "0x%X" % (int(m.group(2), 16) - 0x20), new)
         if new != text:
             open(path, "w", newline="").write(new)
         info[path] = rec
@@ -392,6 +442,8 @@ OUT_OF_SCOPE = {
     "human.interface_command": "the interface (interface.cpp; client-only)",
     "human.interface_commandb": "the interface (interface.cpp; client-only)",
     "human.interface_commandc": "the interface (interface.cpp; client-only)",
+    "menu_cursor": "the menus' cursor (cursor.cpp; the server's is cursor.h's inline no-op, part 4d)",
+    "geffects": "the game effects (geffects.cpp: the server's module is stubs under HD2_DEDICATED; their returns checked by hand against DS, part 4d)",
 }
 
 

@@ -77,6 +77,8 @@ VT_NAMES = [
     (r"billboard", "I3D_billboard_visual"),
 ]
 SLOT = re.compile(r"\b(\w+)\[(0x[0-9A-Fa-f]+) */ *4\]")
+# (menu/menu_state_diff.cpp's set(VT_SCENE, 0x90, Fn(...)): its fake frames' tables by kind.)
+SET_SLOT = re.compile(r"\bset\((VT_\w+), (0x[0-9A-Fa-f]+),")
 TABLE_ROW = re.compile(r'^([ \t]*)\{"(\w+)", "(\w*)", (0x[0-9A-Fa-f]+), (.*)$', re.M)
 DROP = ("#ifndef DS_DROP_SLOT\n#define DS_DROP_SLOT\n"
         "// (ds_translate.py: a client slot the server lacks is written here, not over a slot that moved into its place.)\n"
@@ -124,6 +126,19 @@ def rewrite(text, smap, counts):
         return indent + '{"%s", "%s", 0x%02X, %s' % (cls, base, to, rest)
 
     new = TABLE_ROW.sub(row, new)
+
+    def set_slot(m):
+        cls = vt_class(m.group(1))
+        off = int(m.group(2), 16)
+        if cls not in smap or off not in smap[cls]:
+            return m.group(0)
+        to = smap[cls][off]
+        counts[(cls, "set drop" if to is None else "set move")] += 1
+        if to is None:
+            return "if (false) " + m.group(0)
+        return "set(%s, 0x%X," % (m.group(1), to)
+
+    new = SET_SLOT.sub(set_slot, new)
     if used_drop:
         nl = "\r\n" if "\r\n" in text else "\n"
         new = DROP.replace("\n", nl) + new

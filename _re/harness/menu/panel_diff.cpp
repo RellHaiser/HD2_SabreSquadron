@@ -320,8 +320,10 @@ void Test(std::vector<std::string> *logs)
             case 24:
                 if (s.a < 3)
                     side ? p->TickSoldier(s.a * 50) : OThis<void>(0x00670be0, o, s.a * 50);
-                else if (s.a < 5)
-                    side ? p->RenderSoldier() : OThis<void>(0x00670bf0, o);
+                else if (s.a < 5) {
+                    if (0x00670bf0 >= kAbsentLimit)     // (the server has no RenderSoldier: nothing rendered)
+                        side ? p->RenderSoldier() : OThis<void>(0x00670bf0, o);
+                }
                 else if (s.a < 8)
                     side ? p->DeleteSoldier() : OThis<void>(0x00670e40, o);
                 else if (!Ref<void *>(g_panel, 4))

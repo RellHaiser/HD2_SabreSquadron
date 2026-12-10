@@ -252,12 +252,16 @@ void C_MenuState::HandleMessage(S_ControlMessage *message)
             return;
         m_editing = nullptr;
         m_keyboardOff = false;
+#ifndef HD2_DEDICATED   // (the server has no keyboard: no SetKeyboardPolling, its HandleMessage, DS 0x006a53d0, calls none)
         SetKeyboardPolling(true);
+#endif
         m_cursor->SetClicksOff(m_keyboardOff);
         return;
     case MENU_MSG_KEYBOARD_OFF:
         m_keyboardOff = message->value != 0;
+#ifndef HD2_DEDICATED   // (as above)
         SetKeyboardPolling(!m_keyboardOff);
+#endif
         m_cursor->SetClicksOff(m_keyboardOff);
         return;
     default:

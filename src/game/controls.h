@@ -1393,7 +1393,7 @@ public:
     void Refresh() override;                             // 0x0064f000
     // While editing: the edit box's tick, then (after a first tick) the key pressed bound (the
     // binding's, CHANGED; Escape: none), the edit ended, HOT_KEY_DONE posted.
-    void Tick(int time) override;                        // 0x0064e850
+    void Tick(int time) override;                        // 0x0064e850 (DS 0x00681dd0: empty)
     // While editing: true (its low byte 1, Escape: the edit ended); else false.
     bool Unknown20(int key) override;                    // 0x0064ea90 (DS 0x00681df0)
     // The base's (false: not made); the edit box made on the frame (when there is one), the title on

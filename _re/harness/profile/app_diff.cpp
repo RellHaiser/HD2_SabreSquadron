@@ -861,6 +861,10 @@ void C_GameApp::RestartMission() { H::O_AppRestart(this); }
 bool C_GameApp::SaveCommand() { return H::O_AppSave(this) != 0; }
 bool C_GameApp::LoadCommand() { return H::O_AppLoad(this) != 0; }
 bool C_GameApp::LoadFromMenu() { return H::O_AppFromMenu(this) != 0; }
+#ifdef HD2_DEDICATED   // (the server review's mode: the server's own, a first pass, part 4d)
+int g_netMaxFreq = 20;
+void RunAutoRestartWatchdog() { H::Log("RunAutoRestartWatchdog"); }
+#endif
 
 namespace H {
 

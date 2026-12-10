@@ -56,6 +56,14 @@
 #include "menu_kit.inc"
 #include "menu_fake.inc"
 
+// The cursor's hovered id, each side's (the server review's mode: its cursor is cursor.h's inline no-op; neither side
+// reads it there).
+#ifdef HD2_DEDICATED
+#define HOVERED_ID_AT(side) ((void)(side), size_t(0x34))
+#else
+#define HOVERED_ID_AT(side) ((side) ? offsetof(C_Cursor, m_hoveredId) : size_t(0x34))
+#endif
+
 bool g_sessionPasswordSet;
 int g_versionMajor, g_versionMinor;
 C_MenuState *g_menuState;
@@ -1241,6 +1249,9 @@ void Test(std::vector<std::string> *logs)
                 break;
             }
             case 6: {                                   // a map line dragged
+#ifdef HD2_DEDICATED   // (the server has no cursor: its menus are never dragged; the original reads an unset place)
+                break;
+#endif
                 const uint32_t line = s.over[2] ? s.over[2] : 0x24303020;
                 void *const c = MakeControl(line, 0x14, s.index);
                 Log("OnMapLineDragStart %d", call(&C_MainMenu::OnMapLineDragStart, 0x0062e870, c));
@@ -1253,7 +1264,7 @@ void Test(std::vector<std::string> *logs)
                     const size_t maps = PickedMaps() + (drop && Ref<int>(hint, 4) ? 1 : 0);
                     const bool over = s.over[k] && Ref<int>(hint, 0) >= 0 && maps;
                     g_found[side][0x24307FF0] = over ? MakeControl(s.over[k], 0x14, s.overIndex[k] % int(maps)) : nullptr;
-                    Ref<uint32_t>(g_cursorBlock[side], side ? offsetof(C_Cursor, m_hoveredId) : 0x34) = 0x24307FF0;
+                    Ref<uint32_t>(g_cursorBlock[side], HOVERED_ID_AT(side)) = 0x24307FF0;
                     drop ? Log("OnMapLineDrop %d", call(&C_MainMenu::OnMapLineDrop, 0x0062eb60, c))
                          : Log("OnMapLineDragMove %d", call(&C_MainMenu::OnMapLineDragMove, 0x0062e9f0, c));
                 }
@@ -1356,7 +1367,9 @@ void SetUp()
     Ref<void *>(profile, 0x20) = g_player[0];
     Ref<void *>(profile, 0x24) = g_session[0];
     Ref<void *>(profile, 0x28) = g_play[0];
+#ifndef HD2_DEDICATED   // (the server has no copy protection: nothing calls the slot)
     *OriginalAt<const void **>(0x00a59000) = Fn(O_Protection);
+#endif
     const S_Redirect redirects[] = {
         {0x007e2120, Fn(O_DeleteLogged)}, {0x0061a730, Fn(O_SettingsReset)}, {0x0061a750, Fn(O_SettingsLoad)}, {0x0061a7c0, Fn(O_SettingsSave)},
         {0x0061a0f0, Fn(O_ListLoad)},     {0x00619d00, Fn(O_ListSave)},      {0x00626990, Fn(O_SettingsDelete)}, {0x006edd30, Fn(O_Date)},
@@ -1450,7 +1463,9 @@ bool HasUtf8Sequences(const char *text) { return H::O_Utf8(text); }
 bool C_OptionsHandler::HandleMessage(S_ControlMessage *message) { return H::OptionsMessage(message); }
 bool C_OptionsHandler::BuildScreen(S_ScreenDesc *, I3D_frame *model) { return H::OptionsBuild(model); }
 C_OptionsHandler::~C_OptionsHandler() { H::OH_Dtor(this); }
+#ifndef HD2_DEDICATED   // (the server review's mode: the server has no cursor; cursor.h's inline constants)
 void C_Cursor::GetMove(S_vector *move) const { *move = H::g_move; }
+#endif
 void C_NetGame::Close(bool now) { H::NetClose(now); }
 void C_NetGame::SearchServers(void(__fastcall *callback)(S_ServerEntry *)) { H::N_Search(this, H::Fn(callback)); }
 void C_NetGame::PingServer(void(__fastcall *callback)(S_ServerEntry *), S_ServerEntry *server) { H::N_Ping(this, H::Fn(callback), server); }

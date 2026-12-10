@@ -46,6 +46,14 @@
 #include "menu_kit.inc"
 #include "menu_fake.inc"
 
+// The cursor's hovered id, each side's (the server review's mode: its cursor is cursor.h's inline no-op; neither side
+// reads it there).
+#ifdef HD2_DEDICATED
+#define HOVERED_ID_AT(side) ((void)(side), size_t(0x34))
+#else
+#define HOVERED_ID_AT(side) ((side) ? offsetof(C_Cursor, m_hoveredId) : size_t(0x34))
+#endif
+
 S_RankName g_rankNames[8];
 
 namespace H {
@@ -473,7 +481,7 @@ void Test(std::vector<std::string> *logs)
             g_cursorPos = s.pos;
             g_move = s.move;
             g_noVisual = !s.visual;
-            Ref<uint32_t>(g_cursorBlock[side], side ? offsetof(C_Cursor, m_hoveredId) : 0x34) = s.hovered;
+            Ref<uint32_t>(g_cursorBlock[side], HOVERED_ID_AT(side)) = s.hovered;
             const int selected = MF(0x1B4, m_selectedSoldier);
             // (A roster soldier once only in the slots.)
             const bool twice = selected >= 0 && MF(0x1B8, m_rosterSelected) && InSlots(selected);
@@ -630,7 +638,9 @@ void SetUp()
     Ref<void *>(profile, 0x10) = g_store[0];
     Ref<void *>(profile, 0x14) = g_squad[0];
     Ref<void *>(profile, 0x28) = g_play[0];
+#ifndef HD2_DEDICATED   // (the server has no copy protection: nothing calls the slot)
     *OriginalAt<const void **>(0x00a59000) = Fn(O_Protection);
+#endif
     RedirectSlot(0x00815918, 0x6C, Fn(OF_Message));
     RedirectSlot(0x00815918, 0x80, Fn(OF_Delete));
     RedirectSlot(0x00815918, 0x8C, Fn(OP_Build));
@@ -658,7 +668,9 @@ S_SquadSoldier *S_MissionSquad::AddSoldier() { return static_cast<S_SquadSoldier
 S_SquadSoldier *C_GameProfile::FindSoldierState(int profile) { return static_cast<S_SquadSoldier *>(H::O_FindState(nullptr, profile)); }
 int C_Campaign::GetMissionNumber(int current) { return H::O_MissionNumber(this, current); }
 int C_Campaign::GetOperationIndex(int current) { return H::O_Operation(this, current); }
+#ifndef HD2_DEDICATED   // (the server review's mode: the server has no cursor; cursor.h's inline constants)
 void C_Cursor::GetMove(S_vector *move) const { *move = H::g_move; }
+#endif
 C_TestMedalDescription::C_TestMedalDescription(I3D_scene *scene, I3D_frame *frame) : C_MedalDescriptionScreen(scene, frame) { H::ScreenMade(this, scene, frame); }
 C_TestMedalDescription::~C_TestMedalDescription() { H::FakeDelete(this); }
 bool C_TestMedalDescription::HandleMessage(S_ControlMessage *message) { return H::FakeMessage(this, "HandleMessage", message); }

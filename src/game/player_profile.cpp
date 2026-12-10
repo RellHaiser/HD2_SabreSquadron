@@ -711,6 +711,7 @@ void C_PlayerProfile::SetKeyLayout(int layout)          // 0x006b3520
 
 void C_PlayerProfile::ApplyGamma()                      // 0x006b3530
 {
+#ifndef HD2_DEDICATED   // (DS 0x006f5850: an empty ret) no display in LS3DRF.dll
     // A linear ramp whose step grows with the gamma (255 at 50), at least 255 after the
     // first entry and at most 0xFFFF.
     const int step = Ftol((m_options.gamma - GAMMA_LINEAR) * 2.0f + GAMMA_BASE_STEP);
@@ -726,7 +727,6 @@ void C_PlayerProfile::ApplyGamma()                      // 0x006b3530
         else
             value = 0xFFFF;
     }
-#ifndef HD2_DEDICATED   // no display in LS3DRF.dll
     GetIGraph()->SetGammaRamp(&ramp[0][0], 0);
 #endif
 }
@@ -743,9 +743,11 @@ void C_PlayerProfile::ApplyMusicVolume()                // 0x006b35f0
 
 void C_PlayerProfile::ApplyMouse()                      // 0x006b3610
 {
+#ifndef HD2_DEDICATED   // (DS 0x006f58e0: an empty ret) no input on the server: the controls' mouse scale and inversion kept
     const int scale = Ftol(m_options.mouseSensitivity * MOUSE_SCALE_PER_POINT + MOUSE_SCALE_BASE);
     g_controls.SetMouseScale(scale, scale, MOUSE_SCALE_Z);
     g_controls.SetInvertMouse(m_options.invertMouse);
+#endif
 }
 
 void C_PlayerProfile::ApplyVoiceValue()                 // 0x006b3640
