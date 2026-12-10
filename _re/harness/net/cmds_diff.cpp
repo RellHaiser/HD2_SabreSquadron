@@ -234,7 +234,13 @@ void C_GameApp::SendGameMessage(int type, int to, intptr_t a, int b, bool reliab
         const char *line = reinterpret_cast<const char *>(a);
         extra = " " + Str(line) + " " + N(*reinterpret_cast<const int *>(line + 0x104)) + " " + N(*reinterpret_cast<const int *>(line + 0x108)) +
                 " " + N(line[0x10C]);
+#ifdef HD2_DEDICATED   // (the server shows the line after sending it: freed at the next line, as a queue would)
+        static char *pending;
+        operator delete(pending);
+        pending = const_cast<char *>(line);
+#else
         operator delete(const_cast<char *>(line));
+#endif
         a = 0;
     }
     Log("SendGameMessage " + N(type) + " " + N(to) + " " + N(a) + " " + N(b) + " " + N(reliable) + extra);
@@ -244,6 +250,12 @@ void C_GameApp::PostCommand(int command, intptr_t a, intptr_t b, bool flush)
     Log("PostCommand " + N(command) + " " + N(a) + " " + N(b) + " " + N(flush));
 }
 void C_GameApp::PrintMessage(const char *text) { Log("AppPrintMessage " + Str(text)); }
+#ifdef HD2_DEDICATED
+// The server's console: the chat's lines shown (net_commands.cpp's HD2_DEDICATED branch, DS 0x00780a41).
+alignas(16) unsigned char g_pConsole[sizeof(C_Console)];
+C_Console *GetConsole() { return reinterpret_cast<C_Console *>(g_pConsole); }
+void C_Console::AddLine(const char *text) { Log("ConsoleLine " + Str(text)); }
+#endif
 
 // The game (GetGame): its calls logged.
 alignas(16) unsigned char g_pGame[sizeof(C_game)];
@@ -624,7 +636,14 @@ void THISCALL OSendGameMessage(void *, int type, int to, intptr_t a, int b, bool
         const char *line = reinterpret_cast<const char *>(a);
         extra = " " + Str(line) + " " + N(*reinterpret_cast<const int *>(line + 0x104)) + " " + N(*reinterpret_cast<const int *>(line + 0x108)) +
                 " " + N(line[0x10C]);
+#ifdef HD2_DEDICATED
+        static char *pending;
+        if (pending)
+            ODelete(pending);
+        pending = const_cast<char *>(line);
+#else
         ODelete(const_cast<char *>(line));
+#endif
         a = 0;
     }
     Log("SendGameMessage " + N(type) + " " + N(to) + " " + N(a) + " " + N(b) + " " + N(reliable) + extra);
@@ -634,6 +653,10 @@ void THISCALL OPostCommand(void *, int command, intptr_t a, intptr_t b, bool flu
     Log("PostCommand " + N(command) + " " + N(a) + " " + N(b) + " " + N(flush));
 }
 void THISCALL OAppPrintMessage(void *, const char *text) { Log("AppPrintMessage " + Str(text)); }
+#ifdef HD2_DEDICATED
+void THISCALL OConsoleAddLine(void *, const char *text) { Log("ConsoleLine " + Str(text)); }
+void *g_oConsole[0x70 / 4];   // (the server's inline GetConsole reads its global: this, not a new console)
+#endif
 void *OGetGame() { return g_script.game ? g_oGame : nullptr; }
 void THISCALL OEndMission(void *, int unused) { Log("EndMission " + N(unused)); }
 void THISCALL OOnPlayerLeft(void *, int connection) { Log("OnPlayerLeft " + N(connection)); }
@@ -1608,6 +1631,9 @@ int main()
     g_netPlayerTable = reinterpret_cast<S_NetPlayer *>(g_quantization);
     g_netPlayerCount = 2;
     G<void *>(O_TABLE) = g_quantization;
+#ifdef HD2_DEDICATED
+    G<void *>(0x0098c100) = g_oConsole;   // (the console's global)
+#endif
     G<int>(O_COUNT) = 2;
 
     // The original's.
@@ -1641,6 +1667,9 @@ int main()
         {0x0072a480, reinterpret_cast<const void *>(OSendGameMessage)},
         {0x0072b590, reinterpret_cast<const void *>(OPostCommand)},
         {0x006c4e80, reinterpret_cast<const void *>(OAppPrintMessage)},
+#ifdef HD2_DEDICATED
+        {0x00744cd0, reinterpret_cast<const void *>(OConsoleAddLine)},
+#endif
         {0x006987d0, reinterpret_cast<const void *>(OGetGame)},
         {0x0069a7d0, reinterpret_cast<const void *>(OEndMission)},
         {0x0069e9f0, reinterpret_cast<const void *>(OOnPlayerLeft)},

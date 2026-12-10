@@ -42,3 +42,11 @@ extern "C" BOOL WINAPI FakeCreateProcessA(LPCSTR application, LPSTR command, LPS
 #undef CreateProcess
 #define GetStartupInfoA FakeGetStartupInfoA
 #define CreateProcessA FakeCreateProcessA
+#ifdef HD2_DEDICATED
+// The server's Host waits 100 ms after telling the autorestart watchdog: logged, not slept.
+extern "C" void WINAPI FakeSleep(DWORD ms);
+#define Sleep FakeSleep
+// Close deletes the session's settings file.
+extern "C" BOOL WINAPI FakeDeleteFileA(LPCSTR file);
+#define DeleteFileA FakeDeleteFileA
+#endif

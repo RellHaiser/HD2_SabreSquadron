@@ -63,6 +63,10 @@
 #include "net/net_object.h"
 #include "net/net_socket.h"
 #include "net/net_transport.h"
+#ifdef HD2_DEDICATED
+#include "game/sound_module.h"
+#include "net/net_autorestart.h"
+#endif
 #undef private
 #undef protected
 
@@ -83,6 +87,8 @@
 #undef ShowWindow
 #undef GetStartupInfoA
 #undef CreateProcessA
+#undef Sleep
+#undef DeleteFileA
 
 #ifdef SendMessage
 #undef SendMessage
@@ -835,6 +841,21 @@ C_PlayerOptions g_options;
 C_PlayerOptions *C_GameProfile::GetDetailSettings() { return &g_options; }
 extern "C" IGraph *GetIGraph() { return reinterpret_cast<IGraph *>(&g_graphObject); }
 void S_MultiplayerSettings::WriteDescription(const char *fileName) { Log("WriteDescription " + Str(fileName)); }
+#ifdef HD2_DEDICATED
+// The server's Host: the background music stopped, the autorestart watchdog started and told the session.
+alignas(16) unsigned char g_pSound[0x10];
+C_SoundModule *GetSoundModule() { return reinterpret_cast<C_SoundModule *>(g_pSound); }
+void C_SoundModule::SetBackgroundMusic(int track, int position) { Log("SetBackgroundMusic " + N(track) + " " + N(position)); }
+void StartAutoRestartWatchdog() { Log("StartAutoRestartWatchdog"); }
+void WatchSession(const char *session) { Log("WatchSession " + Str(session)); }
+void UnwatchSession(const char *session) { Log("UnwatchSession " + Str(session)); }
+extern "C" void WINAPI FakeSleep(DWORD ms) { Log("Sleep " + N(static_cast<int>(ms))); }
+extern "C" BOOL WINAPI FakeDeleteFileA(LPCSTR file)
+{
+    Log("DeleteFileA " + Str(file));
+    return FALSE;
+}
+#endif
 // The net game's other files' calls.
 int C_NetGame::CountPlayers()
 {
@@ -1232,6 +1253,17 @@ void *THISCALL OGetDetailSettings(void *)
     return g_oOptions;
 }
 void THISCALL OWriteDescription(void *, const char *fileName) { Log("WriteDescription " + Str(fileName)); }
+#ifdef HD2_DEDICATED
+// The server's Host (DS 0x00779880): GetSoundModule's object (its SetBackgroundMusic: vtable +0x60), the watchdog
+// (DS 0x007ab470) and WatchSession (DS 0x007aae40: the session's name in ECX).
+void THISCALL OSetBackgroundMusic(void *, int track, int position) { Log("SetBackgroundMusic " + N(track) + " " + N(position)); }
+void *g_oSoundVtable[0x40];
+void *g_oSound[4] = {g_oSoundVtable};
+void *OGetSoundModule() { return g_oSound; }
+void OStartAutoRestartWatchdog() { Log("StartAutoRestartWatchdog"); }
+void __attribute__((fastcall)) OWatchSession(const char *session) { Log("WatchSession " + Str(session)); }
+void __attribute__((fastcall)) OUnwatchSession(const char *session) { Log("UnwatchSession " + Str(session)); }
+#endif
 // The voice.
 void *THISCALL OVoiceCtor(void *self, void *clientHandler, void *serverHandler)
 {
@@ -1319,6 +1351,10 @@ std::string HandlerName(const void *p)
                  {reinterpret_cast<const void *>(&ClientMessageHandler), 0x00722520, "ClientMessageHandler"},
                  {reinterpret_cast<const void *>(&VoiceServerHandler), 0x00726430, "VoiceServerHandler"},
                  {reinterpret_cast<const void *>(&VoiceClientHandler), 0x00722510, "VoiceClientHandler"}};
+    // (The dedicated server passes its handlers' incremental-link thunks: a JMP to the function.)
+    const auto *code = static_cast<const uint8_t *>(p);
+    if (g_side && code[0] == 0xE9)
+        p = code + 5 + *reinterpret_cast<const int32_t *>(code + 1);
     for (const auto &k : known)
         if (p == (g_side ? reinterpret_cast<const void *>(static_cast<uintptr_t>(k.orig)) : k.port))
             return k.name;

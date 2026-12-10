@@ -43,6 +43,10 @@
 #include "net/net_game.h"
 #include "net/net_object.h"
 #include "net/net_transport.h"
+#ifdef HD2_DEDICATED
+#include "game/sound_module.h"
+#include "net/net_autorestart.h"
+#endif
 #undef private
 #undef protected
 
@@ -166,6 +170,14 @@ char *C_Console::PopCommand()
     return command;
 }
 alignas(16) static unsigned char g_processorStorage[sizeof(C_CommandProcessor)];
+#ifdef HD2_DEDICATED
+// The server build's calls (ds_translate.py's server mode): Host's music and autorestart watchdog, the chat's lines.
+void C_Console::AddLine(const char *line) { Log("console %s", line); }
+alignas(16) static unsigned char g_soundStorage[0x10];
+C_SoundModule *GetSoundModule() { return reinterpret_cast<C_SoundModule *>(g_soundStorage); }
+void C_SoundModule::SetBackgroundMusic(int track, int position) { Log("music %d %d", track, position); }
+void StartAutoRestartWatchdog() { Log("watchdog"); }
+#endif
 C_CommandProcessor *GetCommandProcessor() { return reinterpret_cast<C_CommandProcessor *>(g_processorStorage); }
 bool C_CommandProcessor::Execute(const char *command)
 {

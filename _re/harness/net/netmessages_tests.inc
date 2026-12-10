@@ -813,9 +813,13 @@ void TestServerCreatePlayer()
     const size_t before = net.m_players.size();
     CHECK(Server(0xFFFF0007, create) == 0 && net.m_players.size() == before && net.m_lastError == 0);
     g_gameRole = GAME_ROLE_SERVER | GAME_ROLE_CLIENT;
+#ifdef HD2_DEDICATED   // (the server never tests the client bit: no playing server, no slot)
+    CHECK(Server(0xFFFF0007, create) == 0 && net.m_players.size() == before && net.m_lastError == 0);
+#else
     CHECK(Server(0xFFFF0007, create) == 0 && net.m_players.size() == before + 1 &&
           net.m_players.back().connection == 77 &&
           net.m_players.back().name[0] == 0 && net.m_players.back().keyQuery == -1 && net.m_lastError == 0);
+#endif
     g_infoSizeResult = g_infoResult = 0;
     g_infoName = L"Bob";
 }

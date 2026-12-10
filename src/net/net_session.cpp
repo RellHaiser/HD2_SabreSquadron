@@ -685,6 +685,7 @@ void C_NetGame::StartVoiceServer()
 
 void C_NetGame::StartVoiceClient(bool onServer)
 {
+#ifndef HD2_DEDICATED
     m_voiceClient = new C_NetVoice(VoiceClientHandler, nullptr);
     uint32_t config[8] = {};
     config[0] = 0x20;
@@ -693,10 +694,9 @@ void C_NetGame::StartVoiceClient(bool onServer)
     config[3] = 0;
     config[4] = 0xFFFFFFFE;
     IUnknown *session = onServer ? static_cast<IUnknown *>(m_server) : static_cast<IUnknown *>(m_client);
-#ifndef HD2_DEDICATED   // no window in LS3DRF.dll
     m_voiceClient->Init(GetIGraph()->GetHWND(), false, true, session, 3, nullptr, config, 0);
 #else
-    m_voiceClient->Init(nullptr, false, true, session, 3, nullptr, config, 0);
+    (void)onServer;   // (DS 0x0077bcc0: empty, the server has no voice client)
 #endif
 }
 

@@ -163,8 +163,9 @@ void C_GameApp::HandleServerCommand(int id, C_BitStream *stream)
         stream->ReadString(line, 0x103);
 #ifdef HD2_DEDICATED
         {
-            // The server's console shows the line (DS 0x00780a41). (The original first builds "<TEAM> %s", then
-            // overwrites it in every case.)
+            // The server sends the line on first (DS 0x00780a0c: queued, not yet freed), then its console shows it
+            // (DS 0x00780a41). (The original first builds "<TEAM> %s", then overwrites it in every case.)
+            SendGameMessage(4, 0, reinterpret_cast<intptr_t>(line), 0, false);
             // Fix: the original's sprintf can overflow this buffer, and it tests only sender == -1.
             char shown[0x144];
             if (sender < 0) {
@@ -178,6 +179,7 @@ void C_GameApp::HandleServerCommand(int id, C_BitStream *stream)
                 g_netGame.UnlockPlayers();
             }
             GetConsole()->AddLine(shown);
+            return;
         }
 #endif
         type = 4;

@@ -202,6 +202,10 @@ void SetWorld()
     mp.unknown174 = P(0.5) ? 1 : I(0, 2);
     mp.unknown178 = P(0.5) ? 0 : I(0, 9);
     mp.port = P(0.2) ? 0 : I(1000, 40000);
+#ifdef HD2_DEDICATED
+    mp.autoRestart = P(0.5) ? 0 : I(1, 3);
+    std::snprintf(mp.sessionName, sizeof mp.sessionName, "%s", RandomName("Se").substr(0, 60).c_str());
+#endif
     static C_str passwords[3] = {C_str(""), C_str("pw"), C_str("a-long-password-of-more-than-twenty")};
     new (&mp.password) C_str(passwords[I(0, 2)]);
     std::memset(g_playerProfile, 0, sizeof g_playerProfile);
@@ -341,6 +345,9 @@ bool Indeterminate(int k)
 std::string OErrorText() { return OF<const char *>(ONet(), 0x5050) ? Str(OF<const char *>(ONet(), 0x5050)) : "null"; }
 std::string ONameOfFactory(uint32_t f)
 {
+    // (The dedicated server stores its functions' incremental-link thunks: a JMP to the function.)
+    if (f && *reinterpret_cast<const uint8_t *>(static_cast<uintptr_t>(f)) == 0xE9)
+        f += 5 + *reinterpret_cast<const int32_t *>(static_cast<uintptr_t>(f) + 1);
     return f == 0x0072d590 ? "factory" : f == 0x0072d5c0 ? "reader" : f ? "?" : "null";
 }
 
@@ -805,9 +812,12 @@ void Call()
     }
     case 22: {
         const bool server = P(0.5);
+        const uint32_t at = server ? 0x00726430 : 0x00722510;
+        if (at < kAbsentLimit)
+            break;   // (the dedicated server has no voice client handler)
         Run(std::string(server ? "VoiceServerHandler" : "VoiceClientHandler"),
             [&] { return static_cast<long long>((server ? VoiceServerHandler : VoiceClientHandler)(nullptr, 5, nullptr)); },
-            [&] { return static_cast<long long>(O_CALL(server ? 0x00726430 : 0x00722510, long(__stdcall *)(void *, unsigned long, void *))(nullptr, 5, nullptr)); });
+            [&] { return static_cast<long long>(O_CALL(at, long(__stdcall *)(void *, unsigned long, void *))(nullptr, 5, nullptr)); });
         break;
     }
     case 23:
@@ -826,9 +836,11 @@ void Call()
         break;
     }
     case 27:
-        if (P(0.5))
+        if (P(0.5)) {
+            if (0x00724720 < kAbsentLimit)
+                break;   // (inline in the dedicated server's Close)
             Run("StopVoiceServer", [&] { net.StopVoiceServer(); return 0; }, [&] { O_CALL(0x00724720, FT0)(on); return 0; });
-        else
+        } else
             Run("StopVoiceClient", [&] { net.StopVoiceClient(); return 0; }, [&] { O_CALL(0x00724820, FT0)(on); return 0; });
         break;
     case 28: {
@@ -921,6 +933,10 @@ void Call()
                 uint32_t orig;
             } known[] = {{reinterpret_cast<const void *>(&NetCreateMessage), 0x0053b760}, {reinterpret_cast<const void *>(&MakeSeatWeaponMessage), 0x004c14b0},
                          {reinterpret_cast<const void *>(&CarNetReadState), 0x004d0610}, {reinterpret_cast<const void *>(&NetReadControlBits), 0x0053b970}};
+            // (The dedicated server returns its functions' incremental-link thunks: a JMP to the function.)
+            const auto *code = static_cast<const uint8_t *>(f);
+            if (orig && code && code[0] == 0xE9)
+                f = code + 5 + *reinterpret_cast<const int32_t *>(code + 1);
             for (int i = 0; i < 4; ++i)
                 if (f == (orig ? reinterpret_cast<const void *>(static_cast<uintptr_t>(known[i].orig)) : known[i].port))
                     return i;
@@ -1175,6 +1191,20 @@ int main()
     };
     for (const auto &r : redirects)
         RedirectOriginal(r.first, r.second);
+#ifdef HD2_DEDICATED
+    // The server's Host's calls; DS_ONLY: server addresses ds_translate.py leaves as they are.
+#define DS_ONLY(address) (address)
+    RedirectOriginal(0x004336c0, reinterpret_cast<const void *>(OGetSoundModule));
+    RedirectOriginal(DS_ONLY(0x007ab470), reinterpret_cast<const void *>(OStartAutoRestartWatchdog));
+    RedirectOriginal(DS_ONLY(0x007aae40), reinterpret_cast<const void *>(OWatchSession));
+    g_oSoundVtable[0x60 / 4] = reinterpret_cast<void *>(OSetBackgroundMusic);
+    RedirectOriginal(DS_ONLY(0x007aadf0), reinterpret_cast<const void *>(OUnwatchSession));
+    RedirectApi("kernel32.dll", "Sleep", reinterpret_cast<const void *>(&FakeSleep));
+    RedirectApi("kernel32.dll", "DeleteFileA", reinterpret_cast<const void *>(&FakeDeleteFileA));
+    // StartVoiceServer's inline GetConsole (its window at +4): a console of the test's, as the port's g_pConsole.
+    static void *oConsole[0x70 / 4];
+    G<void *>(0x0098c100) = oConsole;
+#endif
     RedirectApi("kernel32.dll", "EnterCriticalSection", reinterpret_cast<const void *>(&FakeEnterCriticalSection));
     RedirectApi("kernel32.dll", "LeaveCriticalSection", reinterpret_cast<const void *>(&FakeLeaveCriticalSection));
     RedirectApi("kernel32.dll", "InitializeCriticalSection", reinterpret_cast<const void *>(&FakeInitializeCriticalSection));

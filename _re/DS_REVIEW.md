@@ -207,3 +207,56 @@ Left for later parts:
 - 24 fails, 79 crashes, by cluster: `human.squad` / `commander` (DS 0x00595101), the checkpoint pair (DS
   0x0055dac8), the net family (`ng`, `search`, `gsutil`, `browser`, `misc`, `cvar`, `game`), the `controls_*`
   jumps, `human.morph` / `work` (DS 0x007ee800), menus, profiles, and sentinel calls into absent functions.
+
+## Part 4c: the net suites in server mode (2026-12-10)
+
+The five net build failures had one cause: the port's `HD2_DEDICATED` branches call server-only code (the sound
+module's music, the auto-restart watchdog, the console, `g_netMaxFreq`) that the harness never faked. With fakes
+in place `net.sess` and `net.cmds` now compare hosting, closing and chat against the server exe, and the tests
+found two port bugs.
+
+- **Port fix: no voice client on the server.** The port's server build created a voice client in
+  `StartVoiceClient`. The server's (DS 0x0077bcc0) is an empty `ret 4`, and the server has no voice client
+  handler. The body is now client-only (`src/net/net_session.cpp`).
+- **Port fix: chat order.** The server's command handler sends a chat line to the players
+  (`SendGameMessage(4, ...)`, DS 0x00780a0c) before it writes the line to its console (DS 0x00780a41). The port
+  wrote the console line first (`src/net/net_commands.cpp`).
+- **Fakes for the server's hosting.** `Host` on the server (DS 0x00779880) stops the background music, writes
+  `XDServer_<port>.txt`, and with auto-restart on starts the watchdog, sleeps 100 ms and watches the session;
+  `Close` deletes the file and stops watching it. `sess_diff` logs each of these on both sides (sound module,
+  watchdog, `Sleep`, `DeleteFileA`; the original's console object is a harness buffer so its inline
+  `GetConsole` never opens a window) and its rounds turn auto-restart on half the time.
+  `ds_server_stubs.cpp` leaves `WatchSession` / `UnwatchSession` to a suite that defines
+  `HD2_DS_OWN_AUTORESTART_FAKES`.
+- **The server's thunks.** The server often stores or passes its ILT jump thunks instead of the functions
+  (message handlers, the replication's factory and state reader). The harness follows an `E9` jump before
+  comparing such a pointer.
+- **Translator.** Four client-to-server pairs the matcher got wrong are now set by hand (`PAIR_FIXES`):
+  `StartVoiceClient`, `StopVoiceServer`, and the replication's factory and state reader. A harness file can
+  name a server address directly with `DS_ONLY(0x...)`, and a comment's "DS 0x..." is no longer translated.
+- **Port-only suites.** `net.session` and `net.messages` now expect the server's behaviour in server mode (no
+  voice client, no player slot for the client role, music stopped on hosting); `net.commands` needed only the
+  console fake.
+- **Correction to part 4b:** some of `human_pose_ik.cpp`'s helpers are in the server; none of the functions its
+  `human.ik` suite marks is. The out-of-scope reason now says so.
+
+The port's server build: 267 files, no messages, links. The six changed net suites pass in client mode.
+
+Server mode, 246 suites:
+
+| Result | Part 4b | Part 4c |
+| --- | ---: | ---: |
+| pass | 90 | 95 |
+| fail | 24 | 23 |
+| crashed | 79 | 80 |
+| build-failed | 19 | 14 |
+| missing data, timeout | 17 | 17 |
+| out of scope | 17 | 17 |
+
+`net.session`, `.messages`, `.commands`, `.cmds` (224,660 checks) and `.sess` (7,435 checks) went from
+build-failed to pass. `physics` crashed once in the full run; run alone three times it gives part 4b's 48
+failures each time, so the crash is intermittent and goes with its failures.
+
+Left for part 4d: the menus and `human.controls_hotkey` (fake `C_Cursor` methods clash with the server's inline
+no-op cursor), `app_diff` (the server's core differs; needs `g_netMaxFreq` and the watchdog) and `geffects`
+(the server's effects shell). Then the crash clusters listed under part 4b.

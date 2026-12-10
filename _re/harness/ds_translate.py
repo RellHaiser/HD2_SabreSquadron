@@ -40,9 +40,17 @@ import ds_vtslots  # noqa: E402  (here: the harness folder is the script's own)
 
 DS_EXE = r"H:\Other HD2 Files\HD2DS_SabreSquadron.exe"
 CL_EXE = r"H:\Other HD2 Files\HD2_SabreSquadron_unpacked.exe"
-LITERAL = re.compile(r"\b0x00([4-9a-bA-B][0-9a-fA-F]{5})(?=[uUlL]*\b)")    # (0x00773ef0u too)
+LITERAL = re.compile(r"(?<!DS_ONLY\()(?<!DS )\b0x00([4-9a-bA-B][0-9a-fA-F]{5})(?=[uUlL]*\b)")    # (0x00773ef0u too)
+# (DS_ONLY(0x...) and comments' "DS 0x...": server addresses in a harness file, left as they are.)
 HEX = re.compile(r"0x([0-9a-fA-F]+)")
 DATA_SECTIONS = (".rdata", ".data", ".tls", ".bss")
+# Pairs read by hand where ds_compare.py's are wrong or missing (part 4c): client -> server.
+PAIR_FIXES = {
+    0x00724740: (0x0077BCC0, 3, "StartVoiceClient"),    # the server's is empty (ret 4), not StartVoiceServer's
+    0x00724720: (0x0077BC90, 25, "StopVoiceServer"),    # (+0x10 deleted) unpaired
+    0x0072D590: (0x00786EB0, 0, "the replication's factory"),       # (C_NetGame::MakeReplication's +0xE4)
+    0x0072D5C0: (0x00786EF0, 0, "the replication's state reader"),  # (+0xE0)
+}
 
 
 class AddressMap:
@@ -50,6 +58,9 @@ class AddressMap:
         j = json.load(open(os.path.join(work, "ds_pairs.json")))
         self.pairs = {int(c, 16): (int(r["server"], 16), r) for c, r in j["pairs"].items()}
         self.dropped = self.drop_wrong_pairs()
+        for c, (s, size, name) in PAIR_FIXES.items():
+            self.pairs[c] = (s, {"server": "%08x" % s, "name": name, "source": "by hand", "verdict": "differs",
+                                 "size": [0, size]})
         self.data = {int(c, 16): int(s, 16) for c, s in j["data_map"].items()}
         self.data_keys = sorted(self.data)
         self.cl = ds_compare.Image(CL_EXE, work, "cl")
@@ -365,7 +376,7 @@ def client_only():
 # Suites that test only code the server does not have (part 4b): --all leaves them out and lists them.
 OUT_OF_SCOPE = {
     "human.base": "the ragdoll (human_pose_ragdoll.cpp; not in the server build)",
-    "human.ik": "the pose's IK (human_pose_ik.cpp): the server has none of its functions",
+    "human.ik": "the pose's IK (human_pose_ik.cpp): none of its marked functions is in the server",
     "human.weapon": "the weapon pose solver (human_pose_weapon.cpp; the server's 0x24-byte pose instead)",
     "human.body": "the body pose (human_pose_body.cpp; client-only)",
     "human.dead": "the dead pose (human_pose_dead.cpp; client-only)",
