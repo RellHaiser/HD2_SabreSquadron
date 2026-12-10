@@ -481,7 +481,7 @@ void C_NetGame::Process(int timeDelta, bool replicate)
                     SendToPlayers(static_cast<int>(i), msg.Data(), msg.ByteSize(), 0x42);
             }
         }
-        if ((g_gameRole & GAME_ROLE_SERVER) && (g_gameRole & GAME_ROLE_CLIENT))
+        if ((g_gameRole & GAME_ROLE_SERVER) && (g_gameRole & GAME_ROLE_CLIENT_TEST))
             QueueOutgoing(msg.Data(), msg.ByteSize(), 0);
         msg.ResetPosition();
     }
@@ -603,7 +603,7 @@ void C_NetGame::SendMessages(int timeDelta)
         for (char *command = GetConsole()->PopCommand(); command; command = GetConsole()->PopCommand())
             GetCommandProcessor()->Execute(command);
     }
-    if (g_gameRole == GAME_ROLE_LOCAL || g_gameRole == 0x12 || !(g_gameRole & GAME_ROLE_CLIENT))
+    if (g_gameRole == GAME_ROLE_LOCAL || g_gameRole == 0x12 || !(g_gameRole & GAME_ROLE_CLIENT_TEST))
         return;
     bandwidthTime += timeDelta;
     if (bandwidthTime < 100)
@@ -757,7 +757,7 @@ void C_NetGame::ResetPlayerStats()
 
 void C_NetGame::SetPlayer(int slot, int connection, const char *name)
 {
-    if (!(g_gameRole & GAME_ROLE_CLIENT))
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST))
         return;
     LockPlayers();
     if (m_players.size() <= static_cast<size_t>(slot)) {

@@ -25,7 +25,7 @@
 namespace {
 
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 bool IsLocalGame() { return (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL; }
 
 // Saved-game chunks (one of the first three, then the held flag).

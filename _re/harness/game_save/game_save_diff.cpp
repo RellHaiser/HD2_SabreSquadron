@@ -340,8 +340,15 @@ void PrintText(const void *self, const float *color, const char *format, va_list
 {
     char text[600];
     std::vsnprintf(text, sizeof text, format, args);
+#ifdef HD2_DEDICATED
+    // (The server review's mode: the server's PrintMessage never reads the colour, and its LoadGame passes one it
+    // never wrote (DS 0x006de7e7).)
+    (void)color;
+    Log("%s PrintMessage %s", Name(self).c_str(), text);
+#else
     Log("%s PrintMessage %s %s %s %s", Name(self).c_str(), FloatText(color[0]).c_str(), FloatText(color[1]).c_str(),
         FloatText(color[2]).c_str(), text);
+#endif
 }
 void __cdecl O_PrintMessage(void *self, const float *color, const char *format, ...)
 {
@@ -1112,9 +1119,11 @@ void SetUp()
     g_actorVt[1][Slot(&C_Actor::StopMission) / 4] = reinterpret_cast<void *>(V_StopMission);
     // (RestartMission's second protection call takes the graph's slot 0x48 first.)
     g_graphVt[0x48 / 4] = reinterpret_cast<void *>(G_Time);
+#ifndef HD2_DEDICATED   // (the server review's mode: the server has no copy protection, nor these calls)
     PatchCode(0x0069c6bc, {0x31, 0xC0, 0x90, 0x90, 0x90, 0x90});
     PatchCode(0x0069ca59, {0x58, 0x90, 0x90, 0x90, 0x90, 0x90});
     PatchCode(0x0069cc59, {0x31, 0xC0, 0x90, 0x90, 0x90, 0x90});
+#endif
     const struct {
         uint32_t at;
         const void *to;

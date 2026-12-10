@@ -1282,11 +1282,13 @@ void SetUpPlayerC()
     std::memcpy(g_wornDefs[0] + 0x4C, &scope, 4);
     g_names[g_plScope] = "scope";
     // The copy protection's tables (the medkit's and the scopes' checks, dropped by the port): equal, as in a game
-    // that passes them.
+    // that passes them. (The server has no copy protection.)
+#ifndef HD2_DEDICATED
     for (const auto &pair : {std::pair<uint32_t, uint32_t>{0x008cac66, 0x008cb366}, {0x008cac92, 0x008cb392}}) {
         const uint16_t a = *OriginalAt<uint16_t *>(pair.first), b = *OriginalAt<uint16_t *>(pair.second);
         OriginalAt<uint32_t *>(0x008ca840)[a] = OriginalAt<uint32_t *>(0x008caf40)[b];
     }
+#endif
 }
 
 // The state for part 40c: part 40b's; the helmet and the hands weapon's carry mode; the local player and the

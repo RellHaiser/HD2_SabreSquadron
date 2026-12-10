@@ -108,7 +108,7 @@ void C_Car::SetSeatOccupant(int seat, C_Actor *occupant)   // 0x004d9430
         if (seat == 0) {
             SetDriver(human);
             // (Clients start it the slow way.)
-            m_vehicle.SetEngine(true, (g_gameRole & GAME_ROLE_CLIENT) == 0);
+            m_vehicle.SetEngine(true, (g_gameRole & GAME_ROLE_CLIENT_TEST) == 0);
             // 0x800000 unless the player or a squad member drives (not identified further).
             uint32_t a = static_cast<uint32_t>(m_vehicle.m_unknown538);
             uint32_t b = static_cast<uint32_t>(m_vehicle.m_unknown540);

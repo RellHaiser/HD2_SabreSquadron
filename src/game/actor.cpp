@@ -31,7 +31,7 @@ constexpr uint32_t FIND_ANY_FRAME = 0xFFFF;
 constexpr int MAX_PARENT_NAME = 999;
 
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 
 I3D_scene *Scene() { return GetGame()->GetScene(); }
 

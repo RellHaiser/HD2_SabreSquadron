@@ -106,7 +106,7 @@ C_CameraModule::~C_CameraModule()
 
 void C_CameraModule::RestartMission(bool)
 {
-    if (!(g_gameRole & GAME_ROLE_CLIENT))
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST))
         return;
     StopMission(false);
     StartMission(false);
@@ -297,7 +297,7 @@ bool C_CameraModule::GetCameraPos(int index, S_vector4 *pos)
 void C_CameraModule::SetBlendTime(int time)
 {
 #ifndef HD2_DEDICATED   // the server has no player's view
-    if (g_gameRole & GAME_ROLE_CLIENT) {
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST) {
         C_Human *player = g_teamManager.GetPlayerTeam()->GetActivePlayer();
         if (player && player->GetVehicle())
             return;
@@ -1965,7 +1965,7 @@ void C_CameraModule::SpecialMode(int mode, bool on, bool value, I3D_frame *frame
 #ifndef HD2_DEDICATED   // no camera shake on the server
         // A client: the shake (2 s) when the game camera is within `value` metres (2.5 times
         // that in the scripted view).
-        if (!(g_gameRole & GAME_ROLE_CLIENT))
+        if (!(g_gameRole & GAME_ROLE_CLIENT_TEST))
             break;
         float radius = number;
         if (m_scriptedView)

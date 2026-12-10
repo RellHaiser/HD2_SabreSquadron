@@ -909,7 +909,7 @@ bool C_GEffectsModule::SetModelTransparency(I3D_frame *model, float level)
 // 0x00486df0
 bool C_GEffectsModule::SetModelLightLevel(I3D_frame *model, float level)
 {
-    if (!(g_gameRole & GAME_ROLE_CLIENT) || !model)
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST) || !model)
         return false;
     model->SetHierarchyLightLevel(level);
     return true;
@@ -1097,7 +1097,7 @@ void C_GEffectsModule::Fade(int time, int direction, const S_vector *color)
 // 0x004867b0
 void C_GEffectsModule::SetWeatherOn(bool on)
 {
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         GetGame()->GetScene()->SetWeather(WEATHER_ON, on);
 }
 
@@ -1309,7 +1309,7 @@ S_ShadowParams *C_GEffectsModule::GetShadowParams()
 // 0x004894e0
 I3D_frame *C_GEffectsModule::CreateShadow(I3D_frame *frame)
 {
-    if (!(g_gameRole & GAME_ROLE_CLIENT) || !frame)
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST) || !frame)
         return nullptr;
     auto *model = static_cast<I3D_model *>(frame);
     if (I3D_frame *old = GetShadow(model)) {

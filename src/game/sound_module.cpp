@@ -47,7 +47,7 @@ bool s_warnedNoSample = false;                          // 0x0089993c
 bool s_warnedNullSample = false;                        // 0x0089993d
 
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 
 // Events of the module run in the server pass, or on a pure client.
 bool RunsInPass(bool server) { return server || !IsServer(); }

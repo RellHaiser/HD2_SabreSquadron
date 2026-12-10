@@ -570,7 +570,7 @@ int RunGame()
         I3DGetDriver()->Tick(timeDelta);
 
 #ifndef HD2_DEDICATED   // no rendering in LS3DRF.dll; (DS 0x00725e71) the server goes on to the messages
-        if (g_gameRole & GAME_ROLE_CLIENT) {
+        if (g_gameRole & GAME_ROLE_CLIENT_TEST) {
             if (g_scriptModule.IsCutsceneRunning()) {
                 // Full-screen pass (the cutscene's letterbox bars): temporarily widen the viewport
                 // and clear it.
@@ -596,7 +596,7 @@ int RunGame()
 #ifdef HD2_DEDICATED
             keepRunning = app->UpdateClient(timeDelta);     // (DS 0x00725eab) whatever the role
 #else
-            const bool runClient = (g_gameRole & GAME_ROLE_CLIENT) ||
+            const bool runClient = (g_gameRole & GAME_ROLE_CLIENT_TEST) ||
                                    ((g_gameRole & GAME_ROLE_LOCAL) != GAME_ROLE_LOCAL && g_mpSettings->dedicated);
             if (runClient)
                 keepRunning = app->UpdateClient(timeDelta);
@@ -622,7 +622,7 @@ int RunGame()
         }
 
 #ifndef HD2_DEDICATED   // no rendering in LS3DRF.dll
-        if (g_gameRole & GAME_ROLE_CLIENT)
+        if (g_gameRole & GAME_ROLE_CLIENT_TEST)
             GetIGraph()->Flip();
 #endif
         _controlfp(_PC_24, _MCW_PC);                // (0x006dd626: Direct3D's single precision, kept)

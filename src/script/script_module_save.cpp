@@ -495,7 +495,7 @@ void C_ScriptModule::WriteState(C_BitStream *msg)
 
 void C_ScriptModule::ReadState(C_BitStream *msg)
 {
-    if (!(g_gameRole & GAME_ROLE_CLIENT) || !msg)
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST) || !msg)
         return;
     const uint32_t weatherOn = msg->ReadBits(1);
     I3D_scene *scene = GetGame()->GetScene();
@@ -597,7 +597,7 @@ void C_ScriptModule::HandleFrameSetOn(C_BitStream *msg)
 
 void C_ScriptModule::HandleClientMessage(int type, C_BitStream *msg)
 {
-    if (!(g_gameRole & GAME_ROLE_CLIENT) || !msg)
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST) || !msg)
         return;
     char name[0x100];
     C_game *const game = GetGame();

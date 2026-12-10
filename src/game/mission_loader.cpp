@@ -46,7 +46,7 @@ struct S_ModuleMissionData {
         if (g_gameRole & GAME_ROLE_SERVER)
             ModuleManager::BroadcastLoadMissionData(true);
 #ifndef HD2_DEDICATED   // the server has only the server's side
-        if (g_gameRole & GAME_ROLE_CLIENT)
+        if (g_gameRole & GAME_ROLE_CLIENT_TEST)
             ModuleManager::BroadcastLoadMissionData(false);
 #endif
     }
@@ -106,7 +106,7 @@ int C_game::LoadMission(const char *name, C_MissionDef *mission)   // 0x006caad0
 
 void C_MissionLoader::Begin(const char *name, const C_MissionDef *mission)
 {
-    g_loaderScreen.Start(name, (g_gameRole & GAME_ROLE_CLIENT) != 0, (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL,
+    g_loaderScreen.Start(name, (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0, (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL,
                          true, mission);
     GetGame()->FreeMission();
     // Fix: the name as text (the original used it as the format, here and for the loader's).

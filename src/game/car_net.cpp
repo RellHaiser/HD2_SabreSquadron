@@ -290,7 +290,7 @@ void C_Car::ReadMessages()                              // 0x004d2ec0
 {
     // A client's player sitting at `seat` (its own shots and reloads come back to it).
     const auto ownSeat = [this](int seat) {
-        return (g_gameRole & GAME_ROLE_CLIENT) &&
+        return (g_gameRole & GAME_ROLE_CLIENT_TEST) &&
                static_cast<C_Actor *>(g_teamManager.GetPlayerTeam()->GetSelectedMember()) == GetSeatOccupant(seat);
     };
     const auto livingGunner = [this](int seat) {

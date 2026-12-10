@@ -14,7 +14,7 @@
 namespace {
 
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 
 constexpr uint16_t CHUNK_STATE = 1234;                  // the saved game's
 

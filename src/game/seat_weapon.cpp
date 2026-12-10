@@ -605,7 +605,7 @@ void C_SeatWeapon::Tick(int time)                       // 0x004c55e0 (DS 0x004a
             StopMotorSound();
         return;
     }
-    if (!(g_gameRole & GAME_ROLE_CLIENT))
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST))
         Update(time);
     if (m_delay != 0) {
         m_delay -= time;
@@ -952,7 +952,7 @@ void C_SeatWeapon::Shoot(int barrel, const S_vector &pos, const S_vector &dir, b
     else
         g_shotManager.FireBulletFrom(m_gunner, m_item, pos, dir, shot.muzzle, shot.ejector, true, 0,
                                      m_item->GetDef()->GetShellSound());
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         m_item->PlayShotSound(m_gunner, m_barrels[barrel].muzzle, false);
 }
 
@@ -998,7 +998,7 @@ void C_SeatWeapon::StartReload(C_ItemContainer *store)  // 0x004c6400 (DS 0x004a
     m_reloadLeft = time;
     m_reloadTime = time;
 #ifndef HD2_DEDICATED   // no sounds on the server
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         PlayReloadSound();
 #endif
     if (m_sender)
@@ -1032,7 +1032,7 @@ void C_SeatWeapon::ShowReload(C_ItemContainer *store)   // 0x004c62e0 (DS 0x004a
     m_reloadLeft = time;
     m_reloadTime = time;
 #ifndef HD2_DEDICATED   // no sounds on the server
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         PlayReloadSound();
 #endif
 }

@@ -62,3 +62,45 @@ First run, 246 suites:
 
 Next: the five comparison fails, then the silent crashes by harness (net, physics, items, human), and suite variants
 where the server inlined or merged what a suite calls.
+
+## Part 3: the five comparison fails (2026-12-09)
+
+All five pass now; four were port bugs of the server build, one a harness gap.
+
+- **The client bit (systemic).** None of the server's role reads tests `GAME_ROLE_CLIENT` (0 tests, against the
+  client's 199; its server-bit and `GAME_ROLE_LOCAL` tests stay), though it still stores the bit when it joins: its
+  "is client" was constant false. `pending.h`'s `GAME_ROLE_CLIENT_TEST` is 0 under `HD2_DEDICATED`, and the port's
+  86 client tests (48 files: the `IsClient` helpers, versions, the script VM, physics, the car, the net layer) read
+  it. `net.fw` (114,777 differences: `ConfigureFirewall`'s message) and most of the controls' differences were this.
+- **The cursor's unwritten outputs.** The server's cursor is inline and writes nothing (`cursor.h`), so its compiler
+  reads stack slots nothing wrote: `C_Slider::Drag` (DS 0x0069d4d0: the move and cursor share the world position's
+  slots), `C_ScrollBar::StepToCursor` (DS 0x0069e580: y is the bound's min.y slot) and `C_SelectList::OnInput05`
+  (DS 0x00692ad0: the `PUSH ECX` slot, `this`). The port mirrors those slots under `HD2_DEDICATED` (`controls.cpp`).
+  StepToCursor's x reads a slot truly never written (a wide bar); `original_exe.cpp` pins the original's
+  `FLD [ESP+0x10]` at 0x0069e606 to the bound's min.x, the value the port uses (`kPins`, server mode only).
+- **The harness.** `original_exe.h`'s `OriginalFunction` follows the server's ILT thunks (below 0x41A010), so the
+  controls' and `net.fw`'s callback compares name the same function on both sides. `game_save_diff.cpp` skips the
+  client's copy protection patches (the server has none) and leaves the message colour out of the log (the
+  server's `PrintMessage` never reads it; its `LoadGame` passes an unwritten one, DS 0x006de7e7).
+  `playerctl_test.inc`'s copy protection tables are left out under `HD2_DEDICATED` too; `firewall_test.cpp` expects
+  the message from a "client" in server mode.
+- **The translator.** A global with no voted pair is aligned by instruction (`difflib` over the mnemonics of the
+  paired functions naming it, or its neighbours within 0x10 / 0x40; the delta must be unanimous, and only a server
+  operand in the server's data counts); what stays unmapped becomes an absent-data sentinel. Files already written
+  against the server (`net/autorestart_diff.cpp`) are not translated.
+
+Client mode after the change: all 245 suites pass (`mp_setup` lacks its data). The vehicle harness's stub
+`pending.h` has the constant too.
+
+Server mode, 246 suites:
+
+| Result | Part 2 | Part 3 |
+| --- | ---: | ---: |
+| pass | 50 | 56 |
+| fail | 9 | 4 (the port-only suites whose expectations are the client's) |
+| crashed | 144 | 144 |
+| build-failed | 25 | 25 |
+| missing data, timeout | 18 | 17 (`net.msgs` passes) |
+
+Next: the crashes (the 92 silent ones by harness, then the 52 sentinel ones: suite variants or out of scope), the
+build failures, then the four port-only suites.

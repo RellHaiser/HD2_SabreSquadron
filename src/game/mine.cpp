@@ -14,7 +14,7 @@
 
 namespace {
 
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 
 constexpr int ITEM_MINE_HUMANS = 0x46;                  // set off by humans only
 constexpr int ITEM_MINE_CARS = 0x47;                    // set off by cars only

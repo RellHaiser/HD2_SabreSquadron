@@ -1301,7 +1301,7 @@ bool C_Script::ExecuteCommand(const S_ScriptCommand &cmd)
     case OP_WEATHER_SetOn: {
         const bool on = boolArg(0);
         SendScriptValue(SCRIPT_MSG_WEATHER_ON, on, 1);
-        if (!(g_gameRole & GAME_ROLE_CLIENT))
+        if (!(g_gameRole & GAME_ROLE_CLIENT_TEST))
             GetGame()->GetScene()->SetWeather(WEATHER_ON, on);
         break;
     }
@@ -1309,7 +1309,7 @@ bool C_Script::ExecuteCommand(const S_ScriptCommand &cmd)
     case OP_WEATHER_SetCount: {
         const int count = numberArg(0);
         SendScriptValue(SCRIPT_MSG_WEATHER_COUNT, count, 32);
-        if (!(g_gameRole & GAME_ROLE_CLIENT))
+        if (!(g_gameRole & GAME_ROLE_CLIENT_TEST))
             GetGame()->GetScene()->SetWeather(WEATHER_COUNT, count);
         break;
     }
@@ -1321,7 +1321,7 @@ bool C_Script::ExecuteCommand(const S_ScriptCommand &cmd)
         else if (speed > 200.0f)
             speed = 200.0f;
         SendScriptValue(SCRIPT_MSG_WEATHER_SPEED, FloatBits(speed), 32);
-        if (!(g_gameRole & GAME_ROLE_CLIENT))
+        if (!(g_gameRole & GAME_ROLE_CLIENT_TEST))
             GetGame()->GetScene()->SetWeather(WEATHER_SPEED, FloatBits(speed));
         break;
     }
@@ -1350,7 +1350,7 @@ bool C_Script::ExecuteCommand(const S_ScriptCommand &cmd)
             out->WriteBits(FloatBits(width), 32);
             SendScriptNetMessage(out);
         }
-        if (!(g_gameRole & GAME_ROLE_CLIENT)) {
+        if (!(g_gameRole & GAME_ROLE_CLIENT_TEST)) {
             GetGame()->GetScene()->SetWeather(WEATHER_LENGTH, FloatBits(length));
             GetGame()->GetScene()->SetWeather(WEATHER_WIDTH, FloatBits(width));
         }
@@ -1366,7 +1366,7 @@ bool C_Script::ExecuteCommand(const S_ScriptCommand &cmd)
                                static_cast<uint32_t>(Clamp255(numberArg(0)));
         const bool in = cmd.opcode == OP_WEATHER_SetColorIn;
         SendScriptValue(in ? SCRIPT_MSG_WEATHER_COLOR_IN : SCRIPT_MSG_WEATHER_COLOR_OUT, color, 32);
-        if (!(g_gameRole & GAME_ROLE_CLIENT))
+        if (!(g_gameRole & GAME_ROLE_CLIENT_TEST))
             GetGame()->GetScene()->SetWeather(in ? WEATHER_COLOR_IN : WEATHER_COLOR_OUT, color);
         break;
     }
@@ -1381,7 +1381,7 @@ bool C_Script::ExecuteCommand(const S_ScriptCommand &cmd)
     case OP_WEATHER_SetMode: {
         const int mode = numberArg(0);
         SendScriptValue(SCRIPT_MSG_WEATHER_MODE, mode == 1, 1);
-        if (!(g_gameRole & GAME_ROLE_CLIENT))
+        if (!(g_gameRole & GAME_ROLE_CLIENT_TEST))
             GetGame()->GetScene()->SetWeather(WEATHER_MODE, mode);
         break;
     }
@@ -1394,7 +1394,7 @@ bool C_Script::ExecuteCommand(const S_ScriptCommand &cmd)
             out->WriteBits(height, 32);
             SendScriptNetMessage(out);
         }
-        if (!(g_gameRole & GAME_ROLE_CLIENT)) {
+        if (!(g_gameRole & GAME_ROLE_CLIENT_TEST)) {
             GetGame()->GetScene()->SetWeather(WEATHER_DISTANCE, FloatBits(static_cast<float>(distance)));
             GetGame()->GetScene()->SetWeather(WEATHER_HEIGHT, FloatBits(static_cast<float>(height)));
         }
@@ -1411,7 +1411,7 @@ bool C_Script::ExecuteCommand(const S_ScriptCommand &cmd)
             out->WriteBits(FloatBits(dir.z), 32);
             SendScriptNetMessage(out);
         }
-        if (!(g_gameRole & GAME_ROLE_CLIENT)) {
+        if (!(g_gameRole & GAME_ROLE_CLIENT_TEST)) {
             GetGame()->GetScene()->SetWeather(WEATHER_DIR_X, FloatBits(dir.x));
             GetGame()->GetScene()->SetWeather(WEATHER_DIR_Y, FloatBits(dir.y));
             GetGame()->GetScene()->SetWeather(WEATHER_DIR_Z, FloatBits(dir.z));

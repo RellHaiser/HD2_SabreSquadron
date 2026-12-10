@@ -33,6 +33,12 @@ enum : uint32_t {
     GAME_ROLE_CLIENT = 0x02,
     GAME_ROLE_LOCAL = 0x07,
 };
+// (As the real header: the server's original never tests the client bit.)
+#ifdef HD2_DEDICATED
+constexpr uint32_t GAME_ROLE_CLIENT_TEST = 0;
+#else
+constexpr uint32_t GAME_ROLE_CLIENT_TEST = GAME_ROLE_CLIENT;
+#endif
 extern uint32_t g_gameRole;
 extern int g_localPlayerSlot;
 void PeriodicLinks_SetRate(int id, int rate);

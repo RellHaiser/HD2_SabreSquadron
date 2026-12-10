@@ -286,7 +286,7 @@ bool C_CommandProcessor::Execute(const char *command)
     char *const keywords = g_votableCommands[0];
     const bool server = (g_gameRole & GAME_ROLE_SERVER) != 0;
 #ifndef HD2_DEDICATED   // the server's quit and asay test no client role
-    const bool client = (g_gameRole & GAME_ROLE_CLIENT) != 0;
+    const bool client = (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0;
 #endif
     const bool local = (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL;
     char word[WORD_SIZE];

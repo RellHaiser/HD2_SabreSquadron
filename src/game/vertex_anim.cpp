@@ -20,7 +20,7 @@ namespace {
 
 bool IsClientSide()
 {
-    return (g_gameRole & GAME_ROLE_CLIENT) != 0;
+    return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0;
 }
 
 bool AnimationsOn()

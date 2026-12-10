@@ -329,7 +329,7 @@ long __stdcall C_NetGame::HandleServerMessage(C_NetGame *net, void *, uint32_t t
             return hr;
         }
         // The server's own player (a playing server): a slot of its own at the end.
-        if (g_gameRole & GAME_ROLE_CLIENT) {
+        if (g_gameRole & GAME_ROLE_CLIENT_TEST) {
             S_NetPlayerState own;
             own.connection = static_cast<int>(create->player);
             net->m_playersLock.Enter();

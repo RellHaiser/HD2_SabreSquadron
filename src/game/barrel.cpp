@@ -20,7 +20,7 @@
 namespace {
 
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 
 // Messages (3 bits: floor(log2 4) + 1, computed at run time in the original).
 constexpr int MSG_BITS = 3;

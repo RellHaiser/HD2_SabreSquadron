@@ -427,6 +427,14 @@ enum : uint32_t {
     GAME_ROLE_CLIENT = 0x02,
     GAME_ROLE_LOCAL = 0x07,                         // single player: everything local
 };
+// The bit the role's client tests read (g_gameRole & GAME_ROLE_CLIENT_TEST). The server's original never tests the
+// client bit (none of its role reads does, against the client's 199; its server-bit and LOCAL tests stay), though it
+// still stores the bit (GAME_ROLE_LOCAL at its start, GAME_ROLE_CLIENT when it joins): its "client" was constant false.
+#ifdef HD2_DEDICATED
+constexpr uint32_t GAME_ROLE_CLIENT_TEST = 0;
+#else
+constexpr uint32_t GAME_ROLE_CLIENT_TEST = GAME_ROLE_CLIENT;
+#endif
 extern uint32_t g_gameRole;                         // 0x00982100
 
 // Global object at 0x008ca4c8 and its item list (purpose not identified yet).

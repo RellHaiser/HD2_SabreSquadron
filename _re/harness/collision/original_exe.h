@@ -21,6 +21,18 @@ bool OriginalExeLoaded();
 constexpr uint32_t kAbsentLimit = 0x10000;
 // An address of the original (its own addresses: the image is at its preferred base).
 template <class T> T OriginalAt(uint32_t address) { return reinterpret_cast<T>(static_cast<uintptr_t>(address)); }
+// A function address the original stored (a callback, a vtable entry) as the function itself: the server is linked
+// incrementally, and its code takes functions' addresses through thunks (jmp rel32) below its first function
+// (0x41A010); the client has none. The server review's mode only (the port side built with HD2_DEDICATED).
+inline uint32_t OriginalFunction(uint32_t address)
+{
+#ifdef HD2_DEDICATED
+    // (Written without leading zeros: ds_translate.py rewrites 0x00...... literals.)
+    while (address >= 0x401000u && address < 0x41A010u && *OriginalAt<const uint8_t *>(address) == 0xE9)
+        address += 5 + *OriginalAt<const int32_t *>(address + 1);
+#endif
+    return address;
+}
 // The original's function at `at` goes to `to` instead (in the loaded copy only): an import's thunk (jmp [slot]) by
 // its slot, a function by a 5-byte jmp rel32 (none shorter is patched). For code the original must not run (it
 // allocates) or that the test fakes.

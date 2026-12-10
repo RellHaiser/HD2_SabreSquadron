@@ -23,6 +23,7 @@ Usage: python ds_translate.py BAT [--work DIR] [--run] [--keep]
 import argparse
 import bisect
 import collections
+import difflib
 import json
 import os
 import re
@@ -38,6 +39,7 @@ import ds_compare  # noqa: E402
 DS_EXE = r"H:\Other HD2 Files\HD2DS_SabreSquadron.exe"
 CL_EXE = r"H:\Other HD2 Files\HD2_SabreSquadron_unpacked.exe"
 LITERAL = re.compile(r"\b0x00([4-9a-bA-B][0-9a-fA-F]{5})\b")
+HEX = re.compile(r"0x([0-9a-fA-F]+)")
 
 
 class AddressMap:
@@ -91,6 +93,61 @@ class AddressMap:
                 return None
         return a + delta
 
+    def operand_index(self):
+        """Client data addresses -> the client instructions that name them (built once)."""
+        if not hasattr(self, "_operands"):
+            self._operands = collections.defaultdict(list)
+            for x, (_, ops) in self.cl.ins.items():
+                for h in HEX.findall(ops):
+                    v = int(h, 16)
+                    if 0x80f000 <= v < 0xb5a000:
+                        self._operands[v].append(x)
+            self._operand_keys = sorted(self._operands)
+        return self._operands
+
+    def data_by_alignment(self, a):
+        """An unvoted global: the instructions naming it in paired functions, aligned with the server's copy (difflib
+        on the mnemonics); the delta their server operands show, if they agree. No instruction names it: its
+        neighbours, nearest first (0x10, then 0x40 bytes)."""
+        for reach in (0, 0x10, 0x40):
+            votes = self.alignment_votes(a, reach)
+            if len(votes) == 1:
+                return a + next(iter(votes))
+            if votes:
+                return None
+        return None
+
+    def alignment_votes(self, a, reach):
+        ops = self.operand_index()
+        keys = self._operand_keys
+        votes = collections.Counter()
+        for v in keys[bisect.bisect_left(keys, a - reach):bisect.bisect_right(keys, a + reach)]:
+            for x in ops[v]:
+                i = bisect.bisect_right(self.cstarts, x) - 1
+                if i < 0 or self.cstarts[i] not in self.pairs:
+                    continue
+                c = self.cstarts[i]
+                d, r = self.pairs[c]
+                bc = self.cl.body(c, self.csize[c])
+                bd = self.ds.body(d, self.dsize.get(d) or r["size"][1] or 0)
+                if x not in bc or not bd:
+                    continue
+                k = bc.index(x)
+                sm = difflib.SequenceMatcher(None, [self.cl.ins[y][0] for y in bc], [self.ds.ins[y][0] for y in bd],
+                                             autojunk=False)
+                for blk in sm.get_matching_blocks():
+                    if blk.a <= k < blk.a + blk.size:
+                        y = bd[blk.b + k - blk.a]
+                        cn = [int(h, 16) for h in HEX.findall(self.cl.ins[x][1])]
+                        sn = [int(h, 16) for h in HEX.findall(self.ds.ins[y][1])]
+                        # (Only a server operand in the server's data counts: a matched instruction may carry an
+                        # immediate there, which once gave 0x17C and 0x-6 for the copy protection's tables.)
+                        if len(cn) == len(sn) and v in cn and \
+                                self.ds.section(sn[cn.index(v)]) in (".rdata", ".data", ".tls", ".bss"):
+                            votes[sn[cn.index(v)] - v] += 1
+                        break
+        return votes
+
     def translate(self, a):
         """(server address, kind, client function) or (None, why, None)."""
         if a in self.pairs:
@@ -114,7 +171,11 @@ class AddressMap:
             n = self.data_near(a)
             if n is not None:
                 return n, "data near", None
-            return None, "data with no vote", None
+            n = self.data_by_alignment(a)
+            if n is not None:
+                return n, "data aligned", None
+            # (A fault names it, where the client's address would read or write whatever the server has there.)
+            return self.sentinel(a), "absent data", None
         return None, "outside the sections (" + str(sec) + ")", None
 
 
@@ -146,6 +207,8 @@ def translate_tree(tree, amap):
     info = {}
     for path in harness_files(tree):
         text = open(path, newline="", errors="replace").read()
+        if "HD2DS_SabreSquadron.exe" in text:
+            continue        # (already the server's addresses: net/autorestart_diff.cpp)
         rec = {"kinds": collections.Counter(), "unmapped": collections.defaultdict(list), "used": {}, "absent": set()}
 
         def sub(m):

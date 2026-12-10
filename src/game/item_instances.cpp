@@ -66,7 +66,7 @@ constexpr int RELOAD_SOUND_GRACE = 200;
 S_SoundRequest g_weaponSound;
 
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 bool IsLocalGame() { return (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL; }
 
 uint32_t Now() { return GetGame()->GetMissionTime(); }

@@ -233,7 +233,7 @@ C_Junkers88::~C_Junkers88()                             // 0x005ef470
 void C_Junkers88::RestartMission(bool)                  // 0x005edde0 (DS 0x0060ece0)
 {
 #ifndef HD2_DEDICATED   // the server has only the server's side
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         StopMission(false);
 #endif
     if (g_gameRole & GAME_ROLE_SERVER) {
@@ -241,7 +241,7 @@ void C_Junkers88::RestartMission(bool)                  // 0x005edde0 (DS 0x0060
         StartMission(true);
     }
 #ifndef HD2_DEDICATED   // the server has only the server's side
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         StartMission(false);
 #endif
 }

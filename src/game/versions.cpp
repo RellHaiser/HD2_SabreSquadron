@@ -242,7 +242,7 @@ bool C_VersionKeeper::Damage(int damage, I3D_frame **outFrame, E_VersionEffects 
         msg->WriteBits(version, 8);
         g_netGame.SendNetMessage(msg);
     }
-    if (g_gameRole & GAME_ROLE_CLIENT) {
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST) {
         bool showEffects;
         if (effects == VERSION_EFFECTS_ALL)
             showEffects = true;
@@ -681,7 +681,7 @@ void C_VersionMaster::WriteState(C_BitStream *msg)
 
 void C_VersionMaster::ReadState(C_BitStream *msg)
 {
-    if (!(g_gameRole & GAME_ROLE_CLIENT) || !msg)
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST) || !msg)
         return;
     for (int index = static_cast<int16_t>(msg->ReadBits(16)); index != -1;
          index = static_cast<int16_t>(msg->ReadBits(16))) {
@@ -720,13 +720,13 @@ void C_VersionsModule::RestartMission(bool /*server*/)
     if (g_gameRole & GAME_ROLE_SERVER)
         StopMission(true);
 #ifndef HD2_DEDICATED   // the server has only the server's side
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         StopMission(false);
 #endif
     if (g_gameRole & GAME_ROLE_SERVER)
         StartMission(true);
 #ifndef HD2_DEDICATED   // the server has only the server's side
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         StartMission(false);
 #endif
 }
@@ -838,7 +838,7 @@ void C_VersionsModule::WriteState(C_BitStream *msg)
 
 void C_VersionsModule::ReadState(C_BitStream *msg)
 {
-    if (!(g_gameRole & GAME_ROLE_CLIENT) || !msg)
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST) || !msg)
         return;
     for (;;) {
         const int index = static_cast<int16_t>(msg->ReadBits(16));
@@ -866,7 +866,7 @@ bool C_VersionsModule::OnMessage(C_BitStream *msg)
     (void)msg;
     return false;
 #else
-    if (!(g_gameRole & GAME_ROLE_CLIENT) || !msg)
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST) || !msg)
         return false;
     const auto masterIndex = static_cast<uint32_t>(static_cast<int16_t>(msg->ReadBits(16)));
     const auto keeperIndex = static_cast<uint32_t>(static_cast<int8_t>(msg->ReadBits(8)));

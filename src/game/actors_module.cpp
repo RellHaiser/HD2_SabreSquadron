@@ -25,7 +25,7 @@ C_TemporaryActorsList g_temporaryActors(MODULE_TEMP_ACTORS, "Temp. Actors");
 namespace {
 
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 bool IsLocalGame() { return (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL; }
 
 // Unbinds the actor from its frame; frees the frame's data block once nothing else

@@ -991,10 +991,18 @@ int C_Slider::OnInput08(int)
 
 bool C_Slider::Drag()
 {
+#ifdef HD2_DEDICATED
+    // (DS 0x0069d4d0) The server's cursor writes nothing (cursor.h): its compiler gave the unwritten move and cursor
+    // position the world position's own stack slots, so the frame's world position stands in for both (a slider off
+    // its axis's zero moves by its normal frame's offset).
+    S_vector position = m_frame->GetWorldPos();
+    S_vector move = position, cursor = position;
+#else
     S_vector move;
     m_cursor->GetMove(&move);
     S_vector position = m_frame->GetWorldPos();
     S_vector cursor;
+#endif
     if (m_vertical && move.y != 0.0f) {
         m_cursor->GetPosition(&cursor);
         position.y = cursor.y - m_normalFrame->GetPos().z;
@@ -1332,6 +1340,13 @@ void C_ScrollBar::StepToCursor()
     if (m_frame->GetType() != FRAME_VISUAL)
         return;
     const I3D_bbox &bound = static_cast<I3D_visual *>(m_frame)->GetWorldBound();
+#ifdef HD2_DEDICATED
+    // (DS 0x0069e580) The server's cursor writes nothing (cursor.h). Its compiler gave the unwritten position.y the
+    // bound's min.y slot (a tall bar: 100 always); position.x is a stack slot nothing writes (a wide bar: whatever is
+    // there), here min.x (0).
+    position.x = bound.min.x;
+    position.y = bound.min.y;
+#endif
     const float height = bound.max.y - bound.min.y;
     const float width = bound.max.x - bound.min.x;
     float value;
@@ -2642,7 +2657,15 @@ int C_SelectList::OnInput05(int)
     if (m_takesInput && !m_editing) {
         Notify(CONTROL_NOTIFY_05, 0);
         float x, y;
+#ifdef HD2_DEDICATED
+        // (DS 0x00692ad0) The server's cursor writes nothing (cursor.h). Its compiler read both from the one stack
+        // slot its entry's PUSH ECX made, which holds this: the control's address as a float, at both places.
+        const uint32_t self = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(this));
+        std::memcpy(&x, &self, sizeof x);
+        y = x;
+#else
         m_cursor->GetScreenPosition(&x, &y, nullptr);
+#endif
         m_box->HoverAt(static_cast<int>(x), static_cast<int>(y));
     }
     return CONTROL_HANDLED;

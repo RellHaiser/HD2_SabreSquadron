@@ -304,7 +304,7 @@ int C_NetGame::Host(const S_NetSessionDesc &desc, bool firewall)
     m_joinStatus = NET_JOIN_CONNECTED;
     if (g_gameProfile.m_mpSettings->unknown178) {
         StartVoiceServer();
-        if ((g_gameRole & GAME_ROLE_CLIENT) && g_gameProfile.GetDetailSettings()->voiceChat)
+        if ((g_gameRole & GAME_ROLE_CLIENT_TEST) && g_gameProfile.GetDetailSettings()->voiceChat)
             StartVoiceClient(true);
     }
     if (g_gameProfile.m_mpSettings->unknown174 == 1)

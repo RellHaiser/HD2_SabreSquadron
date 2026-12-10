@@ -288,7 +288,7 @@ void C_NetGame::ConfigureFirewall(int port, bool open)
     if (!manager)
         return;
     if (open) {
-        if (!(g_gameRole & GAME_ROLE_CLIENT))
+        if (!(g_gameRole & GAME_ROLE_CLIENT_TEST))
             GetGameApp()->PrintMessage("Firewall settings have been modified!");
         g_firewall.watching = true;
         DWORD thread;

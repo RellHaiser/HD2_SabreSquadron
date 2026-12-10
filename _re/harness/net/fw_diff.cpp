@@ -731,7 +731,7 @@ std::string CallbackName(const void *p)
                  {reinterpret_cast<const void *>(&FindSmallWindow), 0x00732080, "FindSmallWindow"},
                  {reinterpret_cast<const void *>(&ClickChild), 0x00732050, "ClickChild"}};
     for (const auto &k : known)
-        if (p == (g_side ? reinterpret_cast<const void *>(static_cast<uintptr_t>(k.orig)) : k.port))
+        if ((g_side ? OriginalFunction(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(p))) == k.orig : p == k.port))
             return k.name;
     return "?";
 }

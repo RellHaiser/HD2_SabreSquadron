@@ -1056,12 +1056,12 @@ void CompareTrees()
                 const uint32_t *w = reinterpret_cast<uint32_t *>(OVecData(o, O_CALLBACKS) + k * 12);
                 const S_ControlCallback &cb = c.m_callbacks[k];
                 CHECK(w[0] == cb.notification && w[1] == ToOrigWord(reinterpret_cast<uintptr_t>(cb.object)) &&
-                          w[2] == ToOrigFn(reinterpret_cast<uintptr_t>(cb.function)),
+                          OriginalFunction(w[2]) == ToOrigFn(reinterpret_cast<uintptr_t>(cb.function)),
                       "%scallback %u", n.c_str(), unsigned(k));
             }
         CHECK(OF<uint32_t>(o, O_ANY) == c.m_anyCallback.notification &&
                   OF<uint32_t>(o, O_ANY + 4) == ToOrigWord(reinterpret_cast<uintptr_t>(c.m_anyCallback.object)) &&
-                  OF<uint32_t>(o, O_ANY + 8) == ToOrigFn(reinterpret_cast<uintptr_t>(c.m_anyCallback.function)),
+                  OriginalFunction(OF<uint32_t>(o, O_ANY + 8)) == ToOrigFn(reinterpret_cast<uintptr_t>(c.m_anyCallback.function)),
               "%sany callback", n.c_str());
         CHECK(PtrName(OF<uint8_t *>(o, O_PARENT)) == PtrName(c.m_parent), "%sparent", n.c_str());
         CHECK(OF<I3D_frame *>(o, O_FRAME) == c.m_frame, "%sframe %s / %s", n.c_str(), PtrName(OF<I3D_frame *>(o, O_FRAME)).c_str(),

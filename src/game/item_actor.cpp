@@ -22,7 +22,7 @@ namespace {
 
 // Which sides of the game this machine runs (g_gameRole); single player is both.
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 bool IsLocalGame() { return (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL; }
 
 // Width of a message kind: log2(4) + 1 (computed at run time in the original).

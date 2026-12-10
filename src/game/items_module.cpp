@@ -64,7 +64,7 @@ I3D_frame *g_activityProps[3];                          // 0x0098b868..0x0098b87
 int g_clientMarksTime;                                  // 0x0098b874
 
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 bool IsLocalGame() { return (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL; }
 // The module only acts in the pass that matches the machine's role.
 bool IsOwnPass(bool server) { return server == IsServer(); }

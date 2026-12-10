@@ -325,7 +325,7 @@ void C_GameMenu::OnUpdate(int timeDelta)
         UpdateNetStatus();
     }
 #ifndef HD2_DEDICATED   // the server has only the server's side
-    if ((g_gameRole & GAME_ROLE_CLIENT) && m_game)
+    if ((g_gameRole & GAME_ROLE_CLIENT_TEST) && m_game)
         m_game->Update(timeDelta);
 #endif
 }

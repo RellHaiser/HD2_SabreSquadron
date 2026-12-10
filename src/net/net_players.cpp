@@ -292,7 +292,7 @@ void C_NetGame::WriteScores(C_BitStream *stream)
     // Each player with a human: its slot and stats (its ping from DirectPlay; the server's own player none).
     for (size_t i = 0; i < m_players.size(); ++i) {
         S_NetPlayerState &player = m_players[i];
-        if (i == 0 && (g_gameRole & GAME_ROLE_CLIENT)) {
+        if (i == 0 && (g_gameRole & GAME_ROLE_CLIENT_TEST)) {
             player.stats[NET_STAT_PING] = 0;
         } else {
             S_ConnectionInfo info;

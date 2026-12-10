@@ -172,6 +172,24 @@ bool LoadOriginalExe()
     if (missing)
         std::printf("  (the original executable: %d imports not resolved; functions using them cannot be called)\n", missing);
     _controlfp(control, 0x000B031Fu);                      // (_MCW_PC | _MCW_RC | _MCW_EM)
+#ifdef HD2_DEDICATED
+    // The server review's mode: the server's original reads stack slots nothing writes (its cursor functions are
+    // inline and write nothing, cursor.h); where the port cannot know the value, the original is pinned to the one the
+    // port uses. (Addresses without leading zeros: ds_translate.py rewrites 0x00...... literals.)
+    struct S_Pin {
+        uint32_t at;
+        uint8_t was[4], now[4];
+    };
+    static const S_Pin kPins[] = {
+        // C_ScrollBar::StepToCursor: a wide bar's position.x, FLD [ESP+0x10] -> FLD ST(1) (the bound's min.x); NOP.
+        {0x69E606u, {0xD9, 0x44, 0x24, 0x10}, {0xD9, 0xC1, 0x66, 0x90}},
+    };
+    for (const S_Pin &pin : kPins)
+        if (std::memcmp(base + (pin.at - 0x400000u), pin.was, 4) == 0)
+            std::memcpy(base + (pin.at - 0x400000u), pin.now, 4);
+        else
+            std::printf("  (the server pin at %08x: other bytes there, not applied)\n", pin.at);
+#endif
     g_loaded = true;
     return true;
 }

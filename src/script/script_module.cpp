@@ -474,7 +474,7 @@ void C_ScriptModule::RestartMission(bool /*server*/)
 {
     g_scriptModuleRestarting = true;
 #ifndef HD2_DEDICATED   // the server has only the server's side
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         StopMission(false);
 #endif
     if (g_gameRole & GAME_ROLE_SERVER) {
@@ -484,7 +484,7 @@ void C_ScriptModule::RestartMission(bool /*server*/)
             StartMission(true);
     }
 #ifndef HD2_DEDICATED   // the server has only the server's side
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         StartMission(false);
 #endif
     g_scriptModuleRestarting = false;

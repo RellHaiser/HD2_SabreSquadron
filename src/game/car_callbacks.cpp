@@ -277,7 +277,7 @@ void __fastcall CarOnVehicleImpact(void *context, const S_vector *impulse, const
     // Network games: the local driver's client, else the server unless a player drives.
     if (!IsLocalGame()) {
         C_Human *driver = static_cast<C_Human *>(car->GetSeatOccupant(0));
-        if (!((g_gameRole & GAME_ROLE_CLIENT) && driver && driver->IsLocalPlayer())) {
+        if (!((g_gameRole & GAME_ROLE_CLIENT_TEST) && driver && driver->IsLocalPlayer())) {
             if (!(g_gameRole & GAME_ROLE_SERVER))
                 return;
             if (driver && driver->GetRole() == HUMAN_ROLE_PLAYER)
@@ -383,7 +383,7 @@ bool __fastcall CarOnWheelOff(void *context, int index, const S_vector *velocity
         wheel->frame->Update();
     };
     // A server without the view: hidden, the clients told.
-    if (!(g_gameRole & GAME_ROLE_CLIENT)) {
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST)) {
         hide();
         C_CarWheelMessage msg(index, static_cast<int>(wheel->health), *velocity);
         car->SendMessage(msg);

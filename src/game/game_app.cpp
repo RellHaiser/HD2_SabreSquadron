@@ -129,7 +129,7 @@ bool C_GameApp::Init(bool resume)                       // 0x006c0b40
     if (IsStateActive())
         return false;
 #ifndef HD2_DEDICATED   // no input in LS3DRF.dll
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         GetIGraph()->InitMouse(1);
 #endif
     if (!m_resume) {
@@ -225,7 +225,7 @@ bool C_GameApp::Close()                                 // 0x006c0c40
         m_state = nullptr;
     }
 #ifndef HD2_DEDICATED   // no input in LS3DRF.dll
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         GetIGraph()->CloseMouse();
 #endif
     return true;
@@ -352,7 +352,7 @@ bool C_GameApp::EndServerUpdate(bool result)            // 0x006c33e0
 
 bool C_GameApp::EndClientUpdate(bool result)            // 0x006c23e0
 {
-    if ((g_gameRole & GAME_ROLE_CLIENT) && !IsLocalGame())
+    if ((g_gameRole & GAME_ROLE_CLIENT_TEST) && !IsLocalGame())
         PostCommand(0, 0, 0, true);
     m_updatePhase = 0;
     return result;

@@ -750,14 +750,14 @@ void C_PhysicsModule::Tick(int timeDelta)
         return type != PHYS_FALLING && type != PHYS_SWINGING;
 #else
         return type != PHYS_FALLING && type != PHYS_SWINGING &&
-               (type != PHYS_DOOR || !(g_gameRole & GAME_ROLE_CLIENT));
+               (type != PHYS_DOOR || !(g_gameRole & GAME_ROLE_CLIENT_TEST));
 #endif
     });
 }
 
 void C_PhysicsModule::Update(int timeDelta)
 {
-    if (!(g_gameRole & GAME_ROLE_CLIENT))
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST))
         return;
     StepObjects(timeDelta, [](const C_PhysObject &object) {
         const int type = object.GetType();
@@ -822,7 +822,7 @@ void C_PhysicsModule::StopMission(bool server)
 void C_PhysicsModule::RestartMission(bool server)
 {
 #ifndef HD2_DEDICATED   // the server has only the server's side
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         StopMission(false);
 #endif
     if (g_gameRole & GAME_ROLE_SERVER)
@@ -831,7 +831,7 @@ void C_PhysicsModule::RestartMission(bool server)
     if (g_gameRole & GAME_ROLE_SERVER)
         StartMission(true);
 #ifndef HD2_DEDICATED
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         StartMission(false);
 #endif
 }

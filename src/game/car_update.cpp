@@ -232,7 +232,7 @@ void C_Car::UpdateDetail()                              // 0x004d3970
         return;
     }
     if (!IsLocalGame()) {
-        if (!(g_gameRole & GAME_ROLE_CLIENT)) {
+        if (!(g_gameRole & GAME_ROLE_CLIENT_TEST)) {
             options |= SERVER;
             return;
         }
@@ -326,7 +326,7 @@ void C_Car::Tick(int timeDelta)                         // 0x004d2790
     if (m_respawnTimer.Fire()) {
         C_CarMessage msg(CAR_MSG_RESTART);
         SendMessage(msg);
-        if (!(g_gameRole & GAME_ROLE_CLIENT))
+        if (!(g_gameRole & GAME_ROLE_CLIENT_TEST))
             Restart();
         m_respawnTimer.running = false;
     }
@@ -340,7 +340,7 @@ void C_Car::Tick(int timeDelta)                         // 0x004d2790
         m_stateChanged = false;
     }
     CheckWater();
-    if (!(g_gameRole & GAME_ROLE_CLIENT))
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST))
         UpdateNetwork(timeDelta);
     for (int i = 10; i-- > 0;) {
         if (m_seatWeapons[i])
@@ -370,7 +370,7 @@ void C_Car::Tick(int timeDelta)                         // 0x004d2790
             weapon->SetRefillTime(GetGame()->GetMissionTime());
         }
     }
-    if (!(g_gameRole & GAME_ROLE_CLIENT)) {
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST)) {
         ForgetLeaving();
         UpdateVehicle(timeDelta);
         ReadMessages();
