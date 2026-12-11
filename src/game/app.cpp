@@ -79,6 +79,7 @@ void SetCurrentDirectoryToExe()
     SetCurrentDirectoryA(path);
 }
 
+#ifndef HD2_DEDICATED   // (the server never reads it: the defaults above are its set-up)
 // Reads the LS3D_setup registry blob into `setup`; false if missing or invalid.
 bool ReadSetupFromRegistry(S_LS3DSetup &setup)
 {
@@ -94,16 +95,19 @@ bool ReadSetupFromRegistry(S_LS3DSetup &setup)
     // 0x0C at this point) instead of the value just read; the intent is checked here.
     return size == sizeof(setup) && setup.version == 0x0C;
 }
+#endif
 
 // (0x006db430)
 void __cdecl IgnoreEngineError(uint32_t, int, const char *, uint32_t)
 {
 }
 
-// Creates the window and Direct3D device from the setup.  0x006db440
+// Creates the window and Direct3D device from the setup.  0x006db440 (DS 0x00724800)
 bool InitGraphics()
 {
+#ifndef HD2_DEDICATED   // no copy protection on the server: its rand is first seeded at the end of InitGame
     InitProtectionTables();
+#endif
     S_IGraphInit init = {};
     init.instance = g_instance;
     init.adapter = g_setup.adapter;
@@ -119,6 +123,7 @@ bool InitGraphics()
         flags |= IG_INIT_FSAA2;
     if (g_setup.hardwareTnl)
         flags |= IG_INIT_HW_TNL;
+#ifndef HD2_DEDICATED   // (DS 0x007248a0: the server tests the command line and changes nothing)
     // (The port's own switch: a window whatever the setup says, without touching the registry that the installed game shares.)
     if (g_setup.fullscreen && !std::strstr(GetCommandLineA(), " -window")) {
         // Console mode ("-c") stays windowed unless it is joining a game ("-join").
@@ -135,6 +140,7 @@ bool InitGraphics()
     // (The port's own switch " -nowait": keeps running without the focus, for unattended runs such as coverage.)
     if (g_setup.waitInactive && !std::strstr(GetCommandLineA(), " -nowait"))
         flags |= IG_INIT_WAIT_INACTIVE;
+#endif
     init.flags = flags;
 
     IGraph *graph = GetIGraph();
@@ -149,7 +155,7 @@ bool InitGraphics()
     return true;
 }
 
-// Window caption from string resource 3.  0x006db650
+// Window caption from string resource 3.  0x006db650 (DS 0x00724970)
 void SetWindowTitle()
 {
     char title[0x80];
@@ -157,6 +163,7 @@ void SetWindowTitle()
     GetIGraph()->SetAppName(title);
 }
 
+#ifndef HD2_DEDICATED   // (DS 0x007249c0: an empty ret, not called)
 // Starts DirectSound unless disabled in the setup.  0x006db700
 void InitSound()
 {
@@ -173,12 +180,9 @@ void InitSound()
     case 3: flags |= 0x2000; break;
     default: break;
     }
-#ifndef HD2_DEDICATED   // no window
     ISndGetDriver()->Init(GetIGraph()->GetHWND(), 22050, 2, 16, flags);
-#else
-    ISndGetDriver()->Init(nullptr, 22050, 2, 16, flags);
-#endif
 }
+#endif
 
 bool InitRenderer()                                // 0x006db810
 {
@@ -196,21 +200,21 @@ void ApplyRenderSettings()                         // 0x006db830
     driver->SetState(0x22, 1);
 }
 
-// Keyboard set-up, language selection and game texts.  0x006db970
+// Keyboard set-up, language selection and game texts.  0x006db970 (DS 0x00724ab0)
 void InitInputAndTexts()
 {
-#ifndef HD2_DEDICATED   // no input in LS3DRF.dll
+#ifndef HD2_DEDICATED   // no input in LS3DRF.dll: the server's controls are never set up
     GetIGraph()->InitInput(0);
-#endif
     InitControls(g_controls);
     const unsigned listenerCount = g_frameListenersBegin
         ? static_cast<unsigned>(g_frameListenersEnd - g_frameListenersBegin) : 0;
     BindControls(g_controls, GetIGraph(), g_frameListenersBegin, listenerCount);
+#endif
     const C_str language = g_gameProfile.GetLanguage();
     LoadGameTexts(language.c_str());
 }
 
-// Mounts the data archives in priority order (patches first).  0x006dba30
+// Mounts the data archives in priority order (patches first).  0x006dba30 (DS 0x00724b50)
 void MountDataArchives()
 {
     struct S_ArchiveKey {
@@ -248,6 +252,10 @@ void MountDataArchives()
             continue;                              // (an archive left out of the release)
         if (i == 6 && g_archives[5])
             continue;                              // English only when the language archive is missing
+#ifdef HD2_DEDICATED
+        if (i == 10 || i == 11)
+            continue;                              // (DS 0x00724db7) textures and sounds: the server opens neither
+#endif
         g_archives[i] = dtaCreate(names[i]);
     }
 
@@ -286,6 +294,7 @@ bool InitModules()                                 // 0x006dc380
     return true;
 }
 
+#ifndef HD2_DEDICATED   // no window on the server, nor the message below
 // Restores the window position saved by ShutdownGame.
 void RestoreWindowPosition()
 {
@@ -296,16 +305,13 @@ void RestoreWindowPosition()
     dtaRead(file, &x, sizeof(x));
     dtaRead(file, &y, sizeof(y));
     dtaClose(file);
-#ifndef HD2_DEDICATED   // no window
     HWND window = GetIGraph()->GetHWND();
     SetWindowPos(window, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     SetFocus(GetIGraph()->GetHWND());
-#endif
 }
 
 void SaveWindowPosition()
 {
-#ifndef HD2_DEDICATED   // no window
     const int file = dtaOpenWrite("window.cfg", 0x10000);
     if (file < 0)
         return;
@@ -314,17 +320,17 @@ void SaveWindowPosition()
     dtaWrite(file, &rect.left, sizeof(rect.left));
     dtaWrite(file, &rect.top, sizeof(rect.top));
     dtaClose(file);
-#endif
 }
 
 // Registers the message a second instance broadcasts to bring the first one up.
 struct S_RegisterActivateMessage {                 // static initializer 0x006dd8b0
     S_RegisterActivateMessage() { g_activateMessage = RegisterWindowMessageA(INSTANCE_GUID); }
 } g_registerActivateMessage;
+#endif
 
 } // namespace
 
-bool InitGame(HINSTANCE instance)
+bool InitGame(HINSTANCE instance)                  // 0x006dc390 (DS 0x00725690)
 {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     g_instance = instance;
@@ -332,6 +338,7 @@ bool InitGame(HINSTANCE instance)
     if (!TEV("Game.exe :", 0x22F))
         return false;
 
+#ifndef HD2_DEDICATED   // the server keeps the default set-up: no registry, no setup.exe
     S_LS3DSetup setup;
     if (!ReadSetupFromRegistry(setup)) {
         // No (valid) configuration yet: run the setup program and try again.
@@ -340,6 +347,7 @@ bool InitGame(HINSTANCE instance)
             return false;
     }
     g_setup = setup;
+#endif
 
     g_netGame.Init();
     if (!InitGraphics())
@@ -350,7 +358,9 @@ bool InitGame(HINSTANCE instance)
     SetClassLongA(window, GCL_HICON, reinterpret_cast<LONG>(LoadIconA(GetModuleHandleA(nullptr), MAKEINTRESOURCEA(1))));
 #endif
     SetWindowTitle();
+#ifndef HD2_DEDICATED   // no sound on the server
     InitSound();
+#endif
     if (!InitRenderer())
         return false;
     ApplyRenderSettings();
@@ -359,27 +369,33 @@ bool InitGame(HINSTANCE instance)
     if (!InitModules())
         return false;
 
+#ifndef HD2_DEDICATED   // no window, no debug font on the server
     RestoreWindowPosition();
     InitUnknown8CA4C8();
+#endif
     InitHumanAnimTables();
     std::srand(static_cast<unsigned>(std::time(nullptr)));
     return true;
 }
 
-void ShutdownGame()
+void ShutdownGame()                                // 0x006dc770 (DS 0x00725770)
 {
     g_netGame.Shutdown();
     g_gameProfile.FreeObjects();
     ModuleManager::BroadcastDone();
     DoneHumanAnimTables();
+#ifndef HD2_DEDICATED   // (as in InitGame)
     FreeUnknown8CA4C8();
     SaveWindowPosition();
+#endif
     FreeResourceCaches();
 
     if (I3DGetDriver())
         I3DGetDriver()->Close();
+#ifndef HD2_DEDICATED   // no sound on the server
     if (ISndGetDriver())
         ISndGetDriver()->Close();
+#endif
     if (GetIGraph())
         GetIGraph()->Close();
     for (C_DtaArchive *&archive : g_archives) {
@@ -423,15 +439,12 @@ void SetKeyboardPolling(bool enable)
 
 namespace {
 
+#ifndef HD2_DEDICATED   // no window: the server's priority is set once, in WinMain
 // Lowers the thread priority while the game window is in the background, except
 // for a server that is not also the local client.
 void UpdateThreadPriority()
 {
-#ifndef HD2_DEDICATED   // no window
     const bool background = GetIGraph()->GetHWND() != GetForegroundWindow();
-#else
-    const bool background = false;
-#endif
     const bool mayIdle = (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL || !(g_gameRole & GAME_ROLE_SERVER);
     if (mayIdle && background) {
         if (!g_lowPriority) {
@@ -443,6 +456,7 @@ void UpdateThreadPriority()
         g_lowPriority = false;
     }
 }
+#endif
 
 // Applies the game speed (slow motion etc.) to a frame time, carrying the rounding.
 int ScaleFrameTime(int timeDelta)

@@ -317,3 +317,48 @@ New passes: the nine menu suites, `human.controls_hotkey` (10.6 million checks),
 Left: `app_diff` builds but stops at its first absent function (the client's window, graphics and input
 set-up; part 4e). `menu_squad_menu` crashes in `DescribeRoster` (DS 0x006d14bc) on a stack word holding a
 harness string: a fake pops the wrong amount on the server; it goes with the crash clusters.
+
+## Part 4e: the application core in server mode (2026-12-10)
+
+`app_diff` now runs the server's start, main loop and end (WinMain DS 0x007263d0 and what it calls) against the
+port's server build: 277,004 checks, no differences once these were fixed.
+
+- **Port fixes, server build only (`src/game/app.cpp`).** The port's server still did parts of the client's start:
+  - `InitGame` (DS 0x00725690) reads no set-up from the registry and never runs `setup.exe`: the server keeps its
+    default set-up. The port read the client's registry set-up, and refused to start without a valid one.
+  - No sound is started or closed (DS 0x007249c0 is an empty `ret`), no window position is read or saved, no debug
+    font is made or freed, and no window message is registered.
+  - `InitGraphics` (DS 0x00724800) makes no copy protection tables and adds no fullscreen, vsync or
+    wait-when-inactive flags.
+  - `InitInputAndTexts` (DS 0x00724ab0) only loads the texts: the controls are never set up.
+  - `MountDataArchives` (DS 0x00724b50) opens neither `Maps.dta` nor `Sounds.dta`.
+- **Translator.** Thirteen pairs set by hand: the core's own functions, `UpdateClient`, the shadow cache's names,
+  `CoUninitialize`, `TEV` and `dtaCreate`.
+- **Harness.** The server mode fakes the message pump, the priority class and the watchdog, and varies `maxfreq`,
+  `-autorestart` and the set-up. Nineteen bugs planted by hand in the port were all caught.
+- **A harness coincidence.** In the full run `menu_equipment_screen` failed one check of 3.5 million: the fake
+  menu was allocated at 0x0410A040, also a control's id, and the log named the id "menu". The three suites that log
+  the equipment panel now name only its real menu pointer. They pass in both modes.
+- **Real run.** The original server and the port's were each run twice for a minute with the same Africa1
+  configuration. Both stayed up at high priority, opened UDP ports 11001 to 11004 and wrote the same
+  `XDServer_11001.txt`. No client joined, and the console's text was not compared. (`domain local` before
+  `port` has no effect: the `port` command switches the session to internet, in the original too.)
+
+The port's server build: 267 files, no messages, links. `app_diff` passes in client mode (222,901 checks).
+
+Server mode, 246 suites:
+
+| Result | Part 4d | Part 4e |
+| --- | ---: | ---: |
+| pass | 108 | 109 |
+| fail | 29 | 29 |
+| crashed | 73 | 72 |
+| build-failed | 1 | 0 |
+| missing data, timeout | 17 | 17 |
+| out of scope | 18 | 19 |
+
+(`menu_equipment_screen` counted as a pass, from its rerun after the fix.) `app_diff` went from crashed to pass;
+`geffects` is out of scope. No other suite's result changed.
+
+Left: every suite in scope now builds. Next are the crash clusters listed under part 4b with `menu_squad_menu`,
+then the 29 failing suites.

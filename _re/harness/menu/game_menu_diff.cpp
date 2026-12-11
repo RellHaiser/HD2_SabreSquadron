@@ -381,7 +381,9 @@ void Snap()
     std::string line = "panel soldier " + std::to_string(Soldier() != nullptr);
     for (uint32_t at = 8; at < 0xA4; at += 4) {
         const uint32_t w = Ref<uint32_t>(Panel(), at);
-        line += " " + (at == 0x68 ? std::to_string(SquadIndex(reinterpret_cast<const void *>(w))) : Word(w));
+        line += " " + (at == 0x68 ? std::to_string(SquadIndex(reinterpret_cast<const void *>(w)))
+                                : at != 8 && w == reinterpret_cast<uintptr_t>(g_menu) ? HexWord(w)   // (a control id that is also the menu's address)
+                                                                                      : Word(w));
     }
     g_log.push_back(line);
     SnapSquad();

@@ -11,6 +11,10 @@
 // Not given, the port's deliberate differences: a set-up of another version in the registry (the original compares the
 // wrong variable), the port's switches -window and -nowait. Not compared: the searches closed (the original leaves one
 // open per screenshot there is). Nor what the original leaves unset: window.cfg under 8 bytes, no computer name.
+//
+// In the server review's mode (ds_translate.py, HD2_DEDICATED) the server's core instead: no registry, setup.exe, window,
+// sound or input; its loop polls the console's messages (a frame's new state is put there), its frame time's least is
+// 1000 / maxfreq. Not given there: window messages, SetKeyboardPolling, the message registered (the server has none).
 // build_app_diff.bat; HD2_PROFILE_ROUNDS (1,500; HD2_PROFILE_QUICK: 300), HD2_PROFILE_SEED, HD2_INTERFACE_SHOW (a
 // round's logs), HD2_INTERFACE_ECHO, HD2_INTERFACE_FIRST_CHANCE.
 #include <windows.h>
@@ -94,6 +98,13 @@ MMRESULT WINAPI TestTimeSetEvent(UINT delay, UINT resolution, LPTIMECALLBACK cal
 LRESULT WINAPI TestCallWindowProcA(WNDPROC proc, HWND window, UINT message, WPARAM w, LPARAM l);
 BOOL WINAPI TestShowWindow(HWND window, int show);
 BOOL WINAPI TestSetForegroundWindow(HWND window);
+#ifdef HD2_DEDICATED
+BOOL WINAPI TestPeekMessageA(MSG *message, HWND window, UINT first, UINT last, UINT flags);
+BOOL WINAPI TestTranslateMessage(const MSG *message);
+LRESULT WINAPI TestDispatchMessageA(const MSG *message);
+HANDLE WINAPI TestGetCurrentProcess();
+BOOL WINAPI TestSetPriorityClass(HANDLE process, DWORD priority);
+#endif
 intptr_t __cdecl TestSpawnl(int mode, const char *path, const char *arg0, ...);
 unsigned int __cdecl TestControlfp(unsigned int value, unsigned int mask);
 namespace std {
@@ -144,6 +155,14 @@ time_t TestTime(time_t *out);
 #define CallWindowProcA TestCallWindowProcA
 #define ShowWindow TestShowWindow
 #define SetForegroundWindow TestSetForegroundWindow
+#ifdef HD2_DEDICATED
+#define PeekMessageA TestPeekMessageA
+#define TranslateMessage TestTranslateMessage
+#define DispatchMessageA TestDispatchMessageA
+#define GetCurrentProcess TestGetCurrentProcess
+#define SetPriorityClass TestSetPriorityClass
+#define DS_ONLY(address) (address)
+#endif
 #define _spawnl TestSpawnl
 #define _controlfp TestControlfp
 #define srand TestSrand
@@ -189,6 +208,11 @@ time_t TestTime(time_t *out);
 #undef CallWindowProcA
 #undef ShowWindow
 #undef SetForegroundWindow
+#undef PeekMessageA
+#undef TranslateMessage
+#undef DispatchMessageA
+#undef GetCurrentProcess
+#undef SetPriorityClass
 #undef _spawnl
 #undef _controlfp
 #undef srand
@@ -229,6 +253,7 @@ struct S_World {
     std::string windowCfg;
     RECT rect;
     uint32_t graphFlags, frameSeed, listeners;
+    int maxFreq;                                        // (the server's frames a second)
     S_IGraphViewport viewport;
     float viewportDepth[2];
 } g_w;
@@ -246,13 +271,14 @@ uint64_t g_now;
 uint32_t FU32() { return uint32_t(g_frameRng()); }
 int FI(int n) { return int(FU32() % uint32_t(n)); }
 
-char g_window, g_otherWindow, g_thread, g_keyObject, g_mutexObject, g_eventObject, g_searchObject, g_iconObject, g_module, g_instanceObject;
+char g_window, g_otherWindow, g_thread, g_process, g_keyObject, g_mutexObject, g_eventObject, g_searchObject, g_iconObject, g_module, g_instanceObject;
 const char *ObjectName(const void *p)
 {
     return !p                        ? "null"
            : p == &g_window          ? "window"
            : p == &g_otherWindow     ? "other window"
            : p == &g_thread          ? "thread"
+           : p == &g_process         ? "process"
            : p == &g_keyObject       ? "key"
            : p == &g_mutexObject     ? "mutex"
            : p == &g_eventObject     ? "event"
@@ -278,7 +304,11 @@ void PutState(void *state)
         Ref<void *>(g_app, 0x14) = state;
 }
 void PutRole(uint32_t role) { (g_side ? g_gameRole : *OriginalAt<uint32_t *>(0x00982100)) = role; }
+#ifndef HD2_DEDICATED
 void SetKeyboard(bool on) { (g_side ? g_pollKeyboard : *OriginalAt<bool *>(0x00843534)) = on; }
+#else
+void SetKeyboard(bool) {}                               // (the server has no such flag)
+#endif
 extern "C" S_MultiplayerSettings ***g_settingsStorage asm("_g_mpSettings");
 S_MultiplayerSettings *g_settingsPointer = reinterpret_cast<S_MultiplayerSettings *>(g_settingsBytes);
 
@@ -321,7 +351,7 @@ void NextFrame()
 uint32_t __stdcall G_Init(void *, const S_IGraphInit *init)
 {
     S_IGraphInit copy = *init;
-    const bool handler = copy.errorCallback == (g_side ? IgnoreEngineError : OriginalAt<void(__cdecl *)(uint32_t, int, const char *, uint32_t)>(0x006db430));
+    const bool handler = g_side ? copy.errorCallback == IgnoreEngineError : OriginalFunction(reinterpret_cast<uint32_t>(copy.errorCallback)) == 0x006db430;
     copy.errorCallback(1, 2, "text", 3);
     copy.errorCallback = nullptr;
     const char *const instance = ObjectName(copy.instance);
@@ -462,6 +492,9 @@ int OF O_ShowMessage(const char *text, const char *title, uint32_t flags)
     Log("ShowMessage '%s' '%s' %u", text, title, flags);
     return 1;
 }
+#ifdef HD2_DEDICATED
+void __cdecl O_Watchdog() { Log("RunAutoRestartWatchdog"); }
+#endif
 const char *OT O_GetCdKey(void *) { return g_w.cdKey ? g_w.cdKey == 1 ? "wrong" : "right" : nullptr; }
 uint32_t OF O_ValidateCdKey(const char *key)
 {
@@ -708,6 +741,42 @@ UINT WINAPI TestRegisterWindowMessageA(const char *name)
         H::Log("RegisterWindowMessage %s", name);
     return 0xC123;
 }
+#ifdef HD2_DEDICATED
+// A few messages (the first frame's none, half the others'), then none: the frame starts.
+BOOL WINAPI TestPeekMessageA(MSG *message, HWND window, UINT first, UINT last, UINT flags)
+{
+    static int waiting;
+    if (H::g_frameCount == 0)
+        waiting = 0;
+    if (waiting == 0)
+        waiting = 1 + (H::g_frameCount ? H::FI(4) : 0);
+    H::Log("PeekMessage %d %u %u %x", window == nullptr, first, last, flags);
+    if (--waiting > 0) {
+        std::memset(message, 0, sizeof *message);
+        message->message = UINT(0x100 + waiting);
+        return TRUE;
+    }
+    H::Log("speech sets %d", (H::g_side ? static_cast<void *>(g_speechSets) : *OriginalAt<void **>(0x008ac448)) != nullptr);
+    H::NextFrame();
+    return FALSE;
+}
+BOOL WINAPI TestTranslateMessage(const MSG *message)
+{
+    H::Log("TranslateMessage %x", message->message);
+    return TRUE;
+}
+LRESULT WINAPI TestDispatchMessageA(const MSG *message)
+{
+    H::Log("DispatchMessage %x", message->message);
+    return 0;
+}
+HANDLE WINAPI TestGetCurrentProcess() { return &H::g_process; }
+BOOL WINAPI TestSetPriorityClass(HANDLE process, DWORD priority)
+{
+    H::Log("SetPriorityClass %s %lx", H::ObjectName(process), priority);
+    return TRUE;
+}
+#endif
 LONG WINAPI TestGetWindowLongA(HWND window, int index)
 {
     H::Log("GetWindowLong %s %d", H::ObjectName(window), index);
@@ -861,9 +930,9 @@ void C_GameApp::RestartMission() { H::O_AppRestart(this); }
 bool C_GameApp::SaveCommand() { return H::O_AppSave(this) != 0; }
 bool C_GameApp::LoadCommand() { return H::O_AppLoad(this) != 0; }
 bool C_GameApp::LoadFromMenu() { return H::O_AppFromMenu(this) != 0; }
-#ifdef HD2_DEDICATED   // (the server review's mode: the server's own, a first pass, part 4d)
+#ifdef HD2_DEDICATED
 int g_netMaxFreq = 20;
-void RunAutoRestartWatchdog() { H::Log("RunAutoRestartWatchdog"); }
+void RunAutoRestartWatchdog() { H::O_Watchdog(); }
 #endif
 
 namespace H {
@@ -900,7 +969,7 @@ S_World RandomWorld()
         s.data = RandomSetup();
     }
     w.exe = Pick({"C:\\Games\\HD2\\hd2.exe", "hd2.exe", "D:\\hd2.exe", "T:\\a.b\\c d\\game.exe"});
-    w.commandLine = std::string("\"hd2.exe\"") + Pick({"", "", "", " -c server.txt", " -join 1.2.3.4", " -c x -join y", " -cmd a", " -x"});
+    w.commandLine = std::string("\"hd2.exe\"") + Pick({"", "", "", " -c server.txt", " -join 1.2.3.4", " -c x -join y", " -cmd a", " -x", " -autorestart", "-autorestart 5"});
     w.title = Pick({"Hidden & Dangerous 2", "", "Game"});
     w.language = Pick({"English", "Czech", "German", ""});
     w.computer = Pick({"PC", "MY-COMPUTER", "a"});
@@ -931,13 +1000,18 @@ S_World RandomWorld()
     w.graphFlags = U32();
     w.frameSeed = U32();
     w.listeners = uint32_t(I(0, 4));
+    w.maxFreq = P(0.7) ? I(10, 100) : I(1, 1500);
     for (size_t i = 0; i < sizeof w.viewport; ++i)
         reinterpret_cast<uint8_t *>(&w.viewport)[i] = uint8_t(U32() & 0x3F);
     return w;
 }
 S_Op RandomOp()
 {
+#ifndef HD2_DEDICATED
     static const int kinds[] = {OP_WINMAIN, OP_RUN, OP_RUN, OP_INIT, OP_SHUTDOWN, OP_LIMIT, OP_LIMIT, OP_MESSAGE, OP_MESSAGE, OP_POLLING, OP_REGISTER};
+#else
+    static const int kinds[] = {OP_WINMAIN, OP_RUN, OP_RUN, OP_INIT, OP_SHUTDOWN, OP_LIMIT, OP_LIMIT};
+#endif
     return S_Op{Pick(kinds), U32(), U32(), U32(), U32()};
 }
 
@@ -967,10 +1041,16 @@ template <class T> T Var(uint32_t original, const T &port) { return g_side ? por
 void Snap()
 {
     Log("setup %s", Hex(g_side ? Raw(&g_setup, sizeof g_setup) : Raw(OriginalAt<void *>(0x008aedf8), 0x23)).c_str());
+#ifndef HD2_DEDICATED
     Log("instance %s mutex %s event %s low %d micros %u remainder %d proc %lx message %x poll %d graph flags %x info %x", ObjectName(Var<HINSTANCE>(0x008aedf4, g_instance)),
         ObjectName(Var<HANDLE>(0x008aee38, g_instanceMutex)), ObjectName(Var<HANDLE>(0x008aee20, g_frameTimerEvent)), int(Var<bool>(0x008aee28, g_lowPriority)),
         Var<uint32_t>(0x008aee2c, g_lastFrameMicros), Var<int>(0x008aee30, g_timeScaleRemainder), Var<LONG>(0x008aee3c, g_originalWndProc),
         Var<UINT>(0x008aee34, g_activateMessage), int(Var<bool>(0x00843534, g_pollKeyboard)), Var<uint32_t>(0x00981e6c, g_graphFlags), g_info.flags);
+#else   // (the server has no mutex, low priority, window procedure, message or keyboard flag)
+    Log("instance %s event %s micros %u remainder %d graph flags %x info %x", ObjectName(Var<HINSTANCE>(0x008aedf4, g_instance)),
+        ObjectName(Var<HANDLE>(0x008aee20, g_frameTimerEvent)), Var<uint32_t>(0x008aee2c, g_lastFrameMicros), Var<int>(0x008aee30, g_timeScaleRemainder),
+        Var<uint32_t>(0x00981e6c, g_graphFlags), g_info.flags);
+#endif
     std::string text = "archives";
     for (int i = 0; i < 16; ++i) {
         const S_Archive *a = reinterpret_cast<const S_Archive *>(g_side ? g_archives[i] : OriginalAt<C_DtaArchive **>(0x008aeb08)[i]);
@@ -978,7 +1058,7 @@ void Snap()
     }
     g_log.push_back(text);
     const auto handler = g_side ? reinterpret_cast<void *>(g_fatalErrorHandler) : *OriginalAt<void **>(0x008bf0e4);
-    Log("handler %s speech sets %d processor %d", handler == (g_side ? reinterpret_cast<void *>(OnFatalError) : OriginalAt<void *>(0x006e1ad0)) ? "ours" : handler ? "?" : "none",
+    Log("handler %s speech sets %d processor %d", (g_side ? handler == reinterpret_cast<void *>(OnFatalError) : handler && OriginalFunction(reinterpret_cast<uint32_t>(handler)) == 0x006e1ad0) ? "ours" : handler ? "?" : "none",
         int((g_side ? static_cast<void *>(g_speechSets) : *OriginalAt<void **>(0x008ac448)) != nullptr), int(g_side ? g_portProcessor : *OriginalAt<void **>(0x0098c0fc) != nullptr));
 }
 
@@ -1018,6 +1098,7 @@ void Run(int side, const S_Op &op)
         Log("-> %u", o ? OFast<uint32_t>(0x006dcd20, least, most) : LimitFrameTime(least, most));
         break;
     }
+#ifndef HD2_DEDICATED
     case OP_MESSAGE: {
         const UINT message = op.a % 2 ? 0xC123 : op.a % 0x400;
         const HWND window = reinterpret_cast<HWND>(&g_window);
@@ -1034,6 +1115,7 @@ void Run(int side, const S_Op &op)
         else
             new (&g_registerActivateMessage) S_RegisterActivateMessage();
         break;
+#endif
     default:
         break;
     }
@@ -1069,6 +1151,10 @@ void TestRound()
         *reinterpret_cast<void ***>(g_stateBytes) = g_stateVt[side];
         void **const first = g_w.listeners ? g_listenerList : nullptr, **const last = first ? g_listenerList + g_w.listeners - 1 : nullptr;
         S_LS3DSetup defaults = {0x0C, 0, 1024, 768, 32, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 4, 0};
+#ifdef HD2_DEDICATED   // (no registry on the server: half the rounds another set-up in the variable itself)
+        if (g_w.setup[1].key && g_w.frameSeed & 2)
+            std::memcpy(&defaults, g_w.setup[0].data.data(), std::min(g_w.setup[0].data.size(), sizeof defaults));
+#endif
         if (side) {
             g_setup = defaults;
             g_instance = nullptr;
@@ -1086,18 +1172,26 @@ void TestRound()
             g_portProcessor = g_w.processor;
             g_frameListenersBegin = reinterpret_cast<C_FrameListener **>(first);
             g_frameListenersEnd = reinterpret_cast<C_FrameListener **>(last);
+#ifdef HD2_DEDICATED
+            g_netMaxFreq = g_w.maxFreq;
+#endif
         } else {
             std::memcpy(OriginalAt<void *>(0x008aedf8), &defaults, sizeof defaults);
             for (uint32_t at : {0x008aedf4, 0x008aee38, 0x008aee20, 0x008aee2c, 0x008aee30, 0x008aee3c, 0x00981e6c, 0x008bf0e4})
-                *OriginalAt<uint32_t *>(at) = 0;
+                if (at >= kAbsentLimit)
+                    *OriginalAt<uint32_t *>(at) = 0;
+#ifndef HD2_DEDICATED
             *OriginalAt<bool *>(0x008aee28) = false;
             *OriginalAt<uint32_t *>(0x008aee34) = 0xC123;
             *OriginalAt<bool *>(0x00843534) = true;
+            *OriginalAt<void ***>(0x008aeb4c) = first;
+            *OriginalAt<void ***>(0x008aeb50) = last;
+#else
+            *OriginalAt<int *>(DS_ONLY(0x009DB8D8)) = g_w.maxFreq;
+#endif
             std::memset(OriginalAt<void *>(0x008aeb08), 0, 64);
             *OriginalAt<void **>(0x008ac448) = g_w.speech ? std::calloc(1, 0x424) : nullptr;
             *OriginalAt<void **>(0x0098c0fc) = g_w.processor ? &g_processorObject : nullptr;
-            *OriginalAt<void ***>(0x008aeb4c) = first;
-            *OriginalAt<void ***>(0x008aeb50) = last;
             *OriginalAt<void **>(0x008aea30) = g_settingsBytes;
         }
         for (const S_Op &op : ops) {
@@ -1148,6 +1242,9 @@ void SetUp()
     };
     for (const S_Redirect &r : redirects)
         RedirectOriginal(r.at, r.to);
+#ifdef HD2_DEDICATED
+    RedirectOriginal(DS_ONLY(0x007AB1A0), Fn(O_Watchdog));
+#endif
     const struct {
         uint32_t slot;
         const void *function;
@@ -1163,9 +1260,18 @@ void SetUp()
         {0x0080f3b0, Fn(TestGetWindowLongA)}, {0x0080f3b4, Fn(TestSetWindowLongA)}, {0x0080f3b8, Fn(TestGetForegroundWindow)},
         {0x0080f3bc, Fn(TestGetWindowRect)}, {0x0080f3c0, Fn(TestLoadIconA)}, {0x0080f3c4, Fn(TestSetClassLongA)},
         {0x0080f3c8, Fn(TestSetWindowPos)}, {0x0080f3cc, Fn(TestSetFocus)}, {0x0080f3d4, Fn(SetRect)},
-        {0x0080f3dc, Fn(TestShowWindow)}, {0x0080f3fc, Fn(TestTimeSetEvent)}, {0x00a59000, Fn(AppProtection)},
+        {0x0080f3dc, Fn(TestShowWindow)}, {0x0080f3fc, Fn(TestTimeSetEvent)},
+#ifndef HD2_DEDICATED
+        {0x00a59000, Fn(AppProtection)},
+#else
+        {DS_ONLY(0x009EA988), Fn(TestGetCurrentProcess)}, {DS_ONLY(0x009EA98C), Fn(TestSetPriorityClass)},
+        {DS_ONLY(0x009EACC4), Fn(TestPeekMessageA)}, {DS_ONLY(0x009EACC8), Fn(TestTranslateMessage)},
+        {DS_ONLY(0x009EACCC), Fn(TestDispatchMessageA)},
+#endif
     };
     for (const auto &i : imports) {
+        if (i.slot < kAbsentLimit)                      // (the server does not import it)
+            continue;
         DWORD old;
         VirtualProtect(OriginalAt<void *>(i.slot), 4, PAGE_EXECUTE_READWRITE, &old);
         *OriginalAt<const void **>(i.slot) = i.function;
@@ -1176,17 +1282,26 @@ void SetUp()
     *OriginalAt<void **>(0x008aecb8) = head;
     *OriginalAt<void **>(0x008aecf4) = head;
 
-    const struct {
-        int slot;
-        const void *function;
-    } graph[] = {
-        {0x00, Fn(G_Init)}, {0x04, Fn(G_GetInfo)}, {0x08, Fn(G_SetFlags)}, {0x10, Fn(G_Close)}, {0x14, Fn(G_Messages)}, {0x18, Fn(G_ScrnX)},
-        {0x1C, Fn(G_ScrnY)}, {0x34, Fn(G_SaveShot)}, {0x48, Fn(G_GetHwnd)}, {0x50, Fn(G_SetAppName)}, {0x64, Fn(G_Clear)}, {0x70, Fn(G_Flip)},
-        {0x7C, Fn(G_SetViewport)}, {0x80, Fn(G_GetViewport)}, {0x90, Fn(G_InitInput)}, {0x9C, Fn(G_ReadKeyboard)}, {0xA0, Fn(G_GetKey)},
-        {0xE8, Fn(G_BeginFrame)}, {0x108, Fn(G_ReadTimer)},
-    };
-    for (const auto &g : graph)
-        g_graphVt[g.slot / 4] = const_cast<void *>(g.function);
+    // (One line each: ds_translate.py moves them to the server engine's slots.)
+    g_graphVt[0x00 / 4] = const_cast<void *>(Fn(G_Init));
+    g_graphVt[0x04 / 4] = const_cast<void *>(Fn(G_GetInfo));
+    g_graphVt[0x08 / 4] = const_cast<void *>(Fn(G_SetFlags));
+    g_graphVt[0x10 / 4] = const_cast<void *>(Fn(G_Close));
+    g_graphVt[0x14 / 4] = const_cast<void *>(Fn(G_Messages));
+    g_graphVt[0x18 / 4] = const_cast<void *>(Fn(G_ScrnX));
+    g_graphVt[0x1C / 4] = const_cast<void *>(Fn(G_ScrnY));
+    g_graphVt[0x34 / 4] = const_cast<void *>(Fn(G_SaveShot));
+    g_graphVt[0x48 / 4] = const_cast<void *>(Fn(G_GetHwnd));
+    g_graphVt[0x50 / 4] = const_cast<void *>(Fn(G_SetAppName));
+    g_graphVt[0x64 / 4] = const_cast<void *>(Fn(G_Clear));
+    g_graphVt[0x70 / 4] = const_cast<void *>(Fn(G_Flip));
+    g_graphVt[0x7C / 4] = const_cast<void *>(Fn(G_SetViewport));
+    g_graphVt[0x80 / 4] = const_cast<void *>(Fn(G_GetViewport));
+    g_graphVt[0x90 / 4] = const_cast<void *>(Fn(G_InitInput));
+    g_graphVt[0x9C / 4] = const_cast<void *>(Fn(G_ReadKeyboard));
+    g_graphVt[0xA0 / 4] = const_cast<void *>(Fn(G_GetKey));
+    g_graphVt[0xE8 / 4] = const_cast<void *>(Fn(G_BeginFrame));
+    g_graphVt[0x108 / 4] = const_cast<void *>(Fn(G_ReadTimer));
     g_driverVt[0x00 / 4] = const_cast<void *>(Fn(D_Init));
     g_driverVt[0x04 / 4] = const_cast<void *>(Fn(D_Close));
     g_driverVt[0x0C / 4] = const_cast<void *>(Fn(D_Tick));
@@ -1219,7 +1334,9 @@ void SetUp()
     // The variables' first values (the set-up's from the original's static initialiser).
     OriginalAt<void(__cdecl *)()>(0x006db380)();
     CHECK(Raw(OriginalAt<void *>(0x008aedf8), 0x23) == Raw(&g_setup, sizeof g_setup), "the set-up's defaults");
+#ifndef HD2_DEDICATED
     CHECK(*OriginalAt<bool *>(0x00843534) == g_pollKeyboard, "the keyboard polled from the start");
+#endif
 }
 
 }  // namespace H

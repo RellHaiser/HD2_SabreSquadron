@@ -61,6 +61,20 @@ PAIR_FIXES = {
     0x006AEF40: (0x006F0030, 152, "DeleteProfile"),
     # (The learned pair put it on ApplyMouse's, DS 0x006f58e0, an empty ret on the server; its copy is the one before.)
     0x006B35F0: (0x006F58B0, 32, "ApplyMusicVolume"),
+    # (Part 4e: the application core, read by hand from WinMain's calls; the server's lack the window, sound and input.)
+    0x006DB440: (0x00724800, 286, "InitGraphics"),
+    0x006DB650: (0x00724970, 52, "SetWindowTitle"),
+    0x006DB700: (0x007249C0, 1, "InitSound"),
+    0x006DC390: (0x00725690, 171, "InitGame"),
+    0x006DC770: (0x00725770, 465, "ShutdownGame"),
+    0x006DCEB0: (0x00725C80, 1311, "RunGame"),
+    0x006DB430: (0x007247E0, 1, "IgnoreEngineError"),   # (passed as the thunk 0x00404368)
+    0x006E1AD0: (0x0072B7E0, 470, "OnFatalError"),      # (0x0040a92f)
+    0x006C2410: (0x00708230, 2853, "C_GameApp::UpdateClient"),
+    0x006C5320: (0x0071BA70, 14, "the shadow cache's names' begin"),
+    0x007E2060: (0x0081E620, 6, "CoUninitialize"),      # (import jumps)
+    0x007E5374: (0x008218E6, 6, "TEV"),
+    0x007E53B6: (0x00821922, 6, "dtaCreate"),
 }
 
 
