@@ -46,6 +46,9 @@ void C_PagedTextBox::Render()
 
 void C_PagedTextBox::RenderPage(const S_TextPage *page)
 {
+#ifdef HD2_DEDICATED   // DS 0x0067d990: empty
+    return;
+#endif
     S_IGraphViewport screen = {};
     if (page->overflows) {
 #ifndef HD2_DEDICATED   // no rendering in LS3DRF.dll

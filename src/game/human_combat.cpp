@@ -487,8 +487,10 @@ void C_Human::ApplyRemoteHit(int type, int zone, int health, int killerId, const
         ShowDeath();
     }
     if (IsLocalPlayer()) {
+#ifndef HD2_DEDICATED   // no interface on the server
         if (GetGame()->IsFirstPersonView())
             GetGame()->GetInterface()->FlashDamage();
+#endif
         static_cast<C_PlayerController *>(m_controller)->OnDamaged(type, zone, dir);
     }
     if (type == HIT_BULLET) {
@@ -1109,7 +1111,9 @@ void C_Human::FadeOut(int time)
     GetGEffects()->FadeHuman(this, time, false);
     m_fadedOut = true;
     m_body.SetModelVisible(false);
+#ifndef HD2_DEDICATED   // no surface marks on the server
     SurfaceMarks_SetHumanVisible(this, false);
+#endif
 }
 
 void C_Human::FadeIn(int time)
@@ -1119,5 +1123,7 @@ void C_Human::FadeIn(int time)
     GetGEffects()->FadeHuman(this, time, true);
     m_fadedOut = false;
     m_body.SetModelVisible(true);
+#ifndef HD2_DEDICATED   // no surface marks on the server
     SurfaceMarks_SetHumanVisible(this, true);
+#endif
 }

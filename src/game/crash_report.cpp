@@ -190,9 +190,14 @@ void ReportException(EXCEPTION_POINTERS *exception)
     GetLocalTime(&time);
     char date[0x40];
     std::sprintf(date, "%2.2d.%2.2d.%4.4d  (%2.2d:%2.2d:%2.2d)", time.wDay, time.wMonth, time.wYear, time.wHour, time.wMinute, time.wSecond);
-    // (The build's date and time as they stand in the original.)
+    // (The build's date and time as they stand in the original; the server was built seven minutes later.)
+#ifdef HD2_DEDICATED
+    const char *const buildTime = "16:45:07";
+#else
+    const char *const buildTime = "16:38:15";
+#endif
     ReportLine("Machine: \"%s\"  LS3DVer: %d  BuildID: [%s %s]  Date: %s \nException code: %08X %s\n", machine, GetEngineVersion(), "Aug 18 2004",
-               "16:38:15", date, record->ExceptionCode, ExceptionName(record->ExceptionCode));
+               buildTime, date, record->ExceptionCode, ExceptionName(record->ExceptionCode));
 
     char module[0x1000];
     std::strcpy(module, UNKNOWN_NAME);

@@ -12,7 +12,7 @@ const S_CallDef CALLS[] = {
     {"EnableSpawnZone(char const*, int)", 0x0069f320, "stdcall", "cdecl", "si", 'b', -1},
     {"GetCameraModule()", 0x00464e90, "stdcall", "cdecl", "", 'p', -1},
     {"CanPlayerRespawn(int)", 0x00730970, "stdcall", "cdecl", "i", 'b', -1},
-    {"ReadConsoleToken(char const**, char*, int*, char*)", 0x007445d0, "fastcall", "cdecl", "psps", 'i', -1},
+    {"ReadConsoleToken(char const**, char*, int*, char*)", 0x007445d0, "fastcall", "cdecl", "ppps", 'i', -1},
     {"GetLightMapGroups()", 0x0048cb00, "stdcall", "cdecl", "", 'p', -1},
     {"SetObjectiveStatus(int, int)", 0x006b6830, "stdcall", "cdecl", "ii", 'v', -1},
     {"ShowGameMenuMessage(int)", 0x0069e9b0, "stdcall", "cdecl", "i", 'v', -1},

@@ -229,6 +229,8 @@ void CallPrune(bool load)
 }
 void CallRender(int time)
 {
+    if (!OriginalHas(O_RENDER))     // (the server has none)
+        return;
     if (g_side)
         OriginalAt<T_ThisInt>(O_RENDER)(g_origVol, time);
     else
@@ -236,12 +238,16 @@ void CallRender(int time)
 }
 bool CallDraw(uint8_t *shaft, int time, const S_vector &camera, float yaw)
 {
+    if (!OriginalHas(O_SHAFT_DRAW))     // (the server has none)
+        return 0;
     if (g_side)
         return OriginalAt<T_Draw>(O_SHAFT_DRAW)(shaft, time, &camera, yaw) & 0xFF;
     return reinterpret_cast<S_Volumetric *>(shaft)->Draw(time, camera, yaw);
 }
 void CallBuild(uint8_t *cone, bool load, float base)
 {
+    if (!OriginalHas(O_CONE_BUILD))     // (the server has none)
+        return;
     if (g_side)
         OriginalAt<T_Build>(O_CONE_BUILD)(cone, load, base);
     else
@@ -249,6 +255,8 @@ void CallBuild(uint8_t *cone, bool load, float base)
 }
 void CallConeRender(uint8_t *cone, int time, float phase, float fade)
 {
+    if (!OriginalHas(O_CONE_RENDER))     // (the server has none)
+        return;
     if (g_side)
         OriginalAt<T_ConeRender>(O_CONE_RENDER)(cone, time, phase, fade);
     else
@@ -284,6 +292,8 @@ void CallLoadClouds()
 }
 void CallDrawClouds(int time)
 {
+    if (!OriginalHas(O_DRAW_CLOUDS))     // (the server has none)
+        return;
     if (g_side)
         OriginalAt<T_ThisInt>(O_DRAW_CLOUDS)(OriginalAt<void *>(O_CLOUDS), time);
     else
@@ -771,11 +781,19 @@ void SetUpVoAnswers()
 }
 
 // ---- the dumps ----
+// The server's original cone has no image: its fields after +0x1C are 4 bytes lower (0x3DC bytes in all).
+#ifdef HD2_DEDICATED
+size_t ConeAt(size_t port) { return g_side && port > 0x1C ? port - 4 : port; }
+bool ConeHasImage() { return !g_side; }
+#else
+size_t ConeAt(size_t port) { return port; }
+bool ConeHasImage() { return true; }
+#endif
 std::string ConeText(const uint8_t *cone)
 {
     return "cone " + ConeTexture(cone) + " image " +
-           NameOf(*reinterpret_cast<const uint32_t *>(cone + 0x1C)) + " " + WordsText(cone + 4, 6) + " | " +
-           WordsText(cone + 0x20, (0x3E0 - 0x20) / 4);
+           NameOf(ConeHasImage() ? *reinterpret_cast<const uint32_t *>(cone + 0x1C) : 0) + " " + WordsText(cone + 4, 6) + " | " +
+           WordsText(cone + ConeAt(0x20), (0x3E0 - 0x20) / 4);
 }
 void StateText(std::vector<std::string> &out)
 {
@@ -986,12 +1004,12 @@ std::string RunOp(const S_VoCase &c, const S_VoOp &op)
             }
             if (off == 0x3CC) {
                 const int v = r.I(-1, 10);
-                std::memcpy(cone + off, &v, 4);
+                std::memcpy(cone + ConeAt(off), &v, 4);
                 return s + F(" cone segments %d", v);
             }
             // (Not +-3e7: a cone turned by 1e9 rad, past where the x87's 66-bit pi reduces its angle exactly.)
             const float v = r.P(0.4) ? SPECIAL[r.I(0, 9)] : r.Q(-400, 400, 0.25f);
-            std::memcpy(cone + off, &v, 4);
+            std::memcpy(cone + ConeAt(off), &v, 4);
             return s + F(" cone %x %08x", off, Word(v));
         }
         const int k = r.I(0, 3);                        // the module's

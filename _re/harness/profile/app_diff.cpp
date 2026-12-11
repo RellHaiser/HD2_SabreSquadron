@@ -1178,7 +1178,7 @@ void TestRound()
         } else {
             std::memcpy(OriginalAt<void *>(0x008aedf8), &defaults, sizeof defaults);
             for (uint32_t at : {0x008aedf4, 0x008aee38, 0x008aee20, 0x008aee2c, 0x008aee30, 0x008aee3c, 0x00981e6c, 0x008bf0e4})
-                if (at >= kAbsentLimit)
+                if (OriginalHas(at))
                     *OriginalAt<uint32_t *>(at) = 0;
 #ifndef HD2_DEDICATED
             *OriginalAt<bool *>(0x008aee28) = false;
@@ -1270,7 +1270,7 @@ void SetUp()
 #endif
     };
     for (const auto &i : imports) {
-        if (i.slot < kAbsentLimit)                      // (the server does not import it)
+        if (!OriginalHas(i.slot))                      // (the server does not import it)
             continue;
         DWORD old;
         VirtualProtect(OriginalAt<void *>(i.slot), 4, PAGE_EXECUTE_READWRITE, &old);

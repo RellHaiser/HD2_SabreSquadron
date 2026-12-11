@@ -1183,7 +1183,9 @@ const S_ActorKind ACTOR_KINDS[] = {
 };
 constexpr int ACTOR_KIND_COUNT = 12;
 constexpr int KIND_HUMAN = 12;                          // (the other human)
-alignas(16) uint8_t g_actPort[ACTOR_KIND_COUNT][0x400], g_actOrig[ACTOR_KIND_COUNT][0x400];
+// (Only the first 0x400 bytes are set; a car's whole size, as the squad's orders loop over a car's seats, +0x1040.)
+alignas(16) uint8_t g_actPort[ACTOR_KIND_COUNT][0x2800], g_actOrig[ACTOR_KIND_COUNT][0x2800];
+static_assert(sizeof(C_Car) <= 0x2800);
 void *g_actPortVt[200], *g_actOrigVt[200];
 bool g_seatBlocked = false;
 uint32_t CT_ AC_IsSeatBlocked(void *self, int seat)

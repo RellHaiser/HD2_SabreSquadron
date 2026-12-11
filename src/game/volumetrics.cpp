@@ -401,16 +401,20 @@ bool S_Volumetric::Load(C_chunk &chunk)
     return true;
 }
 
-// 0x00480fa0
+// 0x00480fa0 (DS 0x0049f730)
 void S_Volumetric::Refresh(bool load)
 {
     viewAngle = WorldPos(frame).Magnitude();
+#ifdef HD2_DEDICATED   // the server builds no cones
+    (void)load;
+#else
     for (S_VolumetricCone *cone : cones) {
         if (!load)
             cone->Build(false, base);
         else if (cone->texture.c_str()[0])
             cone->Build(true, base);
     }
+#endif
 }
 
 // 0x00480d80

@@ -102,8 +102,10 @@ bool C_EnemyRecords::Contains(const C_Human *enemy) const
 
 void C_EnemyRecords::Add(C_Human *enemy)                // 0x0045e410 (DS 0x00479640)
 {
+#ifndef HD2_DEDICATED   // the server has no map
     if (IsClient())
         GetGame()->GetInterface()->ShowEnemy(enemy, true);
+#endif
     if (m_tacticalView && enemy->IsFadedOut())
         enemy->FadeIn(FADE_TIME);
     for (size_t i = 0; i < m_records.size(); ++i) {
@@ -143,8 +145,10 @@ void C_EnemyRecords::MarkDead(C_Human *enemy)           // 0x0045e3b0
 
 void C_EnemyRecords::Remove(C_Human *enemy)             // 0x0045e540 (DS 0x004797a0)
 {
+#ifndef HD2_DEDICATED   // the server has no map
     if (IsClient())
         GetGame()->GetInterface()->ShowEnemy(enemy, false);
+#endif
     if (!enemy->IsAlive() || enemy->IsUnconscious())
         return;
     for (S_EnemyRecord *record : m_records) {

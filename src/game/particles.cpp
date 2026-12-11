@@ -1060,6 +1060,9 @@ void C_ParticlesModule::DeleteFreeEmitters()
 
 void C_ParticlesModule::StartMission(bool server)
 {
+#ifdef HD2_DEDICATED   // empty in the server (DS 0x004641b0)
+    return;
+#endif
     if (m_started)
         return;
     m_lastHandle = -1;
@@ -1070,6 +1073,9 @@ void C_ParticlesModule::StartMission(bool server)
 
 void C_ParticlesModule::StopMission(bool server)
 {
+#ifdef HD2_DEDICATED   // empty in the server (DS 0x004641d0)
+    return;
+#endif
     if (!m_started)
         return;
     DestroyAll();
@@ -1084,11 +1090,17 @@ void C_ParticlesModule::StopMission(bool server)
 
 void C_ParticlesModule::LoadMissionData(bool server)
 {
+#ifdef HD2_DEDICATED   // empty in the server (DS 0x004641f0)
+    return;
+#endif
     m_scene = GetGame()->GetScene();
 }
 
 void C_ParticlesModule::RestartMission(bool server)
 {
+#ifdef HD2_DEDICATED   // empty in the server (DS 0x00464230)
+    return;
+#endif
     for (auto it = m_active.rbegin(); it != m_active.rend(); ++it)
         delete it->emitter;
     m_active.clear();
@@ -1176,6 +1188,9 @@ int C_ParticlesModule::CreateAt(int effect, const S_vector &pos, const S_vector 
 
 void C_ParticlesModule::Update(int timeDelta)
 {
+#ifdef HD2_DEDICATED   // empty in the server (DS 0x004642b0)
+    return;
+#endif
     if (!m_scene)
         return;
 

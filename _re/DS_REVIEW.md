@@ -362,3 +362,61 @@ Server mode, 246 suites:
 
 Left: every suite in scope now builds. Next are the crash clusters listed under part 4b with `menu_squad_menu`,
 then the 29 failing suites.
+
+## Part 4f: the crashing suites (2026-12-10)
+
+No suite crashes in server mode any more. Of the 72 that did, 50 pass and 22 are out of scope (client-only code).
+
+- **Port fixes, server build only.** The port's server still ran client code that the original server leaves empty or
+  does differently:
+  - *Footsteps.* `C_HumanMovement::Footstep` (DS 0x007c4080) and `PlaySound` (DS 0x007c4a40) are empty. The port's AI
+    heard soldiers' steps on a dedicated server; the original's does not. This one changes the game played.
+  - *Death pose.* `C_HumanSpecialMoves::Die` (DS 0x007b1f0d) zeroes the pose's ragdoll weight. The port dropped the
+    pose's movement instead.
+  - *Keys and input.* The default key sets, `Apply` and `GetBindingName` do nothing, no key is reserved, `HandleInput`
+    (DS 0x00709430) is empty and the console's `sensitivity` is accepted and ignored.
+  - *Sound.* `C_SoundModule::Update`, `SetDopplerWobble`, `PlayMusic` and `C_Vehicle::OpenSound` are empty.
+  - *Particles.* The particle module's mission start, stop, load, restart and update are empty, as are
+    `PlayExplosionEffects` (DS 0x0046c910) and the version keeper's particles.
+  - *Drawing.* No intro movie, volumetric cones, text box or page drawing, menu soldier drawing or pose, map marks,
+    first-person view, surface marks or interface calls.
+  - *Crash report.* The server's build time is 16:45:07 (the client's 16:38:15).
+- **Translator.** Functions the byte comparison missed are paired by their neighbours (`by_neighbours`) and, where that
+  fails, by hand (`PAIR_FIXES`, `DATA_FIXES`, `PAIR_WRONG`). Client-only variables get a scratch place of their own,
+  and an address inside a function is found by aligning the two listings. The float mask 0x007FFFFF is no longer
+  taken for an address. `--suites` runs a chosen few.
+- **Class layouts.** The server's `C_Car` is 0x20 bytes shorter from about +0x628 on, its volumetric cone has no image,
+  and its sound module and movie state are smaller. The suites that read those fields know both layouts.
+- **Comparisons narrowed.** The tests no longer compare these:
+  - `C_GameApp::LoadGame` (DS 0x007095b0) reads the saved mission's number into a local it never set, where the client
+    reads it over its argument. On a save cut off inside that number the original compares an undefined value; the port
+    keeps the client's. The test cuts the file before the number instead.
+  - The console script's word is read into a buffer that is undefined on entry, so it is not logged.
+  - The server's `Play` tells the AI listeners of a sound without checking the table's group or sample. Requests for a
+    null one crash the original, and the test skips them.
+  - A squad menu drop reads an undefined stack word, because the server's cursor has no position. Skipped.
+
+The port's server build has no messages and links.
+
+Client mode, all 246 suites: 245 pass; `mp_setup` lacks its data files.
+
+Server mode, 246 suites:
+
+| Result | Part 4e | Part 4f |
+| --- | ---: | ---: |
+| pass | 109 | 164 |
+| fail | 29 | 24 |
+| crashed | 72 | 0 |
+| build-failed | 0 | 0 |
+| missing data, timeout | 17 | 17 |
+| out of scope | 19 | 41 |
+
+(`menu_panel` is counted from its rerun. The full run showed 48 failures there: the better pairing found the server's
+empty `C_MenuSoldier::Render` for the first time, and the port's was then emptied too.)
+
+Five failing suites also pass now: `human.visual`, `human.crowd`, `human.aiparts`, `human.sniper` and `human.aimove`.
+
+Left: the 24 failing suites. The largest are `human.player`, `net.ng` and `human.self` (17,000 to 27,000 failed
+checks each), then `human.remote`, `human.senses`, `human.idle`, `store_list`, `script.commands` and
+`human.playerctl`. `item_actor` fails in all of its 1,500 random cases and `animation_actor` in 870. The rest fail 1 to
+125 checks each.

@@ -84,7 +84,18 @@ int TestFclose(FILE *file);
 #define fseek TestFseek
 #define fwrite TestFwrite
 #define fclose TestFclose
+// (The server's filter ends the process: both sides' _exit jumps back to the round.)
+#include <csetjmp>
+jmp_buf g_exitJump;
+int g_exitCode = -1;
+extern "C" void __cdecl TestExit(int code)
+{
+    g_exitCode = code;
+    longjmp(g_exitJump, 1);
+}
+#define _exit TestExit
 #include "game/crash_report.cpp"
+#undef _exit
 #undef VirtualQuery
 #undef FormatMessageA
 #undef GetLocalTime
@@ -277,6 +288,8 @@ LONG WINAPI Previous(EXCEPTION_POINTERS *)
 }
 std::string FilterName(void *f)
 {
+    if (!g_side)
+        f = reinterpret_cast<void *>(uintptr_t(OriginalFunction(uint32_t(reinterpret_cast<uintptr_t>(f)))));
     return !f                                                                                             ? "null"
            : f == reinterpret_cast<void *>(Previous)                                                      ? "previous"
            : f == (g_side ? reinterpret_cast<void *>(ReportUnhandledException) : OriginalAt<void *>(0x006e3400)) ? "ours"
@@ -589,6 +602,13 @@ bool HasName(const void *address)
 
 const UINT MESSAGES[] = {WM_CLOSE, WM_INITDIALOG, WM_COMMAND, WM_COMMAND, WM_PAINT};
 
+LONG __attribute__((noinline)) RunFilter(bool original, EXCEPTION_POINTERS *pointers)
+{
+    g_exitCode = -1;
+    if (setjmp(g_exitJump))
+        return 0;
+    return original ? OriginalAt<LONG(WINAPI *)(EXCEPTION_POINTERS *)>(0x006e3400)(pointers) : ReportUnhandledException(pointers);
+}
 void Run(int side, const S_Op &op)
 {
     const bool o = side == 0;
@@ -630,7 +650,11 @@ void Run(int side, const S_Op &op)
         g_context = op.context;
         g_frame = 0;
         EXCEPTION_POINTERS pointers = {&record, &g_context};
-        Log("filter -> %ld", o ? OriginalAt<LONG(WINAPI *)(EXCEPTION_POINTERS *)>(0x006e3400)(&pointers) : ReportUnhandledException(&pointers));
+        const LONG answer = RunFilter(o, &pointers);
+        if (g_exitCode != -1)
+            Log("filter exits %d", g_exitCode);
+        else
+            Log("filter -> %ld", answer);
         break;
     }
     case OP_FATAL: {
@@ -736,6 +760,9 @@ void SetUp()
     };
     for (const S_Redirect &r : redirects)
         RedirectOriginal(r.at, r.to);
+#ifdef HD2_DEDICATED
+    RedirectOriginal(0x007eab24, reinterpret_cast<const void *>(TestExit));
+#endif
     const struct {
         uint32_t slot;
         void *function;

@@ -1178,6 +1178,9 @@ void ReadScreenSize(int, int)
 
 void C_TextBox::Render()
 {
+#ifdef HD2_DEDICATED   // DS 0x0067b3d0: empty
+    return;
+#endif
     if (!m_placed)
         return;
     S_IGraphViewport screen = {};

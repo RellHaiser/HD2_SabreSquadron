@@ -340,7 +340,9 @@ void C_MenuSoldier::SetModel(I3D_model *model)
     }
     delete m_pose;
     m_pose = new C_HumanWeaponPose();                   // _aligned_malloc(0x6950, 16) in the original
+#ifndef HD2_DEDICATED   // the server's copy (DS 0x0080a450) attaches no pose
     m_pose->Attach(model, nullptr, false);
+#endif
     m_model = model;
     m_handDummy = model->FindChildFrame(HAND_DUMMY1, FRAME_MASK_DUMMY);
     m_jointD = model->FindChildFrame(JOINT_D, FRAME_MASK_ANY);
@@ -703,17 +705,17 @@ void C_MenuSoldier::Tick(int time)
     m_scene->Tick(time);
 }
 
-void C_MenuSoldier::Render()
+void C_MenuSoldier::Render()                            // (DS 0x0080c4a0: empty)
 {
+#ifndef HD2_DEDICATED
     if (!m_scene)
         return;
     const uint32_t state5 = I3DGetDriver()->GetState(DRIVER_STATE_5);
     const uint32_t state6 = I3DGetDriver()->GetState(DRIVER_STATE_6);
     I3DGetDriver()->SetState(DRIVER_STATE_5, 0);
     I3DGetDriver()->SetState(DRIVER_STATE_6, 1);
-#ifndef HD2_DEDICATED   // no rendering in LS3DRF.dll
     m_scene->Render(0);
-#endif
     I3DGetDriver()->SetState(DRIVER_STATE_5, state5);
     I3DGetDriver()->SetState(DRIVER_STATE_6, state6);
+#endif
 }

@@ -2153,11 +2153,15 @@ void C_ShotManager::PlayExplosion(const S_vector &pos, const S_vector &dir, int 
 
 void C_ShotManager::PlayExplosionEffects(int material, int effect, const S_vector &pos, const S_vector &dir)
 {
+#ifdef HD2_DEDICATED   // DS 0x0046c910: empty
+    (void)material; (void)effect; (void)pos; (void)dir;
+#else
     if (material >= 0)
         AddExplosionDecal(material, pos, -dir);
     g_particlesModule.CreateAt(effect, pos, dir, nullptr, true, false);
     if (material >= 0)
         g_particlesModule.CreateAt(g_materials[material].explosionEffect, pos, dir, nullptr, true, false);
+#endif
 }
 
 void C_ShotManager::PlayHitSound(C_Actor *source, int material, const S_vector &pos, bool alternate,

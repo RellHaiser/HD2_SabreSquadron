@@ -1169,7 +1169,8 @@ void SetUpFormation()
         RedirectOriginal(x.at, x.to);
     // The original's table of the types' slots: its static initializers (one a type, 0x00596160..0x00597060, then
     // 0x005971e0 copying them into the table SetType reads, 0x008ab2e0), which its copy here never ran.
-    for (uint32_t at = 0x00596160; at <= 0x00597060; at += 0x180)
+    for (uint32_t at : {0x00596160u, 0x005962e0u, 0x00596460u, 0x005965e0u, 0x00596760u, 0x005968e0u, 0x00596a60u, 0x00596be0u,
+                        0x00596d60u, 0x00596ee0u, 0x00597060u})
         OriginalAt<void (*)()>(at)();
     OriginalAt<void (*)()>(0x005971e0)();
     // HD2_FM_TABLE: the original's rows past its table (types 11..21) matched to the port's table's types.

@@ -665,6 +665,9 @@ template <class P, class O> void AiCall(const char *what, P port, O original)
             std::memcpy(&b, g_aiNetOrig + at, 4);
             a = OrigWord(a);
             for (const auto &c : callbacks)
+                if (c.at == at)
+                    b = OriginalFunction(b);                // (the server's: through its jump thunks)
+            for (const auto &c : callbacks)
                 if (c.at == at && a == static_cast<uint32_t>(reinterpret_cast<uintptr_t>(c.port)))
                     a = c.orig;
             if (at == 0x40)

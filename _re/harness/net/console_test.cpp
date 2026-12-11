@@ -731,7 +731,11 @@ void TestGameLines()
     longer.append(300, 'z');
     CHECK(Line(longer.c_str()) == 0 && g_log[0].size() == std::strlen("chat ") + 100 + std::strlen(" 0"));
     // The sensitivity (a number).
+#ifdef HD2_DEDICATED   // (accepted, nothing set: no mouse)
+    CHECK(Line("sensitivity 7") == 0 && All().empty());
+#else
     CHECK(Line("sensitivity 7") == 0 && All() == "mouse 7 7 1|");
+#endif
     CHECK(Line("sensitivity x") == 4 && g_log.empty());
     CHECK(Line("sensitivity") == 4 && g_log.empty());
     // Not one of them: the command processor's (the line rebuilt), not too long.

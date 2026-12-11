@@ -1472,10 +1472,10 @@ void *__stdcall StaticCreateFrame(void *, int)
 }
 uint8_t *StaticDriver()
 {
-    static void *vtable[0x80];
+    static void *driverVt[0x80];                            // (the name tells ds_vtslots.py the interface)
     static uint8_t driver[0x40];
-    vtable[0x54 / 4] = reinterpret_cast<void *>(&StaticCreateFrame);
-    *reinterpret_cast<void ***>(driver) = vtable;
+    driverVt[0x54 / 4] = reinterpret_cast<void *>(&StaticCreateFrame);
+    *reinterpret_cast<void ***>(driver) = driverVt;
     return driver;
 }
 }  // namespace H

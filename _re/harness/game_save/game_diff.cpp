@@ -629,6 +629,8 @@ int __stdcall GameRenderCallback(int, int, int) { return 0; }
 namespace H {
 void *__stdcall S_SetRenderCallback(void *, const void *callback, uint32_t flags)
 {
+    if (!g_side)
+        callback = reinterpret_cast<const void *>(uintptr_t(OriginalFunction(uint32_t(reinterpret_cast<uintptr_t>(callback)))));
     const bool right = callback == (g_side ? Fn(GameRenderCallback) : OriginalAt<const void *>(0x006c95b0));
     Call<void>("gameScene SetRenderCallback", right, flags);
     return nullptr;
@@ -651,8 +653,8 @@ using H::Call;
     extern "C" void TC ID(void *self) __asm__("__ZN" MANGLED); \
     extern "C" void TC ID(void *self) { BODY; }
 SYMBOL(Symbol1, "10C_GameMenuC1Ev", H::MakeMenu(self))
-SYMBOL(Symbol2, "11C_InterfaceC1Ev", H::MakeUi(self))
-SYMBOL(Symbol3, "11C_InterfaceD1Ev", H::EndUi(self))
+SYMBOL(Symbol2, "11C_InterfaceC1Ev", if (OriginalHas(0x0049a420)) H::MakeUi(self))
+SYMBOL(Symbol3, "11C_InterfaceD1Ev", if (OriginalHas(0x0049a750)) H::EndUi(self))
 SYMBOL(Symbol4, "17C_FirstPersonViewC1Ev", H::MakeView(self))
 SYMBOL(Symbol5, "17C_FirstPersonViewD1Ev", H::EndView(self))
 SYMBOL(Symbol6, "13C_CheckpointsD1Ev", H::EndCheckpoints(self))
@@ -717,24 +719,26 @@ bool C_Human::IsInPlay() const { return H::O_InPlay(const_cast<C_Human *>(this))
 bool C_Human::IsSpectating() const { return H::O_HumanSpectating(const_cast<C_Human *>(this)); }
 void C_Human::Respawn(const S_vector4 &p, const S_vector4 &d, S_SoldierState *s, const int *t) { H::O_Respawn(this, &p.x, &d.x, s, t); }
 void C_HumanMovement::OnFrozen(bool on) { H::O_OnFrozen(this, on); }
-void C_Interface::AddMessage(const S_vector &c, const char *t) { Call<void, const S_vector *, const char *>("ui AddMessage", &c, t); }
-bool C_Interface::Init() { return Call<bool>("ui Init"); }
-bool C_Interface::Done() { return Call<bool>("ui Done"); }
-void C_Interface::FilterInput(float *a, float *b) { Call<void, const void *, const void *>("ui FilterInput", a, b); }
-void C_Interface::HandleInput(float *a, float *b) { Call<void, const void *, const void *>("ui HandleInput", a, b); }
+// (The server has no interface: what its own code does not call is not logged on the port's side either.)
+bool UiHas(uint32_t at) { return OriginalHas(at); }
+void C_Interface::AddMessage(const S_vector &c, const char *t) { if (UiHas(0x0049d2e0)) Call<void, const S_vector *, const char *>("ui AddMessage", &c, t); }
+bool C_Interface::Init() { return !UiHas(0x0049a940) ? false : Call<bool>("ui Init"); }
+bool C_Interface::Done() { return !UiHas(0x0049b1b0) ? false : Call<bool>("ui Done"); }
+void C_Interface::FilterInput(float *a, float *b) { if (UiHas(0x0049fc10)) Call<void, const void *, const void *>("ui FilterInput", a, b); }
+void C_Interface::HandleInput(float *a, float *b) { if (UiHas(0x0049c3c0)) Call<void, const void *, const void *>("ui HandleInput", a, b); }
 C_Human *C_Interface::GetShownSquadMember() const { return static_cast<C_Human *>(H::HumanPtr(H::g_w.shownMember)); }
 bool C_Interface::IsCapturingInput() const { return H::g_w.capturing; }
 bool C_Interface::IsRespawnScreenShown() const { return H::g_w.respawnScreen; }
-void C_Interface::SetObjectiveIcon(int a, int b) { Call<void>("ui SetObjectiveIcon", a, b); }
-void C_Interface::SetScreen(int a) { Call<void>("ui SetScreen", a); }
-void C_Interface::ShowCountdown(int a, int b) { Call<void>("ui ShowCountdown", a, b); }
-void C_Interface::ShowMessage(int a) { Call<void>("ui ShowMessage", a); }
-void C_Interface::ShowRespawnScreen(bool a) { Call<void>("ui ShowRespawnScreen", a); }
-void C_Interface::ShowRoundResult(int a, int b, int c) { Call<void>("ui ShowRoundResult", a, b, c); }
-void C_Interface::ShowScores(bool a) { Call<void>("ui ShowScores", a); }
-void C_Interface::ShowSquadMember(C_Human *h) { Call<void, const void *>("ui ShowSquadMember", h); }
-void C_Interface::ShowTimer(int a, int b) { Call<void>("ui ShowTimer", a, b); }
-void C_Interface::Update(int dt) { Call<void>("ui Update", dt); }
+void C_Interface::SetObjectiveIcon(int a, int b) { if (UiHas(0x0049f0c0)) Call<void>("ui SetObjectiveIcon", a, b); }
+void C_Interface::SetScreen(int a) { if (UiHas(0x0049f250)) Call<void>("ui SetScreen", a); }
+void C_Interface::ShowCountdown(int a, int b) { if (UiHas(0x0049de10)) Call<void>("ui ShowCountdown", a, b); }
+void C_Interface::ShowMessage(int a) { if (UiHas(0x0049de30)) Call<void>("ui ShowMessage", a); }
+void C_Interface::ShowRespawnScreen(bool a) { if (UiHas(0x0049f040)) Call<void>("ui ShowRespawnScreen", a); }
+void C_Interface::ShowRoundResult(int a, int b, int c) { if (UiHas(0x0049ddf0)) Call<void>("ui ShowRoundResult", a, b, c); }
+void C_Interface::ShowScores(bool a) { if (UiHas(0x0049f020)) Call<void>("ui ShowScores", a); }
+void C_Interface::ShowSquadMember(C_Human *h) { if (UiHas(0x0049f100)) Call<void, const void *>("ui ShowSquadMember", h); }
+void C_Interface::ShowTimer(int a, int b) { if (UiHas(0x0049de50)) Call<void>("ui ShowTimer", a, b); }
+void C_Interface::Update(int dt) { if (UiHas(0x0049bd50)) Call<void>("ui Update", dt); }
 void C_LoaderScreen::Finish() { Call<void>("loader Finish"); }
 void C_LoaderScreen::SetProgress(int a, float b) { Call<void>("loader SetProgress", a, b); }
 void C_MPZone::EnableForSide(int a) { Call<void, const void *, int>("zone EnableForSide", this, a); }
@@ -798,7 +802,7 @@ bool LoadTyres() { return Call<bool>("LoadTyres"); }
 bool InitCarSurfaces() { return Call<bool>("InitCarSurfaces"); }
 bool InitCarEffects() { return Call<bool>("InitCarEffects"); }
 bool LoadMaterialTables() { return Call<bool>("LoadMaterialTables"); }
-void FreeCarEffectEmitters() { Call<void>("FreeCarEffectEmitters"); }
+void FreeCarEffectEmitters() { if (OriginalHas(0x004ed0c0)) Call<void>("FreeCarEffectEmitters"); }
 void UpdateCarEffectEmitters(int dt) { Call<void>("UpdateCarEffectEmitters", dt); }
 void ClearSpeechSlots() { Call<void>("ClearSpeechSlots"); }
 void FreeSpeechSlots() { Call<void>("FreeSpeechSlots"); }
@@ -2010,6 +2014,7 @@ void SetUp()
     set(g_graphVt, 0x18 / 4, Fn(G_Width));
     set(g_graphVt, 0x1C / 4, Fn(G_Height));
     set(g_graphVt, 0x48 / 4, Fn(G_Time));
+#ifndef HD2_DEDICATED   // (the server has no copy protection)
     // The copy protection's calls (CALL [0x00a59000]) out, the second's argument popped; its tables alike (a failed
     // check fails objectives).
     PatchCode(0x00698d78, {0x31, 0xC0, 0x90, 0x90, 0x90, 0x90});
@@ -2017,6 +2022,7 @@ void SetUp()
     PatchCode(0x00698f27, {0x31, 0xC0, 0x90, 0x90, 0x90, 0x90});
     PatchCode(0x006993dc, {0x31, 0xC0, 0x90, 0x90, 0x90, 0x90});
     std::memset(OriginalAt<void *>(0x008ca840), 0, 0xC40);
+#endif
 
     const struct {
         uint32_t at;

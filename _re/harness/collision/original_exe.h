@@ -19,6 +19,20 @@ bool OriginalExeLoaded();
 // address below this (in the null page: a call faults there, and the fault address names the function in
 // ds_translate's absent.json); RedirectOriginal and RestoreOriginal skip them.
 constexpr uint32_t kAbsentLimit = 0x10000;
+// A client variable (or import slot) the server does not have: rewritten to a place of its own here, the server
+// image's .reloc section, which nothing reads once the image is at its base (LoadOriginalExe clears it). The harness may
+// set it and read it back; the original never sees it.
+constexpr uint32_t kAbsentDataFirst = 0xA20000, kAbsentDataEnd = 0xA4A000;
+// Whether the original has what a client address became (always, against the client).
+inline bool OriginalHas(uint32_t at)
+{
+#ifdef HD2_DEDICATED
+    return at >= kAbsentLimit && !(at >= kAbsentDataFirst && at < kAbsentDataEnd);
+#else
+    (void)at;
+    return true;
+#endif
+}
 // An address of the original (its own addresses: the image is at its preferred base).
 template <class T> T OriginalAt(uint32_t address) { return reinterpret_cast<T>(static_cast<uintptr_t>(address)); }
 // A function address the original stored (a callback, a vtable entry) as the function itself: the server is linked

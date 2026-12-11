@@ -401,15 +401,22 @@ void TestGuids()
     // The codecs: StartVoiceServer loads the default (0x0072457f: MOV ECX,[0x00819108]) and switches on the setting
     // less 1 (0..6: the jump table at 0x00724704); each case reads its GUID's first word first, but the default's case
     // (it stores the registers loaded before: 0x0072463f). Anything else keeps the default.
-    const uint32_t defaultAt = ReadAddress(0x0072457f);
+#ifndef HD2_DEDICATED
+    const uint32_t loadAt = 0x0072457f, defaultCase = 0x0072463f, tableAt = 0x00724704;
+#else
+#define DS_ONLY(address) (address)
+    // (The server's StartVoiceServer, DS 0x0077b9c0: the same three places.)
+    const uint32_t loadAt = DS_ONLY(0x0077ba1f), defaultCase = DS_ONLY(0x0077badf), tableAt = DS_ONLY(0x0077bbe0);
+#endif
+    const uint32_t defaultAt = ReadAddress(loadAt);
     Check(defaultAt == 0x00819108, "the codecs' default read at " + Hex(defaultAt));
     CheckGuid("g_netVoiceCodecs[0] (the default)", g_netVoiceCodecs[0], defaultAt);
-    const uint32_t *table = OriginalAt<const uint32_t *>(0x00724704);
+    const uint32_t *table = OriginalAt<const uint32_t *>(tableAt);
     for (int codec = 1; codec <= 7; ++codec) {
         const uint32_t target = table[codec - 1];
-        uint32_t at = target == 0x0072463f ? defaultAt : ReadAddress(target);
+        uint32_t at = target == defaultCase ? defaultAt : ReadAddress(target);
         // (The cases' first instruction may read a later word first; the GUID starts at the lowest word read.)
-        if (at && target != 0x0072463f) {
+        if (at && target != defaultCase) {
             uint32_t lowest = at;
             for (uint32_t c = target; c < target + 0x30; ++c) {
                 const uint32_t a = ReadAddress(c);

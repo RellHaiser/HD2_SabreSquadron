@@ -929,6 +929,11 @@ void SetUpSquadFakes()
     };
     for (const auto &r : redirects)
         RedirectOriginal(r.first, r.second);
+#ifdef HD2_DEDICATED
+    // The server has no order markers: its S_HumanOrder::Init (DS 0x00594ff0) writes through a null one and would fault
+    // (the port leaves the marker out, squad_order.cpp). The original goes from there to its end.
+    RedirectOriginal(0x595101u, OriginalAt<const void *>(0x59529Cu));
+#endif
 #ifndef HUMAN_COMMANDER
     // The commander: the port's fake object and vtable; the original's global given its own vtable (its static
     // initialisers never ran here), its members redirected above.
@@ -984,6 +989,7 @@ void SqSetUpMarkers()
 typedef void *(AC *T_OrigAllocOrder)(void *, void *, int, int, const S_vector4 *, const S_vector4 *, uint32_t, uint32_t, uint32_t,
                                      void *, int);
 std::map<const S_HumanOrder *, uint8_t *> g_sqOrderPairs;
+bool g_sqMarkedOrders = false;                              // (the server: TestSquadOrders' orders given markers)
 S_HumanOrder *SqAllocOrder(int kind, int arg, const S_vector4 &pos, const S_vector4 &data, uint32_t pace, uint32_t stance, uint32_t mode,
                            C_Actor *actor, int unknown70)
 {
@@ -993,6 +999,20 @@ S_HumanOrder *SqAllocOrder(int kind, int arg, const S_vector4 &pos, const S_vect
                                                                                SqOrigOf(actor), unknown70));
     g_sqOrderPairs[p] = o;
     g_names[p] = g_names[o] = "order";
+#ifdef HD2_DEDICATED
+    // (Neither side has a marker there, and a path to one faults: the test gives both one.)
+    if (g_sqMarkedOrders) {
+        p->marker = SqMarkerFor(false);
+        I3D_frame *om = SqMarkerFor(true);
+        std::memcpy(o + 0x84, &om, 4);
+        p->marker->SetPos(S_vector(p->pos.x, p->pos.y, p->pos.z));
+        om->SetPos(S_vector(p->pos.x, p->pos.y, p->pos.z));
+        p->marker->SetData(reinterpret_cast<S_FrameData *>(p));
+        om->SetData(reinterpret_cast<S_FrameData *>(o));
+        p->marker->Update();
+        om->Update();
+    }
+#endif
     return p;
 }
 uint8_t *SqOrigOrder(const S_HumanOrder *p)
@@ -2329,6 +2349,10 @@ DA_ROB(SqWirePoints, uint16_t (C_WireCut::*)[2], &C_WireCut::m_points)
 void TestSquadOrders()
 {
     std::printf("squad orders: markers, actor points, paths, changes\n");
+    g_sqMarkedOrders = true;
+    struct S_Unmark {
+        ~S_Unmark() { g_sqMarkedOrders = false; }
+    } unmark;
     C_Human *h = g_h.human;
     typedef void(__fastcall * T_Fast)(void *);
     typedef void(AC * T_Path)(void *, const S_vector4 *);

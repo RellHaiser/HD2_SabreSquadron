@@ -1020,6 +1020,8 @@ std::string CallbackName(const void *p)
                  {reinterpret_cast<const void *>(&ReportCount), 0x00723cc0, "ReportCount"},
                  {reinterpret_cast<const void *>(&ReportError), 0x00723cf0, "ReportError"},
                  {reinterpret_cast<const void *>(&OnKeyChecked), 0x007311f0, "OnKeyChecked"}};
+    if (g_side)     // (the server passes its functions' thunks)
+        p = reinterpret_cast<const void *>(static_cast<uintptr_t>(OriginalFunction(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(p)))));
     for (const auto &k : known)
         if (p == (g_side ? reinterpret_cast<const void *>(static_cast<uintptr_t>(k.orig)) : k.port))
             return k.name;

@@ -542,7 +542,12 @@ void SetCamState(const S_CamCase &c)
                     std::memcpy(seats + int(size) * c.seat + at, &cam, 4);
                 }
                 uint8_t *end = seats + size * 10;
-                uint8_t *vec = g_side ? vehicle + 0x1038
+#ifdef HD2_DEDICATED
+                constexpr size_t SEATS = 0x1018;            // (the server's car is 0x20 shorter before them)
+#else
+                constexpr size_t SEATS = 0x1038;
+#endif
+                uint8_t *vec = g_side ? vehicle + SEATS
                                       : reinterpret_cast<uint8_t *>(&reinterpret_cast<C_Car *>(vehicle)->m_vehicle.m_seats);
                 std::memcpy(vec, &seats, 4);
                 std::memcpy(vec + 4, &end, 4);
@@ -692,7 +697,12 @@ uint8_t *KeeperOwner(const S_CamCase &c)
     if (type == ACTOR_CAR) {
         if (g_side) {
             std::memcpy(a + 0x4A0, &c.velocity, 16);
-            PutF(a, 0x958, c.speed);
+#ifdef HD2_DEDICATED
+            constexpr size_t SHORTER = 0x20;                // (the server's car)
+#else
+            constexpr size_t SHORTER = 0;
+#endif
+            PutF(a, 0x958 - SHORTER, c.speed);
         } else {
             C_Car *car = reinterpret_cast<C_Car *>(a);
             std::memcpy(&car->m_vehicle.m_velocity, &c.velocity, 16);
@@ -973,18 +983,24 @@ void RunUpdateCall(const S_CamCase &c)
             m.Update(c.number);
         return;
     case OP_UPDATE_CAR:
+        if (!OriginalHas(O_UPDATE_CAR))                        // (the server has none)
+            return;
         if (o)
             OCall<void>(O_UPDATE_CAR, c.number);
         else
             m.UpdateCarCamera(c.number);
         return;
     case OP_UPDATE_SCRIPTED:
+        if (!OriginalHas(O_UPDATE_SCRIPTED))                        // (the server has none)
+            return;
         if (o)
             OCall<void>(O_UPDATE_SCRIPTED, c.number);
         else
             m.UpdateScriptedView(c.number);
         return;
     case OP_UPDATE_DEBUG:
+        if (!OriginalHas(O_UPDATE_DEBUG))                        // (the server has none)
+            return;
         if (o)
             OCall<void>(O_UPDATE_DEBUG, c.number);
         else

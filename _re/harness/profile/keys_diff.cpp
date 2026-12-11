@@ -308,6 +308,8 @@ void Run(int side, const S_Op &op, const S_File &file)
         o ? OThis<void>(0x006a8e90, os, op.a % 3) : ps->SetDefaults(op.a % 3);
         break;
     case OP_KEY_NAME: {
+        if (!OriginalHas(0x006ab7d0))                       // (the server names no keys)
+            break;
         C_str name;
         o ? void(OFast<C_str *>(0x006ab7d0, &name, uint32_t(op.key & 0xFF))) : void(name = GetKeyName(uint8_t(op.key)));
         g_log.push_back("GetKeyName " + Quote(name));
@@ -320,6 +322,8 @@ void Run(int side, const S_Op &op, const S_File &file)
         break;
     }
     case OP_TAGS: case OP_TAG: {
+        if (op.kind == OP_TAG && !OriginalHas(0x006ac130))  // (not in the server)
+            break;
         C_str out(op.b & 1 ? "before" : "");
         const char *text = op.text.c_str();
         const int ok = op.kind == OP_TAGS ? (o ? B(OThis<uint32_t>(0x006ac470, os, &out, text)) : int(ps->ReplaceTags(&out, text)))

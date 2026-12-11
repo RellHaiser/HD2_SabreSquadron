@@ -1162,7 +1162,7 @@ bool C_HumanSpecialMoves::Die(S_HumanAnimState *next)
                              *reinterpret_cast<const float *>(work->m_request.unknown7C)};
     movement->m_weaponPose2->StartDeath(work->m_request.hitFlags, &force.x, deathAnim, reaction, nullptr);
 #else
-    movement->m_weaponPose2->DropMovement();   // the server's: no death pose
+    movement->m_weaponPose2->SettleAtOnce();   // the server's: no death pose
 #endif
     return true;
 }

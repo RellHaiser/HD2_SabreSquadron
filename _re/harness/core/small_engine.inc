@@ -522,6 +522,8 @@ std::string MeshPlayerFile()
 }
 void MeshPlayer()
 {
+    if (!OriginalHas(0x00484100))                           // (the server has no mesh player)
+        return;
     RandomScenery();
     std::string file = MeshPlayerFile();
     while (!LoaderEnds(file, true))

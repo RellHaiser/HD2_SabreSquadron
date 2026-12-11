@@ -524,6 +524,16 @@ std::vector<uint32_t> Pool(uint8_t *sample)
     return Words(pool.data(), pool.data() + pool.size());
 }
 
+// A client offset of the module on the original's side: the server's has no music nor overlay stream (+0x48, +0x68).
+constexpr uint32_t At(uint32_t client)
+{
+#ifdef HD2_DEDICATED
+    return client > 0x68 ? client - 8 : client > 0x48 ? client - 4 : client;
+#else
+    return client;
+#endif
+}
+
 // The module, the table and the cache at a case's end: freed, nothing logged.
 void FreeSd()
 {
@@ -534,7 +544,7 @@ void FreeSd()
         // (The containers' contents: the slots, the sound frames, the acoustics.)
         for (int i = 0; i < Ref<int>(m, 0x24); ++i)
             _aligned_free(Ref<uint8_t **>(m, 0x1C)[i]);
-        for (uint32_t at : {0x80u, 0x90u})
+        for (uint32_t at : {At(0x80), At(0x90)})
             for (uint32_t p : Words(Ref<void *>(m, at), Ref<void *>(m, at + 4)))
                 O_Delete(reinterpret_cast<void *>(p));
         OCall<void>(0x004335d0);
@@ -691,20 +701,25 @@ std::string Bits(float f)
     std::memcpy(&u, &f, 4);
     return F("%.9g[%08x]", double(f), u);
 }
+#ifdef HD2_DEDICATED
+constexpr bool HAS_STREAMS = false;
+#else
+constexpr bool HAS_STREAMS = true;
+#endif
 void StateText(std::vector<std::string> &out)
 {
     const uint8_t *m = g_side ? static_cast<uint8_t *>(OM()) : nullptr;
     const C_SoundModule *p = g_port;
-#define FIELD(T, off, member) (m ? Ref<T>(m, off) : reinterpret_cast<const T &>(p->member))
+#define FIELD(T, off, member) (m ? Ref<T>(m, At(off)) : reinterpret_cast<const T &>(p->member))
     out.push_back("  volumes " + Bits(FIELD(float, 0x3C, m_masterVolume)) + F(" applied %d ", FIELD(uint8_t, 0x40, m_masterVolumeApplied)) +
                   Bits(FIELD(float, 0x44, m_musicVolume)) + F(" fade in %d timer %d warned %d %d", FIELD(int, 0xA0, m_fadeInTime),
                   m ? *OriginalAt<int *>(O_SECTOR_TIMER) : s_sectorUpdateTimer,
                   m ? *OriginalAt<uint8_t *>(O_WARNED) : int(s_warnedNoSample),
                   m ? *OriginalAt<uint8_t *>(O_WARNED + 1) : int(s_warnedNullSample)));
-    out.push_back("  music " + N(FIELD(uint32_t, 0x48, m_music)) + F(" track %d", FIELD(int, 0x4C, m_musicTrack)) + " target " +
+    out.push_back("  music " + N(HAS_STREAMS ? FIELD(uint32_t, 0x48, m_music) : 0u) + F(" track %d", FIELD(int, 0x4C, m_musicTrack)) + " target " +
                   Bits(FIELD(float, 0x50, m_musicFadeTarget)) + " fade " + Bits(FIELD(float, 0x54, m_musicFade)) + " speed " +
                   Bits(FIELD(float, 0x58, m_musicFadeSpeed)));
-    out.push_back("  overlay " + N(FIELD(uint32_t, 0x68, m_overlay)) + " target " + Bits(FIELD(float, 0x5C, m_overlayFadeTarget)) +
+    out.push_back("  overlay " + N(HAS_STREAMS ? FIELD(uint32_t, 0x68, m_overlay) : 0u) + " target " + Bits(FIELD(float, 0x5C, m_overlayFadeTarget)) +
                   " fade " + Bits(FIELD(float, 0x60, m_overlayFade)) + " speed " + Bits(FIELD(float, 0x64, m_overlayFadeSpeed)));
     out.push_back(F("  crossfade %d track %d time %d position %d", FIELD(uint8_t, 0x6C, m_crossfadePending),
                     FIELD(int, 0x70, m_crossfadeTrack), FIELD(int, 0x74, m_crossfadeTime), FIELD(int, 0x78, m_crossfadePosition)));
@@ -712,7 +727,7 @@ void StateText(std::vector<std::string> &out)
     for (int c = 0; c < SOUND_CHANNELS; ++c) {
         std::string s = F("  channel %d limit %d next %d:", c, FIELD(int, 0xA4 + 4 * uint32_t(c), m_channelLimit[c]),
                           FIELD(int, 0xB4 + 4 * uint32_t(c), m_channelNext[c]));
-        const std::vector<uint32_t> slots = m ? Words(Ref<void *>(m, 0xC8 + 16 * uint32_t(c)), Ref<void *>(m, 0xCC + 16 * uint32_t(c)))
+        const std::vector<uint32_t> slots = m ? Words(Ref<void *>(m, At(0xC8) + 16 * uint32_t(c)), Ref<void *>(m, At(0xCC) + 16 * uint32_t(c)))
                                               : Words(p->m_channelSlots[c].data(), p->m_channelSlots[c].data() + p->m_channelSlots[c].size());
         for (uint32_t i : slots)
             s += F(" %d", int(i));
@@ -747,13 +762,13 @@ void StateText(std::vector<std::string> &out)
                  F(" flags %08x", slot->flags);
         out.push_back(s);
     }
-    for (uint32_t at : m ? Words(Ref<void *>(m, 0x90), Ref<void *>(m, 0x94))
+    for (uint32_t at : m ? Words(Ref<void *>(m, At(0x90)), Ref<void *>(m, At(0x94)))
                          : Words(p->m_soundFrames.data(), p->m_soundFrames.data() + p->m_soundFrames.size())) {
         const auto *f = reinterpret_cast<const S_SoundFrame *>(at);
         out.push_back("  sound frame " + N(f->sound) + F(" track %d sector ", int(Ref<uint8_t>(f, 4))) + N(f->sector) + " base " +
                       Bits(f->baseVolume) + " factor " + Bits(f->sectorFactor));
     }
-    for (uint32_t at : m ? Words(Ref<void *>(m, 0x80), Ref<void *>(m, 0x84))
+    for (uint32_t at : m ? Words(Ref<void *>(m, At(0x80)), Ref<void *>(m, At(0x84)))
                          : Words(p->m_sectorAcoustics.data(), p->m_sectorAcoustics.data() + p->m_sectorAcoustics.size())) {
         const auto *a = reinterpret_cast<const S_SectorAcoustics *>(at);
         out.push_back("  acoustics " + N(a->sector) + " open " + Bits(a->openArea) + " factor " + Bits(a->outdoorFactor) +
@@ -793,6 +808,27 @@ const char *Hold(const std::string &s)
     uint8_t *p = Block(s.size() + 1);
     std::memcpy(p, s.c_str(), s.size() + 1);
     return reinterpret_cast<const char *>(p);
+}
+// Whether the request names a null or missing group or sample of the table: the server's Play only tells the listeners,
+// which reads them unchecked (as the client's does, once Play has checked them).
+bool ReadsNull(const S_SdCase &c, const S_SoundRequest &q)
+{
+    if (q.fileName)
+        return false;
+    if (q.chapter < 0 || q.chapter >= int(c.chapters.size()) || q.group < 0 || q.group >= int(c.chapters[size_t(q.chapter)].size()))
+        return true;
+    const S_GroupSpec &g = c.chapters[size_t(q.chapter)][size_t(q.group)];
+    return g.null || (!g.samples.empty() && g.samples[0].null);
+}
+bool ServerReadsNull(const S_SdCase &c, const S_SoundRequest &q)
+{
+#ifdef HD2_DEDICATED
+    return ReadsNull(c, q);
+#else
+    (void)c;
+    (void)q;
+    return false;
+#endif
 }
 S_SoundRequest PickRequest(const S_SdCase &c, S_Rng &r, std::string &text)
 {
@@ -976,6 +1012,8 @@ std::string RunOp(const S_SdCase &c, const S_SdOp &op)
     case OP_PLAY: {
         std::string text;
         const S_SoundRequest q = PickRequest(c, r, text);
+        if (ServerReadsNull(c, q))
+            return "Play (null)";
         const int slot = o ? OCall<int>(0x00433fa0, &q) : m->Play(q);
         return "Play " + text + F(" -> %d", slot);
     }
@@ -999,6 +1037,8 @@ std::string RunOp(const S_SdCase &c, const S_SdOp &op)
                 slot->sound = reinterpret_cast<I3D_sound *>(MakeSound(F("left%d", W().created++)));
         }
         auto *owner = r.P(95) ? reinterpret_cast<I3D_scene *>(W().scene) : nullptr;
+        if (ServerReadsNull(c, q))
+            return "PlayTable (null)";
         const int slot = o ? OCall<int>(0x00435240, owner, &q) : m->PlayTableSound(owner, q);
         return F("PlayTable %d/%d %d ", q.chapter, q.group, owner != nullptr) + text + F(" -> %d", slot);
     }
@@ -1308,7 +1348,7 @@ void RunSdCase(const S_SdCase &c)
         g_case = "";
         BuildSd(c);
         if (side) {
-            std::memset(OM(), 0, 0x104);                 // (a static object)
+            std::memset(OM(), 0, At(0x104));                 // (a static object)
             OCall<void>(0x004336d0, int(MODULE_SOUND), "Sound");
             *OriginalAt<int *>(O_SECTOR_TIMER) = 0;
             *OriginalAt<uint16_t *>(O_WARNED) = 0;

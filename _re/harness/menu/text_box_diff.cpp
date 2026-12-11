@@ -508,7 +508,7 @@ bool TestBox(std::vector<std::string> (&logs)[2])
     if (P(0.1))
         g_glyphs['_'].aspect = 0.0f;
     g_other = S_Glyph{0.1f, 0.2f, 0.3f, 0.4f, P(0.9) ? F(0.5f, 1.2f) : 0.0f};
-    g_kind = P(0.55) ? 0 : P(0.75) ? 1 : 2;
+    g_kind = P(0.55) ? 0 : P(0.75) || !OriginalHas(0x00688cc0) ? 1 : 2;   // (no video text box in the server)
     const int kind = g_kind;
     const bool onlyText = P(0.2);                       // (the flowed ones alone: long paragraphs)
 

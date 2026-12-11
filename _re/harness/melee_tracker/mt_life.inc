@@ -244,7 +244,8 @@ int TC O_AddTarget(void *, void *frame, uint32_t mask) { return F_AddTarget(fram
 void TC O_SetTargetState(void *, int id, int state) { F_SetTargetState(id, state); }
 int F_AddListener(void *frame, void *proc)
 {
-    const bool known = proc == reinterpret_cast<void *>(&C_MeleeTracker::OnSoundHeard) || proc == OriginalAt<void *>(0x005d6000);
+    const bool known = proc == reinterpret_cast<void *>(&C_MeleeTracker::OnSoundHeard) ||
+                       OriginalFunction(uint32_t(uintptr_t(proc))) == OriginalFunction(0x005d6000);   // (the server's: a thunk)
     Log("sound AddListener %s %s -> %d", Name(frame).c_str(), known ? "OnSoundHeard" : "?", g_l.listenerId);
     return g_l.listenerId;
 }

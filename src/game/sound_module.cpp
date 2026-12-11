@@ -324,6 +324,9 @@ bool C_SoundModule::LoadGame(C_chunk &chunk)
 
 void C_SoundModule::Update(int timeDelta)
 {
+#ifdef HD2_DEDICATED   // empty in the server (DS 0x0045b130)
+    return;
+#endif
     if (IsClient()) {
         // Finished sounds free their slots (unless the slot is kept).
         for (int i = static_cast<int>(m_slots.size()); i-- > 0;) {
@@ -1196,6 +1199,9 @@ bool C_SoundModule::PlayDubbingWithNoise(C_Human *owner, I3D_frame *frame, int d
 
 void C_SoundModule::SetDopplerWobble(bool on)
 {
+#ifdef HD2_DEDICATED   // empty in the server (DS 0x0045b110)
+    return;
+#endif
     const float angle = static_cast<float>(static_cast<double>(GetGame()->GetTime()) * 0.01f);
     const float speed = static_cast<float>(std::cos(static_cast<double>(angle)) * 50.0) + 25.0f;
     const S_vector velocity = on ? S_vector(speed, speed, speed) : S_vector(0, 0, 0);
@@ -1282,6 +1288,9 @@ void C_SoundModule::FadeOverlay(float volume, int time)
 
 void C_SoundModule::PlayMusic(int track)
 {
+#ifdef HD2_DEDICATED   // empty in the server (DS 0x0045b260)
+    return;
+#endif
     if ((IsOverlayPlaying() && track != -1) || m_crossfadePending)
         return;
     if (track == -1) {

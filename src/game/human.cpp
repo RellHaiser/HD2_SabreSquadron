@@ -207,10 +207,12 @@ void C_Human::RestartSinglePlayer(bool server)
             break;
         }
     }
+#ifndef HD2_DEDICATED   // no first person view on the server
     if (IsLocalPlayer() && IsClient()) {
         GetGame()->ShowFirstPersonView(GetGame()->IsFirstPersonView());
         GetGame()->GetFirstPersonView()->Refresh();
     }
+#endif
     m_soundListener = GetSoundModule()->AddListener(m_frame, OnSoundHeard);
     m_sightId = g_sightModule.AddObserver(m_frame, SIGHT_ALL);
     m_sightTargetId = g_sightModule.AddTarget(m_frame, SIGHT_ALL);
@@ -284,10 +286,12 @@ void C_Human::RestartCoop()
             break;
         }
     }
+#ifndef HD2_DEDICATED   // no first person view on the server
     if (IsLocalPlayer() && IsClient()) {
         GetGame()->ShowFirstPersonView(GetGame()->IsFirstPersonView());
         GetGame()->GetFirstPersonView()->Refresh();
     }
+#endif
     if (m_role != HUMAN_ROLE_PLAYER) {
         if (IsServer()) {
             m_sightId = g_sightModule.AddObserver(m_frame, SIGHT_ALL);
@@ -336,10 +340,12 @@ void C_Human::RestartMultiplayer()
     m_sightTargetId = -1;
     m_soundListener = -1;
     AssignPlayerController(false);
+#ifndef HD2_DEDICATED   // no first person view on the server
     if (IsLocalPlayer() && IsClient()) {
         GetGame()->ShowFirstPersonView(GetGame()->IsFirstPersonView());
         GetGame()->GetFirstPersonView()->Refresh();
     }
+#endif
     const E_HumanController type = m_controller->GetType();
     if (type == HUMAN_CONTROLLER_PLAYER || type == HUMAN_CONTROLLER_REMOTE)
         m_controller->SetSpectating(false);

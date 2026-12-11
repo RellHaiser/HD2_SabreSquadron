@@ -313,11 +313,18 @@ std::string SettingsLine()
                                          "123456789012345x", "0x10", "\t44", "1234567890123456789", "some text = more"};
     return std::string(Pick(KEYS)) + (P(0.1) ? " " : "") + "=" + Pick(VALUES);
 }
+// (The original copies a line into a static buffer; the server's has 176 bytes before the date string, which a longer
+// line would overwrite. The client has room there.)
+#ifdef HD2_DEDICATED
+constexpr int LONGEST = 169;
+#else
+constexpr int LONGEST = 300;
+#endif
 void Settings()
 {
     std::string file;
     for (int n = I(0, 6); n > 0; --n) {
-        file += P(0.1) ? std::string(size_t(I(0, 300)), 'q') + "=1" : P(0.1) ? "" : SettingsLine();
+        file += P(0.1) ? std::string(size_t(I(0, LONGEST)), 'q') + "=1" : P(0.1) ? "" : SettingsLine();
         file += Pick({"\r\n", "\n", "\r", "\r\n\r\n", "\n\n\r"});
     }
     if (P(0.4))

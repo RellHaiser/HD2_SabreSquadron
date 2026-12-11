@@ -246,6 +246,7 @@ bool LoadOriginalExe()
         uint32_t at;
         uint8_t was[4], now[4];
     };
+    std::memset(base + (kAbsentDataFirst - 0x400000u), 0, kAbsentDataEnd - kAbsentDataFirst);
     static const S_Pin kPins[] = {
         // C_ScrollBar::StepToCursor: a wide bar's position.x, FLD [ESP+0x10] -> FLD ST(1) (the bound's min.x); NOP.
         {0x69E606u, {0xD9, 0x44, 0x24, 0x10}, {0xD9, 0xC1, 0x66, 0x90}},

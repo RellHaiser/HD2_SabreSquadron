@@ -965,6 +965,9 @@ bool C_HumanMovement::IsLeftFootForward() const
 
 void C_HumanMovement::Footstep(bool left)
 {
+#ifdef HD2_DEDICATED   // DS 0x007c4080: empty, the server's soldiers make no footsteps (nor does the AI hear any)
+    (void)left;
+#else
     S_SoundRequest request;
     if (!IsClient() && !m_owner->IsServerSimulated())
         return;
@@ -1163,6 +1166,7 @@ void C_HumanMovement::Footstep(bool left)
     SurfaceMarks_AddFootprint(mark, printPos, angle, movement->m_visual.m_sector);
     if (wasOn)
         model->SetOn(true);
+#endif
 }
 
 // ------------------------------------------------------------------ carrying bodies
@@ -1287,6 +1291,9 @@ void C_HumanMovement::OnDropBody(C_Human *body)
 
 void C_HumanMovement::PlaySound(int group)
 {
+#ifdef HD2_DEDICATED   // DS 0x007c4a40: empty
+    (void)group;
+#else
     if (!IsClient())
         return;
     if (m_owner != g_teamManager.GetPlayerTeam()->GetActivePlayer() || group <= 3 || group >= C_MovementSounds::GROUPS)
@@ -1299,6 +1306,7 @@ void C_HumanMovement::PlaySound(int group)
     I3D_sound *sound = GetMovementSounds()->Play(group, m_joints[HUMAN_JOINT_C1].frame, &offset);
     if (sound)
         m_sounds.push_back(sound);
+#endif
 }
 
 void C_HumanMovement::UpdateSounds(bool stopAll)

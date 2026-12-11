@@ -464,6 +464,10 @@ S_StCase RandomStCase()
     c.storeSeed = U32();
     static const uint32_t roles[] = {GAME_ROLE_LOCAL, GAME_ROLE_SERVER, GAME_ROLE_CLIENT, GAME_ROLE_SERVER | GAME_ROLE_CLIENT};
     c.role = roles[I(0, 3)];
+#ifdef HD2_DEDICATED
+    // (Always the server's: its Tick calls Update without testing the role, and Update calls Tick back in the others.)
+    c.role = GAME_ROLE_SERVER;
+#endif
     // (Network games: the item and the turret there, for the refills: the original reads the item through null.)
     if (c.role != GAME_ROLE_LOCAL) {
         c.weapon.hort = c.weapon.vert = true;

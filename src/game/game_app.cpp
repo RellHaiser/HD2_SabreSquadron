@@ -196,9 +196,11 @@ bool C_GameApp::StartIntro()                            // 0x006c0fc0
 {
     if (StartFromCommandLine())
         return false;
+#ifndef HD2_DEDICATED   // DS 0x00706bb0: no movie
     auto *movie = new C_MovieState();
     m_state = movie;
     movie->Play("Logo1.bik", 1);
+#endif
     return true;
 }
 
@@ -352,20 +354,24 @@ bool C_GameApp::EndServerUpdate(bool result)            // 0x006c33e0
 
 bool C_GameApp::EndClientUpdate(bool result)            // 0x006c23e0
 {
+#ifndef HD2_DEDICATED   // DS 0x00708210: no command
     if ((g_gameRole & GAME_ROLE_CLIENT_TEST) && !IsLocalGame())
         PostCommand(0, 0, 0, true);
+#endif
     m_updatePhase = 0;
     return result;
 }
 
 void C_GameApp::HandleInput()                           // 0x006c34f0
 {
+#ifndef HD2_DEDICATED   // no input on the server (DS 0x00709430: empty)
     float *held = nullptr;
     float *pressed = nullptr;
     const int heldCount = g_controls.GetValues(&held, false);
     const int pressedCount = g_controls.GetValues(&pressed, true);
     if (pressedCount >= 0 && heldCount >= 0)
         m_state->HandleInput(held, pressed);
+#endif
 }
 
 void C_GameApp::RenderState()                           // 0x006c34b0

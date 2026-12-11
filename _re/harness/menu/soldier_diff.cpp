@@ -395,7 +395,8 @@ void Test(std::vector<std::string> *logs)
                     side ? p->RemoveFromHolster(s.a, s.b - 6) : OThis<void>(0x007d1a70, p, s.a, s.b - 6);
                 }
             } else if (s.op == 14) {
-                side ? p->Render() : OThis<void>(0x007d35d0, p);
+                if (OriginalHas(0x007d35d0))                // (the server draws none)
+                    side ? p->Render() : OThis<void>(0x007d35d0, p);
             } else if (s.op < 17) {
                 const int time = s.b * (s.place == 1 ? 200 : 100) + (s.all ? 0 : s.a);
                 for (int k = 0; k < 1 + s.b / 3; ++k)

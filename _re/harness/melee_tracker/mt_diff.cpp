@@ -1063,10 +1063,12 @@ void SetUp()
     g_soundVt[0x40 / 4] = reinterpret_cast<void *>(O_RemoveListener);
     Put(g_sound, 0, static_cast<void *>(g_soundVt));
     // The copy protection's check passes (HitDamage cuts a cracked copy's damage).
+#ifndef HD2_DEDICATED   // (the server has no copy protection)
     *OriginalAt<uint16_t *>(0x008cac8e) = 0;
     *OriginalAt<uint16_t *>(0x008cb38e) = 0;
     *OriginalAt<uint32_t *>(0x008ca840) = 0x1234;
     *OriginalAt<uint32_t *>(0x008caf40) = 0x1234;
+#endif
     // The sighting pool's growth (its static initialiser did not run).
     *OriginalAt<int *>(0x008ac938 + 0x0C) = 16;
     const struct {

@@ -252,7 +252,8 @@ HCURSOR WINAPI X_LoadCursorA(HINSTANCE i, const char *name) { H::Log("LoadCursor
 HGDIOBJ WINAPI X_GetStockObject(int o) { H::Log("GetStockObject %d", o); return H::Answer<HGDIOBJ>("brush"); }
 ATOM WINAPI X_RegisterClassExA(const WNDCLASSEXA *c)
 {
-    const bool own = reinterpret_cast<const void *>(c->lpfnWndProc) == (H::g_side ? reinterpret_cast<const void *>(ConsoleWindowProc) : OriginalAt<const void *>(0x00744aa0));
+    const uint32_t proc = uint32_t(reinterpret_cast<uintptr_t>(c->lpfnWndProc));
+    const bool own = reinterpret_cast<const void *>(uintptr_t(H::g_side ? proc : OriginalFunction(proc))) == (H::g_side ? reinterpret_cast<const void *>(ConsoleWindowProc) : OriginalAt<const void *>(0x00744aa0));
     H::Log("RegisterClassEx %u %x own proc %d %d %d %p icon %p cursor %p brush %p menu %p '%s' small icon %p", c->cbSize, c->style, own, c->cbClsExtra,
            c->cbWndExtra, static_cast<void *>(c->hInstance), static_cast<void *>(c->hIcon), static_cast<void *>(c->hCursor), static_cast<void *>(c->hbrBackground),
            static_cast<const void *>(c->lpszMenuName), c->lpszClassName, static_cast<void *>(c->hIconSm));

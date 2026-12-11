@@ -94,7 +94,7 @@ void SetUpMorph()
                         0x00782730u, 0x00782cd0u, 0x007815b0u, 0x00781770u, 0x00781b10u})
         RestoreOriginal(at);
     // Its time constants (0x0098a328..0x0098a340): the original's static initialisers, never run in this copy.
-    for (uint32_t at = 0x00780cb0; at <= 0x00780dd0; at += 0x30)
+    for (uint32_t at : {0x00780cb0u, 0x00780ce0u, 0x00780d10u, 0x00780d40u, 0x00780d70u, 0x00780da0u, 0x00780dd0u})
         OriginalAt<void (*)()>(at)();
     RedirectOriginal(0x005a62a0, reinterpret_cast<const void *>(OH_GetStaminaPercent));
     RedirectOriginal(0x005a6430, reinterpret_cast<const void *>(OH_IsPlayerHoldingBreath));

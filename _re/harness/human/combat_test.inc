@@ -1079,9 +1079,11 @@ void SetUpHits()
     g_origControllerVt[0xBC / 4] = reinterpret_cast<void *>(CT_OnHit);
     g_origControllerVt[0xC8 / 4] = reinterpret_cast<void *>(CT_OnCollisionEx);
     // The original's integrity check passes (the port has none): its two table entries equal.
+#ifndef HD2_DEDICATED   // (the server has no copy protection)
     *OriginalAt<uint16_t *>(0x008cac84) = 0;
     *OriginalAt<uint16_t *>(0x008cb384) = 0;
     *OriginalAt<uint32_t *>(0x008caf40) = *OriginalAt<uint32_t *>(0x008ca840);
+#endif
     // The cars: one combined vtable each side would do, but the slots are per side anyway.
     for (void *&slot : g_portCarVt)
         slot = reinterpret_cast<void *>(P_Unexpected);
@@ -1177,9 +1179,14 @@ void TestCombatHits()
             std::memcpy(g_origCar + 0x18, &carType, 4);
             const float speed = P(0.2f) ? 2.0f : P(0.05f) ? std::numeric_limits<float>::quiet_NaN() : U(0, 5);
             std::memcpy(g_portCar + g_portSpeedOffset, &speed, 4);
-            std::memcpy(g_origCar + 0x958, &speed, 4);
+#ifdef HD2_DEDICATED
+            constexpr size_t SHORTER = 0x20;                // (the server's car, from before its speed on)
+#else
+            constexpr size_t SHORTER = 0;
+#endif
+            std::memcpy(g_origCar + 0x958 - SHORTER, &speed, 4);
             reinterpret_cast<C_Car *>(g_portCar)->m_driver = reinterpret_cast<C_Human *>(portAttacker);
-            std::memcpy(g_origCar + 0x24AC, &origAttacker, 4);
+            std::memcpy(g_origCar + 0x24AC - SHORTER, &origAttacker, 4);
             g_seatCount = I(0, 4);
             for (int &seat : g_seats)
                 seat = I(0, 2);

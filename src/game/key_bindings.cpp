@@ -291,6 +291,10 @@ C_str GetKeyName(uint8_t key)                       // 0x006ab7d0
 
 bool C_KeyBindings::IsReservedKey(uint8_t key)      // 0x006a84e0
 {
+#ifdef HD2_DEDICATED   // (the server's list is empty: 0x008eb954)
+    (void)key;
+    return false;
+#endif
     for (const uint8_t *k = RESERVED_KEYS; *k; ++k) {
         if (*k == key)
             return true;
@@ -385,8 +389,12 @@ int C_KeyBindings::FindUnbound() const              // 0x006a8860
 
 void C_KeyBindings::Apply(S_KeyBinding &binding)    // 0x006a88b0
 {
+#ifndef HD2_DEDICATED   // no input on the server: ApplyMode (DS 0x006ec250) and ApplyChanged apply nothing
     g_controls.Bind(binding.action, binding.device, binding.key, 0, binding.direction);
     binding.changed = false;
+#else
+    (void)binding;
+#endif
 }
 
 void C_KeyBindings::ApplyMode(int mode)             // 0x006a88e0
@@ -478,7 +486,12 @@ void C_KeyBindings::SetDefaults(int layout)         // 0x006a8e90
 void C_KeyBindings::AddBindings(const S_KeyBinding *bindings, int count)
 {
     m_bindings.clear();
+#ifdef HD2_DEDICATED   // (both default sets only empty the list: DS 0x006ec2d0)
+    (void)bindings;
+    (void)count;
+#else
     m_bindings.assign(bindings, bindings + count);
+#endif
     ApplyChanged();
 }
 
@@ -492,8 +505,11 @@ void C_KeyBindings::SetDefaultsWasd()               // 0x006aa340
     AddBindings(DEFAULTS_WASD, static_cast<int>(sizeof(DEFAULTS_WASD) / sizeof(DEFAULTS_WASD[0])));
 }
 
-C_str C_KeyBindings::GetBindingName(int index) const    // 0x006ab840
+C_str C_KeyBindings::GetBindingName(int index) const    // 0x006ab840 (DS 0x006ec990)
 {
+#ifdef HD2_DEDICATED   // the server names no keys
+    return C_str();
+#endif
     if (index < 0 || index >= GetCount())
         return C_str();
     const S_KeyBinding &binding = m_bindings[index];

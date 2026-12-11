@@ -7,7 +7,7 @@ src/ and _re/harness/ to a work folder, rewrites every client address in the har
 the suite with HD2_ORIGINAL_EXE set to HD2DS_SabreSquadron.exe (which imports LS3DRF.dll).
 
 Address map (from _re/tools/ds_compare.py's ds_pairs.json):
-  function starts     the pair map;
+  function starts     the pair map, else a function of the same shape, else one between the neighbours' pairs;
   inside a function   the same instruction index in the server's copy (pairs whose instruction counts are equal);
   IAT slots           by DLL and import name;
   globals             the data map voted by ds_compare.py; an address without a vote takes the delta of the nearest
@@ -41,16 +41,33 @@ import ds_vtslots  # noqa: E402  (here: the harness folder is the script's own)
 
 DS_EXE = r"H:\Other HD2 Files\HD2DS_SabreSquadron.exe"
 CL_EXE = r"H:\Other HD2 Files\HD2_SabreSquadron_unpacked.exe"
-LITERAL = re.compile(r"(?<!DS_ONLY\()(?<!DS )\b0x00([4-9a-bA-B][0-9a-fA-F]{5})(?=[uUlL]*\b)")    # (0x00773ef0u too)
-# (DS_ONLY(0x...) and comments' "DS 0x...": server addresses in a harness file, left as they are.)
+LITERAL = re.compile(r"(?<!DS_ONLY\()(?<!DS )\b0x00(?!7[fF]{5})([4-9a-bA-B][0-9a-fA-F]{5})(?=[uUlL]*\b)")    # (0x00773ef0u too)
+# (0x007FFFFF is a float's mantissa, never an address. DS_ONLY(0x...) and comments' "DS 0x...": server addresses in a harness file, left as they are.)
 HEX = re.compile(r"0x([0-9a-fA-F]+)")
 # A fake scene's field by its LS3DF.dll offset (part 4d): "scene + 0x1F8", "W().scene, 0x15C", "g_gameScene) + 0x15C",
 # "g_scenes[0], 0x1F8", "scene, uint32_t(0x244 + ...": the active camera, the primary / backdrop / omni sectors, the
 # first-person root, the viewport. (Not the camera module's m_sceneCamera, +0x244 there.)
 SCENE_FIELD = re.compile(r"(?i)(scene(?!\w*camera)\w*(?:\(\))?(?:\.\w+)?(?:\[[^\]]*\])?\)?\s*[+,]\s*(?:uint32_t\()?)0x(15C|1F8|1FC|200|204|244)\b")
+SCRATCH_FIRST, SCRATCH_END = 0xA20000, 0xA4A000      # original_exe.h's kAbsentDataFirst / End
 DATA_SECTIONS = (".rdata", ".data", ".tls", ".bss")
 # Pairs read by hand where ds_compare.py's are wrong or missing (part 4c): client -> server.
 PAIR_FIXES = {
+    0x007D35D0: (0x0080C4A0, 1, "C_MenuSoldier::Render"),   # (empty)
+    # (Part 4f: the server's empty versions, found by comparing the paired vtables slot by slot.)
+    0x00436820: (0x0045B0D0, 3, "C_SoundModule::Tick"),
+    0x004368D0: (0x0045B130, 3, "C_SoundModule::Update"),
+    0x00436840: (0x0045B110, 3, "C_SoundModule::SetDopplerWobble"),
+    0x00436F60: (0x0045B260, 3, "C_SoundModule::PlayMusic"),
+    0x004370F0: (0x0045B280, 3, "C_SoundModule::SetBackgroundMusic"),
+    0x00443F30: (0x004641B0, 3, "C_ParticlesModule::StartMission"),
+    0x00443FE0: (0x004641D0, 3, "C_ParticlesModule::StopMission"),
+    0x00444110: (0x004641F0, 3, "C_ParticlesModule::LoadMissionData"),
+    0x00444130: (0x00464210, 3, "C_ParticlesModule::FreeMissionData"),
+    0x004455A0: (0x00464290, 3, "C_ParticlesModule::Tick"),
+    0x004455B0: (0x004642B0, 3, "C_ParticlesModule::Update"),
+    0x00447730: (0x00464230, 3, "C_ParticlesModule::RestartMission"),
+    0x0051BD50: (0x004BD8B0, 5, "OpenSound"),
+    0x0069BB40: (0x006DC840, 1, "C_game::Render"),
     0x00724740: (0x0077BCC0, 3, "StartVoiceClient"),    # the server's is empty (ret 4), not StartVoiceServer's
     0x00724720: (0x0077BC90, 25, "StopVoiceServer"),    # (+0x10 deleted) unpaired
     0x0072D590: (0x00786EB0, 0, "the replication's factory"),       # (C_NetGame::MakeReplication's +0xE4)
@@ -75,6 +92,35 @@ PAIR_FIXES = {
     0x007E2060: (0x0081E620, 6, "CoUninitialize"),      # (import jumps)
     0x007E5374: (0x008218E6, 6, "TEV"),
     0x007E53B6: (0x00821922, 6, "dtaCreate"),
+    # (Part 4f: changed functions, each the only unpaired one between its neighbours' pairs, or called at its callers' place.)
+    0x00720710: (0x00776940, 1430, "the console variables' command line"),
+    0x00787080: (0x007F5FE0, 536, "OnModelChanged"),
+    0x006C1210: (0x00706BD0, 1108, "C_GameApp::StartStep"),
+    0x0044F4D0: (0x0046A750, 3, "C_ShotManager::SprayBlood"),       # (an empty ret 8)
+    0x00445800: (0x0043E010, 3, "the particles' Destroy"),          # (an empty ret)
+    0x00782CD0: (0x007F0D70, 22, "C_HumanMorph::Reset"),
+    # (Part 4f: lined up with the absent callee in the pairs' call lists, two or more callers or a body alike.)
+    0x004922A0: (0x004A7860, 1, "C_FirstPersonView::Refresh"),      # (an empty ret)
+    0x00481080: (0x0049F810, 0, "S_VolumetricCone's constructor"),
+    0x00501CB0: (0x004F52F0, 3, "C_Vehicle::UpdateLamps"),          # (an empty ret 4)
+    0x006A88E0: (0x006EC250, 0, "C_KeyBindings::ApplyMode"),
+    0x006A8940: (0x006EC270, 32, "C_KeyBindings::SetMode"),
+    0x006C0FC0: (0x00706BB0, 11, "C_GameApp::StartIntro"),          # (no movie)
+    0x006C95B0: (0x0070DA40, 5, "GameRenderCallback"),              # (only returns 0)
+    0x006C23E0: (0x00708210, 14, "C_GameApp::EndClientUpdate"),     # (no command posted)
+    0x006C57C0: (0x00723C20, 14, "FUN_006c57c0"),
+    0x006E9170: (0x00733350, 304, "DeleteTree"),                    # (not in the index)
+}
+# Data paired by hand: vtables the server's StartStep and UpdateClient store at the client's places, off by one
+# neighbour in the alignment.
+DATA_FIXES = {
+    0x00815BFC: 0x008558C4,     # C_VideoState's
+    0x00815BC8: 0x00855BDC,     # C_MovieState's
+}
+# Learned pairs that are wrong: the client function is not in the server.
+PAIR_WRONG = {
+    0x0049F020,     # C_Interface::ShowScores: the same code as DS 0x005f0160, another class's; the server has no interface
+    0x0079D530,     # C_HumanWeaponPose::Reset, on C_HumanMorph::Reset (the movement's Reset drops the first)
 }
 
 
@@ -83,10 +129,13 @@ class AddressMap:
         j = json.load(open(os.path.join(work, "ds_pairs.json")))
         self.pairs = {int(c, 16): (int(r["server"], 16), r) for c, r in j["pairs"].items()}
         self.dropped = self.drop_wrong_pairs()
+        for c in PAIR_WRONG:
+            self.dropped[c] = self.pairs.pop(c, None)
         for c, (s, size, name) in PAIR_FIXES.items():
             self.pairs[c] = (s, {"server": "%08x" % s, "name": name, "source": "by hand", "verdict": "differs",
                                  "size": [0, size]})
         self.data = {int(c, 16): int(s, 16) for c, s in j["data_map"].items()}
+        self.data.update(DATA_FIXES)
         self.data_keys = sorted(self.data)
         self.cl = ds_compare.Image(CL_EXE, work, "cl")
         self.ds = ds_compare.Image(DS_EXE, work, "ds")
@@ -97,7 +146,31 @@ class AddressMap:
         sizes = json.load(open(os.path.join(work, "ds_sizes.json")))
         self.dsize = {int(k, 16): v for k, v in sizes.items()}
         self.names = {int(k, 16): v.get("name", "") for k, v in index.items()}
-        self.absent = {}        # client function / import -> its sentinel (original_exe.h's kAbsentLimit)
+        self.absent = {}        # client function -> its sentinel (original_exe.h's kAbsentLimit), data -> scratch()
+        self.sentinels, self.scratch_pages = 0, {}
+        self.resync(work)
+
+    def resync(self, work):
+        """The listing is one sweep over .text: a jump table's bytes can swallow the start of the function after it (97
+        client functions, C_SoldierAI::IsSurrendered). Those are disassembled again from their own starts."""
+        starts = self.cstarts
+        lost = [(c, self.csize[c]) for c in starts if c not in self.cl.ins and self.csize[c] > 0]
+        path = os.path.join(work, "cl_resync.asm")
+        if not os.path.exists(path):
+            with open(path, "w") as f:
+                for c, size in lost:
+                    out = subprocess.run([ds_compare.OBJDUMP, "-d", "-M", "intel", "--no-show-raw-insn",
+                                          "--start-address=0x%x" % c, "--stop-address=0x%x" % (c + size), self.cl.path],
+                                         stdout=subprocess.PIPE, check=True, universal_newlines=True).stdout
+                    f.write(out)
+        for c, size in lost:
+            for a in range(c, c + size):
+                self.cl.ins.pop(a, None)
+        for line in open(path):
+            g = re.match(r"^\s+([0-9a-f]+):\t(\S+)\s*(.*)$", line)
+            if g:
+                self.cl.ins[int(g.group(1), 16)] = (g.group(2), g.group(3).split("#")[0].strip())
+        self.cl.addrs = sorted(self.cl.ins)
 
     def drop_wrong_pairs(self):
         """ds_compare.py's learned pairs that cannot be right: another client function owns the same server function
@@ -211,11 +284,75 @@ class AddressMap:
                 hits.append(s)
         return hits[0] if len(hits) == 1 else None
 
+    def padded_body(self, img, keys, a, size):
+        """The instructions from a (a function's start): `size` bytes, or without a size up to the padding."""
+        i = bisect.bisect_left(keys, a)
+        if i >= len(keys) or keys[i] != a:
+            return ()
+        out = []
+        while i < len(keys) and len(out) < 4000:
+            mn = img.ins[keys[i]][0]
+            if size and keys[i] >= a + size:
+                break
+            if not size and out and mn in ("nop", "int3") and out[-1] in ("ret", "jmp", "nop"):
+                break
+            out.append(mn)
+            i += 1
+        return tuple(out)
+
+    def starts_between(self, img, keys, sizes, lo, hi):
+        """The places between two functions where one may start: aligned, known or after padding or a return."""
+        found = []
+        for x in range((lo + 16) & ~15, hi, 16):
+            if x in img.ins:
+                before = img.ins[keys[bisect.bisect_left(keys, x) - 1]][0]
+                if x in sizes or before in ("int3", "nop", "ret", "jmp"):
+                    found.append(x)
+        return found
+
+    def by_neighbours(self, a):
+        """An unpaired client function (also one the index does not start, ReportError 0x00723cf0): the functions of one
+        source file keep their order, so it is looked for between the server functions of the paired ones before and
+        after it. Its instructions' mnemonics must be the server function's, and where several in the gap look alike
+        there must be as many on both sides (then: in order). Of 600 known pairs tried so (part 4f), it found 520, none
+        wrong."""
+        if not hasattr(self, "_paired"):
+            self._paired = sorted(self.pairs)
+            self._taken = {v[0] for v in self.pairs.values()}
+            self._cl_keys, self._ds_keys = sorted(self.cl.ins), sorted(self.ds.ins)
+        i = bisect.bisect_left(self._paired, a)
+        if i == 0 or i >= len(self._paired) or a % 16:
+            return None
+        before, after = self._paired[i - 1], self._paired[i]
+        lo, hi = self.pairs[before][0], self.pairs[after][0]
+        if not (lo < hi < lo + 0x6000 and after < before + 0x6000):
+            return None
+        shape = self.padded_body(self.cl, self._cl_keys, a, self.csize.get(a))
+        if not shape:
+            return None
+        there = [x for x in self.starts_between(self.ds, self._ds_keys, self.dsize, lo, hi) if x not in self._taken and
+                 self.padded_body(self.ds, self._ds_keys, x, self.dsize.get(x)) == shape]
+        here = [x for x in self.starts_between(self.cl, self._cl_keys, self.csize, before, after) if
+                self.padded_body(self.cl, self._cl_keys, x, self.csize.get(x)) == shape]
+        return there[here.index(a)] if len(here) == len(there) and a in here else None
+
     def sentinel(self, a):
         if a not in self.absent:
-            self.absent[a] = 0x1000 + 0x10 * len(self.absent)
+            self.absent[a] = 0x1000 + 0x10 * self.sentinels
+            self.sentinels += 1
             assert self.absent[a] < 0x10000
         return self.absent[a]
+
+    def scratch(self, a):
+        """A client variable or import slot the server does not have: its place in original_exe.h's scratch range (the
+        server image's .reloc), neighbours kept together, so that a suite may set it. A room per 4 KB, 8 KB long."""
+        page = a >> 12
+        if page not in self.scratch_pages:
+            self.scratch_pages[page] = SCRATCH_FIRST + 0x2000 * len(self.scratch_pages)
+            assert self.scratch_pages[page] + 0x2000 <= SCRATCH_END
+        at = self.scratch_pages[page] + (a & 0xFFF)
+        self.absent[a] = at
+        return at
 
     def code_inside(self, a):
         i = bisect.bisect_right(self.cstarts, a) - 1
@@ -227,9 +364,41 @@ class AddressMap:
         d, r = self.pairs[c]
         bc = self.cl.body(c, self.csize[c])
         bd = self.ds.body(d, self.dsize.get(d) or r["size"][1] or 0)
-        if a not in bc or len(bc) != len(bd):
+        i = bisect.bisect_right(bc, a) - 1
+        if i < 0 or not bd:
             return None
-        return bd[bc.index(a)], c
+        if bc[i] == a and len(bc) == len(bd):
+            return bd[i], c
+        # (Part 4f.) The bodies differ: the same instruction in the server's copy, inside a run of at least four alike;
+        # a place in an instruction (its operand, 0x0043e4ef) goes with it; a jump table behind the code (0x00724704) by
+        # the instruction that names it.
+        same = self.aligned(c, bc, d, bd)
+        if i + 1 < len(bc) and a < bc[i + 1]:
+            y = same.get(bc[i])
+            if y is not None:
+                k = bisect.bisect_right(bd, y)
+                if a == bc[i] or (k < len(bd) and bd[k] - y == bc[i + 1] - bc[i]):
+                    return y + a - bc[i], c
+            return None
+        for x in bc:
+            cn = [int(h, 16) for h in HEX.findall(self.cl.ins[x][1])]
+            if a in cn and x in same:
+                sn = [int(h, 16) for h in HEX.findall(self.ds.ins[same[x]][1])]
+                if len(sn) == len(cn) and self.ds.section(sn[cn.index(a)]) == ".text":
+                    return sn[cn.index(a)], c
+        return None
+
+    def aligned(self, c, bc, d, bd):
+        """The instructions of two bodies that go together (mnemonic and operand shapes, runs of four or more)."""
+        if not hasattr(self, "_aligned"):
+            self._aligned = {}
+        if c not in self._aligned:
+            def shape(img, x):
+                return img.ins[x][0] + " " + HEX.sub("N", img.ins[x][1])
+            blocks = difflib.SequenceMatcher(None, [shape(self.cl, x) for x in bc], [shape(self.ds, y) for y in bd],
+                                             autojunk=False).get_matching_blocks()
+            self._aligned[c] = {bc[b.a + k]: bd[b.b + k] for b in blocks if b.size >= 4 for k in range(b.size)}
+        return self._aligned[c]
 
     def data_near(self, a):
         i = bisect.bisect_right(self.data_keys, a) - 1
@@ -340,17 +509,25 @@ class AddressMap:
             name = self.cl.imports[a]
             if name in self.imports:
                 return self.imports[name], "import " + name, None
-            return self.sentinel(a), "absent import " + name, None
+            return self.scratch(a), "absent import " + name, None
         sec = self.cl.section(a)
         if sec == ".text":
+            if a in PAIR_WRONG:
+                return self.sentinel(a), "absent function", None
             if a in self.csize:     # a client function with no server counterpart
                 s = self.by_shape(a)
                 if s is not None:
                     return s, "function by shape", None
+                s = self.by_neighbours(a)
+                if s is not None:
+                    return s, "function by neighbours", None
                 return self.sentinel(a), "absent function", None
             r = self.code_inside(a)
             if r:
                 return r[0], "inside", r[1]
+            s = self.by_neighbours(a)
+            if s is not None:
+                return s, "function by neighbours", None
             # (A function the index does not start there, its container unpaired: IgnoreServer 0x00635980 inside
             # FUN_00635710. Left as it was, a redirect patched whatever server code is at the client's address.)
             return self.sentinel(a), "absent code with no pair", None
@@ -366,8 +543,9 @@ class AddressMap:
             n = self.data_by_vtable(a)
             if n is not None:
                 return n, "vtable", None
-            # (A fault names it, where the client's address would read or write whatever the server has there.)
-            return self.sentinel(a), "absent data", None
+            return self.scratch(a), "absent data", None
+        if sec in (".psbf", ".dogui"):      # (the client's copy protection: its import slot 0x00a59000)
+            return self.scratch(a), "absent data", None
         return None, "outside the sections (" + str(sec) + ")", None
 
 
@@ -456,6 +634,29 @@ OUT_OF_SCOPE = {
     "human.interface_command": "the interface (interface.cpp; client-only)",
     "human.interface_commandb": "the interface (interface.cpp; client-only)",
     "human.interface_commandc": "the interface (interface.cpp; client-only)",
+    "human.interface_messages": "the interface (interface_messages.cpp: none of its functions is in the server)",
+    "human.interface_members": "the interface (interface_members.cpp: none of its functions is in the server)",
+    "human.interface_status": "the interface (interface_status.cpp: none of its functions is in the server)",
+    "human.interface_crosshair": "the interface (interface_status.cpp: none of its functions is in the server)",
+    "human.interface_selectors": "the interface (interface_selectors.cpp; client-only)",
+    "human.interface_info": "the interface (interface_info.cpp: none of its functions is in the server)",
+    "human.interface_map": "the interface (interface_map.cpp; client-only)",
+    "human.interface_rollmenu": "the interface (interface_rollmenu.cpp: none of its functions is in the server)",
+    "human.interface_scrollbar": "the interface (interface_inventory.cpp; client-only)",
+    "human.interface_inventory": "the interface (interface_inventory.cpp; client-only)",
+    "human.first_person_view": "the first-person view (first_person_view.cpp: none of its functions is in the server)",
+    "surface_marks": "the surface marks (surface_marks.cpp: none of its functions is in the server)",
+    "controls": "port only, the client's input expected (input_controls.cpp: none of its functions is in the server)",
+    "human.controls": "the input (input_controls.cpp: none of its functions is in the server)",
+    "shots": "port only, the client's sounds and effects expected; the server's shots are group B, for phase 2",
+    "equipment": "port only, the client's sounds and effects expected; the server's are compared by the human suites",
+    "items": "port only, the client's sounds and effects expected; the server's items are group B, for phase 2",
+    "human.controls_movie": "the movie control (the server's Create only returns false: none is ever made; its FindArea, FitRect "
+                            "and stream are gone)",
+    "particles": "the particles (the module's Tick, CreateAt, Draw, loads: none in the server; its Destroy / Finish / SaveGame empty)",
+    "menu_font": "the fonts (the server's AddGdiFont / AddMapFont / AddTextureFont are empty: it has no font to test)",
+    "menu_video": "the videos (C_VideoState and OpenStream not in the server, its Start empty)",
+    "speech_slots": "the speech slots (their play / attach / update not in the server, the rest empty; LoadMaterialTables stays, for phase 2)",
     "menu_cursor": "the menus' cursor (cursor.cpp; the server's is cursor.h's inline no-op, part 4d)",
     "geffects": "the game effects (geffects.cpp: the server's module is stubs under HD2_DEDICATED; their returns checked by hand against DS, part 4d)",
 }
@@ -523,6 +724,8 @@ def main():
     ap.add_argument("--pairs", default=r"T:\mutwork\ds0")
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--jobs", default="4")
+    ap.add_argument("--suites", help="with --all: only these suites (names, comma separated), reported in "
+                                     "WORK/suites_some, the last full report kept")
     args = ap.parse_args()
     tree = os.path.join(args.work, "tree")
     if os.path.exists(tree):
@@ -579,11 +782,14 @@ def main():
     listed = subprocess.run([sys.executable, os.path.join(hdir, "run_suites.py"), "--list"], capture_output=True,
                             text=True, cwd=hdir).stdout.split("\n")
     names = [line.split()[0] for line in listed if line.strip()]
+    out = "suites"
+    if args.suites:
+        names, out = [n for n in names if n in args.suites.split(",")], "suites_some"
     for n in sorted(OUT_OF_SCOPE):
         print("out of scope: %s (%s)" % (n, OUT_OF_SCOPE[n]))
-    r = subprocess.run([sys.executable, os.path.join(hdir, "run_suites.py"), "--work", os.path.join(args.work, "suites"),
+    r = subprocess.run([sys.executable, os.path.join(hdir, "run_suites.py"), "--work", os.path.join(args.work, out),
                         "--jobs", args.jobs] + [n for n in names if n not in OUT_OF_SCOPE], env=env, cwd=hdir)
-    print("run_suites exit", r.returncode, "| report:", os.path.join(args.work, "suites", "report.md"))
+    print("run_suites exit", r.returncode, "| report:", os.path.join(args.work, out, "report.md"))
 
 
 if __name__ == "__main__":

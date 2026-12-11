@@ -483,7 +483,7 @@ struct S_ServerPoseField {
 };
 const S_ServerPoseField kServerPoseFields[] = {
     {offsetof(C_HumanWeaponPose, m_flags), 0x00, 4, 'i', "m_flags"},
-    {offsetof(C_HumanWeaponPose, m_movement), 0x04, 4, 'p', "m_movement"},
+    {offsetof(C_HumanWeaponPose, m_ragdollWeight), 0x04, 4, 'f', "m_ragdollWeight"},   // (read by DS 0x007f63f0)
     {offsetof(C_HumanWeaponPose, m_weapon), 0x08, 4, 'p', "m_weapon"},
     {offsetof(C_HumanWeaponPose, m_hand), 0x0C, 4, 'i', "m_hand"},
     {offsetof(C_HumanWeaponPose, m_stance), 0x10, 4, 'i', "m_stance"},

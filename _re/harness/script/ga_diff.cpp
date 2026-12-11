@@ -283,8 +283,13 @@ size_t StateBytes(int cls)
 }
 // The states' fields the application reads, on each side.
 C_GameState *&MenuGame(void *p) { return g_side ? Ref<C_GameState *>(p, 0x5B8) : static_cast<C_GameMenu *>(p)->m_game; }
-int &Sequence(void *p) { return g_side ? Ref<int>(p, 0x7C) : static_cast<C_MovieState *>(p)->m_sequence; }
-C_GameState *&ReturnState(void *p) { return g_side ? Ref<C_GameState *>(p, 0x80) : static_cast<C_MovieState *>(p)->m_returnState; }
+#ifdef HD2_DEDICATED   // (the server's is 0x14 bytes: no movie)
+constexpr uint32_t SEQUENCE_AT = 0x0C, RETURN_STATE_AT = 0x10;
+#else
+constexpr uint32_t SEQUENCE_AT = 0x7C, RETURN_STATE_AT = 0x80;
+#endif
+int &Sequence(void *p) { return g_side ? Ref<int>(p, SEQUENCE_AT) : static_cast<C_MovieState *>(p)->m_sequence; }
+C_GameState *&ReturnState(void *p) { return g_side ? Ref<C_GameState *>(p, RETURN_STATE_AT) : static_cast<C_MovieState *>(p)->m_returnState; }
 bool &Paused(void *p) { return g_side ? Ref<bool>(p, 0x64) : static_cast<C_game *>(p)->m_paused; }
 bool &PlayerInput(void *p) { return g_side ? Ref<bool>(p, 0x6E) : static_cast<C_game *>(p)->m_playerInputEnabled; }
 C_str &AviName(void *p) { return g_side ? Ref<C_str>(p, 0xAC) : static_cast<C_game *>(p)->m_aviName; }
@@ -429,10 +434,14 @@ asm(".text\n"
 // The original's caches emptied (inline in Close): the entries' erase logged by the cache, the names' nothing.
 void LogCache(const char *name) { g_log[g_side].push_back(F("%s cache cleared", name)); }
 void *OT O_EraseSounds(void *, void *, void *) { return LogCache("sound"), nullptr; }
-void *OT O_EraseModels(void *v, void *, void *) { return LogCache(Ptr(v) == 0x8aecc4 ? "version" : "model"), nullptr; }
+void *OT O_EraseModels(void *v, void *, void *) { return LogCache(Ptr(v) == 0x008aecc4 ? "version" : "model"), nullptr; }
 void *OT O_EraseAnims(void *, void *, void *) { return LogCache("animation"), nullptr; }
 void *OT O_EraseShadows(void *, void *, void *) { return LogCache("shadow"), nullptr; }
 void *OT O_EraseNames(void *, void *out, void *, void *) { return out; }
+#ifdef HD2_DEDICATED
+void OT O_DestroySounds(void *, void *, void *) { LogCache("sound"); }   // (the sound cache's erase, inline there)
+void OT O_ClearNames(void *) {}
+#endif
 void *OT O_Begin(void *, void **out)
 {
     static void *none;
@@ -592,6 +601,10 @@ std::string MakeFile(S_Rng &r)
         out += rest.substr(body.size());
     if (r.P(0.25))                                      // (cut off: in a header, in the mission's number)
         out.resize(size_t(r.P(0.5) ? r.I(12, 15) : r.I(0, int(out.size()))));
+#ifdef HD2_DEDICATED   // (its LoadGame reads the number over an undefined local, not its argument: cut before it instead)
+    if (out.size() >= 12 && out.size() < 16)
+        out.resize(11);
+#endif
     return out;
 }
 
@@ -999,6 +1012,14 @@ void SetUpGa()
     static uint32_t head[4];                            // (the name maps' heads, read inline)
     SetOriginal(0x008aed6c, Ptr(head));
     SetOriginal(0x008aeda8, Ptr(head));
+#ifdef HD2_DEDICATED   // (the server's Close has the maps' begin() inline)
+#define DS_ONLY(address) (address)
+    RedirectOriginal(DS_ONLY(0x0070be40u), reinterpret_cast<const void *>(&O_EraseNames));   // (and erases of its own)
+    RedirectOriginal(DS_ONLY(0x004b13e0u), reinterpret_cast<const void *>(&O_DestroySounds));
+    RedirectOriginal(DS_ONLY(0x0070bb60u), reinterpret_cast<const void *>(&O_ClearNames));
+    for (uint32_t at : {0x008aed30u, 0x008aecf4u, 0x008aecb8u})
+        SetOriginal(at, Ptr(head));
+#endif
     SetOriginal(0x0080f194, Ptr(reinterpret_cast<void *>(&FakeGetCommandLine)));
     SetOriginal(0x0080f3dc, Ptr(reinterpret_cast<void *>(&FakeShowWindow)));
     SetOriginal(0x00a59000, Ptr(reinterpret_cast<void *>(&GaProtection)));

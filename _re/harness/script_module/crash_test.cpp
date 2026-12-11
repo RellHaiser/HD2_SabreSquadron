@@ -208,7 +208,11 @@ void TestRealCrash()
     CHECK(Has(text, "C_ExceptionHandler::UnhandledExceptionFilter() : exception raised"));
     CHECK(Has(text, "Loading all symbol files..."));
     CHECK(Has(text, "Using ImageHlp API version: "));
+#ifdef HD2_DEDICATED   // (the server's build)
+    CHECK(Has(text, "LS3DVer: 1234  BuildID: [Aug 18 2004 16:45:07]"));
+#else
     CHECK(Has(text, "LS3DVer: 1234  BuildID: [Aug 18 2004 16:38:15]"));
+#endif
     CHECK(Has(text, "Exception code: C0000005 ACCESS_VIOLATION"));
     CHECK(Has(text, "Fault address:  ") && Has(text, " 01:") && Has(text, ".exe"));
     CHECK(Has(text, "[EAX=") && Has(text, "[EDI=") && Has(text, "[CS:EIP=") && Has(text, "[SS:ESP=") && Has(text, "[EBP=") && Has(text, "[GS="));

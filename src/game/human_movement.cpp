@@ -199,7 +199,9 @@ void C_HumanMovement::Init()
     if (g_humansInMission < 1) {
         // The first human of the mission: footprints and the mission's climate.
         g_cameraUnderWater = false;
+#ifndef HD2_DEDICATED   // no surface marks on the server
         SurfaceMarks_Init();
+#endif
         if (!IsLocalGame() && !g_gameProfile.IsCooperativeGame())
             I3DGetDriver()->SetState(DRIVER_STATE_2B, 0);
         const C_str &mission = GetGame()->GetMissionName();
@@ -425,11 +427,14 @@ void C_HumanMovement::SetModelVisible(bool on)
 
 // ------------------------------------------------------------------ actions
 
-void C_HumanMovement::Unknown7865c0(int arg)
+void C_HumanMovement::Unknown7865c0(int arg)            // 0x007865c0 (DS 0x007f5260)
 {
+    (void)arg;
     if (m_owner->GetHealth() > 0) {
         m_locomotion.UpdateDetail();
+#ifndef HD2_DEDICATED   // no weapon pose on the server
         m_weaponPose2->Refresh(arg);
+#endif
     }
 }
 
@@ -557,7 +562,7 @@ void C_HumanMovement::OnRemoteAction(int request)
 
 // ------------------------------------------------------------------ model changes
 
-void C_HumanMovement::OnModelChanged()
+void C_HumanMovement::OnModelChanged()                  // 0x00787080 (DS 0x007f5fe0)
 {
     // The joints keep their pose over the change.
     GetGame()->GetScene()->RemoveHumanModel(m_owner->GetFrame());
@@ -571,7 +576,9 @@ void C_HumanMovement::OnModelChanged()
     }
     RelinkJoints();
     m_animPlayer.FindHeadDummy();
+#ifndef HD2_DEDICATED   // no weapon pose on the server
     m_weaponPose->BindSkeleton(2);
+#endif
     if (C_HumanEquipment *equipment = m_owner->GetEquipment())
         equipment->Unknown793b40();
     for (int i = 0; i < HUMAN_JOINT_COUNT; ++i) {

@@ -338,7 +338,9 @@ int ExecuteConsoleCommand(int command, const char *args)
         return SetVariable(command, number);
     switch (command) {
     case CONSOLE_SENSITIVITY:
+#ifndef HD2_DEDICATED   // no mouse on the server: accepted, nothing set
         g_controls.SetMouseScale(number, number, 1);
+#endif
         return CONSOLE_OK;
     case CONSOLE_SAY:
     case CONSOLE_SAY_TEAM: {

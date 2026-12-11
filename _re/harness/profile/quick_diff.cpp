@@ -316,7 +316,8 @@ void Run(int side, const S_Op &op)
         o ? OThis<void>(0x0048f2d0, os, op.b) : ps->Update(op.b);
         break;
     case OP_RENDER:
-        o ? OThis<void>(0x0048f390, os) : ps->Render();
+        if (OriginalHas(0x0048f390))                        // (the server draws none)
+            o ? OThis<void>(0x0048f390, os) : ps->Render();
         break;
     case OP_SAVE: {
         C_chunk chunk;

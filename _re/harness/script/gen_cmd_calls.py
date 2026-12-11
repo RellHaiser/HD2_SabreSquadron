@@ -860,6 +860,8 @@ def main():
             if key == "RandFloat":
                 ks = ""
             pconv = "none"
+        if key.startswith("ReadConsoleToken("):
+            ks = "ppps"                                 # (the word is the callee's to fill: undefined on entry)
         inc.append('    {"%s", %s, "%s", "%s", "%s", \'%s\', %d},' % (key.replace('"', "'"), addr or "0", oconv, pconv, ks,
                                                                      ret, vt))
         if name:

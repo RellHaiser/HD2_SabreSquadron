@@ -895,7 +895,12 @@ void RandomPlanner()
         std::memcpy(g_carsOrig[k] + 0x210, box, 32);
         const float speed = P(0.75f) ? 0.0f : P(0.5f) ? 1e-9f : U(0.1f, 5);
         std::memcpy(g_carsPort[k] + CarSpeedOffset(), &speed, 4);
-        std::memcpy(g_carsOrig[k] + 0x958, &speed, 4);
+#ifdef HD2_DEDICATED
+        constexpr size_t SHORTER = 0x20;                // (the server's car)
+#else
+        constexpr size_t SHORTER = 0;
+#endif
+        std::memcpy(g_carsOrig[k] + 0x958 - SHORTER, &speed, 4);
         if (k < g_pl.cars) {
             g_humanCrowd.m_cars.push_back(car);
             g_humanCrowd.m_carHalves.push_back(crowd::CarHalfSize(car));

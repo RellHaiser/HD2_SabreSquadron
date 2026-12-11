@@ -509,6 +509,8 @@ void Test(std::vector<std::string> *logs)
             case 7: {                                   // dragged, moved, dropped
                 if (!medals || !places || (!picture && s.b))
                     break;
+                if (!OriginalHas(0x0066a420))               // (the server's cursor has no position: a stack word)
+                    break;
                 // (At times only picked: the drop of a soldier who stays.)
                 const bool ok = s.b < 26 ? call(&C_SquadMenu::OnDragStart, 0x00693ae0, s.b ? picture : nullptr) : call(&C_SquadMenu::OnSoldierControl, 0x00694bc0, picture);
                 Log("OnDragStart %d", ok);
@@ -522,7 +524,7 @@ void Test(std::vector<std::string> *logs)
                 break;
             }
             case 8:
-                if (medals && places && picture && !twice)
+                if (medals && places && picture && !twice && OriginalHas(0x0066a420))
                     Log("OnSoldierNotify13 %d", call(&C_SquadMenu::OnSoldierNotify13, 0x006945c0, picture));
                 break;
             case 9:

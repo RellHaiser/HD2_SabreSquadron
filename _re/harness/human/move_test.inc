@@ -725,6 +725,8 @@ void TestMoveSmall()
             break;
         }
         case 11: {
+            if (!OriginalHas(0x00787570))   // (the server has no blood pools)
+                break;
             const S_vector pos(U(4, 60), U(1, 4), U(4, 60)), normal(U(-1, 1), U(0, 1), U(-1, 1));
             DiffMove("AddBloodPool", [&] { m->AddBloodPool(pos, normal, 0); return 0; },
                      [&](void *self) { OriginalAt<T_MBloodPool>(0x00787570)(self, &pos.x, &normal.x, 0); return 0; });

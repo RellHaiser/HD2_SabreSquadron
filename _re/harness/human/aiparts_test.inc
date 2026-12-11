@@ -1373,7 +1373,12 @@ void InstallAiPartsRedirects()
                 std::memcpy(g_apActorPort[i] + at, &was, 4);
             }
             CHECK(p->m_netId == id && p->m_type == ACTOR_CAR);
-            std::memcpy(g_apActorOrig[i] + 0x780, &g_apTopSpeed[i], 4);
+#ifdef HD2_DEDICATED
+            constexpr size_t SHORTER = 0x20;                // (the server's car)
+#else
+            constexpr size_t SHORTER = 0;
+#endif
+            std::memcpy(g_apActorOrig[i] + 0x780 - SHORTER, &g_apTopSpeed[i], 4);
             CHECK(car->GetUnknown780() == g_apTopSpeed[i]);
             g_names[car->GetVehicle()] = g_names[g_apActorOrig[i] + 0x90] = "car" + std::to_string(i) + ".vehicle";
         }

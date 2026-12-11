@@ -97,7 +97,8 @@ void Misc()
         g_typedAt = 0;
         static wchar_t typed[1200];
         std::memset(typed, 0x55, sizeof typed);
-        Log("-> %d", g_side ? ReadUnicodeInput(typed, length) : OriginalAt<bool(FC *)(wchar_t *, int)>(0x0066b680)(typed, length));
+        if (OriginalHas(0x0066b680))                        // (the server reads no keyboard)
+            Log("-> %d", g_side ? ReadUnicodeInput(typed, length) : OriginalAt<bool(FC *)(wchar_t *, int)>(0x0066b680)(typed, length));
         uint32_t sum = 0;
         for (const wchar_t c : typed)
             sum = sum * 31 + c;
@@ -123,11 +124,13 @@ void Misc()
         }
 
         for (const int o : order) {
+            if (o < 2 && !OriginalHas(o == 0 ? 0x006e8960 : 0x006e8970))
+                continue;                                   // (the server has neither)
             if (o == 0)
                 g_side ? InitUnknown8CA4C8() : OriginalAt<void(__cdecl *)()>(0x006e8960)();
             else if (o == 1)
                 g_side ? FreeUnknown8CA4C8() : OriginalAt<void(__cdecl *)()>(0x006e8970)();
-            else
+            else if (OriginalHas(0x006e8860))               // (the server draws none)
                 g_side ? RenderDebugStats() : OriginalAt<void(__cdecl *)()>(0x006e8860)();
             uint32_t *matrix = OriginalAt<uint32_t *>(0x008c90b8);
             const void *font = *OriginalAt<void **>(0x008ca4c8);

@@ -196,10 +196,12 @@ void SetUpPlayerWeapons()
     g_plSideHook = PwSide;
     // The copy protection checks that drop the weapon now and then and widen the spread past mission 8 (dropped by
     // the port): passed, as part 40c's. (The spread's runs only past mission 8: the harness's game is at 0.)
+#ifndef HD2_DEDICATED   // (the server has no copy protection)
     for (const auto &pair : {std::pair<uint32_t, uint32_t>{0x008cacda, 0x008cb3da}, {0x008cad08, 0x008cb408}}) {
         const uint16_t a = *OriginalAt<uint16_t *>(pair.first), b = *OriginalAt<uint16_t *>(pair.second);
         OriginalAt<uint32_t *>(0x008ca840)[a] = OriginalAt<uint32_t *>(0x008caf40)[b];
     }
+#endif
 }
 
 // The state: part 40c's, the weapon in the hands (the gun or the grenade, a behaviour, its amounts and times), the

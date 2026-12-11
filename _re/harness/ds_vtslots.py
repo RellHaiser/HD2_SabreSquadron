@@ -77,8 +77,18 @@ VT_NAMES = [
     (r"billboard", "I3D_billboard_visual"),
 ]
 SLOT = re.compile(r"\b(\w+)\[(0x[0-9A-Fa-f]+) */ *4\]")
-# (menu/menu_state_diff.cpp's set(VT_SCENE, 0x90, Fn(...)): its fake frames' tables by kind.)
-SET_SLOT = re.compile(r"\bset\((VT_\w+), (0x[0-9A-Fa-f]+),")
+# (menu/menu_state_diff.cpp's set(VT_SCENE, 0x90, Fn(...)): its fake frames' tables by kind; game_save/game_diff.cpp's
+# set(g_vtScene, 0xE0 / 4, Fn(...)).)
+SET_SLOT = re.compile(r"\bset\((\w+), (0x[0-9A-Fa-f]+)( / 4)?,")
+# (A fake frame's table that stands for a visual: told by the handler put in its slot, its name does not say. A model's
+# slots, the animation ones at the same offsets, do not move.)
+VISUAL_SLOT = re.compile(r"\b(\w+)\[(0x[0-9A-Fa-f]+) */ *4\](?=\s*=[^;]*?\b\w*(?:Alpha|OwnMesh|DuplicateMesh|SetLightLevel|"
+                         r"VisualDuplicate|VisualPositions|VisualRefresh|SetMesh|SelectLightmap|VisualUnknownAC|RefreshLevels|"
+                         r"DmRefresh)\b)")
+# (The menu suites' tables: {0x7C, Fn(G_SetViewport)}, the handler's prefix telling the interface.)
+BRACE_SLOT = re.compile(r"\{(0x[0-9A-Fa-f]+), ((?:Fn|reinterpret_cast<void \*>)\(([GS])_\w+\))\}")
+# (interface/ui_vt.inc's generated tables: the handler names its class, V_I3D_scene_Render.)
+NAMED_SLOT = re.compile(r"\b(\w+)\[(0x[0-9A-Fa-f]+) */ *4\](?=\s*=[^;]*?\bV_(IGraph|I3D_(?:\w+?_visual|[a-z]+))_\w+)")
 TABLE_ROW = re.compile(r'^([ \t]*)\{"(\w+)", "(\w*)", (0x[0-9A-Fa-f]+), (.*)$', re.M)
 DROP = ("#ifndef DS_DROP_SLOT\n#define DS_DROP_SLOT\n"
         "// (ds_translate.py: a client slot the server lacks is written here, not over a slot that moved into its place.)\n"
@@ -111,7 +121,37 @@ def rewrite(text, smap, counts):
             return "DsDropSlot(%s)" % m.group(1)
         return "%s[0x%X / 4]" % (m.group(1), to)
 
-    new = SLOT.sub(sub, text)
+    def visual(m):
+        off, moved = int(m.group(2), 16), smap.get("I3D_lmap_visual", {})
+        if vt_class(m.group(1)) is not None or moved.get(off) is None:
+            return m.group(0)
+        counts[("visual by handler", "move")] += 1
+        return "%s[0x%X / 4]" % (m.group(1), moved[off])
+
+    def brace(m):
+        cls, off = {"G": "IGraph", "S": "I3D_scene"}[m.group(3)], int(m.group(1), 16)
+        if off not in smap.get(cls, {}):
+            return m.group(0)
+        to = smap[cls][off]
+        counts[(cls, "row drop" if to is None else "row move")] += 1
+        if to is None:
+            to = max(smap[cls])             # (the client's last slot: the server's table is shorter)
+        return "{0x%X, %s}" % (to, m.group(2))
+
+    def named(m):
+        nonlocal used_drop
+        cls, off = m.group(3), int(m.group(2), 16)
+        if vt_class(m.group(1)) is not None or off not in smap.get(cls, {}):
+            return m.group(0)
+        to = smap[cls][off]
+        counts[(cls, "named drop" if to is None else "named move")] += 1
+        if to is None:
+            used_drop = True
+            return "DsDropSlot(%s)" % m.group(1)
+        return "%s[0x%X / 4]" % (m.group(1), to)
+
+    text = NAMED_SLOT.sub(named, BRACE_SLOT.sub(brace, text))
+    new = VISUAL_SLOT.sub(visual, SLOT.sub(sub, text))
 
     # The script tests' generated slot tables (script/*_calls.inc ENGINE_SLOTS: {"I3D_driver", "", 0x88, ...}):
     # a moved slot's offset changes, a dropped slot's row goes.
@@ -136,7 +176,7 @@ def rewrite(text, smap, counts):
         counts[(cls, "set drop" if to is None else "set move")] += 1
         if to is None:
             return "if (false) " + m.group(0)
-        return "set(%s, 0x%X," % (m.group(1), to)
+        return "set(%s, 0x%X%s," % (m.group(1), to, m.group(3) or "")
 
     new = SET_SLOT.sub(set_slot, new)
     if used_drop:

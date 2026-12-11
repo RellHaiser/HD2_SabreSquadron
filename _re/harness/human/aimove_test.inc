@@ -422,8 +422,8 @@ void AmRandomDriver()
         v->*DaGet(AmVehSpeed()) = speed;
         v->*DaGet(AmVehTopSpeed()) = top;
         v->*DaGet(AmVehVelocity()) = velocity;
-        std::memcpy(g_asCarOrig + 0x958, &speed, 4);
-        std::memcpy(g_asCarOrig + 0x780, &top, 4);
+        std::memcpy(g_asCarOrig + 0x958 - AS_CAR_SHORTER, &speed, 4);
+        std::memcpy(g_asCarOrig + 0x780 - AS_CAR_SHORTER, &top, 4);
         std::memcpy(g_asCarOrig + 0x4A0, &velocity, 16);
         const S_vector4 dir = ToVector4(S_vector(U(-1, 1), U(-0.2f, 0.2f), U(-1, 1)).Normalized(), 0.0f);
         car->m_direction = dir;

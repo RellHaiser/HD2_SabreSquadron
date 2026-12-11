@@ -428,8 +428,14 @@ void C_VersionKeeper::SwapVisual(I3D_frame *source)
 
 void C_VersionKeeper::SpawnParticles(int effect)
 {
+#ifdef HD2_DEDICATED   // DS 0x004600f0: no particles, the frame's matrix still brought up to date
+    (void)effect;
+    if (m_frame)
+        m_frame->GetMatrix();
+#else
     if (m_frame)
         g_particlesModule.Create(effect, m_frame->GetMatrix(), nullptr, true, false);
+#endif
 }
 
 // ---------------------------------------------------------------------------------

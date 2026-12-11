@@ -996,8 +996,10 @@ void C_PlayerController::OnHit(int type, int zone, int health, C_Actor *attacker
         }
     }
     if (m_human->IsLocalPlayer()) {
+#ifndef HD2_DEDICATED   // no interface on the server
         if (GetGame()->IsFirstPersonView())
             GetGame()->GetInterface()->FlashDamage();
+#endif
         if (type == HIT_BULLET || type == HIT_MELEE || type == HIT_EXPLOSION)
             OnDamaged(type, zone, dir);
     }
