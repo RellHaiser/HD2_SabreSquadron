@@ -524,6 +524,8 @@ void C_Junkers88::EngineFire(bool right, bool sounds)   // 0x005f6ca0 (DS 0x0061
     if (frame) {
 #ifndef HD2_DEDICATED   // the server makes no smoke
         g_particlesModule.CreateAt(EFFECT_SMOKE, frame->GetWorldPos(), S_vector(0.0f, 0.0f, -1.0f), frame, true, false);
+#else   // (but still brings the propeller's matrix up to date)
+        (void)frame->GetWorldPos();
 #endif
         if (!sounds)
             return;

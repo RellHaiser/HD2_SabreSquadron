@@ -402,7 +402,7 @@ void CompareState()
     field("the level's size", net.m_levelSize, 0x4EB0, 12);
     if ((net.m_serverBrowser != nullptr) != (OF<void *>(ONet(), 0x4E4) != nullptr))
         s += "the browser; ";
-    if ((net.m_transport->m_callback == TransportCallback) != (OF<uint32_t>(ONet(), 0x414) == O_TRANSPORT_CALLBACK) ||
+    if ((net.m_transport->m_callback == TransportCallback) != (OriginalFunction(OF<uint32_t>(ONet(), 0x414)) == O_TRANSPORT_CALLBACK) ||
         (net.m_transport->m_callback == nullptr) != (OF<uint32_t>(ONet(), 0x414) == 0))
         s += "the transport's callback; ";
     if (net.m_string502C != OGetString(0x502C))

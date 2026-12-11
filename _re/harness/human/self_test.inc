@@ -940,7 +940,7 @@ void ST OM_ApplyRemoteHit(void *self, int type, int zone, int health, int killer
 int ST OM_AddListener(void *self, I3D_frame *frame, void *proc)
 {
     // (The callback: the original's OnSoundHeard, as the port's is its own.)
-    Log(self, ("AddListener " + NameOf(frame)).c_str(), {double(proc == OriginalAt<void *>(0x005a5430))});
+    Log(self, ("AddListener " + NameOf(frame)).c_str(), {double(OriginalFunction(uint32_t(proc)) == 0x005a5430)});
     return g_self.listener;
 }
 int ST OM_RemoveListener(void *self, int index)

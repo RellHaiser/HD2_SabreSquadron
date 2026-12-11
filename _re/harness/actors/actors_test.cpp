@@ -51,6 +51,12 @@ void SendTempActorMessage(C_BitStream *msg);
 
 namespace {
 int checks, failures;
+// The client's side of a role: none in the server build (its functions compared by hand, part 4g).
+#ifdef HD2_DEDICATED
+constexpr uint32_t CLIENT_SIDE = 0;
+#else
+constexpr uint32_t CLIENT_SIDE = GAME_ROLE_CLIENT;
+#endif
 #define CHECK(cond)                                                                 \
     do {                                                                            \
         ++checks;                                                                   \
@@ -918,7 +924,7 @@ void TestModuleRemovals()
         g_actorsModule.TickRemovals(20000);             // (exactly the delay: kept)
         CHECK(g_actorsModule.m_removed.size() == 1 && g_actorsModule.m_removed[0].timeLeft == 0 && g_log.empty());
         g_actorsModule.TickRemovals(1);
-        const bool server = role & GAME_ROLE_SERVER, client = role & GAME_ROLE_CLIENT;
+        const bool server = role & GAME_ROLE_SERVER, client = role & CLIENT_SIDE;
         CHECK(g_actorsModule.m_removed.empty() && g_destroyed.back() == h && Player(4).left == !server &&
               Count("actor stop 4 0") == (client ? 1 : 0) && Count("actor stop 4 1") == (server ? 1 : 0) &&
               Count("interface " + std::to_string(INTERFACE_ACTOR_DELETED) + " 4") == (client ? 1 : 0) &&
@@ -955,7 +961,7 @@ void TestModuleRemovals()
         g_gameRole = role;
         g_actorsModule.m_removed[0].timeLeft = 400;
         g_actorsModule.Tick(100);
-        CHECK(g_actorsModule.m_removed[0].timeLeft == (role & GAME_ROLE_CLIENT ? 400 : 300));
+        CHECK(g_actorsModule.m_removed[0].timeLeft == (role & CLIENT_SIDE ? 400 : 300));
         g_actorsModule.m_removed[0].timeLeft = 400;
         g_actorsModule.Update(30);
         CHECK(g_actorsModule.m_removed[0].timeLeft == (role == GAME_ROLE_LOCAL ? 400 : 370));

@@ -57,8 +57,8 @@ void TestTempCreateDestroy()
         C_Actor *a = T().CreateActor(ACTOR_DEBRIS, f, -1);
         CHECK(a && a->GetFrame() == f && a->IsTemporary() && f->GetData() && f->GetData()->actor == a && a->GetNetId() == 0 && T().m_nextId == 1 &&
               At("actor setframe tf") < At("setframedata tf"));
-        CHECK(Count("actor start 0 1") == (role & GAME_ROLE_SERVER ? 1 : 0) && Count("actor start 0 0") == (role & GAME_ROLE_CLIENT ? 1 : 0));
-        if (role == GAME_ROLE_LOCAL)
+        CHECK(Count("actor start 0 1") == (role & GAME_ROLE_SERVER ? 1 : 0) && Count("actor start 0 0") == (role & CLIENT_SIDE ? 1 : 0));
+        if (role == GAME_ROLE_LOCAL && CLIENT_SIDE)
             CHECK(At("actor start 0 1") < At("actor start 0 0"));
         C_Actor *b = T().CreateActor(ACTOR_DEBRIS, NewFrame(FRAME_MODEL), 77);
         C_Actor *c = T().CreateActor(ACTOR_DEBRIS, NewFrame(FRAME_MODEL), -1);
@@ -74,10 +74,10 @@ void TestTempCreateDestroy()
         g_log.clear();
         T().DestroyActor(a);
         CHECK(a->GetActiveIndex() == -1 && Ids(T().m_active) == std::vector<int>({1}) && ActiveConsistent(T().m_active) && Count("freeframedata tf") == 1 &&
-              Count("actor stop 0 0") == (role & GAME_ROLE_CLIENT ? 1 : 0) && Count("actor stop 0 1") == (role & GAME_ROLE_SERVER ? 1 : 0) &&
+              Count("actor stop 0 0") == (role & CLIENT_SIDE ? 1 : 0) && Count("actor stop 0 1") == (role & GAME_ROLE_SERVER ? 1 : 0) &&
               Ids(T().m_actors) == std::vector<int>({1, 77}) &&
-              Count("interface " + std::to_string(INTERFACE_ACTOR_DELETED) + " 0") == (role & GAME_ROLE_CLIENT ? 1 : 0) && g_destroyed.back() == a);
-        if (role == GAME_ROLE_LOCAL)
+              Count("interface " + std::to_string(INTERFACE_ACTOR_DELETED) + " 0") == (role & CLIENT_SIDE ? 1 : 0) && g_destroyed.back() == a);
+        if (role == GAME_ROLE_LOCAL && CLIENT_SIDE)
             CHECK(At("actor stop 0 0") < At("actor stop 0 1") && At("actor stop 0 1") < At("destroy " + std::to_string(ACTOR_DEBRIS) + " 0"));
     }
     // While iterating: queued, destroyed after the pass (the queue from its end).
@@ -444,7 +444,7 @@ void TestTempMission()
             SetPlacements({Placement(Item(TYPE_GUN, 30), S_vector())});
             g_log.clear();
             T().RestartMission(server);
-            const bool srv = role & GAME_ROLE_SERVER, cli = role & GAME_ROLE_CLIENT;
+            const bool srv = role & GAME_ROLE_SERVER, cli = role & CLIENT_SIDE;
             // Fences: a partial restart makes them once per role bit (a local game: twice); a full one by StartMission:
             // the server's pass, and the client's pass only without the server bit.
             const size_t fences = server ? (srv ? 1 : 0) + (cli && !srv ? 1 : 0) : (srv ? 1 : 0) + (cli && !srv ? 1 : 0);

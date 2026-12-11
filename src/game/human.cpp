@@ -1019,8 +1019,10 @@ void C_Human::Respawn(const S_vector4 &pos, const S_vector4 &dir, S_SoldierState
     if (IsLocalPlayer()) {
         g_teamManager.GetPlayerTeam()->AddMember(this);
         g_teamManager.GetPlayerTeam()->SelectMember(this);
+#ifndef HD2_DEDICATED   // no interface on the server
         GetGame()->GetInterface()->SetScreen(0);
         GetGame()->GetInterface()->ShowSquadMember(nullptr);
+#endif
         g_teamManager.GetPlayerTeam()->SetWatchedHuman(nullptr);
         GetCameraModule()->SetSpecialMode(2, true, nullptr);
         m_controller->SetSpectating(false);

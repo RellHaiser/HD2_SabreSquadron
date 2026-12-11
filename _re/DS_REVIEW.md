@@ -420,3 +420,56 @@ Left: the 24 failing suites. The largest are `human.player`, `net.ng` and `human
 checks each), then `human.remote`, `human.senses`, `human.idle`, `store_list`, `script.commands` and
 `human.playerctl`. `item_actor` fails in all of its 1,500 random cases and `animation_actor` in 870. The rest fail 1 to
 125 checks each.
+
+## Part 4g: the last failing suites (2026-12-11)
+
+Of the 24 suites that failed, 23 pass and one (`speech`) is out of scope: it tests the speech slots, whose play, attach
+and update functions the server lacks. Three suites are left, found in this part (below): the cars.
+
+- **Port fixes, server build only.**
+  - *Messages to a player.* `C_RemoteController::OnMessage` (DS 0x0059d0a0) is empty. The port's server still acted on
+    the messages only a client receives (hits, uniforms, controls and so on). The original's server ignores them.
+  - *Respawn and death.* `C_Human::Respawn` no longer calls the interface. `C_PlayerController::OnKilled`
+    (DS 0x0052fd20) still reads the lives left, as the original does, but shows nothing.
+  - *Wire cutting by script.* The direction's length is summed y, z, x (DS 0x00436c5d), where the client sums x, y, z.
+  - *Rigid bodies.* `StepBox` adds the hit's products x, y, z in another order (DS 0x004b72fe). The two sums round
+    differently now and then, so a thrown item could come to rest at a slightly different place. The two
+    listings look alike there, because only the operands' stack offsets differ; the random cases found it (86 of 1,500).
+  - *Saved player commands.* The vtable word in a saved command is the server's (0x0084f964). Nothing reads it back.
+  - *Order of calls only.* `IsTeamMemberDead` asks for the alive count first, and the Junkers' `EngineFire` brings the
+    propeller's matrix up to date without making smoke.
+- **Harness.**
+  - The server's functions are reached through jump thunks. Tests that recognise a callback by its address now follow
+    the thunk first.
+  - The tests written by hand for the client role are not asserted in server mode (`CHECK_CLIENT`, 72 checks). The
+    original's server has those branches compiled out and its role never changes. The random comparisons cover the same
+    functions against the original server.
+  - The pose's blend time is not compared: the original's server writes it and nothing there reads it.
+  - `C_Car`'s speed, wheel count and wheels are read 0x20 bytes lower in the decorator suite.
+- **Suites that never ran.** 16 of the 17 suites reported as "missing data" since part 2 were not missing any. The
+  translated tree had no `tools` folder, so exporting the car models failed, and the run went on without those suites.
+  The earlier notes that this was "as in client mode" are wrong: there only `mp_setup` lacks its data. With the folder
+  copied:
+  - `collision` (1,275,855 checks) and `vehicle.game_texts` pass.
+  - The 11 other `vehicle.*` suites check the port alone against hand-written values, and call no original function.
+    They are out of scope.
+  - `vehicle.orig` and `car.orig` do not build: the car effects are not in the server. `seat.weapon.orig` crashes.
+    These are part 4h. Until then the server's cars are only covered by the byte comparison and by other suites' use
+    of them.
+
+The port's server build has no messages and links.
+
+Client mode, all 246 suites: 245 pass; `mp_setup` lacks its data files.
+
+Server mode, 246 suites:
+
+| Result | Part 4f | Part 4g |
+| --- | ---: | ---: |
+| pass | 164 | 189 |
+| fail | 24 | 0 |
+| crashed | 0 | 1 |
+| build-failed | 0 | 2 |
+| missing data | 17 | 1 |
+| out of scope | 41 | 53 |
+
+(187 from the full run; `collision` and `vehicle.game_texts` from their own run after it.)

@@ -50,6 +50,13 @@ extern "C" unsigned int __cdecl _controlfp(unsigned int, unsigned int);
 
 namespace {
 int checks, failures;
+// What only a client (or a server that plays too) does: not in the server build (GAME_ROLE_CLIENT_TEST is 0 there).
+// (The motion tests compare the server with its original.)
+#ifdef HD2_DEDICATED
+#define CHECK_CLIENT(cond) static_cast<void>(cond)
+#else
+#define CHECK_CLIENT(cond) CHECK(cond)
+#endif
 #define CHECK(cond)                                                                 \
     do {                                                                            \
         ++checks;                                                                   \

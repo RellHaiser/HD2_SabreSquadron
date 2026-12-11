@@ -651,9 +651,14 @@ void TestCarriedAndProgress()
     CHECK(g_log.empty());
     g_gameRole = GAME_ROLE_LOCAL;
     h->DropCarried();
+#ifdef HD2_DEDICATED   // (no interface)
+    CHECK(Count("command " + std::to_string(HUMAN_COMMAND_VEHICLE) + " " + std::to_string(HUMAN_COMMAND_LEAVE_VEHICLE) + " -1 0") == 1 &&
+          g_log.size() == 1);
+#else
     CHECK(Count("command " + std::to_string(HUMAN_COMMAND_VEHICLE) + " " + std::to_string(HUMAN_COMMAND_LEAVE_VEHICLE) + " -1 0") == 1 &&
           Count("interface actor " + std::to_string(INTERFACE_ACTOR_DROPPED) + " 561") == 1 && g_log.size() == 2 &&
           At("command") < At("interface"));
+#endif
     h->m_carried = nullptr;
 
     // The action's progress: a vehicle seat's weapon first (the four kinds), then the human's own action, then (not

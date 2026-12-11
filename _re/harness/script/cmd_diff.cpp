@@ -225,6 +225,8 @@ std::string NameOf(uint32_t p)
     if (!p)
         return "null";
     auto it = g_names[g_side].find(p);
+    if (it == g_names[g_side].end())                    // (a callback the server passes as its thunk)
+        it = g_names[g_side].find(OriginalFunction(p));
     return it != g_names[g_side].end() ? it->second : std::string("?");
 }
 

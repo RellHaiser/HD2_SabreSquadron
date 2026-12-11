@@ -25,6 +25,7 @@ import ast
 import bisect
 import collections
 import difflib
+import glob
 import json
 import os
 import re
@@ -656,6 +657,18 @@ OUT_OF_SCOPE = {
     "particles": "the particles (the module's Tick, CreateAt, Draw, loads: none in the server; its Destroy / Finish / SaveGame empty)",
     "menu_font": "the fonts (the server's AddGdiFont / AddMapFont / AddTextureFont are empty: it has no font to test)",
     "menu_video": "the videos (C_VideoState and OpenStream not in the server, its Start empty)",
+    "vehicle": "port only, no original called (the car code against the server's: vehicle.orig, car.orig)",
+    "vehicle.seat_weapon": "port only, no original called (the car code against the server's: vehicle.orig, car.orig)",
+    "vehicle.route": "port only, no original called (the car code against the server's: vehicle.orig, car.orig)",
+    "vehicle.rigid": "port only, no original called (the car code against the server's: vehicle.orig, car.orig)",
+    "vehicle.rigid_step": "port only, no original called (the car code against the server's: vehicle.orig, car.orig)",
+    "vehicle.item": "port only, no original called (the car code against the server's: vehicle.orig, car.orig)",
+    "vehicle.world": "port only, no original called (the car code against the server's: vehicle.orig, car.orig)",
+    "vehicle.camera": "port only, no original called (the car code against the server's: vehicle.orig, car.orig)",
+    "vehicle.text": "port only, no original called (the car code against the server's: vehicle.orig, car.orig)",
+    "vehicle.factory": "port only, no original called (the car code against the server's: vehicle.orig, car.orig)",
+    "vehicle.cursor": "port only, no original called (the car code against the server's: vehicle.orig, car.orig)",
+    "speech": "port only, the speech slots (as speech_slots; the server's functions are empty)",
     "speech_slots": "the speech slots (their play / attach / update not in the server, the rest empty; LoadMaterialTables stays, for phase 2)",
     "menu_cursor": "the menus' cursor (cursor.cpp; the server's is cursor.h's inline no-op, part 4d)",
     "geffects": "the game effects (geffects.cpp: the server's module is stubs under HD2_DEDICATED; their returns checked by hand against DS, part 4d)",
@@ -735,6 +748,9 @@ def main():
         if os.path.isdir(os.path.join(ROOT, d)):
             shutil.copytree(os.path.join(ROOT, d), os.path.join(tree, d),
                             ignore=shutil.ignore_patterns("*.exe", "*.o", "*.obj", "*.pdb", "*.ilk", "__pycache__"))
+    os.makedirs(os.path.join(tree, "tools"), exist_ok=True)     # (export_cars.py's model readers: the vehicle suites' input)
+    for f in glob.glob(os.path.join(ROOT, "tools", "*.py")):
+        shutil.copy(f, os.path.join(tree, "tools"))
     shutil.copytree(os.path.join(ROOT, "hd2ds_sabresquadron", "src"), os.path.join(tree, "hd2ds_sabresquadron", "src"))
     shutil.copytree(os.path.join(ROOT, "_re", "harness"), os.path.join(tree, "_re", "harness"),
                     ignore=shutil.ignore_patterns("*.exe", "*.o", "log.txt", "__pycache__"))

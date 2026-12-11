@@ -488,7 +488,16 @@ void C_NetGame::TakeBandwidth(int *figures)
 void C_NetGame::AnswerQueries() { Log("AnswerQueries"); }
 void C_NetGame::ConfigureFirewall(int port, bool open) { Log("ConfigureFirewall " + N(port) + " " + N(open)); }
 void C_NetGame::StopVoiceClient() { Log("StopVoiceClient"); }
+#ifdef HD2_DEDICATED   // (inline in the server's Close: its body)
+void C_NetGame::StopVoiceServer()
+{
+    if (m_voiceServer)
+        m_voiceServer->~C_NetVoice();                   // (the test's: logged)
+    m_voiceServer = nullptr;
+}
+#else
 void C_NetGame::StopVoiceServer() { Log("StopVoiceServer"); }
+#endif
 void C_NetGame::DeleteReplication() { Log("DeleteReplication"); }
 void StopGameSpyQueries(uintptr_t *socket) { Log("StopGameSpyQueries " + N(socket != nullptr)); }
 void S_ServerEntry::Reset()

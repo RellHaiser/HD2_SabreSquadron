@@ -32,6 +32,13 @@
 
 namespace {
 int checks, failures;
+// What only a client (or a server that plays too) does: not in the server build (GAME_ROLE_CLIENT_TEST is 0 there).
+// (cmds_diff, cvar_diff and cons_diff compare the server with its original.)
+#ifdef HD2_DEDICATED
+#define CHECK_CLIENT(cond) static_cast<void>(cond)
+#else
+#define CHECK_CLIENT(cond) CHECK(cond)
+#endif
 #define CHECK(cond)                                                                 \
     do {                                                                            \
         ++checks;                                                                   \
@@ -508,22 +515,22 @@ void TestServerJoin()
     C_MpMap a(C_str("One"), C_str("d"));
     g_mp.maps.push_back(&a);
     ShowWindow(g_window, SW_HIDE);
-    CHECK(Run("server") && All() == "dc 1|pending 7|" && g_mp.sessionType == 2 && IsWindowVisible(g_window));
+    CHECK_CLIENT(Run("server") && All() == "dc 1|pending 7|" && g_mp.sessionType == 2 && IsWindowVisible(g_window));
     g_mp.dedicated = true;
-    CHECK(Run("server") && All() == "dc 0|pending 7|" && !IsWindowVisible(g_window));
+    CHECK_CLIENT(Run("server") && All() == "dc 0|pending 7|" && !IsWindowVisible(g_window));
     g_mp.dedicated = false;
     g_mp.maps.clear();
-    CHECK(Run("join 1.2.3.4") && All() == "dc 1|pending 8|" && g_mp.sessionType == 1 && Entry().address == 0x04030201 &&
+    CHECK_CLIENT(Run("join 1.2.3.4") && All() == "dc 1|pending 8|" && g_mp.sessionType == 1 && Entry().address == 0x04030201 &&
           IsWindowVisible(g_window));
     ShowWindow(g_window, SW_HIDE);
     // Dedicated: shown; a client's not changed.
     Reset(GAME_ROLE_SERVER);
     CHECK(Run("dedicated 1") && g_mp.dedicated);
-    CHECK(Run("dedicated") && All() == "print dedicated  1|");
-    CHECK(Run("dedicated 0") && !g_mp.dedicated);
-    CHECK(Run("dedicated") && All() == "print dedicated  0|");
+    CHECK_CLIENT(Run("dedicated") && All() == "print dedicated  1|");
+    CHECK_CLIENT(Run("dedicated 0") && !g_mp.dedicated);
+    CHECK_CLIENT(Run("dedicated") && All() == "print dedicated  0|");
     g_gameRole = GAME_ROLE_CLIENT;
-    CHECK(Run("dedicated 1") && !g_mp.dedicated);
+    CHECK_CLIENT(Run("dedicated 1") && !g_mp.dedicated);
     // Port, password: the session's; shown.
     CHECK(Run("port 2302") && Entry().port == 2302 && g_mp.port == 2302 && g_mp.unknown174 == 1);
     CHECK(Run("port") && All() == "print port  2302|");
@@ -601,7 +608,7 @@ void TestPlayers()
     g_gameRole = GAME_ROLE_LOCAL;
     CHECK(Run("quit") && All() == "print Closing game. Wait please.|pending 4|");
     g_gameRole = GAME_ROLE_CLIENT;
-    CHECK(Run("quit") && g_log.empty());
+    CHECK_CLIENT(Run("quit") && g_log.empty());
 }
 
 void TestVoiceAdmin()
@@ -643,7 +650,7 @@ void TestVoiceAdmin()
     g_gameRole = GAME_ROLE_SERVER;
     CHECK(Run("asay hello there") && All() == "chat ' hello there' -1 0 0|line ADMIN:  hello there|");
     g_gameRole = GAME_ROLE_SERVER | GAME_ROLE_CLIENT;
-    CHECK(Run("asay hi") && All() == "chat ' hi' -1 0 0|");
+    CHECK_CLIENT(Run("asay hi") && All() == "chat ' hi' -1 0 0|");
     g_gameRole = GAME_ROLE_CLIENT;
     CHECK(!Run("asay hi") && All() == "print T582|");
     CHECK(Run("asay") && g_log.empty());

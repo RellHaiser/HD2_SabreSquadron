@@ -1142,6 +1142,11 @@ void FakeVector(uint8_t *at, int n, size_t size)
 }
 // A car: its speed, its wheels about the models (two an axle; their centres, contact points and rolling directions),
 // its velocity, tracks or none.
+#ifdef HD2_DEDICATED   // (the server's C_Car is 0x20 shorter from before its wheel count on)
+constexpr size_t CAR_SHORTER = 0x20;
+#else
+constexpr size_t CAR_SHORTER = 0;
+#endif
 uint8_t *NewCar(S_Rng &r, int n)
 {
     const bool o = g_side != 0;
@@ -1149,9 +1154,9 @@ uint8_t *NewCar(S_Rng &r, int n)
     Name(car, F("car%d", n));
     static const float speeds[] = {0.1f, 0.099999994f, 0.0f, -1.0f};
     const float speed = r.P(0.85) ? r.Q(1, 200, 0.125f) : speeds[r.I(0, 3)];
-    At<float>(car, o ? 0x958 : PORT_CAR_SPEED) = speed;
+    At<float>(car, o ? 0x958 - CAR_SHORTER : PORT_CAR_SPEED) = speed;
     const int wheels = 2 * (r.P(0.1) ? 0 : r.I(1, 4));
-    At<int>(car, o ? 0x850 : PORT_CAR_WHEEL_COUNT) = wheels;
+    At<int>(car, o ? 0x850 - CAR_SHORTER : PORT_CAR_WHEEL_COUNT) = wheels;
     uint8_t **list = reinterpret_cast<uint8_t **>(Block(4 * size_t(wheels + 1)));
     // (The first wheel near a model: the others an axle's width and 1.5 m an axle away.)
     const float width = r.P(0.3) ? 1.0f : r.Q(4, 16, 0.125f);
@@ -1181,7 +1186,7 @@ uint8_t *NewCar(S_Rng &r, int n)
         std::memcpy(wheel + (o ? 0xB0 : PORT_WHEEL_ROLL), &roll, sizeof roll);
         list[i] = wheel;
     }
-    At<uint8_t **>(car, o ? 0xFF4 : PORT_CAR_WHEELS) = list;
+    At<uint8_t **>(car, o ? 0xFF4 - CAR_SHORTER : PORT_CAR_WHEELS) = list;
     // Its place: about the wheels mostly; else at the grid's reach from its centre (Follow bends the cars within it).
     S_vector4 place = {centre.x, centre.y, centre.z, 1.0f};
     const int where = r.I(0, 9);

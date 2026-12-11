@@ -573,7 +573,11 @@ void C_RigidBody::StepBox(float dt)                     // 0x004cb2b0 (DS 0x004b
             points[i] = p;
             const S_vector &n = planes[i].normal;
             const S_vector4 &h = hits[i];
+#ifdef HD2_DEDICATED   // (the server adds the hit's products in another order: DS 0x004b72fe)
+            const float depth = ((p.z * n.z + p.y * n.y) + p.x * n.x) - ((h.y * n.y + h.x * n.x) + h.z * n.z);
+#else
             const float depth = ((p.z * n.z + p.y * n.y) + p.x * n.x) - ((h.z * n.z + h.y * n.y) + h.x * n.x);
+#endif
             m_groundDistance = depth;
             if (!(depth <= 0.0f))
                 continue;

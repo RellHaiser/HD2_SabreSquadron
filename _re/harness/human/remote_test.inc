@@ -177,8 +177,10 @@ template <class P, class O> void RemoteCall(const char *what, P port, O original
             std::memcpy(&b, g_aiNetOrig + at, 4);
             a = OrigWord(a);
             for (const auto &c : callbacks)
-                if (c.at == at && a == static_cast<uint32_t>(reinterpret_cast<uintptr_t>(c.port)))
+                if (c.at == at && a == static_cast<uint32_t>(reinterpret_cast<uintptr_t>(c.port))) {
                     a = c.orig;
+                    b = OriginalFunction(b);
+                }
             if (at == 0x40)
                 a &= 0xFF, b &= 0xFF;
             if (a != b)

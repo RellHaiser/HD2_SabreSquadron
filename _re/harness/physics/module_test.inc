@@ -228,6 +228,10 @@ void TestRouting()
     // swinging objects; both: the server's minus doors, the client's.
     const char *roleNames[4] = {"", "server", "client", "both"};
     for (uint32_t role : {1u, 2u, 3u}) {
+#ifdef HD2_DEDICATED   // (only ever the server)
+        if (role != GAME_ROLE_SERVER)
+            continue;
+#endif
         Fresh();
         std::map<int, I3D_frame *> frames;
         for (int type = PHYS_SIMPLE; type <= PHYS_SWINGING; ++type) {
@@ -300,13 +304,13 @@ void TestRest()
     T_PhysicsObject h3 = g_physicsModule.CreateObject(Desc(f3, PHYS_FALLING, true));
     for (int i = 0; i < 40 && h3->index != -1; ++i)
         g_physicsModule.Update(100);
-    CHECK(h3->index == -1);
+    CHECK_CLIENT(h3->index == -1);
     // Debris over nothing: gone too.
     I3D_frame *f4 = Prop("lost", S_vector(-20, 5, -20), S_vector(0.05f, 0.05f, 0.05f));
     T_PhysicsObject h4 = g_physicsModule.CreateObject(Desc(f4, PHYS_FALLING, true));
     for (int i = 0; i < 40 && h4->index != -1; ++i)
         g_physicsModule.Update(100);
-    CHECK(h4->index == -1);
+    CHECK_CLIENT(h4->index == -1);
     // A hit on a resting door wakes it; a hit or a push on a gone handle does nothing.
     I3D_frame *f5 = Prop("door", S_vector(30, 2, 30), S_vector(0.5f, 1.0f, 0.05f));
     T_PhysicsObject h5 = g_physicsModule.CreateObject(Desc(f5, PHYS_DOOR));
@@ -401,7 +405,7 @@ void TestSceneObjects()
         g_physicsModule.RestartMission(true);
         T_PhysicsObject after = frames[0]->GetData()->physicsObject;
         C_PhysObject *o = ObjectOf(after);
-        CHECK(g_clearBreakables == 1 && o && !after->active && !static_cast<C_PhysDoor *>(o)->m_moving);
+        CHECK_CLIENT(g_clearBreakables == 1 && o && !after->active && !static_cast<C_PhysDoor *>(o)->m_moving);
         CHECK(static_cast<int>(g_physicsModule.m_doors.size()) == 9);    // (one each, made once)
         g_physicsModule.StopMission(true);
     }
@@ -548,7 +552,7 @@ void TestSync()
     g_physicsModule.Hit(hd, PHYS_HIT_KICK, &dir, nullptr);
     for (int i = 0; i < 5; ++i)
         g_physicsModule.Update(100);
-    CHECK(std::fabs(fd->GetRot().s - initial.s) > 1e-3f);
+    CHECK_CLIENT(std::fabs(fd->GetRot().s - initial.s) > 1e-3f);
     g_physicsModule.DestroyObject(&hd);
     CHECK(std::fabs(fd->GetRot().s - initial.s) < 1e-5f && fd->m_refCount == 1);
     // Deleting them all leaves no frame naming an object, and no reference.

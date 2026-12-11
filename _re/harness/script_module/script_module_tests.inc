@@ -438,8 +438,8 @@ void TestState()
     g_log.clear();
     g_findMasks.clear();
     m->ReadState(&replay);
-    CHECK(TakeLog() == "weather 0 0\non on 1\non off 0\n");
-    CHECK(replay.BitPosition() == writtenBits && g_findMasks.size() == 2 && g_findMasks[0] == 0xFFFF);
+    CHECK_CLIENT(TakeLog() == "weather 0 0\non on 1\non off 0\n");
+    CHECK_CLIENT(replay.BitPosition() == writtenBits && g_findMasks.size() == 2 && g_findMasks[0] == 0xFFFF);
 
     // The weather on: all values.
     ResetWorld();
@@ -462,8 +462,8 @@ void TestState()
     for (int i = 1; i < 14; ++i)
         want += "weather " + std::to_string(i) + " " + std::to_string(1000 + i) + "\n";
     want += "weather 14 1\n";
-    CHECK(TakeLog() == want);
-    CHECK(back.BitPosition() == bits);
+    CHECK_CLIENT(TakeLog() == want);
+    CHECK_CLIENT(back.BitPosition() == bits);
     // No scene: nothing written or set.
     GetGame()->m_scene = nullptr;
     C_BitStream none;
@@ -508,21 +508,21 @@ void TestMessages()
     };
     // Plain frames, found in the scene or the driver's; none.
     NewFrame("plain", FRAME_DUMMY);
-    CHECK(setOn("plain", true) == "remember plain 32\non plain 1\nupdate plain\n");
+    CHECK_CLIENT(setOn("plain", true) == "remember plain 32\non plain 1\nupdate plain\n");
     NewFrame("driver", FRAME_DUMMY, false);
-    CHECK(setOn("driver", false) == "remember driver 32\non driver 0\nupdate driver\n");
+    CHECK_CLIENT(setOn("driver", false) == "remember driver 32\non driver 0\nupdate driver\n");
     CHECK(setOn("nosuch", true).empty());
     // Sounds.
     NewFrame("sound", FRAME_SOUND);
-    CHECK(setOn("sound", true) == "remember sound 48\nplay sound 0\nactive sound 1 0\nupdate sound\n");
-    CHECK(setOn("sound", false) == "remember sound 48\nactive sound 0 0\nupdate sound\n");
+    CHECK_CLIENT(setOn("sound", true) == "remember sound 48\nplay sound 0\nactive sound 1 0\nupdate sound\n");
+    CHECK_CLIENT(setOn("sound", false) == "remember sound 48\nactive sound 0 0\nupdate sound\n");
     // Models without an actor: shadow made; taken off and released; none to take.
     NewFrame("bare", FRAME_MODEL);
-    CHECK(setOn("bare", true) == "remember bare 32\ncreate shadow bare\non bare 1\nupdate bare\n");
+    CHECK_CLIENT(setOn("bare", true) == "remember bare 32\ncreate shadow bare\non bare 1\nupdate bare\n");
     g_shadow = NewFrame("shadow", FRAME_DUMMY);
-    CHECK(setOn("bare", false) == "remember bare 32\nget shadow bare\non shadow 0\nupdate shadow\nrelease shadow\non bare 0\nupdate bare\n");
+    CHECK_CLIENT(setOn("bare", false) == "remember bare 32\nget shadow bare\non shadow 0\nupdate shadow\nrelease shadow\non bare 0\nupdate bare\n");
     g_shadow = nullptr;
-    CHECK(setOn("bare", false) == "remember bare 32\nget shadow bare\non bare 0\nupdate bare\n");
+    CHECK_CLIENT(setOn("bare", false) == "remember bare 32\nget shadow bare\non bare 0\nupdate bare\n");
     // Actors.
     static S_FrameData data[4];
     alignas(16) static unsigned char actors[4][0x200], moves[0x2000];
@@ -536,25 +536,25 @@ void TestMessages()
     };
     C_Actor *animation = actorFrame("animation", 0, ACTOR_ANIMATION);
     (void)animation;
-    CHECK(setOn("animation", true) == "remember animation 32\ncreate shadow animation\ncollisions 1\non animation 1\nupdate animation\n");
+    CHECK_CLIENT(setOn("animation", true) == "remember animation 32\ncreate shadow animation\ncollisions 1\non animation 1\nupdate animation\n");
     actorFrame("junkers", 1, ACTOR_JUNKERS88);
-    CHECK(setOn("junkers", false) == "remember junkers 32\nget shadow junkers\nhierarchy junkers 0 0x2088\nupdate junkers\n");
+    CHECK_CLIENT(setOn("junkers", false) == "remember junkers 32\nget shadow junkers\nhierarchy junkers 0 0x2088\nupdate junkers\n");
     actorFrame("air", 2, ACTOR_AIR_ATTACK);
-    CHECK(setOn("air", true) == "remember air 32\ncreate shadow air\nhierarchy air 1 0x2088\nupdate air\n");
+    CHECK_CLIENT(setOn("air", true) == "remember air 32\ncreate shadow air\nhierarchy air 1 0x2088\nupdate air\n");
     C_Actor *human = actorFrame("human", 3, ACTOR_HUMAN);
     reinterpret_cast<C_Human *>(human)->m_body.movement = reinterpret_cast<C_HumanMovement *>(moves);
     g_activePlayer = nullptr;
-    CHECK(setOn("human", true) == "remember human 32\nhuman names\non human 1\nupdate human\n");
+    CHECK_CLIENT(setOn("human", true) == "remember human 32\nhuman names\non human 1\nupdate human\n");
     I3D_frame *humanShadow = NewFrame("hshadow", FRAME_DUMMY);
     reinterpret_cast<C_HumanMovement *>(moves)->m_shadow = humanShadow;
     g_activePlayer = reinterpret_cast<C_Human *>(human);
-    CHECK(setOn("human", true) == "remember human 32\nhuman names\non hshadow 1\non human 1\ncamera target\nupdate human\n");
-    CHECK(setOn("human", false) == "remember human 32\nhuman shadow off\non human 0\nupdate human\n");
+    CHECK_CLIENT(setOn("human", true) == "remember human 32\nhuman names\non hshadow 1\non human 1\ncamera target\nupdate human\n");
+    CHECK_CLIENT(setOn("human", false) == "remember human 32\nhuman shadow off\non human 0\nupdate human\n");
     g_activePlayer = nullptr;
 
     // The others.
     NewFrame("speaker", FRAME_DUMMY);
-    CHECK(Send([](C_BitStream &o) { o.WriteString("speaker"); o.WriteBits(777, 32); o.WriteBits(5, 8); o.WriteBits(50, 8); }, SCRIPT_MSG_MORPH_SPEECH) ==
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteString("speaker"); o.WriteBits(777, 32); o.WriteBits(5, 8); o.WriteBits(50, 8); }, SCRIPT_MSG_MORPH_SPEECH) ==
           "dubbing 777 speaker 00000000 5 50\n");
     CHECK(Send([](C_BitStream &o) { o.WriteString("nosuch"); o.WriteBits(777, 32); o.WriteBits(5, 8); o.WriteBits(50, 8); }, SCRIPT_MSG_MORPH_SPEECH).empty());
     static unsigned char groupsStorage[0x100];
@@ -562,40 +562,40 @@ void TestMessages()
     NewFrame("visual", FRAME_VISUAL);
     NewFrame("driverv", FRAME_VISUAL, false);
     g_visualType = 0x50414D4C;
-    CHECK(Send([](C_BitStream &o) { o.WriteString("visual"); o.WriteBits(3, 8); }, SCRIPT_MSG_SET_LIGHTMAP) == "frame lightmap visual 3\n");
-    CHECK(Send([](C_BitStream &o) { o.WriteString("driverv"); o.WriteBits(4, 8); }, SCRIPT_MSG_SET_LIGHTMAP) == "frame lightmap driverv 4\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteString("visual"); o.WriteBits(3, 8); }, SCRIPT_MSG_SET_LIGHTMAP) == "frame lightmap visual 3\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteString("driverv"); o.WriteBits(4, 8); }, SCRIPT_MSG_SET_LIGHTMAP) == "frame lightmap driverv 4\n");
     g_visualType = 0;
     CHECK(Send([](C_BitStream &o) { o.WriteString("visual"); o.WriteBits(3, 8); }, SCRIPT_MSG_SET_LIGHTMAP).empty());
-    CHECK(Send([](C_BitStream &o) { o.WriteBits(9, 8); o.WriteString("plain"); }, SCRIPT_MSG_CREATE_PARTICLE) == "particle 9 plain 1 0\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteBits(9, 8); o.WriteString("plain"); }, SCRIPT_MSG_CREATE_PARTICLE) == "particle 9 plain 1 0\n");
     CHECK(Send([](C_BitStream &o) { o.WriteBits(9, 8); o.WriteString("nosuch"); }, SCRIPT_MSG_CREATE_PARTICLE).empty());
     g_groupFound = true;
-    CHECK(Send([](C_BitStream &o) { o.WriteString("group"); o.WriteBits(2, 8); }, SCRIPT_MSG_SET_GROUP_LIGHTMAP) == "group lightmap 2\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteString("group"); o.WriteBits(2, 8); }, SCRIPT_MSG_SET_GROUP_LIGHTMAP) == "group lightmap 2\n");
     g_groupFound = false;
     CHECK(Send([](C_BitStream &o) { o.WriteString("group"); o.WriteBits(2, 8); }, SCRIPT_MSG_SET_GROUP_LIGHTMAP).empty());
     g_groups = nullptr;
     CHECK(Send([](C_BitStream &o) { o.WriteString("group"); o.WriteBits(2, 8); }, SCRIPT_MSG_SET_GROUP_LIGHTMAP).empty());
 
-    CHECK(Send([](C_BitStream &o) { o.WriteBits(1, 1); }, SCRIPT_MSG_WEATHER_ON) == "weather 0 1\nrain 1\n");
-    CHECK(Send([](C_BitStream &o) { o.WriteBits(0, 1); }, SCRIPT_MSG_WEATHER_ON) == "weather 0 0\nrain 0\n");
-    CHECK(Send([](C_BitStream &o) { o.WriteBits(11, 32); }, SCRIPT_MSG_WEATHER_COUNT) == "weather 10 11\n");
-    CHECK(Send([](C_BitStream &o) { o.WriteBits(12, 32); }, SCRIPT_MSG_WEATHER_SPEED) == "weather 5 12\n");
-    CHECK(Send([](C_BitStream &o) { o.WriteBits(13, 32); }, SCRIPT_MSG_WEATHER_COLOR_IN) == "weather 3 13\n");
-    CHECK(Send([](C_BitStream &o) { o.WriteBits(14, 32); }, SCRIPT_MSG_WEATHER_COLOR_OUT) == "weather 4 14\n");
-    CHECK(Send([](C_BitStream &o) { o.WriteBits(0xFFFE, 16); }, SCRIPT_MSG_THUNDERSTORM) == "lightning -2\n");
-    CHECK(Send([](C_BitStream &o) { o.WriteBits(21, 32); o.WriteBits(22, 32); }, SCRIPT_MSG_WEATHER_SIZE) == "weather 6 21\nweather 7 22\n");
-    CHECK(Send([](C_BitStream &o) { o.WriteBits(1, 1); }, SCRIPT_MSG_WEATHER_MODE) == "weather 14 1\nrain 0\n");
-    CHECK(Send([](C_BitStream &o) { o.WriteBits(0, 1); }, SCRIPT_MSG_WEATHER_MODE) == "weather 14 0\nrain 1\n");
-    CHECK(Send([](C_BitStream &o) { o.WriteBits(2, 32); o.WriteBits(4, 32); }, SCRIPT_MSG_WEATHER_SPACE) ==
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteBits(1, 1); }, SCRIPT_MSG_WEATHER_ON) == "weather 0 1\nrain 1\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteBits(0, 1); }, SCRIPT_MSG_WEATHER_ON) == "weather 0 0\nrain 0\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteBits(11, 32); }, SCRIPT_MSG_WEATHER_COUNT) == "weather 10 11\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteBits(12, 32); }, SCRIPT_MSG_WEATHER_SPEED) == "weather 5 12\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteBits(13, 32); }, SCRIPT_MSG_WEATHER_COLOR_IN) == "weather 3 13\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteBits(14, 32); }, SCRIPT_MSG_WEATHER_COLOR_OUT) == "weather 4 14\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteBits(0xFFFE, 16); }, SCRIPT_MSG_THUNDERSTORM) == "lightning -2\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteBits(21, 32); o.WriteBits(22, 32); }, SCRIPT_MSG_WEATHER_SIZE) == "weather 6 21\nweather 7 22\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteBits(1, 1); }, SCRIPT_MSG_WEATHER_MODE) == "weather 14 1\nrain 0\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteBits(0, 1); }, SCRIPT_MSG_WEATHER_MODE) == "weather 14 0\nrain 1\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteBits(2, 32); o.WriteBits(4, 32); }, SCRIPT_MSG_WEATHER_SPACE) ==
           "weather 8 1073741824\nweather 9 1082130432\n");
-    CHECK(Send([](C_BitStream &o) { o.WriteBits(31, 32); o.WriteBits(32, 32); o.WriteBits(33, 32); }, SCRIPT_MSG_WEATHER_DIR) == "weather 11 31\nweather 12 32\nweather 13 33\n");
-    CHECK(Send([](C_BitStream &o) { o.WriteBits(1, 1); }, SCRIPT_MSG_SUBTITLES_ON) == "subtitles 1\n");
-    CHECK(Send([](C_BitStream &o) { o.WriteBits(0, 1); }, SCRIPT_MSG_SUBTITLES_ON) == "subtitles 0\n");
-    CHECK(Send([](C_BitStream &o) { o.WriteBits(90000001, 32); }, SCRIPT_MSG_SUBTITLES_TEXT) == "subtitle 90000001\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteBits(31, 32); o.WriteBits(32, 32); o.WriteBits(33, 32); }, SCRIPT_MSG_WEATHER_DIR) == "weather 11 31\nweather 12 32\nweather 13 33\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteBits(1, 1); }, SCRIPT_MSG_SUBTITLES_ON) == "subtitles 1\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteBits(0, 1); }, SCRIPT_MSG_SUBTITLES_ON) == "subtitles 0\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteBits(90000001, 32); }, SCRIPT_MSG_SUBTITLES_TEXT) == "subtitle 90000001\n");
     CHECK(Send([](C_BitStream &) {}, 0x1F0).empty());   // (an unknown type)
     // No scene: the weather's effects only; nothing else.
     GetGame()->m_scene = nullptr;
-    CHECK(Send([](C_BitStream &o) { o.WriteBits(1, 1); }, SCRIPT_MSG_WEATHER_ON) == "rain 1\n");
-    CHECK(Send([](C_BitStream &o) { o.WriteBits(1, 1); }, SCRIPT_MSG_WEATHER_MODE) == "rain 0\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteBits(1, 1); }, SCRIPT_MSG_WEATHER_ON) == "rain 1\n");
+    CHECK_CLIENT(Send([](C_BitStream &o) { o.WriteBits(1, 1); }, SCRIPT_MSG_WEATHER_MODE) == "rain 0\n");
     CHECK(Send([](C_BitStream &o) { o.WriteBits(11, 32); }, SCRIPT_MSG_WEATHER_COUNT).empty());
     CHECK(Send([](C_BitStream &o) { o.WriteBits(1, 32); o.WriteBits(2, 32); }, SCRIPT_MSG_WEATHER_SIZE).empty());
     CHECK(Send([](C_BitStream &o) { o.WriteBits(1, 32); o.WriteBits(2, 32); }, SCRIPT_MSG_WEATHER_SPACE).empty());
@@ -607,7 +607,7 @@ void TestMessages()
     g_gameRole = GAME_ROLE_SERVER;
     CHECK(setOn("plain", true).empty());
     g_gameRole = GAME_ROLE_LOCAL;
-    CHECK(!setOn("plain", true).empty());
+    CHECK_CLIENT(!setOn("plain", true).empty());
 }
 
 void RunTests()

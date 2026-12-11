@@ -417,7 +417,11 @@ bool C_Script::ExecuteCommand(const S_ScriptCommand &cmd)
             break;
         case ACTOR_WIRE_CUT: {
             // Cut along the frame's facing direction (taken before the state is tested, as the original).
+#ifdef HD2_DEDICATED   // (the server's inline copy sums the square in another order: DS 0x00436c5d)
+            const S_vector dir = actor->GetFrame()->GetMatrix()(2).NormalizedGame();
+#else
             const S_vector dir = actor->GetFrame()->GetWorldDir();
+#endif
             if (state)
                 static_cast<C_WireCut *>(actor)->Cut(dir, true);
             break;

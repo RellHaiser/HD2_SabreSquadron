@@ -215,8 +215,13 @@ int C_Script::CallFunction(int function, const int * /*argTypes*/, const int *ar
 
     case SFUNC_IS_TEAM_MEMBER_DEAD: {
         C_Team *team = g_teamManager.GetPlayerTeam();
+#ifdef HD2_DEDICATED   // (the server asks them the other way round)
+        const int alive = team->GetAliveCount();
+        return alive != team->GetMemberCount();
+#else
         const int members = team->GetMemberCount();        // (asked first, as the original)
         return team->GetAliveCount() != members;
+#endif
     }
 
     case SFUNC_MP_ALL_TEAM_MEMBERS_ARE_IN_RANGE: {

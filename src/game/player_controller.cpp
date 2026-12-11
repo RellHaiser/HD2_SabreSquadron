@@ -47,7 +47,11 @@ enum : uint16_t {
     CHUNK_PLAYER_COMMAND = 0x841,                       // a spoken command not carried out yet
 };
 // The pending command as saved: the original's object with its vtable pointer (0x40 bytes).
+#ifdef HD2_DEDICATED
+constexpr uint32_t ACTION_COMMAND_VTABLE = 0x0084F964;
+#else
 constexpr uint32_t ACTION_COMMAND_VTABLE = 0x00810528;
+#endif
 constexpr int ACTION_COMMAND_SAVED_SIZE = 0x40;
 // Its fields, from category (+4) to member (+0x30); the vtable pointer is written as the
 // original's and never read back.
@@ -386,21 +390,26 @@ void C_PlayerController::OnKilled()
     SetViewMode(VIEW_NORMAL);
     if (IsLocalGame() || m_human->GetNetId() != g_localPlayerSlot)
         return;
-    // The player's own human: the co-op lives left.
+    // The player's own human: the co-op lives left. (The server, DS 0x0052fd20, reads them for nothing: no interface.)
+#ifndef HD2_DEDICATED
     C_Interface *ui = GetGame()->GetInterface();
+    const auto showText = [ui](int textId) { ui->ShowTimer(textId, KILLED_MESSAGE_TIME); };
+#else
+    const auto showText = [](int) {};
+#endif
     if (!g_gameProfile.IsCooperativeGame()) {
-        ui->ShowTimer(TEXT_KILLED, KILLED_MESSAGE_TIME);
+        showText(TEXT_KILLED);
         return;
     }
     if (g_mpSettings->teamLives == 0) {
         S_NetPlayerState *players = g_netGame.LockPlayers();
         if (g_mpSettings->coopLives <= players[g_localPlayerSlot].livesUsed)
-            ui->ShowTimer(TEXT_NO_LIVES_LEFT, KILLED_MESSAGE_TIME);
+            showText(TEXT_NO_LIVES_LEFT);
         g_netGame.UnlockPlayers();
         return;
     }
     if (g_mpSettings->coopLives <= GetGame()->GetTeamLivesUsed())
-        ui->ShowTimer(TEXT_NO_LIVES_LEFT, KILLED_MESSAGE_TIME);
+        showText(TEXT_NO_LIVES_LEFT);
 }
 
 void C_PlayerController::Update(int frameTime)

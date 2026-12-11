@@ -202,8 +202,13 @@ void TestRealCrash()
 {
     const std::string path = ReportFile();
     DeleteFileA(path.c_str());
+#ifdef HD2_DEDICATED   // (the server's filter ends the process itself: _exit(1), no filter after it)
+    constexpr DWORD crashed = 1, noHandler = 1, previous = 1;
+#else                  // (the filter passes it on: the process dies of it)
+    constexpr DWORD crashed = 0xC0000005, noHandler = 0xC0000005, previous = 0x5150;
+#endif
     const DWORD code = RunChild("crash");
-    CHECK(code == 0xC0000005);                          // (the filter passes it on: the process dies of it)
+    CHECK(code == crashed);
     const std::string text = ReadAll(path);
     CHECK(Has(text, "C_ExceptionHandler::UnhandledExceptionFilter() : exception raised"));
     CHECK(Has(text, "Loading all symbol files..."));
@@ -256,11 +261,11 @@ void TestRealCrash()
     }
     // Without a handler nothing is written, and it still dies of it.
     DeleteFileA(path.c_str());
-    CHECK(RunChild("nohandler") == 0xC0000005);
+    CHECK(RunChild("nohandler") == noHandler);
     CHECK(ReadAll(path).empty());
     // The filter that stood before is called last, after the report.
     DeleteFileA(path.c_str());
-    CHECK(RunChild("previous") == 0x5150);
+    CHECK(RunChild("previous") == previous);
     CHECK(Has(ReadAll(path), "ACCESS_VIOLATION"));
     DeleteFileA(path.c_str());
 }

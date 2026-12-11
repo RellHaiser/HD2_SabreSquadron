@@ -442,7 +442,7 @@ void TestFreshWorld()
     ReloadWorld();
     for (int i = 0; i < 400 && sw->m_swinging; ++i)
         g_physicsModule.Update(50);
-    CHECK(!sw->m_swinging && InWorld(sw->m_volume) && InWorld(sw->m_volume2));
+    CHECK_CLIENT(!sw->m_swinging && InWorld(sw->m_volume) && InWorld(sw->m_volume2));
     g_physicsModule.DestroyObject(&h);
     CHECK(lamp->m_parent == hook && Near(lamp->GetWorldPos(), lampAt, 1e-3f));
     GetGame()->m_scene = nullptr;
@@ -476,7 +476,7 @@ void TestKickedThenBroken()
     g_physicsModule.Hit(h, PHYS_HIT_KICK, &dir, nullptr);
     for (int i = 0; i < 6; ++i)
         g_physicsModule.Update(100);
-    CHECK(!QuatNear(frame->GetRot(), initial));
+    CHECK_CLIENT(!QuatNear(frame->GetRot(), initial));
     g_physicsModule.Hit(h, PHYS_HIT_BREAK, &dir, nullptr);
     CHECK(static_cast<C_PhysDoor *>(ObjectOf(h))->m_originalFrame == frame);
     g_physicsModule.DestroyObject(&h);

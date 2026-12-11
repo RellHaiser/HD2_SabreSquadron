@@ -312,7 +312,7 @@ void TestProcess()
     // itself too); its kind 2 (0x42).
     net.Process(1, false);
     CHECK(net.m_sendTime == 0 && net.m_messages[1].BitPosition() == 0u);
-    CHECK(a.m_channels[2]->m_outgoing.size() == 1 && b.m_channels[2]->m_outgoing.size() == 1 &&
+    CHECK_CLIENT(a.m_channels[2]->m_outgoing.size() == 1 && b.m_channels[2]->m_outgoing.size() == 1 &&
           self.m_channels[2]->m_outgoing.empty() && net.m_outgoing.size() == 1);
     CHECK(a.m_channels[2]->m_outgoing.front()->m_size == 3 && a.m_channels[2]->m_outgoing.front()->m_kind == 2);
     // Far behind: the time dropped.
@@ -415,12 +415,12 @@ void TestSendMessages()
     net.SendMessages(99);
     CHECK(net.m_bandwidthLast[0] == 0);
     net.SendMessages(1);
-    CHECK(net.m_bandwidthLast[0] == 1 && net.m_bandwidthTotal[3] == 4 && net.m_receivedHistory[net.m_historyIndex] == 6 &&
+    CHECK_CLIENT(net.m_bandwidthLast[0] == 1 && net.m_bandwidthTotal[3] == 4 && net.m_receivedHistory[net.m_historyIndex] == 6 &&
           net.m_sentHistory[net.m_historyIndex2] == 8);
     for (int i = 0; i < 5; ++i)
         net.SendMessages(100);
     // (The sixth: five sums scaled: the count by a fifth, the others doubled; then this one's added.)
-    CHECK(net.m_bandwidthAverage[0] == 1 && net.m_bandwidthAverage[1] == 20 && net.m_bandwidthAverage[6] == 70 &&
+    CHECK_CLIENT(net.m_bandwidthAverage[0] == 1 && net.m_bandwidthAverage[1] == 20 && net.m_bandwidthAverage[6] == 70 &&
           net.m_bandwidthTotal[0] == 1 && net.m_bandwidthTotal[6] == 7);
     // A failed figure (-2 or below 0): nothing.
     g_bandwidth[0] = -2;
@@ -617,13 +617,13 @@ void TestPlayers()
     // A client's table grown to a slot.
     g_gameRole = GAME_ROLE_CLIENT;
     net.SetPlayer(5, 55, "sam");
-    CHECK(net.m_players.size() == 6 && net.m_players[5].connection == 55 && std::strcmp(net.m_players[5].name, "sam") == 0 &&
+    CHECK_CLIENT(net.m_players.size() == 6 && net.m_players[5].connection == 55 && std::strcmp(net.m_players[5].name, "sam") == 0 &&
           net.m_players[4].name[0] == 0 && net.m_players[4].connection == 0 && net.m_players[4].team == 2);
     net.SetPlayer(0, 1, "h");
-    CHECK(net.m_players.size() == 6 && net.m_players[0].connection == 1);
+    CHECK_CLIENT(net.m_players.size() == 6 && net.m_players[0].connection == 1);
     g_gameRole = GAME_ROLE_SERVER;
     net.SetPlayer(8, 1, "z");
-    CHECK(net.m_players.size() == 6);
+    CHECK_CLIENT(net.m_players.size() == 6);
     // Chat and voice.
     g_localPlayerSlot = 3;
     std::string longText(150, 'x');
@@ -975,7 +975,7 @@ void TestBoundaries()
     net.CreateMessage(4, 0)->WriteBits(1, 8);
     net.CreateMessageEx(6, 0)->WriteBits(2, 8);
     net.Process(50, false);
-    CHECK(net.m_outgoing.size() == 1 && net.m_outgoing.front().flags == 0 && net.m_received.size() == 1 &&
+    CHECK_CLIENT(net.m_outgoing.size() == 1 && net.m_outgoing.front().flags == 0 && net.m_received.size() == 1 &&
           net.m_received.front().flags == 0);
     {
         C_NetMessage back;
@@ -1032,25 +1032,25 @@ void TestBoundaries()
     const int index = net.m_historyIndex;
     net.SendMessages(99);
     net.SendMessages(1);
-    CHECK(net.m_historyIndex == (index + 1) % 50);
+    CHECK_CLIENT(net.m_historyIndex == (index + 1) % 50);
     net.SendMessages(1);
-    CHECK(net.m_historyIndex == (index + 1) % 50);
+    CHECK_CLIENT(net.m_historyIndex == (index + 1) % 50);
     g_bandwidth[0] = -1;
     net.SendMessages(100);
-    CHECK(net.m_historyIndex == (index + 1) % 50);
+    CHECK_CLIENT(net.m_historyIndex == (index + 1) % 50);
     g_bandwidth[0] = 0;
     net.SendMessages(100);
-    CHECK(net.m_historyIndex == (index + 2) % 50);
+    CHECK_CLIENT(net.m_historyIndex == (index + 2) % 50);
     for (int i = 0; i < 60; ++i)
         net.SendMessages(100);
-    CHECK(net.m_historyIndex == (index + 62) % 50 && net.m_historyIndex2 == net.m_historyIndex &&
+    CHECK_CLIENT(net.m_historyIndex == (index + 62) % 50 && net.m_historyIndex2 == net.m_historyIndex &&
           net.m_receivedHistory[net.m_historyIndex] == 2 && net.m_sentHistory[net.m_historyIndex2] == 2);
     // The averages every sixth, again and again: 12 more (two averages).
     for (int i = 0; i < 7; ++i)
         g_bandwidth[i] = 3;
     for (int i = 0; i < 12; ++i)
         net.SendMessages(100);
-    CHECK(net.m_bandwidthAverage[1] == 36 && net.m_bandwidthAverage[0] == 3);
+    CHECK_CLIENT(net.m_bandwidthAverage[1] == 36 && net.m_bandwidthAverage[0] == 3);
     // Kicks by name from slot 1; the client destroyed with no data.
     T_Server server;
     net.m_server = &server;
@@ -1091,7 +1091,7 @@ void TestBoundaries()
     // A client's table grown to the slot just past it.
     g_gameRole = GAME_ROLE_CLIENT;
     net.SetPlayer(2, 5, "sam");
-    CHECK(net.m_players.size() == 3 && net.m_players[2].connection == 5);
+    CHECK_CLIENT(net.m_players.size() == 3 && net.m_players[2].connection == 5);
     net.m_players.clear();
 }
 

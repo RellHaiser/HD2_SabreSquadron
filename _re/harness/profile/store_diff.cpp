@@ -234,7 +234,7 @@ void LogMessage(const char *what, const S_ControlMessage &m)
         const uintptr_t tab = g_side ? reinterpret_cast<uintptr_t>(&C_StoreList::OnTab) : 0x0067b950;
         const uintptr_t item = g_side ? reinterpret_cast<uintptr_t>(&C_StoreList::OnItem) : 0x0067bc00;
         two = reinterpret_cast<void *>(m.value2) == list ? "list" : "?";
-        three = m.value3 == tab ? "OnTab" : m.value3 == item ? "OnItem" : "?";
+        three = (g_side ? m.value3 : OriginalFunction(m.value3)) == tab ? "OnTab" : (g_side ? m.value3 : OriginalFunction(m.value3)) == item ? "OnItem" : "?";
     } else if (m.id == 0x100006B) {
         two = Hex(Raw(reinterpret_cast<void *>(m.value2), 16));
     }

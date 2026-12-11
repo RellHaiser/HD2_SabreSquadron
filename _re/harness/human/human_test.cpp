@@ -586,6 +586,9 @@ void MakeHuman()
     g_names[h.work] = g_names[o_work] = "work";
     g_names[h.equipment] = "equipment";
     g_names[h.pose] = "weaponPose";
+#ifdef HD2_DEDICATED
+    g_names[o_pose] = "weaponPose";                     // (the server's own class)
+#endif
     g_portHuman = h.human;
     NameTeam();
     g_names[&m->m_mixer] = g_names[o_movement + 0x260] = "mixer";

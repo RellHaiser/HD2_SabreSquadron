@@ -281,6 +281,9 @@ void C_RemoteController::FlushMessages(bool toClients)
 
 void C_RemoteController::OnMessage(C_BitStream *stream)
 {
+#ifdef HD2_DEDICATED   // DS 0x0059d0a0: empty, the server takes no server's messages
+    (void)stream;
+#else
     // The server's messages about the human.
     C_NetMessage &msg = *static_cast<C_NetMessage *>(stream);
     for (;;) {
@@ -438,4 +441,5 @@ void C_RemoteController::OnMessage(C_BitStream *stream)
             break;
         }
     }
+#endif
 }

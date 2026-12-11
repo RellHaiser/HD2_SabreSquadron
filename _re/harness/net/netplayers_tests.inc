@@ -328,7 +328,7 @@ void TestScoresMessage()
     g_gameRole = GAME_ROLE_SERVER | GAME_ROLE_CLIENT;
     C_GrowingBitStream w;
     net.WriteScores(&w);
-    CHECK(net.m_players[0].stats[4] == 0 && net.m_players[1].stats[4] == 100 && net.m_players[3].stats[4] == 200);
+    CHECK_CLIENT(net.m_players[0].stats[4] == 0 && net.m_players[1].stats[4] == 100 && net.m_players[3].stats[4] == 200);
     // (3 x (6 + 46) + 6, the times 64, six lives x 7, the teams' 2 x 46 + 2 x 10 + 2 x 8.)
     CHECK(w.BitPosition() == 396u);
     // Read by a client: the players with a human there take the stats; the times, the lives, the teams'.
@@ -349,7 +349,7 @@ void TestScoresMessage()
     g_log.clear();
     client->ReadScores(&w);
     const int *p1 = client->m_players[1].stats;
-    CHECK(p1[1] == 4 && p1[2] == 2 && p1[3] == -7 && p1[4] == 100 && p1[5] == 3 && client->m_players[0].stats[3] == 11 &&
+    CHECK_CLIENT(p1[1] == 4 && p1[2] == 2 && p1[3] == -7 && p1[4] == 100 && p1[5] == 3 && client->m_players[0].stats[3] == 11 &&
           client->m_players[0].stats[4] == 0 && client->m_players[4].stats[3] == 77 && client->m_players[3].stats[3] == 0);
     CHECK(game->m_missionTime == 9000 && game->m_time == 9000 && Logged("round time 5000") && game->m_teamLivesUsed == 0);
     // (-1 goes as 0x7E; 0x7F comes back as -1; over 0x7F: 0x7E.)

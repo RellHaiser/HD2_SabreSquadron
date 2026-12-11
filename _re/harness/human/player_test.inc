@@ -43,6 +43,10 @@ void C_HumanWeaponPose::StartRecoil(I3D_animation_set *anim) { Log(this, ("Start
 // (Inline in the original: the pose's two fields, shared; game/human_weapon_pose.cpp's own.)
 void C_HumanWeaponPose::SetBlendLength(int time)
 {
+#ifdef HD2_DEDICATED   // (empty in the server's stand-ins: nothing on the server reads the blend its original writes)
+    (void)time;
+    return;
+#endif
     m_blendLength = time;
     m_blendTime = static_cast<int>(static_cast<float>(time) * m_blend);
 }
@@ -438,9 +442,11 @@ void SetUpPlayer()
     g_names[g_origFirstPerson] = "firstPersonView";
     // The weapon pose's blend fields (shared: the original's inline SetBlendLength writes them).
     C_HumanWeaponPose *pose = reinterpret_cast<C_HumanWeaponPose *>(g_h.pose);
+#ifndef HD2_DEDICATED   // (the server's pose is its own class: o_pose)
     ShareBlock(&pose->m_blendLength, 4, "pose blendLength");
     ShareBlock(&pose->m_blendTime, 4, "pose blendTime");
     ShareBlock(&pose->m_blend, 4, "pose blend");
+#endif
     // The head dummy "HD" of the model.
     // The activities' props and their copies.
     for (int i = 0; i < 3; ++i) {

@@ -376,7 +376,11 @@ static void TestMisc()
     const int callsBeforeLoad = s_bindCalls;
     C_KeyBindings bindings3;
     ReadRoot("keys1.bin", [&](C_chunk &chunk) { CHECK(bindings3.Load(chunk)); });
+#ifdef HD2_DEDICATED   // (the server binds no keys)
+    CHECK(s_bindCalls == callsBeforeLoad);
+#else
     CHECK(s_bindCalls > callsBeforeLoad);
+#endif
 
     S_HudOption hud;
     hud.shown = true;
