@@ -391,6 +391,10 @@ SUITES = [
       tree_copy="script/tk_diff.exe"),
     # (Mine part 1: the mines against the original executable, script/mn_diff.cpp.)
     T("mine", "script/build_mn.bat", TMP + r"\mn_diff.exe", needs=("mingw", "original_exe"), tree_copy="script/mn_diff.exe"),
+    # (Server review phase 2 part 3: the shots against the original executable, script/sh_diff.cpp; the server's
+    # in ds_translate mode.)
+    T("shots_diff", "script/build_sh.bat", TMP + r"\sh_diff.exe", needs=("mingw", "original_exe"),
+      tree_copy="script/sh_diff.exe"),
     # (Ladder part 1: the ladders against the original executable, script/ld_diff.cpp.)
     T("ladder", "script/build_ld.bat", TMP + r"\ld_diff.exe", needs=("mingw", "original_exe"), tree_copy="script/ld_diff.exe"),
     # (Explosive place part 1: the explosive places against the original executable, script/ep_diff.cpp.)

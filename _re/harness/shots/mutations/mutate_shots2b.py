@@ -16,6 +16,8 @@ Result (2026-11-10): 273 mutants; 172 killed, 16 not building, 85 survived:
   830), RestartMission / RemoveEffects (1788..1811), Update's shells, muzzle lights and blood (1909..1929), the
   blood placeholders in SaveGame (1939..1944), the shell and the muzzle flash and light in FireBulletFrom
   (2038..2044), the explosion decal (2128).
+DS review part 9 (2026-12-12): 2 mutants removed (T 708 cmp, T 711 del): their lines changed with the sum-order, trace-distance and
+thrown-Tick fixes; the changed lines are mutate_shots9.py's.
 """
 import os
 
@@ -39,8 +41,6 @@ MUTATIONS = [
     (T, 'T 706 arith', '    S_vector move = m_target - m_pos;\r\n', '    S_vector move = m_target + m_pos;\r\n'),
     (T, 'T 707 num', '    const float speed = m_weapon->GetMuzzleVelocity() * static_cast<float>(timeDelta) * 0.001f;\r\n', '    const float speed = m_weapon->GetMuzzleVelocity() * static_cast<float>(timeDelta) * 0.0015f;\r\n'),
     (T, 'T 707 arith', '    const float speed = m_weapon->GetMuzzleVelocity() * static_cast<float>(timeDelta) * 0.001f;\r\n', '    const float speed = m_weapon->GetMuzzleVelocity() / static_cast<float>(timeDelta) * 0.001f;\r\n'),
-    (T, 'T 708 cmp', '    if (move.Magnitude() <= speed) {\r\n', '    if (move.Magnitude() < speed) {\r\n'),
-    (T, 'T 711 del', '        move.Normalize();\r\n', '        ;\r\n'),
     (T, 'T 712 del', '        move *= speed;\r\n', '        ;\r\n'),
     (T, 'T 714 del', '    m_pos += move;\r\n', '    ;\r\n'),
     (T, 'T 717 del', '        m_visual->SetWorldDir(move, 0.0f);\r\n', '        ;\r\n'),

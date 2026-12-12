@@ -1737,10 +1737,11 @@ std::vector<std::string> Without(const std::vector<std::string> &log, const char
 }
 
 // Update's arithmetic as the asm does it (0x0044b400), in float: the part of the step shown so far
-// (interpolation * 0.01), this frame's length |step * (dt * 0.01)|, the traced distance kept as an int.
+// (interpolation * 0.01), this frame's length |step * (dt * 0.01)|, the traced distance summed in float (0x0044b525
+// FADDs the field: not an int).
 struct S_TraceRef {
     int interpolation = 0;
-    int traced = 0;
+    float traced = 0.0f;
     float length = 0.0f;
     S_vector shown{0, 0, 0};
     void Step(const S_vector &step, int dt)
@@ -1753,7 +1754,7 @@ struct S_TraceRef {
         const float g = static_cast<float>(dt) * 0.01f;
         const S_vector part(step.x * g, step.y * g, step.z * g);
         length = std::sqrt(part.x * part.x + part.y * part.y + part.z * part.z);
-        traced = static_cast<int>(length + static_cast<float>(traced));
+        traced = length + traced;
     }
 };
 
@@ -1768,19 +1769,18 @@ void TestTraceUpdate()
     CHECK(Same(b->m_step, S_vector(80, 0, 0)) && b->m_interpolation == 0 && b->m_traceDistance == 0);
     g_frameLog.clear();
     S_TraceRef ref;
-    // 30 ms: 23 m drawn so far (30 * 0.01 is just under 0.3 in float: 23.999998 truncated); the first 30 m are
-    // not shown.
+    // 30 ms: 24 m drawn so far (23.999998: 30 * 0.01 is just under 0.3 in float); the first 30 m are not shown.
     b->Update(30);
     ref.Step(b->m_step, 30);
-    CHECK(ref.traced == 23);
+    CHECK(ref.traced > 23.99f && ref.traced < 24.0f);
     CHECK((g_frameLog == std::vector<std::string>{"off trace", "update trace"}));
     CHECK(b->m_interpolation == 30 && b->m_traceDistance == ref.traced);
-    // 40 ms more: 55 m; shown: placed at the start plus this much of the step, turned along it, stretched to
+    // 40 ms more: 56 m; shown: placed at the start plus this much of the step, turned along it, stretched to
     // this frame's length, on.
     g_frameLog.clear();
     b->Update(40);
     ref.Step(b->m_step, 40);
-    CHECK(ref.traced == 55);
+    CHECK(ref.traced > 55.99f && ref.traced < 56.01f);
     CHECK((g_frameLog == std::vector<std::string>{"pos trace " + Vec(S_vector(0, 1, 0) + ref.shown), "worlddir trace 1,0,0 0",
                                                   "on trace", "update trace"}));
     CHECK(Same(trace->m_scale, S_vector(1, 1, ref.length)) && b->m_traceDistance == ref.traced);
@@ -1792,7 +1792,7 @@ void TestTraceUpdate()
     CHECK(!g_frameLog.empty() && g_frameLog[0] == "pos trace 80,1,0");
     // At 100 already: 0 ms, the length 0 (still drawn: the distance is past 30 m).
     g_frameLog.clear();
-    const int before = b->m_traceDistance;
+    const float before = b->m_traceDistance;
     b->Update(20);
     CHECK(b->m_interpolation == 100 && b->m_traceDistance == before && Same(trace->m_scale, S_vector(1, 1, 0)));
     // Exactly 30 m: shown.
@@ -1803,14 +1803,14 @@ void TestTraceUpdate()
     b->m_traceDistance = 25;
     b->Update(10);
     CHECK(b->m_traceDistance == 30 && std::find(g_frameLog.begin(), g_frameLog.end(), "on trace") != g_frameLog.end());
-    // The traced distance is kept as an int: fractions are dropped every frame.
+    // The traced distance is a float: the fractions add up (the port's int dropped them every frame).
     Reset();
     b = Fire(S_vector(0, 0, 0), S_vector(1, 0, 0));
     b->m_visual = trace;
     b->Tick(100);
     for (int i = 0; i < 10; ++i)
-        b->Update(1);                                                    // 0.8 m a frame: truncated to 0 each time
-    CHECK(b->m_traceDistance == 0 && b->m_interpolation == 10);
+        b->Update(1);                                                    // 0.8 m a frame
+    CHECK(std::fabs(b->m_traceDistance - 8.0f) < 1e-3f && b->m_interpolation == 10);
     // No visual, a step too short (its square below 1e-16), or burnt out: nothing.
     Reset();
     b = Fire(S_vector(0, 0, 0), S_vector(1, 0, 0));
@@ -3070,6 +3070,12 @@ void TestThrownFlight()
     s = Throw(MakeGrenade(), S_vector(0, 0, 0), S_vector(1, 0, 0));
     s->m_state = T::STATE_IMPACT;
     CHECK(s->Tick(10) && g_explosions.size() == 1 && s->m_state == T::STATE_FINISHED);
+    // A client's tick keeps an impact grenade (the manager removes only a finished one: 0x0044d285 returns the
+    // state): its Update explodes it.
+    Reset();
+    s = Throw(MakeGrenade(), S_vector(0, 0, 0), S_vector(1, 0, 0));
+    s->m_state = T::STATE_IMPACT;
+    CHECK(!s->Tick(10) && s->m_state == T::STATE_IMPACT && g_explosions.empty());
     // A 1 ms fuse is a fuse (> 0).
     Reset(GAME_ROLE_SERVER);
     s = Throw(MakeGrenade(), S_vector(0, 0, 0), S_vector(1, 0, 0));

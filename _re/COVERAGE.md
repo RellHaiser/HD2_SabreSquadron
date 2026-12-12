@@ -9271,3 +9271,20 @@ that no suite compiles, `C_MissionDef::AreObjectivesInactive`, was read against 
   of 23 non-equivalent killed (6 equivalent). The networking's role tests and part 7's skipped repeated lines: 7 of 7
   killed (3 equivalent, 1 does not compile). The lists are the `mutate_ds_*.py` files beside each suite.
 - **No port bugs found.**
+
+## The dedicated server, phase 2: the soldiers' shots, items and equipment (2026-12-12)
+
+`shots.cpp`, the items, `human_equipment.cpp`, the first-person view, the equipment screen, and the graphic effects'
+and particles' server shells against `HD2DS_SabreSquadron.exe` (`DS_REVIEW.md` part 9).
+- **New suite `shots_diff`** (`_re/harness/script/sh_diff.cpp`): the shot manager against the original's, 1,500 random
+  cases (bullets, projectiles, grenades, ticks, hits, effects, near misses, blood, missions), in client mode and in
+  server mode. Rows that no server-mode suite runs were read against the server's copies.
+- **Mutants:** server mode `script/mutate_ds_sh.py`, 16 of 16 non-equivalent killed (10 equivalent); the lines changed
+  by the fixes `shots/mutations/mutate_shots9.py`, 44 of 63 building killed (19 equivalent, float boundaries or
+  unreached near-zero vectors).
+- **Port bugs fixed:**
+  - the bullets' trace distance was an int, so a tracer showed late, or never at under 1 m a frame;
+  - `C_ThrownShot::Tick` removed an impact grenade on a client before it exploded;
+  - the original's inline vector sums (z or y first) at the shots' sites;
+  - on the server, flares fly at a bullet's speed (no flare flag) and `SprayBlood` is empty.
+- **Test fix:** `human.aictl` zeroes the stack before `OnBodyFlags`, whose unwritten origin both sides send.

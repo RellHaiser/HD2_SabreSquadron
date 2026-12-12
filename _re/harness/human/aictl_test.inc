@@ -95,6 +95,18 @@ void C_NetObject::SetForwarding(bool value) { reinterpret_cast<uint8_t *>(this)[
 // logged and freed (each side's _aligned_malloc'd block).
 // (`onAt`: the binoculars message's on flag: +0x30 in the original and an MSVC build, the base's tail padding +0x2D in
 // this g++ build.)
+void LogNetMessage(const void *object, const uint8_t *m, int sentTo, bool outgoing, size_t onAt);
+
+// The stack zeroed before a call that sends words neither side wrote: UseItem returns early for a networked
+// player that is not the local one, and both sides' OnBodyFlags send the unwritten origin (DS review part 9: the
+// original's copy read what the port's earlier calls had left on the shared stack).
+__attribute__((noinline)) void ZeroStack()
+{
+    uint8_t buf[0x2000];
+    std::memset(buf, 0, sizeof buf);
+    asm volatile("" : : "r"(buf) : "memory");
+}
+
 void LogNetMessage(const void *object, const uint8_t *m, int sentTo, bool outgoing, size_t onAt)
 {
     int type;
@@ -1062,8 +1074,8 @@ void TestAiLife()
                 g_handsWeapon = g_weaponPort[I(0, 1)];
                 g_wornContainers[ITEM_CONTAINER_HANDS].item = g_handsWeapon;
             }
-            AiCall("OnBodyFlags", [&] { g_pa->OnBodyFlags(flags); return 0; },
-                   [&](void *) { OAi<void>(0x005783d0, flags); return 0; });
+            AiCall("OnBodyFlags", [&] { ZeroStack(); g_pa->OnBodyFlags(flags); return 0; },
+                   [&](void *) { ZeroStack(); OAi<void>(0x005783d0, flags); return 0; });
             break;
         }
         case 16: {

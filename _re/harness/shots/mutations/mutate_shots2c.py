@@ -14,6 +14,8 @@ Result (2026-11-10): 524 mutants; 455 killed, 41 not building, 28 survived:
   every drop has one); T 1922 arith (muzzle lights all last 100 ms: the first is always the first out);
 - not observable here: T 1783 del (the bullet pool's Clear only frees memory); T 1492 cmp (a pool's size exactly
   its most: no float input found).
+DS review part 9 (2026-12-12): 4 mutants removed (T 1068 cmp, T 2084 del, T 2373 cmp, T 2373 num): their lines changed with the sum-order, trace-distance and
+thrown-Tick fixes; the changed lines are mutate_shots9.py's.
 """
 import os
 
@@ -91,7 +93,6 @@ MUTATIONS = [
     (T, 'T 1043 del', '    m_bounceSound = item->GetDef()->GetCategory();\r\n', '    ;\r\n'),
     (T, 'T 1057 cmp', '    if (m_state != STATE_FINISHED)\r\n', '    if (m_state == STATE_FINISHED)\r\n'),
     (T, 'T 1063 cmp', '    if (m_state == STATE_FINISHED)\r\n', '    if (m_state != STATE_FINISHED)\r\n'),
-    (T, 'T 1068 cmp', '    return m_state != STATE_FLYING;\r\n', '    return m_state == STATE_FLYING;\r\n'),
     (T, 'T 1074 del', '    m_body.Tick(timeDelta);\r\n', '    ;\r\n'),
     (T, 'T 1078 cmp', '    if (m_state == STATE_IMPACT) {\r\n', '    if (m_state != STATE_IMPACT) {\r\n'),
     (T, 'T 1081 num', '            g_shotManager.Explode(m_shooter, m_normal * 0.2f + m_visual->GetWorldPos(), weapon->GetExplosionRadius(),\r\n', '            g_shotManager.Explode(m_shooter, m_normal * 0.30000000000000004f + m_visual->GetWorldPos(), weapon->GetExplosionRadius(),\r\n'),
@@ -431,7 +432,6 @@ MUTATIONS = [
     (T, 'T 2081 arith', '    velocity.z = ((rz - 0.5f) * 0.5f + 1.5f) * velocity.z + shooter->GetVelocity().z;\r\n', '    velocity.z = ((rz - 0.5f) * 0.5f - 1.5f) * velocity.z + shooter->GetVelocity().z;\r\n'),
     (T, 'T 2082 del', '    C_Shell *shell = m_shellPool.Get();\r\n', '    ;\r\n'),
     (T, 'T 2083 del', '    I3D_frame *model = GetGame()->IsFirstPersonView() ? m_shellFpv : m_shell3rd;\r\n', '    ;\r\n'),
-    (T, 'T 2084 del', '    shell->Init(shooter, model, ejectDummy->GetWorldPos(), ejectDummy->GetWorldDir(), velocity, soundGroup);\r\n', '    ;\r\n'),
     (T, 'T 2085 del', '    m_shells.push_back(shell);\r\n', '    ;\r\n'),
     (T, 'T 2266 num', '    if (!CollisionRayTest(pos - dir * 0.3f, dir * 0.5f, &hitPos, &normal, 0xFFFFFFFF, 0xB90000))\r\n', '    if (!CollisionRayTest(pos - dir * 0.44999999999999996f, dir * 0.5f, &hitPos, &normal, 0xFFFFFFFF, 0xB90000))\r\n'),
     (T, 'T 2266 neg', '    if (!CollisionRayTest(pos - dir * 0.3f, dir * 0.5f, &hitPos, &normal, 0xFFFFFFFF, 0xB90000))\r\n', '    if (CollisionRayTest(pos - dir * 0.3f, dir * 0.5f, &hitPos, &normal, 0xFFFFFFFF, 0xB90000))\r\n'),
@@ -500,8 +500,6 @@ MUTATIONS = [
     (T, 'T 2370 cmp', '        if (!volume || !volume->actor || volume->actor->GetType() != ACTOR_HUMAN)\r\n', '        if (!volume || !volume->actor || volume->actor->GetType() == ACTOR_HUMAN)\r\n'),
     (T, 'T 2370 neg', '        if (!volume || !volume->actor || volume->actor->GetType() != ACTOR_HUMAN)\r\n', '        if (volume || !volume->actor || volume->actor->GetType() != ACTOR_HUMAN)\r\n'),
     (T, 'T 2372 del', '        auto *target = static_cast<C_Human *>(volume->actor);\r\n', '        ;\r\n'),
-    (T, 'T 2373 cmp', '        if (target->GetFacingDir().Dot(dir) <= 0.8f)\r\n', '        if (target->GetFacingDir().Dot(dir) < 0.8f)\r\n'),
-    (T, 'T 2373 num', '        if (target->GetFacingDir().Dot(dir) <= 0.8f)\r\n', '        if (target->GetFacingDir().Dot(dir) <= 1.2000000000000002f)\r\n'),
     (T, 'T 2375 del', '        GetGame()->Print("undercut him!!!");\r\n', '        ;\r\n'),
     (T, 'T 2376 del', '        target->Hit(HIT_BACKSTAB, -1.0f, hitPos, reach, attacker, 0);\r\n', '        ;\r\n'),
     (T, 'T 2376 num', '        target->Hit(HIT_BACKSTAB, -1.0f, hitPos, reach, attacker, 0);\r\n', '        target->Hit(HIT_BACKSTAB, -1.5f, hitPos, reach, attacker, 0);\r\n'),

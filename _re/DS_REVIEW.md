@@ -833,3 +833,73 @@ One more does not compile. Close's and Host's lists are now one, `net/mutations/
 
 `ds_mutrun.py` gained `--inc` (include directories) and `--only` (labels). No port bug was found. Only test code
 changed, so no suite was rerun. The Ghidra database is unchanged.
+
+## Part 9: the soldiers: shots, items and equipment (2026-12-12)
+
+The soldiers' server versions are `shots.cpp` (bullets, projectiles, grenades, their manager), the items
+(`item_instances.cpp`, `item_defs.cpp`, `items_module.cpp`, `item_actor.cpp`), `human_equipment.cpp`, the first-person
+view, the equipment screen, and the two modules the server keeps as shells: graphic effects and particles.
+
+**A shots differential, `shots_diff`** (`_re/harness/script/sh_diff.cpp`, `build_sh.bat`, in `run_suites.py`). No suite
+compared the shot manager with the original before; `shots` (part 1 of the human) tests the port alone. Each case
+builds a manager on both sides and runs random operations against them: firing bullets, projectiles and thrown items,
+ticks and updates, hits and their effects, near misses, blood, mission stop and restart. It compares the managers'
+fields, every shot's state and the logged engine calls. 1,500 cases a run; client mode against
+`HD2_SabreSquadron_unpacked.exe`, server mode (through `ds_translate.py`) against the server. The server's manager
+is smaller (0xA4 bytes, no decals or blood stains), so the test reads its fields at the server's offsets.
+
+**Port bugs found and fixed** (all on main: the original does not share them):
+- `C_BulletShot`'s trace distance (+0x54) was an int. The original adds each tick's length to it as a float
+  (0x0044b525). A tracer is hidden for its first 30 m of that distance (a flare lights within 100 m). The port dropped
+  each frame's fraction, so a tracer showed later than in the original, and at under 1 m a frame (high frame rates) it
+  never showed.
+- `C_ThrownShot::Tick` returned true for every state but flying. The original returns the state (0x0044d285) and the
+  manager removes a shot that returns 1 (finished). An impact grenade (state 2) was removed on a client before its
+  `Update` exploded it.
+- The order of the sums in the original's inline vector code. Its copies of Normalize, Magnitude and Dot add the
+  squares or products z first at most sites in `shots.cpp` (y first in the client bullets' and the ejected shells'),
+  and the port used the SDK's x first. The results differ in the last bit, enough to change a ricochet, a near miss
+  or a hit's damage. `shots.cpp` now sums in each site's order (`NormalizeIn`, `MagnitudeZyx`, `DotZyx`); the
+  near-zero test is the copies' integer compare.
+- On the server, `FireBulletFrom` passed the flare flag. The server's copy (DS 0x0046b9e8) passes none, so its
+  signal flares fly at a bullet's speed.
+- On the server, `SprayBlood` added a blood drop. The server's copy is empty (DS 0x0046a750).
+
+**The other rows**, none of which a server-mode suite runs, were read against the server's copies (call sequences of
+the client's and the server's functions, side by side). The server's copies leave out the same calls as the port's
+server branches:
+- the items module's surface marks (`Done`, `Update`, `SaveGame`, `LoadGame`), the stains in `AttachModel` and
+  `DetachModel`, the item images (`~C_ItemDef`, `GetImage` returns null), the item actor's hit sound;
+- `PutAwayHandsItem`'s first-person events, and the first-person view: `GetAimOrigin` returns the camera's position,
+  the rest are empty (each starts with the port's client test);
+- the weapon's sounds: `PlayEmptySound` and `PlayActionSounds` are empty, `PlayShotSound` keeps only the AI's noise,
+  `Reload` plays no sound, `Fire` creates no particles;
+- the equipment screen's null cursor (part 4d);
+- the graphic effects' server module, whose 25 stubs return what the server's do (1.0f for the time scale and the
+  ground cover), and the particles module (`Create` returns -1, saves and loads nothing);
+- the server-only `SprayBloodRandom` (empty) and the shots' unused slot 0x1C (returns 1).
+
+**Coverage.** In server mode `shots_diff` runs every `shots.cpp` row of groups B and D but five, read against the
+server: `C_BulletShot::Release` (no particles to destroy), `PlayExplosionEffects` (empty), the two unused slots 0x1C,
+and `C_ThrownShot::OnContact`. `OnContact` does run (the test's contact operation); `ds_coverage.py` misses it
+because it is `__fastcall`. Its server copy has no bounce sound, like the port's.
+
+**Mutants.**
+- Server mode (`script/mutate_ds_sh.py`): 16 of 16 non-equivalent killed. The 10 equivalent are `(void)` casts and
+  a flare's sparks, which the server never makes. Two role mutants (a projectile's hit effect, a grenade's bounce
+  sound) first survived: the test's materials never had a hit effect, and its items no category (the bounce sound's
+  group). Both were added to the test.
+- Client mode: the fixes changed lines that 36 entries of the shots lists named; they were removed from
+  `mutate_shots1.py` through `2c.py`. `shots/mutations/mutate_shots9.py` lists the changed lines: 44 of 63 building
+  killed. Of the 19 left, 10 are equivalent, 3 are float boundaries, and 6 are near-zero vectors with x = 0, which
+  no test normalizes.
+
+**A test fix.** `human.aictl` failed in server mode after these changes (14 of 60,402). When `UseItem` returns early
+(a networked player that is not the local one), both sides' `OnBodyFlags` send the unwritten `origin`, and the
+original's copy read what the port's earlier calls had left on the shared stack. The test now zeroes the stack before
+each side's call. The original has the same flaw, so it is not a port bug.
+
+`GetWorldDir` in `i3d.h` sums x first; the original's copy inlined in `EjectShell` sums y first. Other callers of it
+were not checked: it is shared engine code, left for a later part. The full client suites pass (246, `mp_setup`
+without its data), and so do the server-mode suites (193, `mp_setup` the same). `human.aictl` and `shots_diff` changed
+after those runs and were rerun alone in both modes. The Ghidra database is unchanged.

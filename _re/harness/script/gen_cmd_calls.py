@@ -149,6 +149,16 @@ ORIG = {
     'C_ParticlesModule::Create(int, S_matrix const&, I3D_frame*, bool, bool)': ("0x004451b0", "thiscall", "i"),
     'C_ParticlesModule::Finish(int)': ("0x004458d0", "thiscall", "v"),
     'C_ParticlesModule::Destroy(int)': ("0x00445800", "thiscall", "v"),
+    # the shots (sh_diff)
+    'C_ParticlesModule::ToggleEmission(int, int)': ("0x004458b0", "thiscall", "v"),
+    'C_FirstPersonView::GetBlastDummy()': ("0x00492900", "thiscall", "p"),
+    'C_FirstPersonView::GetCartridgeDummy()': ("0x004928d0", "thiscall", "p"),
+    'C_VersionKeeper::Damage(int, I3D_frame**, E_VersionEffects)': ("0x0043b000", "thiscall", "b"),
+    'C_VersionMaster::DamageFrame(I3D_frame*, int)': ("0x0043c660", "thiscall", "b"),
+    'C_Car::GetHitMaterial(S_vector const&, S_vector const&)': ("0x004dbed0", "thiscall", "i"),
+    'C_Team::NotifyGrenadeThrown(S_vector const&, S_vector const&, C_Actor*)': ("0x0045eab0", "thiscall", "v"),
+    'C_CollisionWorld::QuerySegment(S_CollisionQuery&) const': ("0x006ff510", "thiscall", "i"),
+    'C_Human::GetFacingDir() const': ("0x005a80d0", "thiscall", "p"),
     'C_CheckpointNetwork::Get(int)': ("0x0051d5a0", "thiscall", "p"),
     'C_CheckpointNetwork::Join(char const*, char const*)': ("0x0051f490", "thiscall", "b"),
     'C_CheckpointNetwork::Separate(char const*, char const*)': ("0x0051f5a0", "thiscall", "b"),
@@ -771,7 +781,8 @@ TESTS = {"cmd": ("build_cmd.bat", "cmd_diff", "the game command test's logged ca
          "sd": ("build_sd.bat", "sd_diff", "the sound module test's logged calls"),
          "sl": ("build_sl.bat", "sl_diff", "the speech slot test's logged calls"),
          "vr": ("build_vr.bat", "vr_diff", "the versions test's logged calls"),
-         "ga": ("build_ga.bat", "ga_diff", "the application test's logged calls")}
+         "ga": ("build_ga.bat", "ga_diff", "the application test's logged calls"),
+         "sh": ("build_sh.bat", "sh_diff", "the shots test's logged calls")}
 
 
 def main():

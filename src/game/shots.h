@@ -150,7 +150,7 @@ protected:
     S_vector m_prevPos = {0, 0, 0};                         // +0x30 position before the last tick
     S_vector m_step = {0, 0, 0};                            // +0x40 movement of the last tick
     int m_interpolation = 0;                                // +0x50 % of m_step shown (Update)
-    int m_traceDistance = 0;                                // +0x54 bullets: metres the trace has been shown
+    float m_traceDistance = 0.0f;                           // +0x54 bullets: metres the trace has been shown
     float m_damage = 0.0f;                                  // +0x58 power left
     E_ShotType m_type;                                      // +0x5C
     C_Actor *m_shooter = nullptr;                           // +0x60
@@ -388,7 +388,7 @@ public:
     void AddBloodPool(const S_vector &pos, const S_vector &normal, float maxSize);   // 0x0044f2b0
     // A drop of blood flying from `pos` (3 m/s along `dir`, randomised) that leaves a
     // stain where it lands.
-    void SprayBlood(const S_vector &pos, const S_vector &dir);   // 0x0044f4d0
+    void SprayBlood(const S_vector &pos, const S_vector &dir);   // 0x0044f4d0 (DS 0x0046a750)
     void SprayBloodRandom(const S_vector &pos, const S_vector &dir);   // 0x0044f4f0 (DS 0x0046a770)
     // A blood stain on the wall 3 m from `pos` along the horizontal part of `dir`. Not called.
     void AddBloodSplat(const S_vector &pos, const S_vector &dir);   // 0x0044f740

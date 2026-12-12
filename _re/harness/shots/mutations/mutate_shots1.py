@@ -11,6 +11,8 @@ Result (2026-11-10): 146 mutants; 56 killed, 10 not building, 80 survived. Of th
 - part 2 (not exercised yet): the trace / flare visuals (Init 319..342, Recycle, Release, Update
   404..470), humans (563..577), the decals (545 / 546 keep the hit part for the decal; 623 items get
   none): decals are disabled in this harness.
+DS review part 9 (2026-12-12): 16 mutants removed (T 371 num, T 386 del, T 387 del, T 388 del, T 390 cmp, T 390 num, T 397 cmp, T 397 num, T 412 num, T 412 arith, T 413 arith, T 414 del, T 464 del, T 503 arith, T 629 cmp, T 629 num): their lines changed with the sum-order, trace-distance and
+thrown-Tick fixes; the changed lines are mutate_shots9.py's.
 """
 import os
 
@@ -33,32 +35,20 @@ MUTATIONS = [
     (T, 'T 367 cmp', '    if (distance <= firearm->GetIdealRange())\r\n', '    if (distance < firearm->GetIdealRange())\r\n'),
     (T, 'T 369 arith', '    const float loss = (distance - firearm->GetIdealRange()) * firearm->GetDamageFalloff();\r\n', '    const float loss = (distance + firearm->GetIdealRange()) * firearm->GetDamageFalloff();\r\n'),
     (T, 'T 370 cmp', '    if (damage < loss)\r\n', '    if (damage <= loss)\r\n'),
-    (T, 'T 371 num', '        return 0.0f;\r\n', '        return 1.0f;\r\n'),
     (T, 'T 372 arith', '    return damage - loss;\r\n', '    return damage + loss;\r\n'),
     (T, 'T 379 del', '    C_Human *player = g_teamManager.GetPlayerTeam()->GetActivePlayer();\r\n', '    ;\r\n'),
     (T, 'T 380 cmp', '    if (player == m_shooter || !player)\r\n', '    if (player != m_shooter || !player)\r\n'),
     (T, 'T 383 arith', '    S_vector segment = to - from;\r\n', '    S_vector segment = to + from;\r\n'),
     (T, 'T 384 arith', '    S_vector fromListener = from - listener;\r\n', '    S_vector fromListener = from + listener;\r\n'),
     (T, 'T 385 arith', '    S_vector toListener = to - listener;\r\n', '    S_vector toListener = to + listener;\r\n'),
-    (T, 'T 386 del', '    toListener.Normalize();\r\n', '    ;\r\n'),
-    (T, 'T 387 del', '    fromListener.Normalize();\r\n', '    ;\r\n'),
-    (T, 'T 388 del', '    segment.Normalize();\r\n', '    ;\r\n'),
-    (T, 'T 390 cmp', '    if (fromListener.Dot(segment) > 0.0f || toListener.Dot(segment) < 0.0f)\r\n', '    if (fromListener.Dot(segment) > 0.0f || toListener.Dot(segment) <= 0.0f)\r\n'),
-    (T, 'T 390 num', '    if (fromListener.Dot(segment) > 0.0f || toListener.Dot(segment) < 0.0f)\r\n', '    if (fromListener.Dot(segment) > 1.0f || toListener.Dot(segment) < 0.0f)\r\n'),
     (T, 'T 393 cmp', '    if (lengthSq >= 1e-8f) {\r\n', '    if (lengthSq > 1e-8f) {\r\n'),
     (T, 'T 394 arith', '        const S_vector rel = m_pos - listener;\r\n', '        const S_vector rel = m_pos + listener;\r\n'),
     (T, 'T 396 arith', '        const S_vector closest = rel - segment * along;\r\n', '        const S_vector closest = rel + segment * along;\r\n'),
-    (T, 'T 397 cmp', '        if (closest.Square() >= 9.0f)\r\n', '        if (closest.Square() > 9.0f)\r\n'),
-    (T, 'T 397 num', '        if (closest.Square() >= 9.0f)\r\n', '        if (closest.Square() >= 13.5f)\r\n'),
     (T, 'T 400 del', '    g_shotManager.PlayNearMissSound(listener);\r\n', '    ;\r\n'),
     (T, 'T 401 del', '    m_nearMissPlayed = true;\r\n', '    ;\r\n'),
     (T, 'T 401 bool', '    m_nearMissPlayed = true;\r\n', '    m_nearMissPlayed = false;\r\n'),
     (T, 'T 406 cmp', '    if (!m_visual || m_step.Square() < 1e-16f || m_burnedOut)\r\n', '    if (!m_visual || m_step.Square() <= 1e-16f || m_burnedOut)\r\n'),
     (T, 'T 406 neg', '    if (!m_visual || m_step.Square() < 1e-16f || m_burnedOut)\r\n', '    if (m_visual || m_step.Square() < 1e-16f || m_burnedOut)\r\n'),
-    (T, 'T 412 num', '    const float length = (m_step * (static_cast<float>(timeDelta) * 0.01f)).Magnitude();\r\n', '    const float length = (m_step * (static_cast<float>(timeDelta) * 0.015f)).Magnitude();\r\n'),
-    (T, 'T 412 arith', '    const float length = (m_step * (static_cast<float>(timeDelta) * 0.01f)).Magnitude();\r\n', '    const float length = (m_step / (static_cast<float>(timeDelta) * 0.01f)).Magnitude();\r\n'),
-    (T, 'T 413 arith', '    const float traced = length + static_cast<float>(m_traceDistance);\r\n', '    const float traced = length - static_cast<float>(m_traceDistance);\r\n'),
-    (T, 'T 414 del', '    m_traceDistance = static_cast<int>(traced);\r\n', '    ;\r\n'),
     (T, 'T 417 bool', '    bool on = false;\r\n', '    bool on = true;\r\n'),
     (T, 'T 418 cmp', '    if (traced >= 30.0f) {\r\n', '    if (traced > 30.0f) {\r\n'),
     (T, 'T 418 num', '    if (traced >= 30.0f) {\r\n', '    if (traced >= 45.0f) {\r\n'),
@@ -100,7 +90,6 @@ MUTATIONS = [
     (T, 'T 454 del', '                    m_visual->Update();\r\n', '                    ;\r\n'),
     (T, 'T 462 del', '        m_visual->SetPos(m_prevPos + shown);\r\n', '        ;\r\n'),
     (T, 'T 462 arith', '        m_visual->SetPos(m_prevPos + shown);\r\n', '        m_visual->SetPos(m_prevPos - shown);\r\n'),
-    (T, 'T 464 del', '        dir.Normalize();\r\n', '        ;\r\n'),
     (T, 'T 465 del', '        m_visual->SetWorldDir(dir, 0.0f);\r\n', '        ;\r\n'),
     (T, 'T 465 num', '        m_visual->SetWorldDir(dir, 0.0f);\r\n', '        m_visual->SetWorldDir(dir, 1.0f);\r\n'),
     (T, 'T 466 del', '        m_visual->SetScale(S_vector(1.0f, 1.0f, length));\r\n', '        ;\r\n'),
@@ -114,7 +103,6 @@ MUTATIONS = [
     (T, 'T 479 num', '        timeDelta = static_cast<int>(static_cast<float>(timeDelta) * 0.5f);\r\n', '        timeDelta = static_cast<int>(static_cast<float>(timeDelta) * 0.75f);\r\n'),
     (T, 'T 479 arith', '        timeDelta = static_cast<int>(static_cast<float>(timeDelta) * 0.5f);\r\n', '        timeDelta = static_cast<int>(static_cast<float>(timeDelta) / 0.5f);\r\n'),
     (T, 'T 501 del', '        C_Actor *actor = nullptr;\r\n', '        ;\r\n'),
-    (T, 'T 503 arith', '        const float power = GetDamageAt((hit.pos - m_pos).Magnitude() + m_distance, m_damage);\r\n', '        const float power = GetDamageAt((hit.pos - m_pos).Magnitude() - m_distance, m_damage);\r\n'),
     (T, 'T 505 del', '        int material;\r\n', '        ;\r\n'),
     (T, 'T 511 cmp', '                (volume->frame->GetType() == FRAME_MODEL || volume->frame->GetType() == FRAME_VISUAL) &&\r\n', '                (volume->frame->GetType() != FRAME_MODEL || volume->frame->GetType() == FRAME_VISUAL) &&\r\n'),
     (T, 'T 512 cmp', '                volume->frame->GetRenderStamp() == GetScene()->GetRenderStamp()) {\r\n', '                volume->frame->GetRenderStamp() != GetScene()->GetRenderStamp()) {\r\n'),
@@ -146,8 +134,6 @@ MUTATIONS = [
     (T, 'T 624 del', '            g_shotManager.OnBulletHit(m_shooter, decalFrame, material, hit.pos, hit.normal);\r\n', '            ;\r\n'),
     (T, 'T 626 del', '        const S_MaterialDef &def = g_materials[material];\r\n', '        ;\r\n'),
     (T, 'T 627 cmp', '        if (power < static_cast<float>(def.absorption)) {\r\n', '        if (power <= static_cast<float>(def.absorption)) {\r\n'),
-    (T, 'T 629 cmp', '            if (m_ricocheted || dir.Dot(hit.normal) < -0.95f) {\r\n', '            if (m_ricocheted || dir.Dot(hit.normal) <= -0.95f) {\r\n'),
-    (T, 'T 629 num', '            if (m_ricocheted || dir.Dot(hit.normal) < -0.95f) {\r\n', '            if (m_ricocheted || dir.Dot(hit.normal) < -1.4249999999999998f) {\r\n'),
     (T, 'T 632 del', '                m_ricocheted = true;\r\n', '                ;\r\n'),
     (T, 'T 632 bool', '                m_ricocheted = true;\r\n', '                m_ricocheted = false;\r\n'),
     (T, 'T 633 del', '                DeflectVector(m_velocity, hit.normal, RandFloat() * 0.1f + 1.1f);\r\n', '                ;\r\n'),
