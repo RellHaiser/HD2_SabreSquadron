@@ -145,7 +145,7 @@ bool C_GameApp::Init(bool resume)                       // 0x006c0b40
     return true;
 }
 
-bool C_GameApp::StartFromCommandLine()                  // 0x006c0e10
+bool C_GameApp::StartFromCommandLine()                  // 0x006c0e10 (DS 0x00706990)
 {
     static const char CMD_SWITCH[] = " -cmd ";
     static const char SCRIPT_SWITCH[] = " -c";
@@ -192,7 +192,7 @@ bool C_GameApp::StartFromCommandLine()                  // 0x006c0e10
     return true;
 }
 
-bool C_GameApp::StartIntro()                            // 0x006c0fc0
+bool C_GameApp::StartIntro()                            // 0x006c0fc0 (DS 0x00706bb0)
 {
     if (StartFromCommandLine())
         return false;
@@ -236,7 +236,7 @@ bool C_GameApp::Close()                                 // 0x006c0c40
 // ---------------------------------------------------------------------------
 // The states
 
-bool C_GameApp::StartStep(C_CampaignNode *step, int /*unused*/)   // 0x006c1210
+bool C_GameApp::StartStep(C_CampaignNode *step, int /*unused*/)   // 0x006c1210 (DS 0x00706bd0)
 {
     if (!step) {
         if (m_state) {
@@ -352,7 +352,7 @@ bool C_GameApp::EndServerUpdate(bool result)            // 0x006c33e0
     return result;
 }
 
-bool C_GameApp::EndClientUpdate(bool result)            // 0x006c23e0
+bool C_GameApp::EndClientUpdate(bool result)            // 0x006c23e0 (DS 0x00708210)
 {
 #ifndef HD2_DEDICATED   // DS 0x00708210: no command
     if ((g_gameRole & GAME_ROLE_CLIENT_TEST) && !IsLocalGame())
@@ -380,7 +380,7 @@ void C_GameApp::RenderState()                           // 0x006c34b0
         m_state->Render();
 }
 
-bool C_GameApp::UpdateClient(int timeDelta)             // 0x006c2410
+bool C_GameApp::UpdateClient(int timeDelta)             // 0x006c2410 (DS 0x00708230)
 {
     m_updatePhase = 1;
     if (m_volumeDelay > 0) {

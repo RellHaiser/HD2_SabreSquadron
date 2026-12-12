@@ -167,6 +167,11 @@ def main():
     port = json.load(open(os.path.join(args.work, "port", "port_diff.json")))
     dfuncs = json.load(open(os.path.join(args.work, "ds_funcs.json")))["functions"]
     dsizes = json.load(open(os.path.join(args.work, "ds_sizes.json")))
+    # ILT targets Ghidra made no function at, and the functions nothing names (ds_compare.py).
+    ex = json.load(open(os.path.join(args.work, "ds_extra.json")))
+    dsizes.update(ex["extra"])
+    dfuncs = dfuncs + [{"address": d, "name": "ILT_" + d, "is_thunk": False} for d in ex["extra"]]
+    unreferenced = set(ex["unreferenced"])
     where, dsonly, stand = src_marks()
 
     # client address -> port functions (mangled): by the marked line's name, else by the definition lines' marks
@@ -230,7 +235,7 @@ def main():
                 c = server_to_client[by_server[j]]
                 near += sorted(where.get(c, [])) or ["(not in src: %s %s)" % (c, pairs[c]["name"])]
         rows["DS:" + d] = {"server": d, "group": "E", "size": dsizes.get(d), "name": f["name"],
-                           "between": list(dict.fromkeys(near))}
+                           "between": list(dict.fromkeys(near)), "referenced": d not in unreferenced}
     for a, f in stand.items():
         if a not in pairs:
             groups["F"].append(a)
@@ -272,13 +277,17 @@ def main():
             more = " (+%d)" % (len(cs) - 12) if len(cs) > 12 else ""
             w("| %s | %d: %s%s |" % (f, len(cs), names, more))
     e_bytes = sum(rows["DS:" + d]["size"] or 0 for d in groups.get("E", []))
+    e_unref = [d for d in groups.get("E", []) if not rows["DS:" + d].get("referenced", True)]
     w("\n## Group E\n\n%d server functions, %d bytes, with no client pair below 0x7e0000 (all in "
-      "`ds_inventory.json`). Those of 200 bytes or more, with the files of their paired neighbours:\n" %
-      (len(groups.get("E", [])), e_bytes))
+      "`ds_inventory.json`; `ILT_` ones are thunk targets Ghidra made no function at). %d of them, %d bytes, "
+      "nothing names (no call, operand or data word names them or their thunk: the incremental link kept them). "
+      "The others of 200 bytes or more, with the files of their paired neighbours:\n" %
+      (len(groups.get("E", [])), e_bytes, len(e_unref),
+       sum(rows["DS:" + d]["size"] or 0 for d in e_unref)))
     w("| Server | Bytes | Between |\n|---|---|---|")
     for d in sorted(groups.get("E", []), key=lambda d: -(rows["DS:" + d]["size"] or 0)):
         r = rows["DS:" + d]
-        if (r["size"] or 0) >= 200:
+        if (r["size"] or 0) >= 200 and r.get("referenced", True):
             w("| `%s` | %d | %s |" % (d, r["size"], ", ".join(r["between"])))
     w("\n## Group F: stand-ins whose server copy is not empty\n")
     w("| Client | Server | Name | Original verdict | File |\n|---|---|---|---|---|")

@@ -634,3 +634,78 @@ The x87 comparison found no changed sum or product order in group C. Its only fl
 layout offsets, and the copy protection's multiply.
 
 Only comments changed in `src`, so no suite was run for this part.
+
+## Part 6: group E and F, the server functions with no client pair (2026-12-12)
+
+Group E is a server function no client function is paired with; group F a stand-in in `hd2ds_sabresquadron/src`
+whose server copy is not empty. Reading group E showed the inventory had missed server code, so the tools changed
+first.
+
+**Tool changes.** `ds_compare.py`:
+
+- A marked client function Ghidra made no function at (reached only through a pointer, like `OnFatalError` and
+  `DeleteProfile`) was dropped with its mark (24 marks). It is now sized by its server copy's instruction count,
+  unless a known client function starts in the way.
+- Every function of the server's incremental link has a thunk in the ILT (0x401005..). The 2,063 thunk targets
+  Ghidra made no function at are now server functions too (`ILT_` in the inventory), ending at their padding. Paired,
+  one is sized by its client like an address without a function (its extent runs on into a jump table).
+- A server function is unreferenced when no call, jump, operand or data word names it or its thunk (782). The client's
+  link dropped its unreferenced functions and the incremental link kept the server's, so these take no part in the
+  position and the unique-fingerprint pairing (a dead copy had made a live one's fingerprint not unique). Written to
+  `ds_extra.json`.
+
+`ds_inventory.py` lists the `ILT_` functions in group E, marks the unreferenced ones, and counts them in the report.
+
+**Marks.** The port had the server versions; only the marks were missing: `RunGame` (DS 0x00725c80),
+`StartFromCommandLine` (DS 0x00706990), `StartIntro` (DS 0x00706bb0), `StartStep` (DS 0x00706bd0),
+`EndClientUpdate` (DS 0x00708210), `UpdateClient` (DS 0x00708230), and the volumetrics' `Load`s (DS 0x0049fd00,
+DS 0x004a01d0). All but `StartStep` and the loads went to group B (phase 2).
+
+**Counts.** A 6159, A2 374, B 469, C 116, C2 91, D 83, E 972, F 98, N 2694. 85 rows lost their pair, and 83 of
+them have a server copy that is dead (nothing reaches it): the CD key's GameSpy client (`ValidateCDKey`, the server
+checks no key), the command map's paths (`UpdatePath`, `BuildPathPoints`), the camera's `MoveCamera`, the
+decorators and birds. The other 2 are 6-byte `GetTypeId` stubs that moved to their identical neighbours.
+
+**Group E** (972, 190,568 bytes):
+
+- **Dead** (796, 182,338 bytes): unreferenced (742 in the report), or named only by dead functions (the GameSpy
+  CD key's file-local helpers, the server's copy of `MoveCamera`, the team's `GetSeenEnemies` copies).
+- **The same code as a client function** (164): static objects' set-up and their `atexit` destructors, template
+  copies (vector insert, tidy, copy), cache destructors, scalar deleting destructors, unwind helpers.
+- **Read** (12). No port bug:
+  - library code: the watchdog thread's `std::vector` of 50-byte messages (`007ab530`), a `map::clear()` the
+    server inlined where the client erases begin to end (`0070bb60`, `Close`'s), a range destroy of 0x3c-byte items
+    (`004ee630`, the vehicle's `Release`), a catch block (`00420099`);
+  - `007262f0`: the server's own copy of the 0x424-byte start-up object's constructor, which the client builds inline
+    in `RunGame` with the same fields;
+  - `ILT_00675940`: `g_textStyles`' static constructor (the client's 0x00643b40);
+  - `005a6670`: only calls itself (dead);
+  - `007910b0`, `00792000`, `00792050`, `007922d0`, `00792d50`: called only from the dead GameSpy CD key code.
+
+**Group F.** The 12 stub copies return what the port's stand-ins return: `InitCarEffects` true, `SetupCarEmitter`
+false, `ReuseCarEmitter` -1, `StopEffect` true, `UpdateEngineSmoke` true; `SetTimer`, `SetBeamScale`,
+`UpdateLamps`, the three effect updates and `RemoveSoundsFromSectors` are empty. The weapon pose's 4 (constructor,
+destructor, `BindSkeleton`, `Reset`) were tested against the server in part 4b.
+
+**New C and C2 rows** (5 and 1), all harmless:
+
+- `StartStep`: the client's copy protection (a failed check from the third mission sends the campaign back to its
+  start) is not in the server, and the port drops it. The server's video step makes a 12-byte state whose slots the
+  port's `C_VideoState` already copies under `HD2_DEDICATED` (`Start`, `Stop`, `HandleInput` return true).
+- Wrong position pairs: the `C_VideoState` constructor with the server's `GetTypeId` stub, `StaticInit_405c60` with a
+  `ret`.
+- `C_TrackModule`'s constructor: the same code, only its vtable is mapped to another address.
+- `007380f0`: the client calls `GetTickCount` through its `.dogui` section (the copy protection's wrapper), the server
+  through the import.
+- C2 `CloseThunk`: `Close`'s thunk (`Close` is in group B).
+
+**Code past Ghidra's ends.** Outside every measured function, 46 runs are tails of the function before them (code
+reached by a branch, past Ghidra's end). For the A and A2 rows the whole server function was compared with as many
+client instructions: every one agrees up to its last `ret`; what follows is jump table data (`RayTestWaterCell`'s
+one other difference is a call to the next function, `RayTestWaterRect`, in both). The B rows with tails
+(`C_MissionLoader::LoadObject`, `MoveItem`, `UpdateClient`, `AttachModel`, `DropItem`, `RestartCoop`, ...) are
+tested whole in phase 2. The rest outside every function is data (jump tables) or the dead GameSpy CD key's
+file-local functions, which have no thunks.
+
+Five GameSpy marks (0x0073a290..0x0073aad0) still pair nothing: their server copies have neither a Ghidra function nor
+a thunk. Only comments changed in `src`, so no suite was run for this part.

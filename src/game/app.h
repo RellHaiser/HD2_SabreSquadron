@@ -40,7 +40,7 @@ extern S_LS3DSetup g_setup;                       // 0x008aedf8
 extern HINSTANCE g_instance;                      // 0x008aedf4
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE prevInstance, LPSTR cmdLine, int showCmd);  // 0x006dd920
-int RunGame();                                    // 0x006dceb0  returns 2 to request a restart
+int RunGame();                                    // 0x006dceb0 (DS 0x00725c80)  returns 2 to request a restart
 
 bool InitGame(HINSTANCE instance);                // 0x006dc390
 void ShutdownGame();                              // 0x006dc770

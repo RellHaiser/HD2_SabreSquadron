@@ -326,6 +326,57 @@ def main():
             if ins and ins[0] == "jmp" and ins[1].startswith("0x"):
                 thunks[a] = int(ins[1], 16)
 
+    # Every function of the incremental link has an ILT thunk: a thunk's target Ghidra made no function at
+    # is a function too (most of them unreferenced, kept by the incremental link), as far as the next start
+    # less its padding.
+    ilt = {t for a, t in thunks.items() if a < first_real and ds.section(t) == ".text"}
+    known_d = sorted(set(dsizes) | ilt)
+    ghidra_d = sorted(dsizes)
+    extra = {}
+    for t in sorted(ilt):
+        if t in dsizes:
+            continue
+        g = bisect.bisect_right(ghidra_d, t) - 1
+        if g >= 0 and t < ghidra_d[g] + (dsizes[ghidra_d[g]] or 0):
+            continue            # inside a function Ghidra measured
+        k = bisect.bisect_right(known_d, t)
+        end = known_d[k] if k < len(known_d) else t + 1
+        body = ds.body(t, end - t)
+        # (Padding ends it: a static object's initializer that follows has no thunk, the C library's table names it.)
+        cut = next((k for k, a in enumerate(body) if ds.ins[a][0] == "int3"), len(body))
+        del body[cut:]
+        while body and ds.ins[body[-1]][0] in ("int3", "nop"):
+            body.pop()
+        if body and body[0] == t:
+            i = bisect.bisect_left(ds.addrs, body[-1])
+            stop = ds.addrs[i + 1] if i + 1 < len(ds.addrs) else body[-1] + 1
+            extra[t] = stop - t
+    dsizes.update(extra)
+    ds.starts |= set(extra)
+    # Referenced: a call, jump or immediate operand naming the function or its thunk, or a word in the data.
+    named = collections.Counter()
+    for a in ds.addrs:
+        if a < first_real:
+            continue
+        for h in HEX.findall(ds.ins[a][1]):
+            named[int(h, 16)] += 1
+    for name, lo, hi, raw, rsize in ds.sections:
+        if name in (".rdata", ".data"):
+            blob = ds.data[raw:raw + rsize]
+            for k in range(0, len(blob) - 3, 4):
+                named[struct.unpack_from("<I", blob, k)[0]] += 1
+    via = collections.defaultdict(list)
+    for a, t in thunks.items():
+        via[t].append(a)
+    unreferenced = sorted(d for d in dsizes if d < 0x007E0000 and not named.get(d) and
+                          not any(named.get(a) for a in via.get(d, ())))
+    json.dump({"extra": {"%08x" % k: v for k, v in sorted(extra.items())},
+               "unreferenced": ["%08x" % d for d in unreferenced]},
+              open(os.path.join(args.work, "ds_extra.json"), "w"), indent=1)
+    unref_set = set(unreferenced)
+    print("ILT functions Ghidra lacks", len(extra), "unreferenced server functions", len(unreferenced),
+          file=sys.stderr)
+
     marks = load_marks()
     code = {}            # client -> server, the accepted map
     source = {}          # client -> "mark" / "learned"
@@ -335,6 +386,26 @@ def main():
         source[c] = "mark"
         if len(ds_list) > 1:
             multi[c] = ds_list
+    # A marked client function Ghidra made no function at (reached only through a pointer, or a
+    # tail of another): as many instructions as its server copy, unless a known function starts
+    # in the way.
+    known = sorted(csize)
+    for c, ds_list in sorted(marks.items()):
+        d = code[c]
+        if c in csize or d not in dsizes:
+            continue
+        n = len(ds.body(d, dsizes[d]))
+        body = cl.body(c, 1)
+        i = bisect.bisect_left(cl.addrs, c)
+        if not n or not body or i + n > len(cl.addrs):
+            continue
+        end = cl.addrs[i + n] if i + n < len(cl.addrs) else cl.addrs[-1] + 1
+        k = bisect.bisect_right(known, c)
+        if k < len(known) and known[k] < end:
+            end = known[k]
+        csize[c] = end - c
+        cname[c] = ""
+        cl.starts.add(c)
 
     cache_c, cache_d = {}, {}
 
@@ -348,12 +419,14 @@ def main():
     guessed = set()
 
     def server_size(d, c):
-        if d in dsizes:
+        # (An ILT function Ghidra lacks runs on to the next start, past a jump table: paired, it is sized by
+        # its client like an address without a function.)
+        if d in dsizes and (d not in extra or not c):
             return dsizes[d]
         A = norm_c(c)
         i = bisect.bisect_left(ds.addrs, d)
         if not A or i >= len(ds.addrs) or ds.addrs[i] != d:
-            return None
+            return dsizes.get(d)
         j = min(i + len(A) - 1, len(ds.addrs) - 1)
         guessed.add(d)
         end = ds.addrs[j + 1] if j + 1 < len(ds.addrs) else ds.addrs[j] + 1
@@ -362,12 +435,13 @@ def main():
     pair_of = {}
 
     def norm_d(d):
-        if d not in cache_d:
+        key = (d, pair_of.get(d, 0)) if d in extra else d
+        if key not in cache_d:
             size = server_size(d, pair_of.get(d, 0))
-            cache_d[d] = normalize(ds, d, size, thunks) if size else None
-            if size and d not in dsizes:
+            cache_d[key] = normalize(ds, d, size, thunks) if size else None
+            if size and (d not in dsizes or d in extra):
                 dsizes[d] = size
-        return cache_d[d]
+        return cache_d[key]
 
     cstarts = sorted(csize)
     dstarts = sorted(set(dsizes))
@@ -445,7 +519,7 @@ def main():
                 if A and len(A) >= 8:
                     fc[fingerprint(A)].append(c)
         for d in list(dsizes):
-            if d not in taken and d not in guessed:
+            if d not in taken and d not in guessed and d not in unref_set:
                 B = norm_d(d)
                 if B and len(B) >= 8:
                     fd[fingerprint(B)].append(d)
@@ -558,8 +632,9 @@ def main():
         if d2 <= d1:
             continue
         cs = [c for c in ckeys[bisect.bisect_right(ckeys, c1):bisect.bisect_left(ckeys, c2)] if c not in code]
+        # (Not a function nothing names: the incremental link kept the server's, the client's link dropped its own.)
         dd = [d for d in dreal_sorted[bisect.bisect_right(dreal_sorted, d1):bisect.bisect_left(dreal_sorted, d2)]
-              if d not in taken]
+              if d not in taken and d not in unref_set]
         if not cs or not dd or len(cs) > 8 or len(dd) > 8:
             continue
         # Exact matches first (the server may have dropped or added one in the gap: a client
