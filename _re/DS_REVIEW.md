@@ -567,3 +567,70 @@ One finding was checked further: the server's explosion message still draws `ran
 shows, so the random sequence stays the original server's.
 
 No source changed, so no suite was run for this part.
+
+## Part 5b: group C, server originals the port compiles the same (2026-12-12)
+
+Group C is a function whose two originals differ but whose port compiles the same for both builds (or is not linked
+to a port function). These are the places where a server version could have been missed, like the sum orders of
+parts 4g and 4h. Before reading them, the pairing tools were made more exact, because many C rows were tool noise.
+
+**Tool changes.** `ds_compare.py`:
+
+- A recursive call counts as a call on both sides (the server's goes through its thunk).
+- A body that objdump's whole-text sweep lost is disassembled again from its start.
+- Learned call pairs are voted. A vote needs a majority and a free server function, except a server stub of 5 bytes
+  or less (the linker folds those). Two clients that claim one server function keep only the exact match.
+- Round immediates are constants: 64K-round ones, and 4K-round ones outside the data sections unless a function
+  starts there (`or eax,0xb04000` is a flag, `push 0x678000` a callback). An exception handler stub is one token.
+- A jump table just past a function's measured end counts as the function's own.
+- Position pairing matches exact bodies first and pairs the rest in order only between them (client `GetSize` had
+  been paired with the server copy of `GetEngineRpm`'s neighbour).
+- When one body is a prefix of the other, the short one is extended to the other's length if no known function starts
+  in the way (Ghidra measured `SweepSpherePrimitive`'s server copy 253 bytes short).
+
+`ds_inventory.py` now names a declaration split over lines from its first line, and reads `class alignas(16) X`
+heads (the human, its movement, the camera module and the menu soldier were unlinked before).
+
+**Marks.** `gamespy_util.cpp`'s pair of marks put both DS addresses after the second client address. The learning
+had paired `TickLocal` with the server's `UpdateRemote`: they are 0x0053f9b0 (DS 0x005347e0) and 0x0053f520
+(DS 0x00534220). The server's `ApplyMusicVolume` is DS 0x006f58b0; its folded stub 0x006f58e0 is `ApplyMouse`.
+
+**Counts.** A 6151, A2 374, B 462, C 116, C2 92, D 83, E 215, F 98, N 2779. Linking moved 27 + 52 rows from C to B
+(the port's server build does differ there). C2 gained 13 rows and lost 3 (`C_Shot`'s destructors, which were
+linked to `Release` before and now link to the destructor, same in both builds).
+
+**The new C2 rows** (part 5a read 82) are harmless like the others:
+
+- a client-role branch left out: the air strike's and the artillery's sounds and blasts, `C_Human::Update`'s
+  respawn command, `SayQuickMessage`'s chat line;
+- calls to functions that are empty in the server, inlined or tail-merged: `LoadGame`'s `Refresh`, `DoneBase`'s
+  `UpdateSounds`, `ApplyWeaponControls`' `NotifyHud`, `OnConnected`'s `StartVoiceClient`;
+- the engine's layout: the camera module's frame creation (slot 0x54 to 0x24), the temporary actors' `LoadGame`;
+- the compiler only: `UpdateHitSpheres`, `SnapToGround` and `StartUseSound`.
+
+**Group C.** Each row was read: the two originals' hunks, their x87 streams (all of group C, with operands reduced to
+their kind) and their callees (client callees mapped to server addresses). **No port bug was found.** The causes:
+
+- **Copy protection** (25). The server never had it and the port drops it: `ApplySpread`, `UseMedkit` and the weapon
+  drop in `WeaponControls`, `HitDamage`'s multiplier, the equipment and debriefing menus, `SetObjectiveStatus`, and
+  the app's start-up. Every `rand()` the server does not draw is in one of these, so the port draws none there either.
+- **Client-role branches** (18). The port tests the role at run time, and the server's role has no client bit. One
+  more: `C_PlayerController::Tick` only calls `TickLocal` for the client, so the server's `TickLocal` is never run.
+- **Functions the server emptied** (15). The port's server versions are empty too, or end at once on the server: the
+  particles' `Create` returns -1 (no effects loaded), the vehicle's lights and projectors stay empty (so
+  `AddLightsToSectors` and `RemoveLights` do nothing), the interface, menu click, music and speech calls go to empty
+  stand-ins, and the movie states never start a stream.
+- **Work in a helper**. `SetSpecialMode`'s body is in `SpecialMode`, and `C_StoreList::BuildPage`'s is in
+  `BuildPageOf`. Both helpers use the server's slots (0x78/0x8C, 0x24/0x98).
+- **Files the server lacks** (5). The weapon pose is a stand-in in `hd2ds_sabresquadron/src`, and its
+  `SetSupportHand` copies DS 0x00805e80 (no grip test, no timing).
+- **Layout**. The vehicle's 0x20 shift, the sound module, the shell, the human's movement, and the scene's camera
+  (`GetActiveCamera` in `i3d.h`, +0x13C on the server). These are the port's own objects or are already handled.
+- **The compiler and tool noise**. Register and stack-slot swaps that agree throughout (`HandleEvent`, `InitSeats`),
+  block order (`ChangeStance` calls the same functions), padding, vtable stores, misvoted data addresses, and
+  `push 0x820000` (the same constant, but a server function starts there).
+
+The x87 comparison found no changed sum or product order in group C. Its only float differences are dropped calls,
+layout offsets, and the copy protection's multiply.
+
+Only comments changed in `src`, so no suite was run for this part.

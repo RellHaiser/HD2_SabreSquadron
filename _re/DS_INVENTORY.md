@@ -12,42 +12,44 @@ Limits: a server address Ghidra has no function at is sized by the client's inst
 
 | Group | Functions | What happens to them |
 |---|---|---|
-| A | 6037 | covered by the client's suites |
-| A2 | 357 | covered once the LS3DRF slot table is checked |
-| B | 391 | tested against the server |
-| C | 292 | read: harmless, or a missed server version |
-| C2 | 82 | read: a server branch the original lacks |
-| D | 84 | tested against the server |
-| E | 359 | sorted live / dead; live ones ported or explained |
+| A | 6151 | covered by the client's suites |
+| A2 | 374 | covered once the LS3DRF slot table is checked |
+| B | 462 | tested against the server |
+| C | 116 | read: harmless, or a missed server version |
+| C2 | 92 | read: a server branch the original lacks |
+| D | 83 | tested against the server |
+| E | 215 | sorted live / dead; live ones ported or explained |
 | F | 98 | checked against the server's copy |
-| N | 2681 | not in src/: listed only |
+| N | 2779 | not in src/: listed only |
 
 ## Group B by file
 
 | File | Functions |
 |---|---|
+| src/game/human_movement.h | 33: Tick `005d5620`, Die `0074d970`, Update `00750c00`, UpdateInteraction `00755960`, Update `00758c90`, ProcessAnimEvents `00759180`, SetDirection `0075a520`, Footstep `0075d670`, OnPickUpBody `0075e3d0`, OnDropBody `0075e6f0`, SetPosition `0075e9c0`, PlaySound `0075ebd0` (+21) |
 | src/game/controls.h | 27: Tick `0064e850`, Unknown20 `0064ea90`, ~C_Button `0064f730`, Unknown20 `006505e0`, C_PictureControl::HandleMessage `00650b00`, Create `00651540`, Tick `00651690`, Unknown20 `006557d0`, OnEnter `00656e40`, ~C_SelectList `006581e0`, C_ScrolledText::OnEnter `00658550`, OnEnter `00659a30` (+15) |
-| src/game/vehicle.h | 21: Setup `004e2e30`, SetupLights `004e7450`, Release `004e81a0`, Reset `004e95b0`, Replace `004e98c0`, Restart `004e9db0`, Start `004ea780`, SetEngine `004f2530`, EnableSounds `004f2710`, StateSize `004f7300`, SaveState `004f7650`, LoadState `004f8510` (+9) |
-| src/game/shots.h | 19: Release `00448fc0`, Tick `00449290`, Recycle `0044b350`, Release `0044b380`, Update `0044b400`, Tick `0044b910`, Tick `0044d260`, Simulate `0044d290`, C_ShotManager `0044d920`, ~C_ShotManager `0044dc30`, StartMission `0044dde0`, StopMission `0044e110` (+7) |
-| src/game/human_movement.h | 18: Tick `005d5620`, Die `0074d970`, Update `00750c00`, Interact `007518e0`, UpdateInteraction `00755960`, Update `00758c90`, ProcessAnimEvents `00759180`, SetDirection `0075a520`, Update `00763c30`, UpdateDetail `00770560`, StartSwimSound `00770a40`, UpdateSwimSound `00770bd0` (+6) |
+| src/game/shots.h | 26: Init `00448ce0`, Release `00448fc0`, Tick `00449290`, Init `0044b030`, Recycle `0044b350`, Release `0044b380`, Update `0044b400`, Tick `0044b910`, Tick `0044d260`, Simulate `0044d290`, OnContact `0044d570`, C_ShotManager `0044d920` (+14) |
+| src/game/vehicle.h | 23: Setup `004e2e30`, SetupLights `004e7450`, Release `004e81a0`, Reset `004e95b0`, Replace `004e98c0`, Restart `004e9db0`, Start `004ea780`, SetEngine `004f2530`, EnableSounds `004f2710`, StateSize `004f7300`, SaveState `004f7650`, LoadState `004f8510` (+11) |
+| src/game/car.h | 17: StartMission `004d16a0`, Tick `004d2790`, ReadMessages `004d2ec0`, UpdateDetail `004d3970`, CarOnVehicleImpact `004d4740`, CarOnPartOff `004d4ca0`, CarOnWheelOff `004d4eb0`, SetSeatOccupant `004d9430`, ExitSeat `004d9be0`, Hit `004dba10`, Wreck `004dbf00`, RestartMission `004dd0d0` (+5) |
+| src/game/human.h | 16: RestartSinglePlayer `0059c4d0`, RestartCoop `0059ca00`, RestartMultiplayer `0059cec0`, RestartMission `0059d100`, CreateEquipment `0059eb60`, StartMission `0059f2c0`, UpdateBleeding `005a0480`, ApplyRemoteHit `005a15d0`, Hit `005a1c90`, FadeOut `005a86f0`, FadeIn `005a8740`, DropCarried `005a97c0` (+4) |
 | src/game/game.h | 16: AnnounceRoundEnd `00699630`, OnWarmupStarted `00699ae0`, OnWarmupFinished `00699bd0`, SetCameraMode `0069ad20`, UpdateSpectatorCamera `0069ad80`, Tick `0069b1e0`, Update `0069b500`, ApplyObjectiveStatus `0069bf10`, FailMission `0069c1a0`, RestartMission `0069c660`, SaveGame `0069cbb0`, LoadGame `0069d290` (+4) |
-| src/game/car.h | 15: StartMission `004d16a0`, Tick `004d2790`, ReadMessages `004d2ec0`, UpdateDetail `004d3970`, CarOnPartOff `004d4ca0`, CarOnWheelOff `004d4eb0`, SetSeatOccupant `004d9430`, ExitSeat `004d9be0`, Wreck `004dbf00`, RestartMission `004dd0d0`, PlaceCharge `004dead0`, Clear `004e0dc0` (+3) |
+| src/game/sound_module.h | 13: RegisterSoundFrame `00432710`, SetMusicVolume `00433510`, SetMasterVolume `00433550`, GetBackgroundMusicPosition `00433810`, StartMission `00433840`, RestartMission `00433910`, SaveGame `00433950`, Play `00433fa0`, PlayTableSound `00435240`, StopAll `004361f0`, PlayDubbing `00436470`, PlayDubbingWithNoise `00436520` (+1) |
+| src/game/human_controller.h | 13: OnKilled `0053be10`, OnHit `0053db90`, Update `00540090`, OnSoundHeard `005449b0`, OnCollisionEx `00544b40`, ApplyRecoil `005454d0`, CheckFireOrder `00575d50`, UseActor `00585d10`, ExecuteCommand `00586200`, Say `005882f0`, NotifyHud `0058c4d0`, Update `00592a60` (+1) |
 | src/game/geffects.cpp | 12: LoadGame `00486470`, GetTimeScale `004864a0`, GetGroundCover `004867e0`, SetModelTransparency `00486d30`, SetModelLightLevel `00486df0`, SetModelAlpha `00486e60`, ClearModelTransparency `00486e90`, GetShadow `00489470`, CreateShadow `004894e0`, GetShadowParams `00489be0`, SwitchFaceTexture `0048a5c0`, DressUniform `0048a780` |
 | src/game/vertex_anim.cpp | 11: S_VertexAnimPlayer::Reset `004737c0`, LoadPlayers `00474290`, Tick `00474740`, Update `004749a0`, Init `00474a00`, Done `00474a20`, LoadMissionData `00474aa0`, FreeMissionData `00474ac0`, StartMission `00474b40`, StopMission `00474c10`, RestartMission `00474c90` |
-| src/net/net_game.h | 11: Host `00722b60`, FUN_007244e0 `007244e0`, FUN_00724520 `00724520`, FUN_00724740 `00724740`, FUN_00726470 `00726470`, Process `0072c9a0`, C_NetGame::SendMessages `0072d240`, Command `0072d680`, Close `0072e8b0`, FUN_0072fc50 `0072fc50`, FUN_00732730 `00732730` |
-| src/game/sound_module.h | 10: SetMusicVolume `00433510`, SetMasterVolume `00433550`, GetBackgroundMusicPosition `00433810`, StartMission `00433840`, RestartMission `00433910`, SaveGame `00433950`, Play `00433fa0`, PlayTableSound `00435240`, StopAll `004361f0`, Stop `00437340` |
 | src/game/team.cpp | 10: UpdateOnServer `0045e380`, Add `0045e410`, Remove `0045e540`, AddMember `0045e5d0`, RemoveMember `0045e670`, OnMemberDied `0045e790`, CheckEnvironment `0045ef00`, Tick `00460ae0`, StopMission `00460b30`, RestartMission `00460c20` |
+| src/net/net_game.h | 9: Host `00722b60`, FUN_00724520 `00724520`, FUN_00724740 `00724740`, FUN_00726470 `00726470`, Process `0072c9a0`, C_NetGame::SendMessages `0072d240`, Close `0072e8b0`, FUN_0072fc50 `0072fc50`, FUN_00732730 `00732730` |
 | src/game/junkers88.cpp | 8: RestartMission `005edde0`, Junkers88Fighter_ShootDown `005f3510`, Junkers88Fighter_Update `005f3a70`, Junkers88_LoadSound `005f45e0`, Junkers88Fighter_LoadSounds `005f4740`, Junkers88Fighter_Dtor `005f5540`, EngineFire `005f6ca0`, Update `005f7710` |
 | src/game/screen.h | 8: C_Screen `00668420`, ~C_Screen `00668550`, Unknown20 `00668970`, C_MessageBox::Unknown20 `006694b0`, C_DescriptionScreen::Tick `00669aa0`, C_MedalDescriptionScreen::Tick `0066a100`, C_DescriptionScreen::~C_DescriptionScreen `00676040`, C_MedalDescriptionScreen::~C_MedalDescriptionScreen `00691920` |
+| src/game/game_menu.h | 8: OnStart `0067f650`, OnStop `0067f760`, OnMessage `0067f850`, OnUpdate `006808d0`, OnItemNotify08 `00682210`, OnRender `006824f0`, OnDrawScreens `00682770`, OnGameInfo `006861b0` |
 | src/game/game.cpp | 8: C_game `006987e0`, Start `00698c80`, Stop `00699250`, FreeMission `0069a6a0`, IsBinocularsView `0069a7b0`, HandleInput `0069a830`, PrintMessage `0069c240`, RestoreMusic `0069ec40` |
-| src/game/human_controller.h | 7: OnKilled `0053be10`, Update `00540090`, OnSoundHeard `005449b0`, ApplyRecoil `005454d0`, CheckFireOrder `00575d50`, Update `00592a60`, OnMessage `00592fe0` |
-| src/game/air_attack.cpp | 7: Hit `005e3b80`, StartMission `005e4090`, StopMission `005e56d0`, Update `005e5960`, Tick `005e71e0`, AirAttackDust_Ctor `005e92b0`, AirAttackDust_Dtor `005e94d0` |
-| src/game/game_menu.h | 7: OnStart `0067f650`, OnStop `0067f760`, OnMessage `0067f850`, OnUpdate `006808d0`, OnItemNotify08 `00682210`, OnRender `006824f0`, OnDrawScreens `00682770` |
+| src/game/first_person_view.h | 7: SetWeaponView `00491130`, Show `00491fd0`, SetAimView `00492130`, ShowBinoculars `004921f0`, Refresh `004922a0`, GetAimOrigin `00492790`, OnInventoryEvent `00492930` |
+| src/game/items_module.h | 7: MoveItem `007d8fa0`, TransferItem `007da240`, RemoveFromContainer `007dc700`, Done `007dd260`, Update `007dd810`, SaveGame `007ddef0`, LoadGame `007de110` |
 | src/game/heavy_fire_support.cpp | 6: C_AirStrike `00470530`, TickServer `00471150`, Update `00471170`, C_ArtilleryStrike `004719f0`, TickServer `00471b30`, Update `00471b50` |
+| src/game/air_attack.cpp | 6: Hit `005e3b80`, StartMission `005e4090`, StopMission `005e56d0`, Update `005e5960`, AirAttackDust_Ctor `005e92b0`, AirAttackDust_Dtor `005e94d0` |
 | src/game/barrel.cpp | 6: Animate `00606da0`, Tick `006071c0`, Destroy `00607930`, AddHole `00608150`, Hit `00608e40`, OnCollisionEx `00609510` |
 | src/game/menu_state.h | 6: Start `0066b010`, Stop `0066b440`, HandleInput `0066b6e0`, PickFrame `0066bb80`, CursorInput `0066bc90`, HandleMessage `0066cc50` |
 | src/game/items.h | 6: Reload `007d4cb0`, SetRounds `007d51d0`, PlayEmptySound `007d52f0`, Fire `007d5430`, PlayShotSound `007d5ee0`, PlayActionSounds `007d6790` |
-| src/game/items_module.h | 6: RemoveFromContainer `007dc700`, CloneFrameTree `007dc800`, Done `007dd260`, Update `007dd810`, SaveGame `007ddef0`, LoadGame `007de110` |
 | src/game/actors_module.h | 5: Tick `00476080`, TickRemovals `00476860`, CreateActor `004770b0`, DestroyActor `00477190`, RestartMission `00477b00` |
 | src/game/seat_weapon.cpp | 5: PlayShot `004c4010`, Fire `004c4780`, Tick `004c55e0`, ShowReload `004c62e0`, StartReload `004c6400` |
 | src/game/animation_actor.cpp | 5: RestartMission `005b31c0`, StartMission `005b3be0`, StopMission `005b5000`, Tick `005b54a0`, Stop `005b55e0` |
@@ -58,38 +60,40 @@ Limits: a server address Ghidra has no function at is sized by the client's inst
 | src/game/mp_zone.cpp | 4: ApplyTeam `005ec8b0`, CountPresence `005ecbe0`, StartMission `005ed110`, StopMission `005ed260` |
 | src/game/mine.cpp | 4: Tick `005fee70`, Update `005fee90`, Defuse `005feee0`, OnSteppedOn `005fefb0` |
 | src/game/ts_explosion.cpp | 4: StartMission `0060eef0`, StopMission `0060ef60`, ReadState `0060f9c0`, ClientStep `0060fb60` |
+| src/game/main_menu.h | 4: FUN_00614140 `00614140`, FUN_0062e9f0 `0062e9f0`, FUN_0062eb60 `0062eb60`, FUN_0063b310 `0063b310` |
 | src/game/font.h | 4: C_FontManager::AddGdiFont `0063ee20`, C_FontManager::AddMapFont `0063f400`, C_FontManager::AddTextureFont `0063f590`, FUN_0063f870 `0063f870` |
+| src/game/squad_menu.h | 4: C_SquadMenu::OnDragStart `00693ae0`, C_SquadMenu::OnDragMove `00693e50`, C_SquadMenu::OnDrop `00693f00`, C_SquadMenu::OnSoldierNotify13 `006945c0` |
 | src/game/key_bindings.cpp | 4: ApplyChanged `006a8970`, SetDefaultsArrows `006a8eb0`, SetDefaultsWasd `006aa340`, GetBindingName `006ab840` |
 | src/game/human_body.h | 4: SetUnknown5C `0077f830`, SetViewDir `0077faf0`, ApplyHit `0077fc10`, SetPose `00780090` |
 | src/game/human_equipment.h | 4: AttachModel `0078e3c0`, DetachModel `00790980`, PutAwayHandsItem `007920c0`, DropItem `007dc1e0` |
 | src/game/physics.h | 3: Tick `00410100`, Update `004101a0`, RestartMission `00410a90` |
 | src/game/particles.h | 3: Finish `004458d0`, SaveGame `004478f0`, LoadGame `00447c20` |
+| src/game/camera_module.h | 3: C_CameraHumanEffects::UpdateTactical `00463ba0`, RestartMission `00464e10`, SetBlendTime `00465ad0` |
 | src/game/decorators.cpp | 3: C_Decorators::Update `0047bcc0`, C_GEffectsModule `004860b0`, ~C_GEffectsModule `00486f00` |
 | src/game/volumetrics.cpp | 3: S_Volumetric::Refresh `00480fa0`, FreeClouds `00483de0`, LoadClouds `00483e50` |
 | src/game/squad_order.cpp | 3: Init `0058c5a0`, RemoveMarker `0058d6c0`, CopyFrom `0058d720` |
-| src/game/human.h | 3: Update `005abc20`, Tick `005abc70`, Interact `005abcc0` |
+| src/game/spawn_point.cpp | 3: Spawn `00611c90`, OnMessage `006125a0`, CreateSoldier `00612a60` |
+| src/game/pending.h | 3: FUN_006ad600 `006ad600`, GameRenderCallback `006c95b0`, Execute `00742850` |
 | src/game/player_profile.cpp | 3: LoadOptions `006b3060`, ApplyGamma `006b3530`, ApplyMouse `006b3610` |
 | src/game/mission_loader.h | 3: C_MissionLoader::LoadObjects `006ccab0`, C_MissionLoader::LoadObject `006cdc90`, C_MissionLoader::Begin `006d4270` |
 | src/game/world.h | 3: ResetSpeechSlots `0071e680`, StopFrameSpeech `0071e830`, IsHumanSpeaking `0071f090` |
+| src/game/human_movement.cpp | 3: Unknown7865c0 `007865c0`, OnModelChanged `00787080`, Ragdoll `007872b0` |
 | src/script/script_module.cpp | 2: RunCutscene `00423c70`, EndCutscene `00423eb0` |
 | src/script/script_module.h | 2: RestartMission `00424900`, ReceiveState `0042b330` |
+| src/game/camera_module.cpp | 2: Update `00469300`, SelectView `0046c370` |
+| src/game/human.cpp | 2: Respawn `0059f050`, Tick `0059ffd0` |
 | src/game/item_actor.cpp | 2: Tick `005b7320`, OnContact `005b7630` |
 | src/game/submarine.cpp | 2: C_Submarine::RestartMission `005de7c0`, C_Submarine::Tick `005e0e00` |
-| src/game/supply_box.cpp | 2: Tick `005fbd20`, SetState `005fcd80` |
 | src/game/door.cpp | 2: Tick `00600920`, StartMission `00600cc0` |
 | src/game/static_weapon.cpp | 2: Tick `00603070`, ReadMessages `00603290` |
-| src/game/spawn_point.cpp | 2: Spawn `00611c90`, OnMessage `006125a0` |
 | src/game/equipment_screen.h | 2: OnItemNotify08 `006735f0`, DropItem `006771e0` |
 | src/game/profile_roster.cpp | 2: ~S_SoldierProfile `0069fd30`, LoadFaceImage `006a1170` |
-| src/game/pending.h | 2: FUN_006ad600 `006ad600`, Execute `00742850` |
 | src/game/loader_screen.h | 2: Close `006ca620`, Draw `006ca7c0` |
-| src/game/human_movement.cpp | 2: Unknown7865c0 `007865c0`, OnModelChanged `00787080` |
-| src/game/surface_marks.h | 2: SurfaceMarks_Clear `0078ac30`, SurfaceMarks_SetHumanVisible `0078b5e0` |
+| src/game/menu_soldier.h | 2: C_MenuSoldier::SetModel `007d1bf0`, C_MenuSoldier::Tick `007d3510` |
 | src/game/item_defs.h | 2: ~C_ItemDef `007df890`, GetImage `007dfab0` |
 | src/script/script.h | 1: ExecuteCommand `00416e10` |
 | src/game/versions.cpp | 1: OnMessage `0043f1e0` |
-| src/game/actors_module.cpp | 1: LoadGame `00477f50` |
-| src/game/birds.cpp | 1: C_Bird::Fly `00479c70` |
+| src/game/item_instances.cpp | 1: FireBullet `00451100` |
 | src/game/rigid_body.h | 1: StepBox `004cb2b0` |
 | src/game/vehicle.cpp | 1: ApplyParams `004ed270` |
 | src/game/pike.cpp | 1: Tick `005b9340` |
@@ -97,9 +101,10 @@ Limits: a server address Ghidra has no function at is sized by the client's inst
 | src/game/train.cpp | 1: SetSounds `005bca90` |
 | src/game/melee_tracker_movement.h | 1: UpdateAnimation `005c18c0` |
 | src/game/melee_tracker_ai.cpp | 1: Tick `005cf570` |
+| src/game/supply_box.cpp | 1: Tick `005fbd20` |
 | src/game/explosive_place.cpp | 1: RestartMission `0060cf20` |
 | src/game/document_place.cpp | 1: RestartMission `0060e560` |
-| src/game/main_menu.h | 1: FUN_00614140 `00614140` |
+| src/game/actor.h | 1: Reactivate `00610710` |
 | src/game/options_handler.h | 1: C_OptionsHandler::~C_OptionsHandler `0061cfa0` |
 | src/game/text_box.h | 1: Render `00648200` |
 | src/game/paged_text_box.h | 1: RenderPage `0064af10` |
@@ -113,137 +118,100 @@ Limits: a server address Ghidra has no function at is sized by the client's inst
 | src/game/crash_report.cpp | 1: FUN_006e3400 `006e3400` |
 | src/game/globals.cpp | 1: ShowMessage `006ed2a0` |
 | src/game/game_app.h | 1: FUN_00727bd0 `00727bd0` |
+| src/game/human_anim_tables.cpp | 1: SaveGame `00784430` |
 
 ## Group C by file
 
 | File | Functions |
 |---|---|
-| src/game/human_controller.h | 31: PickMember `0045bd10`, HandleEvent `00528580`, FindAirTarget `0052cea0`, ChooseWeapon `00530a40`, UpdateWeaponChoice `00530d40`, MoveTo `00537a40`, HoldBreath `0053cd90`, OnHit `0053db90`, UpdateRemote `0053f520`, HandleMessage2 `00541cb0`, SayNear `00542060`, WeaponControls `005433b0` (+19) |
-| src/game/human_movement.h | 21: Footstep `0075d670`, OnPickUpBody `0075e3d0`, OnDropBody `0075e6f0`, SetPosition `0075e9c0`, PlaySound `0075ebd0`, UpdateSounds `0075ef00`, UpdateBreath `0075f040`, RestartBase `00763650`, SweepBody `007664b0`, ChangeStance `0076b3d0`, QueueCarry `007748d0`, HasTrackPlayed `00775670` (+9) |
-| src/game/human.h | 17: Init `005750f0`, RestartSinglePlayer `0059c4d0`, RestartCoop `0059ca00`, RestartMultiplayer `0059cec0`, RestartMission `0059d100`, CreateEquipment `0059eb60`, StartMission `0059f2c0`, UpdateBleeding `005a0480`, ApplyRemoteHit `005a15d0`, Hit `005a1c90`, FadeOut `005a86f0`, FadeIn `005a8740` (+5) |
-| src/game/vehicle.h | 11: C_Vehicle `004e2900`, ~C_Vehicle `004e7f10`, Stop `004ec5c0`, GetEngineRpm `004f4c50`, GetSize `004f4c80`, AddLightsToSectors `004f6080`, PlaceBodyCollision `004fa2e0`, LaySkidMark `004fcbd0`, Deform `004ff8b0`, UpdateWheelContacts `00512390`, CollideBody `00514d70` |
-| src/game/controls.h | 10: OnInput02 `0064edb0`, FUN_0064fc20 `0064fc20`, Select `00655e10`, PickItem `006569f0`, C_PoolList::~C_PoolList `0065ee20`, ~C_ServerList `00661230`, Create `00661e50`, Create `00662160`, C_ScrollBar::SendPosition `006656c0`, CloseStream `006683c0` |
-| src/game/first_person_view.h | 9: Init `004909d0`, SetWeaponView `00491130`, Show `00491fd0`, SetAimView `00492130`, ShowBinoculars `004921f0`, Refresh `004922a0`, GetAimOrigin `00492790`, OnInventoryEvent `00492930`, LoadGame `004933a0` |
-| src/game/options_handler.h | 9: C_OptionsHandler::BuildScreen `0061cfc0`, C_OptionsHandler::BuildVideoPage `0061dc20`, C_OptionsHandler::BuildSoundPage `0061e1a0`, C_OptionsHandler::BuildControlsPage `0061e3f0`, C_OptionsHandler::BuildGamePage `0061f230`, C_OptionsHandler::BuildMultiplayerPage `0061f3b0`, C_OptionsHandler::OnSlider `00620300`, C_OptionsHandler::OnCheck `006204a0`, C_OptionsHandler::OnVoiceChat `00620780` |
-| src/game/main_menu.h | 8: FUN_00626ca0 `00626ca0`, FUN_006276a0 `006276a0`, FUN_0062c2a0 `0062c2a0`, FUN_0062d950 `0062d950`, FUN_0062e9f0 `0062e9f0`, FUN_0062eb60 `0062eb60`, FUN_0062f4b0 `0062f4b0`, FUN_0063b310 `0063b310` |
-| src/game/shots.h | 7: Init `00448ce0`, Init `0044b030`, OnContact `0044d570`, FireBulletFrom `00450d30`, MeleeAttack `00451230`, PlayHitSound `00451b00`, OnBulletHit `00451bc0` |
 | src/game/game.h | 7: FUN_0048efc0 `0048efc0`, OnRoundOver `00699860`, OnRespawnScreen `006998f0`, OnSessionClosing `00699cf0`, SetObjectiveStatus `0069bd30`, RespawnPlayer `0069da50`, OnPlayerJoined `0069e610` |
+| src/game/vehicle.h | 7: C_Vehicle `004e2900`, ~C_Vehicle `004e7f10`, Stop `004ec5c0`, AddLightsToSectors `004f6080`, AddLightSector `004f6350`, AddSoundSector `004f65b0`, CollideBody `00514d70` |
 | src/common/object_pool.h | 6: ScalarDeletingDestructor `00453020`, FUN_0058a2d0 `0058a2d0`, FUN_005ce2f0 `005ce2f0`, FUN_005ce400 `005ce400`, FUN_005cee20 `005cee20`, FUN_005cee90 `005cee90` |
-| src/game/items_module.h | 6: MoveItem `007d8fa0`, TransferItem `007da240`, ReleaseFrameTree `007dc8c0`, UpdateRealTime `007dd7f0`, SaveItem `007de840`, LoadItem `007deb60` |
-| src/game/squad_menu.h | 5: C_SquadMenu::OnStop `00693a50`, C_SquadMenu::OnDragStart `00693ae0`, C_SquadMenu::OnDragMove `00693e50`, C_SquadMenu::OnDrop `00693f00`, C_SquadMenu::OnSoldierNotify13 `006945c0` |
+| src/game/human_controller.h | 5: HandleEvent `00528580`, WeaponControls `005433b0`, ApplySpread `00545140`, SetViewMode `005469e0`, UseMedkit `00546dc0` |
+| src/game/main_menu.h | 5: FUN_00626ca0 `00626ca0`, FUN_006276a0 `006276a0`, FUN_0062c2a0 `0062c2a0`, FUN_0062d950 `0062d950`, FUN_0062f4b0 `0062f4b0` |
+| src/game/controls.h | 5: OnInput02 `0064edb0`, Select `00655e10`, C_PoolList::~C_PoolList `0065ee20`, ~C_ServerList `00661230`, CloseStream `006683c0` |
 | src/game/human_pose_weapon.cpp | 5: RaiseWeapon `007b9160`, LowerWeapon `007b91c0`, SetModel `007b9510`, SetMode `007b96c0`, SetSupportHand `007b9b20` |
-| src/script/script_expression.h | 4: C_ScriptExpression::Evaluate `00411650`, C_ScriptExpression::ToString `00411860`, C_ScriptExpression::Clear `00411c30`, C_ScriptExpression::Build `00412760` |
-| src/game/sound_module.h | 4: Sound_CountSectorHops `004312b0`, C_SoundModule `004336d0`, PlayDubbing `00436470`, PlayDubbingWithNoise `00436520` |
-| src/game/car.h | 4: Update `004d3110`, OnCollision `004d3ef0`, CarOnVehicleImpact `004d4740`, OnMessage `004db360` |
+| src/game/car.h | 4: Update `004d3110`, OnCollision `004d3ef0`, OnMessage `004db360`, Unknown20 `004db760` |
 | src/game/video_state.h | 4: C_MovieState::Play `0066ede0`, Update `0066f080`, C_MovieState::~C_MovieState `006c1100`, ~C_VideoState `006c11a0` |
-| src/game/collision.h | 4: ConstructCollisionWorld `006ee010`, TestPrimitiveOverlap `006f0690`, RayTestVolumesBox `006f3620`, MoveSpheres `0071ba20` |
-| src/game/particles.h | 3: CreateAt `00445150`, Create `004451b0`, Destroy `00445800` |
-| src/game/camera_module.h | 3: C_CameraHumanEffects::SetTactical `00462ae0`, RestartMission `00464e10`, SetBlendTime `00465ad0` |
-| src/game/camera_module.cpp | 3: Update `00469300`, SelectView `0046c370`, SetSpecialMode `0046cb20` |
-| src/game/junkers88.cpp | 3: InitSeats `005f2cc0`, Junkers88Part_Advance `005f6b40`, UpdateDamage `005f71e0` |
-| src/game/explosive_place.cpp | 3: OnMessage `0060cda0`, Place `0060d6f0`, Explode `0060d870` |
+| src/game/camera_module.cpp | 3: CameraModule_Construct0 `00464dd0`, CameraModule_RegisterAtExit `00464df0`, SetSpecialMode `0046cb20` |
 | src/game/equipment_screen.h | 3: OnStart `006739d0`, OnStop `00673b80`, OnMessage `006740d0` |
-| src/game/game_menu.h | 3: BuildMainScreen `00680980`, BuildSoldiersPanel `006838e0`, OnGameInfo `006861b0` |
 | src/game/debriefing.h | 3: C_DebriefingMenu::ApplyResults `0068ce60`, C_DebriefingMenu::OnStart `0068cfe0`, C_DebriefingMenu::ShowSoldier `0068f9f0` |
-| src/game/game.cpp | 3: ~C_game `00698b00`, SwitchStaticLights `0069c2c0`, OpenGameMenu `0069e8f0` |
 | src/game/app.cpp | 3: SetWindowTitle `006db650`, ApplyRenderSettings `006db830`, RegisterDataDirectories `006dc230` |
-| src/game/menu_soldier.h | 3: C_MenuSoldier::SetModel `007d1bf0`, C_MenuSoldier::ResetItems `007d3220`, C_MenuSoldier::Tick `007d3510` |
 | src/game/resource_cache.cpp | 2: SoundCacheBase_OpenInto `0044a1c0`, AddDirectoryEntry `006ed940` |
-| src/game/actors_module.h | 2: StartMission `00477660`, CreateBreakablesOnClient `00479530` |
-| src/game/human.cpp | 2: Respawn `0059f050`, Tick `0059ffd0` |
-| src/game/melee_tracker_movement.cpp | 2: Move `005c3420`, CheckAttackSequence `005c5a90` |
-| src/game/melee_tracker_ai.h | 2: PrepareSave `005d2d90`, Reset `005d5aa0` |
-| src/game/melee_tracker.cpp | 2: HitDamage `005d73b0`, UpdateLookBehaviour `005d82b0` |
+| src/game/volumetrics.cpp | 2: S_VolumetricCone::~S_VolumetricCone `00480d00`, S_VolumetricCone::S_VolumetricCone `00481080` |
+| src/game/car.cpp | 2: C_Car `004d0b60`, ~C_Car `004d0f20` |
 | src/game/air_attack.cpp | 2: PlayImpactSound `005e75f0`, Fire `005e81c0` |
-| src/game/door.cpp | 2: SetState `005ff4b0`, Door_FindHandle `00600950` |
-| src/game/text_box.h | 2: DecodeUtf8 `0064d830`, EncodeUtf8 `0064d910` |
+| src/game/junkers88.cpp | 2: InitSeats `005f2cc0`, UpdateDamage `005f71e0` |
 | src/game/screen.h | 2: C_MedalDescriptionScreen::Build `00669c00`, C_MessageBox::~C_MessageBox `0066c6d0` |
 | src/game/store_list.cpp | 2: C_StoreList::BuildPage `0067b070`, FUN_0067cb60 `0067cb60` |
-| src/game/campaign.cpp | 2: Save `006bd620`, SaveGame `006c02f0` |
-| src/game/explosion_wave.cpp | 2: FUN_006de330 `006de330`, FUN_006df510 `006df510` |
-| src/game/explosion_wave.h | 2: FUN_006de930 `006de930`, FUN_006deb50 `006deb50` |
-| src/game/xml_node.h | 2: C_XmlNode::~C_XmlNode `006e5e50`, C_XmlNode::Next `006e6800` |
-| src/game/collision_ray.cpp | 2: RayTestBoundingSphere `006f9520`, CollectSegmentCell `00700f90` |
+| src/game/game_menu.h | 2: BuildMainScreen `00680980`, BuildSoldiersPanel `006838e0` |
+| src/game/game.cpp | 2: ~C_game `00698b00`, OpenGameMenu `0069e8f0` |
 | src/game/world.h | 2: ReleaseHumanSpeech `0071ea20`, PauseSpeechSlots `0071fa10` |
-| src/net/gamespy_util.cpp | 2: FUN_00733700 `00733700`, FUN_00733710 `00733710` |
 | src/net/net_object.h | 2: FUN_00741510 `00741510`, FUN_00741550 `00741550` |
-| src/game/track.h | 1: SubdivideBezier `00403bc0` |
+| src/game/human_movement.h | 2: ChangeStance `0076b3d0`, QueueCarry `007748d0` |
 | src/script/script.h | 1: CallFunction `0041e3f0` |
 | src/game/animation_actor.h | 1: HandleClientMessage `0042b650` |
-| src/game/shots.cpp | 1: InsertionSortCollisionHits `0044ae00` |
-| src/game/item_instances.cpp | 1: FireBullet `00451100` |
-| src/game/team.cpp | 1: SetWatchedHuman `0045e8f0` |
+| src/game/sound_module.h | 1: C_SoundModule `004336d0` |
+| src/game/particles.h | 1: Create `004451b0` |
+| src/game/shots.cpp | 1: C_Shell `0044db10` |
+| src/game/shots.h | 1: SprayBlood `0044f4d0` |
+| src/game/sight.cpp | 1: C_SightModule `0046ee90` |
 | src/game/decorators.cpp | 1: C_Decorators::LoadLightMap `0047c930` |
-| src/game/volumetrics.cpp | 1: S_VolumetricCone::~S_VolumetricCone `00480d00` |
 | src/game/quick_messages.cpp | 1: FUN_0048f420 `0048f420` |
 | src/game/seat_weapon.cpp | 1: FireShot `004c3dc0` |
-| src/game/car.cpp | 1: ~C_Car `004d0f20` |
-| src/game/vehicle_setup.cpp | 1: FreeBodyCollision `004e8770` |
-| src/game/vehicle.cpp | 1: GetParams `004f2000` |
-| src/game/checkpoint_search.cpp | 1: CollectDepthFirst `0051fcb0` |
-| src/game/enemy_tasks.cpp | 1: StartGuard `00548890` |
-| src/game/human_crowd.h | 1: FUN_0056a6d0 `0056a6d0` |
-| src/game/human_crowd.cpp | 1: FUN_0056a8e0 `0056a8e0` |
-| src/game/team.h | 1: FUN_005957d0 `005957d0` |
-| src/game/animation_actor.cpp | 1: Hit `005b5eb0` |
 | src/game/pike.h | 1: C_PikeCreator::GetName `005b8950` |
 | src/game/melee_tracker_movement.h | 1: Bite `005c49a0` |
 | src/game/melee_tracker_ai.cpp | 1: MouseLook `005cf1b0` |
-| src/game/melee_tracker_anim_mixer.cpp | 1: Reset `005d0950` |
+| src/game/melee_tracker.cpp | 1: HitDamage `005d73b0` |
 | src/game/door.h | 1: C_DoorCreator::GetName `005ff1e0` |
-| src/game/static_weapon.cpp | 1: Update `006034d0` |
-| src/game/actor.h | 1: Reactivate `00610710` |
-| src/game/spawn_point.cpp | 1: CreateSoldier `00612a60` |
-| src/game/options_handler.cpp | 1: C_OptionsHandler::HandleMessage `0061bf00` |
+| src/game/door.cpp | 1: SetState `005ff4b0` |
+| src/game/explosive_place.cpp | 1: Explode `0060d870` |
 | src/game/main_menu.cpp | 1: FUN_006264c0 `006264c0` |
 | src/game/mp_game_setup.h | 1: C_MpMenuSettings::~C_MpMenuSettings `006269b0` |
-| src/common/msvc_sort.h | 1: msvc6::SortRuns `00667e20` |
 | src/game/menu_state.h | 1: PlayClick `0066b410` |
-| src/game/session_menu.h | 1: C_SessionMenu::OnPasswordNotify `0068bce0` |
+| src/game/squad_menu.h | 1: C_SquadMenu::OnStop `00693a50` |
 | src/game/hero_stats_menu.h | 1: FUN_00698230 `00698230` |
-| src/game/campaign.h | 1: SetStatus `0069c180` |
-| src/game/player_profile.cpp | 1: ApplyMusicVolume `006b35f0` |
-| src/game/profile.cpp | 1: ResetSession `006b7310` |
 | src/game/game_app.cpp | 1: LoadFromMenu `006c43a0` |
 | src/game/app.h | 1: WinMain `006dd920` |
+| src/game/explosion_wave.h | 1: FUN_006de930 `006de930` |
 | src/game/resource_cache.h | 1: AddDataDirectory `006edb30` |
-| src/game/collision_sweep.cpp | 1: SweepSpherePrimitive `00710580` |
-| src/net/net_game.h | 1: FUN_00724c20 `00724c20` |
+| src/game/collision.h | 1: ConstructCollisionWorld `006ee010` |
 | src/game/game_app.h | 1: FUN_00728820 `00728820` |
 | src/net/gamespy.h | 1: FUN_007385d0 `007385d0` |
-| src/net/gamespy_qr2.cpp | 1: FUN_00738be0 `00738be0` |
-| src/game/human_anim_tables.cpp | 1: SaveGame `00784430` |
-| src/game/human_movement.cpp | 1: Ragdoll `007872b0` |
-| src/game/human_equipment.h | 1: OnAnimationEvent `00791830` |
+| src/net/net_channel.h | 1: FUN_007478e0 `007478e0` |
 | src/game/path_points.cpp | 1: BuildPathPoints `007ce930` |
+| src/game/items_module.h | 1: UpdateRealTime `007dd7f0` |
 
 ## Group C2 by file
 
 | File | Functions |
 |---|---|
-| src/game/shots.h | 9: CheckNearMiss `004486b0`, TickClient `0044ccb0`, ~C_Shot `0044dba0`, ScalarDeletingDestructor `0044dbd0`, ScalarDeletingDestructor `0044dc10`, DestroyBase_450540 `00450540`, ScalarDeletingDestructor `00451880`, ~C_ProjectileShot `004518a0`, OnMessage `00452bd0` |
+| src/game/human_movement.h | 8: DoneBase `0075bb20`, UpdateHitSpheres `0075bcd0`, SnapToGround `0075c950`, GetMovementSounds `0075ee90`, StartUseSound `0075f240`, Update `00781b10`, C_MovementSounds `00784fd0`, Play `007856f0` |
 | src/game/controls.h | 7: ScalarDeletingDestructor `0064f710`, ScalarDeletingDestructor `006581c0`, FUN_0065e600 `0065e600`, ScalarDeletingDestructor `0065ea40`, ScalarDeletingDestructor `0065eb40`, ScalarDeletingDestructor `0065f8d0`, FUN_00664860 `00664860` |
+| src/game/shots.h | 6: CheckNearMiss `004486b0`, TickClient `0044ccb0`, ScalarDeletingDestructor `0044dc10`, ScalarDeletingDestructor `00451880`, ~C_ProjectileShot `004518a0`, OnMessage `00452bd0` |
+| src/game/human_controller.h | 4: SaveGame `005461f0`, ReleaseHumanOrder `00583980`, ApplyWeaponControls `0058baf0`, RequestThrowItem `005926e0` |
 | src/game/junkers88.cpp | 4: LoadGame `005ee830`, ThrowDebris `005f0580`, Junkers88Fighter_Fire `005f36e0`, Fire `005f85a0` |
 | src/game/key_bindings.cpp | 4: IsReservedKey `006a84e0`, Bind `006a8670`, Load `006a8bb0`, SetDefaults `006a8e90` |
 | src/game/loader_screen.h | 4: ~C_LoaderScreen `006c9840`, FinishLoading `006c9900`, Finish `006c9910`, SetProgress `006c9920` |
-| src/game/human_movement.h | 4: GetMovementSounds `0075ee90`, Update `00781b10`, C_MovementSounds `00784fd0`, Play `007856f0` |
 | src/game/camera_module.cpp | 3: C_CameraModuleBase::C_CameraModuleBase `00464ea0`, C_CameraModuleBase::ScalarDeletingDestructor `00464ec0`, C_CameraModuleBase::~C_CameraModuleBase `00464ee0` |
-| src/game/human_controller.h | 3: SaveGame `005461f0`, ReleaseHumanOrder `00583980`, RequestThrowItem `005926e0` |
+| src/game/actors_module.cpp | 3: LoadGame `00477f50`, CreateTempItemActor `004793f0`, DestroyMinesOf `00479700` |
+| src/game/human.h | 3: Update `0059fe30`, SayQuickMessage `005a46a0`, Execute `005abd90` |
 | src/game/screen.h | 3: ScalarDeletingDestructor `00668530`, C_DescriptionScreen::ScalarDeletingDestructor `00676020`, C_MedalDescriptionScreen::ScalarDeletingDestructor `00691900` |
 | src/game/versions.h | 2: SetVersion `0043c040`, DamageAll `0043c6a0` |
 | src/game/team.cpp | 2: Tick `0045dd90`, Tick `0045fd50` |
+| src/game/heavy_fire_support.h | 2: Update_thunk `00471140`, Update_thunk `00471b20` |
 | src/game/heavy_fire_support.cpp | 2: Tick `00472c60`, RequestArtillery `00472ce0` |
-| src/game/actors_module.cpp | 2: CreateTempItemActor `004793f0`, DestroyMinesOf `00479700` |
 | src/game/birds.cpp | 2: UpdateBirds `0047a700`, FreeBirds `0047aa10` |
 | src/game/volumetrics.cpp | 2: C_Volumetrics::Prune `00482980`, C_Volumetrics::Free `00482d70` |
 | src/game/animation_actor.cpp | 2: NoteProc `005b4610`, AnimationCollision_Construct `005b4850` |
 | src/game/fowl_generator.h | 2: SetFrame `005ba4b0`, OnMessage `005bb280` |
 | src/game/font.h | 2: C_FontManager::Load `0063e000`, C_FontManager::LoadConfig `0063eae0` |
 | src/script/script_module.h | 1: ReceiveNetMessage `00424590` |
+| src/game/camera_module.h | 1: C_CameraModule `00464ef0` |
 | src/game/actors_module.h | 1: CreateBreakables `004794d0` |
+| src/game/first_person_view.h | 1: LoadGame `004933a0` |
 | src/game/seat_weapon.cpp | 1: Update `004c56a0` |
 | src/game/checkpoint_network.cpp | 1: Load `0051de80` |
-| src/game/human.h | 1: Execute `005abd90` |
 | src/game/fowl_generator.cpp | 1: LoadGame `005ba300` |
 | src/game/submarine.cpp | 1: C_Submarine::ExitSeat `005e04f0` |
 | src/game/air_attack.cpp | 1: AddDust `005e7340` |
@@ -261,87 +229,68 @@ Limits: a server address Ghidra has no function at is sized by the client's inst
 | src/game/app.cpp | 1: InitModules `006dc380` |
 | src/game/explosion_wave.h | 1: FUN_006de370 `006de370` |
 | src/game/crash_report.cpp | 1: FUN_006e3700 `006e3700` |
+| src/net/net_game.h | 1: FUN_007244e0 `007244e0` |
 | src/game/item_defs.h | 1: ScalarDeletingDestructor `007df870` |
 
 ## Group E
 
-359 server functions, 65712 bytes, with no client pair below 0x7e0000 (all in `ds_inventory.json`). Those of 200 bytes or more, with the files of their paired neighbours:
+215 server functions, 48216 bytes, with no client pair below 0x7e0000 (all in `ds_inventory.json`). Those of 200 bytes or more, with the files of their paired neighbours:
 
 | Server | Bytes | Between |
 |---|---|---|
 | `007358d0` | 7949 | (not in src: 006eaf20 FUN_006eaf20), src/game/globals.cpp, src/game/pending.h |
 | `00483fd0` | 5792 | src/game/camera_module.h, src/game/camera_module.cpp |
-| `00480620` | 3695 | (not in src: 00463930 FadedHumans_Insert), (not in src: 00464a40 S_quat_FromAxisAngle) |
 | `00708230` | 2853 | src/game/hero_stats_menu.h, src/game/session_menu.h |
 | `00776940` | 1430 | (not in src: 00720430 FUN_00720430), src/net/net_console_vars.cpp |
-| `0071dc50` | 1410 | src/game/resource_cache.h |
 | `00725c80` | 1311 | src/game/cursor.h, src/game/app.h |
-| `004c9b40` | 1207 | src/game/car.h, src/game/car_net.cpp, src/game/car_hits.cpp |
 | `004a01d0` | 1117 | src/game/volumetrics.cpp, src/game/volumetrics.h, src/game/barrel.cpp |
 | `00706bd0` | 1108 | src/game/game_app.cpp, src/game/game_app.h, src/game/equipment_menu.h |
 | `0049fd00` | 798 | src/game/volumetrics.cpp, src/game/volumetrics.h, src/game/barrel.cpp |
-| `00747b30` | 792 | (not in src: 006f97a0 RayTestVolumeListInside), (not in src: 006f9e60 FUN_006f9e60) |
 | `007ab530` | 764 | src/game/human_movement.h, src/game/perf_timer.cpp, src/game/perf_timer.h, src/net/net_channel.h |
 | `0048f960` | 746 | src/game/vertex_anim.cpp, src/game/vertex_anim.h |
-| `006ec9c0` | 740 | src/game/key_bindings.cpp, src/game/key_bindings.h, (not in src: 006ac760 FUN_006ac760) |
-| `004bd540` | 703 | src/game/car.h, src/game/car_net.cpp, src/game/car.cpp |
-| `0045a530` | 698 | src/game/sound_module.h, src/game/sound_module.cpp |
+| `006ec9c0` | 740 | src/game/key_bindings.cpp, src/game/key_bindings.h, (not in src: 006ac4e0 vector_tidy_6ac4e0) |
 | `00661010` | 643 | src/game/main_menu.cpp, (not in src: 0062f9f0 FUN_0062f9f0) |
-| `004c97d0` | 629 | src/game/car.h, src/game/car_net.cpp, src/game/car_hits.cpp |
 | `00732b70` | 591 | (not in src: 006e7370 FUN_006e7370), src/common/config_file.cpp, src/common/config_file.h |
 | `0050bf80` | 584 | src/game/checkpoint_network.cpp, src/game/checkpoints.h, src/game/checkpoint_search.cpp |
 | `0067e000` | 584 | src/game/paged_text_box.h |
 | `0051cd10` | 520 | src/game/human_controller.h |
 | `0045bf50` | 517 | (not in src: 004380f0 FUN_004380f0), (not in src: 00438770 uninitialized_copy4_438770) |
-| `0046d9e0` | 517 | (not in src: 004536d0 FUN_004536d0), (not in src: 00453bb0 uninitialized_copy4_453bb0) |
 | `0049c300` | 517 | (not in src: 0047d980 FloatPtrVector_InsertN), (not in src: 0047dfb0 uninitialized_copy4_47dfb0) |
 | `0049c5a0` | 517 | (not in src: 0047d980 FloatPtrVector_InsertN), (not in src: 0047dfb0 uninitialized_copy4_47dfb0) |
 | `004a0a50` | 517 | src/game/volumetrics.cpp, src/game/volumetrics.h, src/game/barrel.cpp |
 | `004a1630` | 517 | src/game/volumetrics.cpp, src/game/volumetrics.h, src/game/decorators.cpp, src/game/geffects.cpp, src/game/geffects.h |
-| `004e7dc0` | 500 | src/game/vehicle.h, src/game/vehicle_sounds.cpp, src/game/vehicle_drivetrain.cpp |
-| `004e80c0` | 500 | src/game/vehicle.h, src/game/vehicle_sounds.cpp, src/game/vehicle_drivetrain.cpp |
 | `004a4cb0` | 497 | (not in src: 0048e7e0 empty_function_48e7e0), (not in src: 0048e9f0 TShiftEntryVector_Size) |
 | `006cf570` | 496 | src/game/debriefing.h, src/game/squad_menu.h |
-| `0047bbb0` | 494 | src/game/team.h, src/game/team.cpp |
-| `0047b950` | 473 | src/game/team.h, src/game/team.cpp |
+| `0047bbb0` | 494 | (not in src: 0045ff50 HasMedkitBesides), src/game/team.cpp, src/game/team.h |
+| `0047b950` | 473 | (not in src: 0045ff50 HasMedkitBesides), src/game/team.cpp, src/game/team.h |
 | `0072b7e0` | 470 | (not in src: 006e1a90 construct_copy4_6e1a90), (not in src: 006e1d80 FUN_006e1d80) |
 | `00706990` | 429 | src/game/game_app.cpp, src/game/game_app.h, src/game/equipment_menu.h |
 | `004a07f0` | 406 | src/game/volumetrics.cpp, src/game/volumetrics.h, src/game/barrel.cpp |
-| `007226c0` | 395 | src/game/resource_cache.h, (not in src: 006da560 ModelCacheBase_ScalarDtor) |
 | `00722e00` | 395 | (not in src: 006da810 FUN_006da810), (not in src: 006daed0 FUN_006daed0) |
 | `007231a0` | 395 | (not in src: 006da810 FUN_006da810), (not in src: 006daed0 FUN_006daed0) |
-| `0071c1d0` | 369 | src/game/resource_cache.h |
 | `0071c5f0` | 369 | src/game/resource_cache.h |
-| `0071ca30` | 369 | src/game/resource_cache.h, src/game/resource_cache.cpp |
-| `005e7dd0` | 366 | src/game/melee_tracker_ai.cpp, src/game/melee_tracker_ai.h |
 | `00680180` | 353 | src/game/text_box.h |
 | `00680440` | 348 | src/game/text_box.cpp, src/game/text_box.h |
-| `004580d0` | 333 | src/game/sound_module.h |
 | `0069ff50` | 321 | src/game/controls.h |
 | `00733350` | 304 | (not in src: 006e7370 FUN_006e7370), src/common/config_file.cpp, src/common/config_file.h |
+| `004e6c20` | 296 | src/game/vehicle.h, src/game/vehicle_drive.cpp, src/game/vehicle_lamps.cpp |
 | `007949e0` | 287 | (not in src: 00737f70 FUN_00737f70), src/net/gamespy_util.cpp |
 | `00680610` | 283 | src/game/text_box.cpp, src/game/text_box.h |
 | `005a6670` | 281 | src/game/team.h |
-| `00791390` | 271 | (not in src: 007355b0 FUN_007355b0), src/net/gamespy_util.cpp |
-| `0049f810` | 257 | src/game/volumetrics.cpp, src/game/volumetrics.h |
+| `00791390` | 271 | (not in src: 007355b0 FUN_007355b0), (not in src: 007357d0 FUN_007357d0) |
 | `00680790` | 256 | src/game/text_box.cpp, src/game/text_box.h |
 | `007381d0` | 255 | (not in src: 006eaf20 FUN_006eaf20), src/game/globals.cpp, src/game/pending.h |
 | `00790830` | 252 | src/net/gamespy_gcd.cpp |
 | `0078ed80` | 250 | src/net/gamespy_util.cpp |
-| `0071c3b0` | 246 | src/game/resource_cache.h |
 | `0071c7d0` | 246 | src/game/resource_cache.h |
-| `0071cc10` | 246 | src/game/resource_cache.h, src/game/resource_cache.cpp |
 | `006ef570` | 243 | (not in src: 006ae590 FUN_006ae590), src/game/player_profile.cpp, src/game/profile.h |
-| `007228c0` | 243 | src/game/resource_cache.h, (not in src: 006da560 ModelCacheBase_ScalarDtor) |
 | `00723000` | 243 | (not in src: 006da810 FUN_006da810), (not in src: 006daed0 FUN_006daed0) |
 | `007233a0` | 243 | (not in src: 006da810 FUN_006da810), (not in src: 006daed0 FUN_006daed0) |
 | `00776160` | 243 | src/game/car_effects.h, src/game/pending.h, src/game/shots.h, (not in src: 00720240 FUN_00720240) |
-| `0049fa40` | 234 | src/game/volumetrics.cpp, src/game/volumetrics.h |
 | `0077cad0` | 224 | src/game/controls.h |
 | `00734270` | 219 | src/common/config_file.cpp, src/common/config_file.h |
 | `0067ff70` | 218 | src/game/text_box.h |
 | `0063d8b7` | 212 | src/game/switch_actor.cpp, src/game/switch_actor.h |
-| `0070be40` | 209 | (not in src: 006c5640 FUN_006c5640), (not in src: 006c58b0 FUN_006c58b0) |
 | `007380c0` | 205 | (not in src: 006eaf20 FUN_006eaf20), src/game/globals.cpp, src/game/pending.h |
 | `0079ba10` | 205 | src/net/bitstream.h |
 
@@ -349,11 +298,7 @@ Limits: a server address Ghidra has no function at is sized by the client's inst
 
 | Client | Server | Name | Original verdict | File |
 |---|---|---|---|---|
-| `0049b960` | `006d9420` | RemoveFromMap | length | src/game/interface.h |
 | `0049dde0` | `0043e4b0` | SetTimer | length | src/game/interface.h |
-| `0049f100` | `006d9420` | ShowSquadMember | length | src/game/interface.h |
-| `0049f410` | `006d9420` | OpenCommandMap | length | src/game/interface.h |
-| `0049f600` | `008218fe` | SaveGame | length | src/game/interface.h |
 | `004d5a50` | `004c3530` | InitCarEffects | length | src/game/car_effects.cpp, src/game/car_effects.h |
 | `004d5b10` | `004c3550` | SetupCarEmitter | code | src/game/car_effects.cpp, src/game/car_effects.h |
 | `004d62c0` | `004c3570` | ReuseCarEmitter | code | src/game/car_effects.cpp, src/game/car_effects.h |
@@ -367,8 +312,5 @@ Limits: a server address Ghidra has no function at is sized by the client's inst
 | `005181c0` | `004e7da0` | RemoveSoundsFromSectors | length | src/game/vehicle.h, src/game/vehicle_sounds.cpp |
 | `0079bd70` | `00805cc0` | C_HumanWeaponPose | length | src/game/human_weapon_pose.cpp, src/game/human_weapon_pose.h |
 | `0079bf20` | `00805cf0` | ~C_HumanWeaponPose | length | src/game/human_weapon_pose.cpp, src/game/human_weapon_pose.h |
-| `0079c190` | `007e3750` | Attach | length | src/game/human_weapon_pose.cpp, src/game/human_weapon_pose.h |
 | `0079c780` | `007ea5e0` | BindSkeleton | length | src/game/human_weapon_pose.cpp, src/game/human_weapon_pose.h |
 | `0079d530` | `007f0d70` | Reset | length | src/game/human_weapon_pose.cpp, src/game/human_weapon_pose.h |
-| `007b9270` | `007c39b0` | PauseWeapon | length | src/game/human_pose_weapon.cpp, src/game/human_weapon_pose.h |
-| `007b92e0` | `007df8c0` | SetViewDir | length | src/game/human_pose_weapon.cpp, src/game/human_weapon_pose.h |

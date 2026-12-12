@@ -578,9 +578,9 @@ private:
     void ApplyRecoil(S_vector4 &view);                  // 0x005454d0 (DS 0x0053b4d0)
     // --- player_net.cpp ----------------------------------------------------------------------
     // The server's copy of a client's human: the replicated state replayed.
-    void UpdateRemote(int frameTime);                   // 0x0053f520
+    void UpdateRemote(int frameTime);                   // 0x0053f520 (DS 0x00534220)
     // The local human: the controls applied, the state replicated.
-    void TickLocal(int timeDelta);                      // 0x0053f9b0
+    void TickLocal(int timeDelta);                      // 0x0053f9b0 (DS 0x005347e0)
     // The net object's messages: the actions (the server carries them out and passes them
     // on), the dive, the binoculars.
     void ProcessNetMessages();                          // 0x005404f0

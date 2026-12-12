@@ -105,8 +105,32 @@ class Image:
                 return self.data[raw + o: raw + min(o + n, rsize)]
         return b""
 
+    def resync(self, start, size):
+        """objdump's sweep of the whole .text lost step at `start` (data between functions): the range again,
+        disassembled from `start` itself."""
+        out = subprocess.run([OBJDUMP, "-d", "-M", "intel", "--no-show-raw-insn", "-j", ".text",
+                              "--start-address=0x%x" % start, "--stop-address=0x%x" % (start + size), self.path],
+                             capture_output=True, text=True).stdout
+        line_re = re.compile(r"^\s+([0-9a-f]+):\t(\S+)\s*(.*)$")
+        new = {}
+        for line in out.splitlines():
+            m = line_re.match(line)
+            if m:
+                new[int(m.group(1), 16)] = (m.group(2), m.group(3).split("#")[0].strip())
+        if start not in new:
+            return
+        lo = bisect.bisect_left(self.addrs, start)
+        hi = bisect.bisect_left(self.addrs, start + size)
+        for a in self.addrs[lo:hi]:
+            del self.ins[a]
+        self.addrs[lo:hi] = sorted(new)
+        self.ins.update(new)
+
     def body(self, start, size):
         i = bisect.bisect_left(self.addrs, start)
+        if size and (i >= len(self.addrs) or self.addrs[i] != start) and self.section(start) == ".text":
+            self.resync(start, size)
+            i = bisect.bisect_left(self.addrs, start)
         out = []
         while i < len(self.addrs) and self.addrs[i] < start + size:
             out.append(self.addrs[i])
@@ -131,7 +155,8 @@ def normalize(img, start, size, thunks):
         def sub(m):
             v = int(m.group(0), 16)
             if BRANCH.match(mnem) and ops.startswith("0x"):
-                if start <= v < start + size and v in index:
+                # (A recursive call is a call on both sides: the server's goes through its thunk.)
+                if start <= v < start + size and v in index and not (mnem == "call" and v == start):
                     toks.append(("L", index[v]))
                     return "@"
                 v = thunks.get(v, v)
@@ -140,8 +165,23 @@ def normalize(img, start, size, thunks):
             if v in img.imports:
                 toks.append(("I", img.imports[v]))
                 return "@"
+            in_mem = ops[:m.start()].count("[") > ops[:m.start()].count("]")
+            if v >= 0x10000 and v & 0xFFF == 0 and not in_mem and v not in getattr(img, "starts", ()) and \
+                    img.section(v) not in (".rdata", ".data", ".tls", ".idata", ".bss"):
+                # A round immediate (or eax,0x604000: flags; push 0x820000): a constant, not an address
+                # (unless a function starts there: push 0x678000, a callback).
+                return m.group(0)
             sec = img.section(v)
             if sec == ".text":
+                if start <= v < start + size or (in_mem and start <= v < start + size + 0x400):
+                    # A jump table or index bytes in the function itself or right after it: where.
+                    toks.append(("T", v - start))
+                    return "@"
+                b = img.read(v, 6)
+                if len(b) == 6 and b[0] == 0xB8 and b[5] == 0xE9:
+                    # An exception handler's stub (mov eax,funcinfo; jmp __CxxFrameHandler).
+                    toks.append(("H", 0))
+                    return "@"
                 toks.append(("C", thunks.get(v, v)))
                 return "@"
             if sec in (".rdata", ".data", ".tls", ".idata", ".bss"):
@@ -268,6 +308,7 @@ def main():
                 sizes.update(part)
         json.dump(sizes, open(sl, "w"))
     dsizes = {int(k, 16): v for k, v in json.load(open(sl)).items()}
+    cl.starts, ds.starts = set(csize), set(dsizes)
     # The server's incremental-link thunks: a lone JMP to the function.
     # The table runs from the image's start to the first real function (0x41a010), not all marked by Ghidra.
     thunks = {}
@@ -328,6 +369,22 @@ def main():
                 dsizes[d] = size
         return cache_d[d]
 
+    cstarts = sorted(csize)
+    dstarts = sorted(set(dsizes))
+
+    def extended(img, start, count, starts, th=None):
+        """The stream at `start` normalized over `count` instructions, or None if that runs into
+        the next known function."""
+        i = bisect.bisect_left(img.addrs, start)
+        if i + count > len(img.addrs):
+            return None
+        end = img.addrs[i + count] if i + count < len(img.addrs) else img.addrs[-1] + 1
+        k = bisect.bisect_right(starts, start)
+        if k < len(starts) and starts[k] < end:
+            return None
+        out = normalize(img, start, end - start, th or {})
+        return out if out is not None and len(out) == count else None
+
     def structure(c, d):
         """('length'|'code'|'offsets'|None, first index, tokens pairs) for the pair's instruction streams."""
         pair_of.setdefault(d, c)
@@ -337,7 +394,21 @@ def main():
         if len(A) != len(B):
             n = min(len(A), len(B))
             first = next((i for i in range(n) if A[i][0] != B[i][0]), n)
-            return "length", first, []
+            if first < n:
+                return "length", first, []
+            # One is a prefix of the other: Ghidra measured a size short (a body past a jump
+            # table or a far exit). Run the short one on as far as the other, unless a known
+            # function starts in the way.
+            if len(A) < len(B):
+                A2 = extended(cl, c, len(B), cstarts)
+                if A2 is None:
+                    return "length", first, []
+                A = A2
+            else:
+                B2 = extended(ds, d, len(A), dstarts, thunks)
+                if B2 is None:
+                    return "length", first, []
+                B = B2
         tokpairs, offsets_at = [], None
         for i, (x, y) in enumerate(zip(A, B)):
             if x[0] != y[0] or len(x[2]) != len(y[2]):
@@ -353,7 +424,7 @@ def main():
             for tx, ty in zip(x[2], y[2]):
                 if tx[0] != ty[0]:
                     return "code", i, []
-                if tx[0] == "N" and tx[1] != ty[1]:
+                if tx[0] in ("N", "T") and tx[1] != ty[1]:
                     if offsets_at is None:
                         offsets_at = i
                     continue
@@ -392,6 +463,11 @@ def main():
     data_votes = collections.defaultdict(collections.Counter)
     for rnd in range(60):
         new = {}
+        # Calls learned from stretches of differing functions that only align by shape: voted, and not a
+        # server function another client function already has (a call the server left out shifts the
+        # stretch onto its neighbour), unless the server's is a stub of 5 bytes or less (a RET) (the linker folds
+        # the server's emptied functions into one).
+        block_votes = collections.defaultdict(collections.Counter)
         data_votes.clear()
         for c, d in list(code.items()):
             if c not in csize:
@@ -409,8 +485,8 @@ def main():
                         continue
                     for x, y in zip(A[i1:i1 + n], B[j1:j1 + n]):
                         for tx, ty in zip(x[2], y[2]):
-                            if tx[0] == "C" and tx[1] not in code and tx[1] not in new:
-                                new[tx[1]] = ty[1]
+                            if tx[0] == "C" and tx[1] not in code:
+                                block_votes[tx[1]][ty[1]] += 1
                 continue
             if kind not in (None, "offsets"):
                 continue
@@ -435,6 +511,17 @@ def main():
                 b = thunks.get(b, b)
                 if a not in code and a not in new:
                     new[a] = b
+        taken_now = set(code.values()) | set(new.values())
+        for c, votes in sorted(block_votes.items()):
+            if c in new:
+                continue
+            d, n = votes.most_common(1)[0]
+            if n * 2 <= sum(votes.values()):
+                continue
+            if d in taken_now and not (dsizes.get(d) or 99) <= 5:
+                continue
+            new[c] = d
+            taken_now.add(d)
         added = 0
         for c, d in new.items():
             code[c] = d
@@ -443,6 +530,23 @@ def main():
         print("round", rnd, "pairs", len(code), "learned", added, file=sys.stderr)
         if not added and not fingerprint_pass():
             break
+    # A server function more than a stub that one client function matches (same or offsets) belongs to that one:
+    # the others that learned it lost step (a call the server left out); they go back to unpaired.
+    claim = collections.defaultdict(list)
+    for c, d in code.items():
+        if c in csize and source.get(c) != "mark":
+            claim[d].append(c)
+    dropped = 0
+    for d, cs in claim.items():
+        if len(cs) < 2 or (dsizes.get(d) or 99) <= 5:
+            continue
+        exact = [c for c in cs if structure(c, d)[0] in (None, "offsets")]
+        if len(exact) == 1:
+            for c in cs:
+                if c != exact[0]:
+                    del code[c]
+                    dropped += 1
+    print("lost-step pairs dropped", dropped, file=sys.stderr)
     # By position: link order is the same, so a gap between two paired neighbours that holds as many
     # unpaired functions on both sides (at most 6) pairs them in order. Not verified: the verdict says.
     dreal_sorted = sorted(a for a in dsizes if a not in guessed and a < 0x007E0000)
@@ -456,8 +560,28 @@ def main():
         cs = [c for c in ckeys[bisect.bisect_right(ckeys, c1):bisect.bisect_left(ckeys, c2)] if c not in code]
         dd = [d for d in dreal_sorted[bisect.bisect_right(dreal_sorted, d1):bisect.bisect_left(dreal_sorted, d2)]
               if d not in taken]
-        if cs and len(cs) == len(dd) and len(cs) <= 6:
-            for c, d in zip(cs, dd):
+        if not cs or not dd or len(cs) > 8 or len(dd) > 8:
+            continue
+        # Exact matches first (the server may have dropped or added one in the gap: a client
+        # GetSize paired with the server's copy of the function before it); they split the gap,
+        # and each piece with as many on both sides pairs in order.
+        anchors, last = [], -1
+        for i, c in enumerate(cs):
+            for j in range(last + 1, len(dd)):
+                if structure(c, dd[j])[0] in (None, "offsets"):
+                    anchors.append((i, j))
+                    last = j
+                    break
+        bounds = [(-1, -1)] + anchors + [(len(cs), len(dd))]
+        for (i0, j0), (i1, j1) in zip(bounds, bounds[1:]):
+            if i1 < len(cs):
+                pieces = [(cs[i1], dd[j1])]
+            else:
+                pieces = []
+            sub_c, sub_d = cs[i0 + 1:i1], dd[j0 + 1:j1]
+            if len(sub_c) == len(sub_d) and len(sub_c) <= 6:
+                pieces += list(zip(sub_c, sub_d))
+            for c, d in pieces:
                 code[c] = d
                 source[c] = "position"
                 taken.add(d)

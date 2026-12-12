@@ -66,7 +66,7 @@ def src_marks():
 
 KEYWORDS = {"if", "while", "for", "switch", "return", "sizeof", "static_cast", "reinterpret_cast", "const_cast",
             "dynamic_cast", "defined", "decltype", "alignof", "offsetof", "assert", "static_assert"}
-CLASS = re.compile(r"^\s*(?:template\s*<[^>]*>\s*)?(?:class|struct|union)\s+(?:LS3D_API\s+)?(\w+)(?![^;{]*;)")
+CLASS = re.compile(r"^\s*(?:template\s*<[^>]*>\s*)?(?:class|struct|union)\s+(?:LS3D_API\s+)?(?:alignas\s*\([^)]*\)\s+)?(\w+)(?![^;{]*;)")
 QUAL = re.compile(r"((?:\w+::)+)(~?\w+)\s*\(")
 CALLNAME = re.compile(r"(~?\b\w+)\s*\(")
 
@@ -92,6 +92,14 @@ def marked_names():
                 cls = stack[-1][0] if stack else None
                 if code.strip():
                     name = None
+                    if addrs and code.count(")") > code.count("("):
+                        # The mark ends a declaration split over lines: name it from where it starts.
+                        j, joined = i, code
+                        while j > 0 and joined.count(")") > joined.count("(") and i - j < 6:
+                            j -= 1
+                            joined = lines[j].partition("//")[0] + " " + joined
+                        if joined.count(")") <= joined.count("("):
+                            code = joined
                     q = QUAL.search(code)
                     if q:
                         name = (q.group(1) + q.group(2))

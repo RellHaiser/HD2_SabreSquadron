@@ -630,7 +630,7 @@ void *BucketSet(S_BucketSet *set, const char *name, const void *value)   // 0x00
     return BucketDoSet(bucket, value);
 }
 
-void *BucketConcat(S_BucketSet *set, const char *name, const char *value)   // 0x00733700, 0x00733710 (DS 0x0078eb90) (DS 0x0078eba0)
+void *BucketConcat(S_BucketSet *set, const char *name, const char *value)   // 0x00733700 (DS 0x0078eb90), 0x00733710 (DS 0x0078eba0)
 {
     S_Bucket *bucket = BucketFind(set, name);
     if (!bucket)

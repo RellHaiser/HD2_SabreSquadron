@@ -736,7 +736,7 @@ void C_PlayerProfile::ApplyVolume()                     // 0x006b35c0
     GetSoundModule()->SetMasterVolume(m_options.soundVolume * VOLUME_SCALE);
 }
 
-void C_PlayerProfile::ApplyMusicVolume()                // 0x006b35f0
+void C_PlayerProfile::ApplyMusicVolume()                // 0x006b35f0 (DS 0x006f58b0)
 {
     GetSoundModule()->SetMusicVolume(m_options.musicVolume * VOLUME_SCALE);
 }
