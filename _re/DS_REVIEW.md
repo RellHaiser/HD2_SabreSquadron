@@ -528,3 +528,42 @@ Server mode, 246 suites:
 
 Every suite that calls the original passes against the server, except `mp_setup`, which lacks its
 data in both modes.
+
+## Part 5a: group C2, server branches the original lacks (2026-12-11)
+
+`DS_INVENTORY.md` is regenerated from the current sources (the three tools, in `T:\mutwork\ds5`). The server versions
+added since phase 0 moved functions into group B (312 to 391) and D (69 to 84); C is now 292 and C2 82.
+
+C2 is a function whose two originals are identical but whose port compiles differently for the server. Each of the 82
+was read: the port's two listings side by side, the source of the difference, and the server exe where the source
+claims something about it. Six of the 82 are only linked to a port function by an address written inside it (that
+function is the same, or read under another row). **No port bug was found.** The differences come from six causes:
+
+- **An inlined callee with its own server version** (the most common). The original calls the callee; the port inlines it, so
+  the callee's server branch shows up in its caller. The callees are group B (or A2) and are tested there: for example
+  `SpawnParticles` in `SetVersion`, `PlayHitEffect` in `TickClient`, `Refresh` and `FreeClouds` in the volumetrics,
+  `S_Dust`'s constructor in `AddDust`, `ApplyObjectiveStatus` in `ReadObjectiveStates`, the slider's `Drag`, the font
+  adders (in the server `mov al,1; ret`), the key bindings' default sets (an empty range, DS 0x006ec2d0; the reserved
+  keys' list is empty, 0x008eb954), `GetSound`, `UpdateBreathSound`, `InitInputAndTexts`, and the fowl generator's
+  `Start`.
+- **A client-role branch left out**. `IsClient()` or the client-test bit is false on the server, so the
+  original server never runs the branch: the damage effects in `DamageAll`, the teams' and the artillery's ticks, the
+  temporary actors, the seat weapon's `Update`, the zone's objective icon, `SetAlarm`'s music, the script module's
+  client messages, and the loader screen (its scene is made only for the client-test role).
+- **The engine's layout** (14). LS3DRF's vtable slots and structure offsets in inlined header code: the birds, the
+  animation collision, the camera module, the explosion wave, the submarine and the Junkers (the scene's primary
+  sector, DS 0x0043de90), the supply box, `AttachTo` (the active camera, DS 0x0043de70), the hero stats, and the
+  checkpoint frames (their reader, group A2, uses the same 0x58 and 0x78 in the server exe).
+- **The null cursor** (10). Part 4d's server `C_Cursor` is null and its calls inline constants: the controls' and
+  screens' destructors no longer call `Release`, and the equipment menu reads no position.
+- **Code the server cannot reach** (2). The soldier profiles' faces and the items' images call IGraph's slot 0x3C,
+  which LS3DRF.dll's 13-slot IGraph does not have: the original server would call past the vtable if it ran them.
+- **The compiler only** (8). Other inlining or register choices (`RequestThrowItem`'s `NormalizeBy`, `NoteProc`'s sound
+  request, `Execute`'s block order, the shot manager's destructor), `~C_ProjectileShot` (no trail on the server, so
+  its `Destroy` is skipped either way), the saved player command's vtable word (part 4g), and the crash report's build
+  time (the server's "16:45:07", as in its exe).
+
+One finding was checked further: the server's explosion message still draws `rand()` for the effect it no longer
+shows, so the random sequence stays the original server's.
+
+No source changed, so no suite was run for this part.
