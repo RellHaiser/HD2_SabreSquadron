@@ -355,7 +355,9 @@ void Lightmaps()
         save += Bytes(I(0, 3));
         if (k == count - 1 && count <= 2 && P(0.3)) {   // (the last cut off: in its lightmap, before its name)
             if (P(0.5))
-                save.resize(save.size() - size_t(I(1, 4)));
+                // (3 or 4 bytes: with 1 or 2 the length reads from the lightmap's bytes and the name not at all,
+                // so both sides look up an unwritten stack buffer: garbage, not a difference)
+                save.resize(save.size() - size_t(I(3, 4)));
             break;
         }
         save += P(0.1) ? Bytes(uint16_t(0)) : Bytes(uint16_t(name.size() + 1)) + Text(name);

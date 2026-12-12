@@ -9244,3 +9244,19 @@ set, free, free all over a fake scene's frames).
   seeded from the clock, not comparable.
 - **Mutants:** 6 of 8 killed (1 more does not compile): the `srand` pass-through, and a dropped `delete` (a leak).
 - **No port bugs found.**
+
+## The dedicated server, phase 2: the networking and the server's start, loop and settings (2026-12-12)
+
+The server-mode suites (`_re/harness/ds_translate.py --all`, `DS_REVIEW.md` parts 2 to 4) compare the port's server build
+with `HD2DS_SabreSquadron.exe`. `ds_translate.py --coverage` measures them with gcov, and `_re/tools/ds_coverage.py`
+reports which rows of `DS_INVENTORY.md`'s groups B and D they run: B 364 of 469, D 23 of 83 (43 more D marks are on
+instructions or data). Of the networking and application rows, all run except dead code. See `DS_REVIEW.md` part 7.
+- **Coverage:** every line only the server build compiles in `net_commands.cpp`, `net_console_commands.cpp`,
+  `net_game.cpp`, `net_session.cpp`, `app.cpp`, `game_app.cpp`, `mp_settings.cpp` and `crash_report.cpp` runs. The
+  exceptions: the GameSpy list's sort and count, which nothing in the server calls, and two of `globals.cpp`'s
+  functions the server build never calls.
+- **Mutants:** 43 of 43 non-equivalent mutants killed (5 more do not compile, 4 equivalent), on those lines only and
+  against the server's original (`_re/harness/ds_mutrun.py`; the lists are `mutate_ds_*.py` under `net/mutations`,
+  `profile` and `script`).
+- **No port bugs found.** `human.small_files`'s lightmap test no longer cuts a saved name so short that both sides
+  look up an unwritten stack buffer.

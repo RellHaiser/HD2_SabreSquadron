@@ -744,6 +744,8 @@ def main():
     ap.add_argument("--pairs", default=r"T:\mutwork\ds0")
     ap.add_argument("--run", action="store_true")
     ap.add_argument("--jobs", default="4")
+    ap.add_argument("--coverage", action="store_true", help="with --all: run_suites.py --coverage (gcov of the "
+                                                             "port side; WORK/OUT/coverage)")
     ap.add_argument("--suites", help="with --all: only these suites (names, comma separated), reported in "
                                      "WORK/suites_some, the last full report kept")
     args = ap.parse_args()
@@ -811,7 +813,8 @@ def main():
     for n in sorted(OUT_OF_SCOPE):
         print("out of scope: %s (%s)" % (n, OUT_OF_SCOPE[n]))
     r = subprocess.run([sys.executable, os.path.join(hdir, "run_suites.py"), "--work", os.path.join(args.work, out),
-                        "--jobs", args.jobs] + [n for n in names if n not in OUT_OF_SCOPE], env=env, cwd=hdir)
+                        "--jobs", args.jobs] + (["--coverage"] if args.coverage else []) +
+                       [n for n in names if n not in OUT_OF_SCOPE], env=env, cwd=hdir)
     print("run_suites exit", r.returncode, "| report:", os.path.join(args.work, out, "report.md"))
 
 

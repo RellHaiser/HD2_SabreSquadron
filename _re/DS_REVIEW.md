@@ -709,3 +709,71 @@ file-local functions, which have no thunks.
 
 Five GameSpy marks (0x0073a290..0x0073aad0) still pair nothing: their server copies have neither a Ghidra function nor
 a thunk. Only comments changed in `src`, so no suite was run for this part.
+
+## Part 7: phase 2 starts; what the server-mode suites run, and the networking (2026-12-12)
+
+Phase 2 tests groups B (469 rows: the port's server build compiles them differently) and D (83: server only) against
+the server's original.
+
+**What the suites already run.**
+- `ds_translate.py --all --coverage` runs the server-mode suites with gcov (`run_suites.py --coverage`).
+- `_re/tools/ds_coverage.py` links each B and D row to its port functions, as `ds_inventory.py` does, and looks them
+  up in that report. Server-only marks are linked the same way.
+- The suites in scope compare against the server's original, so a row whose function runs there is tested.
+
+Full run, 193 suites: 191 pass, `mp_setup` lacks its data, and `human.small_files` failed only in the coverage build
+(below).
+
+| State | B | D |
+| --- | ---: | ---: |
+| run | 364 | 23 |
+| compiled into a suite, never run | 35 | 8 |
+| no suite compiles it | 70 | 9 |
+| a mark on an instruction or data | - | 43 |
+
+The rows not run are the work of the next parts. Most are in files whose suites are out of scope in server mode:
+- the shots, the game effects, the particles, the first-person view and the fonts;
+- the movie and video states, the speech slots and the items.
+
+**The networking and the server's start, loop and settings.** Every B and D row of `src/net`, `app.cpp`,
+`game_app.cpp`, `mp_settings.cpp`, `globals.cpp` and `crash_report.cpp` runs, except these:
+- the GameSpy SDK's list sort and count (8 rows, `gamespy_browser.cpp`): nothing in the server calls them;
+- `C_GameApp::HandleInput`: empty in both servers (DS 0x00709430), and g++ inlines it into `UpdateClient`, which runs;
+- `ReadUnicodeInput`'s and `InitUnknown8CA4C8`'s server lines: the server build never calls them (only the client's
+  chat line and its `InitGame` do).
+
+The marks on instructions in these files all run (their line counts are in `ds_coverage.py`'s output).
+
+**Mutants.** The client's mutants already cover the code both builds share, so these target only the lines the
+server build alone compiles. `_re/tools/ds_ranges.py` finds those lines (`#ifdef HD2_DEDICATED` bodies and
+`#ifndef`'s `#else`), and `_re/harness/ds_mutrun.py` runs `mutrun.py` in the translated tree against the server's
+original.
+
+| File | Suite | Killed | Equivalent | Not compiling |
+| --- | --- | ---: | ---: | ---: |
+| `net_commands.cpp` (the console line) | `net.cmds` | 9 | 0 | 2 |
+| `net_console_commands.cpp` | `net.cons` | 3 | 0 | 0 |
+| `net_game.cpp` (Close) | `net.sess` | 3 | 1 | 1 |
+| `net_session.cpp` (Host, the voice) | `net.sess` | 9 | 1 | 0 |
+| `app.cpp` | `app_diff` | 10 | 2 | 1 |
+| `game_app.cpp` | `game_app` | 4 | 0 | 1 |
+| `mp_settings.cpp` | `mp_settings` | 2 | 0 | 0 |
+| `crash_report.cpp` | `crash_report_diff` | 3 | 0 | 0 |
+
+The equivalents are explained in each list's header:
+- a buffer a byte longer;
+- `(void)onServer;`;
+- a key constant only ever compared with 'W';
+- the server's `GetCDKey`, whose result is unused.
+
+`net_autorestart.cpp` was mutation-tested against the server on 2026-12-09, before this review
+(`COVERAGE.md`). `ng_diff` does not reach Close's server lines, but `sess_diff` does.
+
+**Harness.** `human.small_files`'s lightmap test cut a saved name 1 to 4 bytes short. With 1 or 2 bytes cut, the
+name's length is read from the lightmap's bytes and the name itself is not read. Both sides then look up a stack buffer
+that nothing wrote. The bytes there differed only in the coverage build. The cut is now 3 or 4 bytes. The original
+reads its saved names just as the port does (DS 0x004a2400), so there was no port bug. The suite passes in both
+modes.
+
+No port bug was found, and only test code changed: no suite outside the two runs above was rerun. The Ghidra database
+is unchanged.
