@@ -315,7 +315,7 @@ void NormalizeXZY(float &x, float &y, float &z)
     const float sq = x * x + z * z + y * y;
     if (std::fabs(sq - 1.0f) < 1e-8f)
         return;
-    if (sq >= 1e-8f) {
+    if (!(sq < 1e-8f)) {
         const float k = 1.0f / std::sqrt(sq);
         x *= k; y *= k; z *= k;
     } else if (x != 0.0f) {

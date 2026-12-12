@@ -55,7 +55,7 @@ void NormalizeBy(S_vector &v, float square)
 {
     if (std::fabs(square - 1.0f) < 1e-8f)
         return;
-    if (square >= 1e-8f)
+    if (!(square < 1e-8f))
         v *= 1.0f / std::sqrt(square);
     else if (v.x != 0.0f)
         v.x = v.x >= 0.0f ? 1.0f : -1.0f;
@@ -240,16 +240,17 @@ bool C_Vehicle::Solve(float timeDelta, float drag, float frontDownforce, float r
         // (over its cosine; doubled past 60°).
         w->unknown070 = w->unknown080 * load;
         const float lean = DotZYX(w->unknown080, XYZ(m_modelAxisY));
-        if (lean >= 0.5f)
+        if (!(lean < 0.5f))                             // (NaN scaled, 0x0050e3e2)
             w->unknown070 *= 1.0f / lean;
         else
             w->unknown070 = w->unknown070 + w->unknown070;
         m_unknown020 += w->unknown070;
 
         const float cap = rim ? tyre.unknown24 : tyre.unknown04;
-        if (w->unknown1B0 >= cap)
+        // (As x < cap ? x : cap: a NaN grip becomes the cap, 0x0050e4c1.)
+        if (!(w->unknown1B0 < cap))
             w->unknown1B0 = cap;
-        if (w->unknown1B4 >= cap)
+        if (!(w->unknown1B4 < cap))
             w->unknown1B4 = cap;
         if ((w->flags & (WHEEL_DRIVEN | WHEEL_TRACKED)) && !(w->flags & WHEEL_DUMMY)) {
             if (left)
@@ -667,8 +668,8 @@ bool C_Vehicle::Solve(float timeDelta, float drag, float frontDownforce, float r
         m_unknown8D0 = std::fabs(DotYZX(heading, XYZ(m_velocityDir))) * m_speed;
     }
     // Barely moving with a driven wheel on the ground: rest (stopped dead without throttle once
-    // trying to rest).
-    if (XYZ(m_velocity).Square() <= 0.001f && SquareYZX(m_unknown210) <= 0.001f && m_unknown2293 && !m_unknown22C0) {
+    // trying to rest). (Tested as !(sq > 0.001): NaN rests, 0x00512261.)
+    if (!(XYZ(m_velocity).Square() > 0.001f) && !(SquareYZX(m_unknown210) > 0.001f) && m_unknown2293 && !m_unknown22C0) {
         if (m_throttle < 0.3f && m_unknown604 > 0) {
             SetXYZ(m_velocity, S_vector(0.0f, 0.0f, 0.0f));
             SetXYZ(m_velocityDir, S_vector(0.0f, 0.0f, 0.0f));

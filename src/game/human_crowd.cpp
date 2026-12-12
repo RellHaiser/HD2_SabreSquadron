@@ -78,7 +78,7 @@ S_vector NormalizedZero(S_vector v) { return NormalizedZero(v, Sq(v)); }
 S_vector NormalizedZero(S_vector v, float sq)
 {
     if (std::fabs(sq - 1.0f) >= 1e-8f) {
-        if (sq >= 1e-8f) {
+        if (!(sq < 1e-8f)) {
             const float k = 1.0f / std::sqrt(sq);
             v = S_vector(v.x * k, v.y * k, v.z * k);
         } else if (v.x != 0.0f) {
@@ -818,7 +818,7 @@ void C_HumanCrowd::Prepare(C_HumanAIMemory &memory, float time)
         dir.y = 0.0f;
         const float sq = dir.x * dir.x + dir.z * dir.z;
         if (std::fabs(sq - 1.0f) >= 1e-8f) {
-            if (sq >= 1e-8f) {
+            if (!(sq < 1e-8f)) {
                 const float k = 1.0f / std::sqrt(sq);
                 dir.x *= k;
                 dir.z *= k;

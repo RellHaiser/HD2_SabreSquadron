@@ -18,7 +18,7 @@ S_vector WorldDir(const I3D_frame *frame)
     const float square = SquareYZX(dir);
     if (std::fabs(square - 1.0f) < 1e-8f)
         return dir;
-    if (square >= 1e-8f)
+    if (!(square < 1e-8f))
         dir *= 1.0f / std::sqrt(square);
     else if (dir.x != 0.0f)
         dir.x = dir.x >= 0.0f ? 1.0f : -1.0f;

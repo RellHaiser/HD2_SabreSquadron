@@ -321,7 +321,7 @@ constexpr uint32_t O_CR_HIT = 0x004dba10, O_CR_HIT_MATERIAL = 0x004dbed0, O_CR_M
                    O_CR_CREW_SIDE = 0x004ddee0, O_CR_TYRE_HIT = 0x004d3b70, O_CR_ON_COLLISION = 0x004d3ef0, O_CR_BLAST = 0x004dc580,
                    O_CP_WRECK_EFFECTS = 0x004e2000, O_CP_PART_EFFECT = 0x004e1f70, O_BLAST_ACTORS = 0x0089b4cc,
                    O_MATERIALS = 0x0097b9b4, O_ALIGNED_MALLOC = 0x007e53c2, O_CP_EXPLOSIVE_ALLOC = 0x004e0b79;
-constexpr uint32_t CAR_PARTS = 0x24E0;
+constexpr uint32_t CAR_PARTS = CO(0x24E0);
 constexpr uint32_t O_G_CARS = 0x0089bd34, O_CAR_CREATOR = 0x0089bd44, O_CAR_CREATOR_VTABLE = 0x00810758, O_MP_SETTINGS = 0x008aea30, O_NET_GAME = 0x0097d070,
                    O_LOCAL_PLAYER_SLOT = 0x00982104;
 constexpr uint32_t CAR_BYTES = 0x25C0, CAR_VEHICLE = 0x90;
@@ -332,7 +332,7 @@ uint8_t *g_carScript[2];                                // (the case's script on
 std::set<uint32_t> g_putOutside[2];                     // (humans put outside since they last sat: their w are the original's stack words)
 C_Car *Car() { return reinterpret_cast<C_Car *>(g_car[g_side]); }
 // The car's field `off` (the original's) or the port's member.
-#define CR_FIELD(off, member) (g_side ? static_cast<void *>(g_car[1] + (off)) : static_cast<void *>(&Car()->member))
+#define CR_FIELD(off, member) (g_side ? static_cast<void *>(g_car[1] + CO(off)) : static_cast<void *>(&Car()->member))
 
 std::string PoolVisuals();
 uint32_t g_caseRole = GAME_ROLE_LOCAL;                  // (part 4b: the case's network role)
@@ -486,7 +486,7 @@ std::vector<std::string> CarState()
     Fields_C_Car(o, p, "car", out);
     // The damage parts' zones (0x0C bytes each: the frame, the hit points, the material).
     {
-        const uint8_t *v = o ? o + 0x24E0 + 0x44 : nullptr;
+        const uint8_t *v = o ? o + CAR_PARTS + 0x44 : nullptr;
         const size_t count = g_side ? OrigCount(v, 0xC) : p->m_parts.zones.size();
         out.push_back(F("car.m_parts.zones size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
@@ -499,7 +499,7 @@ std::vector<std::string> CarState()
     // (Part 3.) The damage parts' explosive records (pointers to 0x14 bytes: the frame, the fuse, the effect's handle, the
     // effect, started).
     {
-        const uint8_t *v = o ? o + 0x24E0 + 0x24 : nullptr;
+        const uint8_t *v = o ? o + CAR_PARTS + 0x24 : nullptr;
         const size_t count = g_side ? OrigCount(v, 4) : p->m_parts.explosives.size();
         std::string s = F("explosives %d:", int(count));
         for (size_t k = 0; k < count && k < 64; ++k) {
@@ -519,7 +519,7 @@ std::vector<std::string> CarState()
     }
     // The marks (the original's: pointers to 4-byte records, the point's index +0, flagged +2).
     {
-        const uint8_t *v = o ? o + 0x2598 : nullptr;
+        const uint8_t *v = o ? o + CO(0x2598) : nullptr;
         const size_t count = g_side ? OrigCount(v, 4) : p->m_marks.size();
         std::string s = F("car.m_marks size %d:", int(count));
         for (size_t k = 0; k < count && k < 64; ++k) {
@@ -542,10 +542,10 @@ std::vector<std::string> CarState()
     // (HD2_CR_MESH: the damage parts' meshes' vertices, hashed per level.)
     if (std::getenv("HD2_CR_MESH")) {
         const uint8_t *v = g_vehicle[g_side];
-        const size_t count = g_side ? OrigCount(v + 0x664, 60) : Vehicle()->m_parts.size();
+        const size_t count = g_side ? OrigCount(v + VO(0x664), 60) : Vehicle()->m_parts.size();
         std::string s = "meshes";
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint32_t mesh = g_side ? At<uint32_t>(reinterpret_cast<const uint8_t *>(At<uint32_t>(v + 0x664, 4)) + 60 * k, 8)
+            const uint32_t mesh = g_side ? At<uint32_t>(reinterpret_cast<const uint8_t *>(At<uint32_t>(v + VO(0x664), 4)) + 60 * k, 8)
                                          : Ptr(Vehicle()->m_parts[k].mesh);
             s += F(" %d:", int(k));
             if (!mesh)
@@ -563,10 +563,10 @@ std::vector<std::string> CarState()
     // The seats (the vehicle's +0xFA8, 0x40 bytes each, the count +0xFB0): flags, load, occupant, camera keeper, text.
     {
         const uint8_t *v = g_vehicle[g_side];
-        const int seats = g_side ? At<int>(v, 0xFB0) : int(p->m_vehicle.m_seats.size());
+        const int seats = g_side ? At<int>(v, VO(0xFB0)) : int(p->m_vehicle.m_seats.size());
         std::string s = F("seats %d:", seats);
         for (int k = 0; k < seats && k < 16; ++k) {
-            const uint8_t *so = g_side ? At<uint8_t *>(v, 0xFA8) + 0x40 * k : nullptr;
+            const uint8_t *so = g_side ? At<uint8_t *>(v, VO(0xFA8)) + 0x40 * k : nullptr;
             const S_VehicleSeat *sp = g_side ? nullptr : &p->m_vehicle.m_seats[size_t(k)];
             s += F(" [%x ", g_side ? At<uint32_t>(so, 0x24) : sp->flags) + Fl(g_side ? At<float>(so, 0x20) : sp->load) + " " +
                  NameOf(g_side ? At<uint32_t>(so, 0x30) : Ptr(sp->occupant)) + " " +
@@ -764,6 +764,8 @@ S_CrCase RandomCrCase()
     c.realPool = P(0.5);
     c.dmNoMatid = P(0.3);
     c.role = P(0.6) ? GAME_ROLE_LOCAL : P(0.5) ? GAME_ROLE_SERVER : GAME_ROLE_CLIENT;
+    if (SERVER_BUILD)   // (the server's role never changes; its Update calls UpdateNetwork in every role, DS 0x004bfa03)
+        c.role = GAME_ROLE_SERVER;
     // (A network game's car is started at once and not stopped before the case's end: its network update reads the
     // arrays of who left the seats, which its StartMission makes and its StopMission frees, unchecked. Its stops are
     // restarts.)
@@ -853,7 +855,7 @@ std::string PropsBytes(const S_CrCase &c, int salt)
 // original's: stack leftovers; the port zeroes its copy). Both sides' stored blocks (the vehicle's +0xFDC).
 void TidyParamNames()
 {
-    uint8_t *params = g_side ? g_vehicle[1] + 0xFDC : reinterpret_cast<uint8_t *>(&Vehicle()->m_params);
+    uint8_t *params = g_side ? g_vehicle[1] + VO(0xFDC) : reinterpret_cast<uint8_t *>(&Vehicle()->m_params);
     static const uint32_t runs[][2] = {{0x780, 0x7A0}, {0x894, 0xB14}, {0xD20, 0xFB0}};
     for (const auto &run : runs)
         for (uint32_t slot = run[0]; slot < run[1]; slot += VEHICLE_SOUND_NAME) {
@@ -925,11 +927,11 @@ using T_CrChunk = bool(TC *)(void *, void *);
 // vehicle's Start leaves unset cleared (the port's 0), as vh_diff does after its Start.
 void OrigStartMission(uint8_t *b, bool server)
 {
-    const bool before = At<uint8_t>(b, 0x24A1) != 0;
+    const bool before = At<uint8_t>(b, CO(0x24A1)) != 0;
     OriginalAt<T_CrBool>(O_CR_START)(b, server);
-    if (before || !At<uint8_t>(b, 0x24A1))
+    if (before || !At<uint8_t>(b, CO(0x24A1)))
         return;
-    for (uint32_t w = At<uint32_t>(b + CAR_VEHICLE, 0xF60); w; w = At<uint32_t>(reinterpret_cast<void *>(w), 0x278)) {
+    for (uint32_t w = At<uint32_t>(b + CAR_VEHICLE, VO(0xF60)); w; w = At<uint32_t>(reinterpret_cast<void *>(w), 0x278)) {
         uint8_t *wb = reinterpret_cast<uint8_t *>(w);
         for (uint32_t m = At<uint32_t>(wb, 0x208); m && m < At<uint32_t>(wb, 0x20C); m += 12)
             Mut<uint8_t>(reinterpret_cast<void *>(m), 9) = 0;
@@ -939,14 +941,14 @@ void OrigStartMission(uint8_t *b, bool server)
 // ---- the seats (part 2) ----
 int SeatCount()
 {
-    return g_side ? At<int>(g_vehicle[1], 0xFB0) : int(Car()->m_vehicle.m_seats.size());
+    return g_side ? At<int>(g_vehicle[1], VO(0xFB0)) : int(Car()->m_vehicle.m_seats.size());
 }
 // A seat's occupant read directly (null out of range).
 uint8_t *SeatOccupantAt(int seat)
 {
     if (seat < 0 || seat >= SeatCount())
         return nullptr;
-    return g_side ? At<uint8_t *>(At<uint8_t *>(g_vehicle[1], 0xFA8) + 0x40 * seat, 0x30)
+    return g_side ? At<uint8_t *>(At<uint8_t *>(g_vehicle[1], VO(0xFA8)) + 0x40 * seat, 0x30)
                   : reinterpret_cast<uint8_t *>(Car()->m_vehicle.m_seats[size_t(seat)].occupant);
 }
 // A world human that can sit: its frame neither an ancestor of the car's model nor of the scene's primary sector
@@ -1039,7 +1041,7 @@ std::string RunSeatOp(const S_CrOp &op)
         if (op.d % 3 == 0) {
             pre += "(bytes 2299 set) ";
             for (uint32_t k = 0; k < 4; ++k)
-                Mut<uint8_t>(g_vehicle[g_side], (o ? 0x2299 : uint32_t(offsetof(C_Vehicle, m_unknown2299))) + k) = uint8_t(1 + k);
+                Mut<uint8_t>(g_vehicle[g_side], (o ? VO(0x2299) : uint32_t(offsetof(C_Vehicle, m_unknown2299))) + k) = uint8_t(1 + k);
         }
         if (o)
             OriginalAt<void(TC *)(void *, int, void *)>(O_CR_SET_OCCUPANT)(b, checked, h);
@@ -1197,7 +1199,7 @@ std::string RunHitOp(const S_CrOp &op)
         std::string lights;
         if (op.c / 2 % 3 == 0) {
             const uint32_t bits = uint32_t(op.d) * 2654435761u & 0x3FFFFFFFu;
-            Mut<uint32_t>(g_vehicle[g_side], o ? 0x5B0u : uint32_t(offsetof(C_Vehicle, m_unknown5B0))) = bits;
+            Mut<uint32_t>(g_vehicle[g_side], o ? VO(0x5B0) : uint32_t(offsetof(C_Vehicle, m_unknown5B0))) = bits;
             lights = F(" (lights %x)", bits);
         }
         if (o)
@@ -1254,8 +1256,8 @@ std::string RunHitOp(const S_CrOp &op)
     }
     case 13: {
         const uint8_t *v = g_vehicle[g_side];
-        const int count = o ? At<int>(v, 0x7C0) : Vehicle()->m_wheelCount;
-        const uint32_t wheels = o ? At<uint32_t>(v, 0xF64) : Ptr(Vehicle()->m_wheels);
+        const int count = o ? At<int>(v, VO(0x7C0)) : Vehicle()->m_wheelCount;
+        const uint32_t wheels = o ? At<uint32_t>(v, VO(0xF64)) : Ptr(Vehicle()->m_wheels);
         if (count < 1 || !wheels)
             return "IsTyreHit (no wheels)";
         const int w = op.c % count;
@@ -1290,7 +1292,7 @@ std::string RunHitOp(const S_CrOp &op)
         const int was = mode;
         if (op.b % 4 == 0)
             mode = 1;
-        SetRole(op.c / 3 % 4 == 1 ? GAME_ROLE_CLIENT : op.c / 3 % 4 == 2 ? GAME_ROLE_SERVER : GAME_ROLE_LOCAL);
+        SetRole(SERVER_BUILD ? GAME_ROLE_SERVER : op.c / 3 % 4 == 1 ? GAME_ROLE_CLIENT : op.c / 3 % 4 == 2 ? GAME_ROLE_SERVER : GAME_ROLE_LOCAL);
         if (o)
             OriginalAt<void(TC *)(void *, void *, const void *, int, int, int, int)>(O_CR_ON_COLLISION)(b, other, &at4, a3, a4, a5, 0);
         else
@@ -1366,7 +1368,7 @@ std::string RunHitOp(const S_CrOp &op)
 // The car's vehicle callback `i` as SetFrame set it (each side's own, from its vehicle's table).
 void *CarCallback(int i)
 {
-    return Mut<void *>(g_vehicle[g_side], g_side ? 0x680 + 4 * uint32_t(i) : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * size_t(i)));
+    return Mut<void *>(g_vehicle[g_side], g_side ? VO(0x680) + 4 * uint32_t(i) : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * size_t(i)));
 }
 // A collision volume of the test's (0x60 bytes, the layouts alike): flags (the material the top byte), frame, type, actor.
 uint8_t *TestVolume(uint32_t flags, I3D_frame *frame, uint32_t type, uint8_t *actor)
@@ -1438,7 +1440,7 @@ std::string RunCallbackOp(const S_CrOp &op)
     const bool o = g_side != 0;
     // (The car's speed, the vehicle's +0x8C8, set for the impulse, touch and firmness callbacks; the +0x550 mode for the body's
     // ground now and then; restored after.)
-    float &speed = Mut<float>(g_vehicle[g_side], o ? 0x8C8u : uint32_t(offsetof(C_Vehicle, m_speed)));
+    float &speed = Mut<float>(g_vehicle[g_side], o ? VO(0x8C8) : uint32_t(offsetof(C_Vehicle, m_speed)));
     int &mode = Mut<int>(g_vehicle[g_side], o ? 0x550u : uint32_t(offsetof(C_Vehicle, m_unknown550)));
     const float speedWas = speed;
     const int modeWas = mode;
@@ -1454,13 +1456,14 @@ std::string RunCallbackOp(const S_CrOp &op)
     }
     // (Part 4: the impact callback now and then as a client or a server. Not the impulse's: its network side reads who
     // left the seats, arrays a network StartMission makes.)
-    if (op.a % 10 == 4 && op.d / 7 % 3) {
+    // (Never on the server: its role never changes.)
+    if (op.a % 10 == 4 && op.d / 7 % 3 && !SERVER_BUILD) {
         SetRole(op.d / 7 % 3 == 1 ? GAME_ROLE_CLIENT : GAME_ROLE_SERVER);
         set += op.d / 7 % 3 == 1 ? " (client)" : " (server)";
     }
     // (Part 4b: in network games the actor impulse now and then as a client (a run-over's hit message); the impact
     // callback as a client with every human the local player (its driver's client: the hit message).)
-    if (op.a % 10 == 0 && g_caseRole != GAME_ROLE_LOCAL && op.d / 7 % 3 == 1) {
+    if (op.a % 10 == 0 && g_caseRole != GAME_ROLE_LOCAL && op.d / 7 % 3 == 1 && !SERVER_BUILD) {
         SetRole(GAME_ROLE_CLIENT);
         set += " (client)";
     }
@@ -1548,7 +1551,7 @@ std::string RunCallback(const S_CrOp &op, const std::string &set)
         return "Impact " + VN(&imp, 3) + " " + VN(&point, 3) + " " + NameOf(Ptr(actor)) + " " + NameOf(Ptr(volume));
     }
     case 5: {
-        const int count = int(o ? OrigCount(v + 0x664, 60) : Vehicle()->m_parts.size());
+        const int count = int(o ? OrigCount(v + VO(0x664), 60) : Vehicle()->m_parts.size());
         if (!count)
             return "PartOff (no parts)";
         const int index = op.c % count;
@@ -1558,8 +1561,8 @@ std::string RunCallback(const S_CrOp &op, const std::string &set)
         return F("PartOff %d ", index) + VN(&vel, 3) + " " + (op.d % 4 ? VN(&push, 3) : std::string("null")) + F(" -> %d", int(r));
     }
     case 6: {
-        const int count = o ? At<int>(v, 0x7C0) : Vehicle()->m_wheelCount;
-        const uint32_t wheels = o ? At<uint32_t>(v, 0xF64) : Ptr(Vehicle()->m_wheels);
+        const int count = o ? At<int>(v, VO(0x7C0)) : Vehicle()->m_wheelCount;
+        const uint32_t wheels = o ? At<uint32_t>(v, VO(0xF64)) : Ptr(Vehicle()->m_wheels);
         if (count < 1 || !wheels)
             return "WheelOff (no wheels)";
         const int index = op.c % count;
@@ -1571,7 +1574,7 @@ std::string RunCallback(const S_CrOp &op, const std::string &set)
         return F("WheelOff %d ", index) + VN(&vel, 3) + " " + (op.d % 4 ? VN(&push, 3) : std::string("null")) + F(" -> %d", int(r));
     }
     case 7: {
-        const int count = int(o ? OrigCount(v + 0x664, 60) : Vehicle()->m_parts.size());
+        const int count = int(o ? OrigCount(v + VO(0x664), 60) : Vehicle()->m_parts.size());
         if (!count)
             return "GlassBroken (no parts)";
         const int index = op.c % count;
@@ -1592,8 +1595,8 @@ std::string RunCallback(const S_CrOp &op, const std::string &set)
         return F("BodyGround %x %d %d %d -> ", material, int(dynamic), op.d / 7 % 4, int(op.c / 21 % 2)) + (r == hit ? "the volume" : NameOf(Ptr(r)));
     }
     default: {
-        const int count = o ? At<int>(v, 0x7C0) : Vehicle()->m_wheelCount;
-        const uint32_t wheels = o ? At<uint32_t>(v, 0xF64) : Ptr(Vehicle()->m_wheels);
+        const int count = o ? At<int>(v, VO(0x7C0)) : Vehicle()->m_wheelCount;
+        const uint32_t wheels = o ? At<uint32_t>(v, VO(0xF64)) : Ptr(Vehicle()->m_wheels);
         if (count < 1 || !wheels)
             return "WheelGround (no wheels)";
         const int wheel = op.c % count;
@@ -1616,7 +1619,7 @@ constexpr uint32_t O_INIT_CAR_EFFECTS = 0x004d5a50, O_FREE_CAR_EMITTERS = 0x004e
                    O_SETUP_CAR_EMITTER = 0x004d5b10, O_REUSE_CAR_EMITTER = 0x004d62c0, O_CAR_EFFECTS = 0x0097b9ac;
 bool g_realPool[2];                                     // (the case's pool is InitCarEffects' own: its Free may run)
 bool g_texturesFail;                                    // (LoadTexture fails every texture)
-int PoolCount() { return g_side ? *OriginalAt<int *>(O_CAR_EMITTERS + 8) : int(g_carEmitters.size()); }
+int PoolCount() { return SERVER_BUILD ? 0 : g_side ? *OriginalAt<int *>(O_CAR_EMITTERS + 8) : int(g_carEmitters.size()); }
 uint8_t *PoolEmitter(int i)
 {
     uint8_t *base = g_side ? *OriginalAt<uint8_t **>(O_CAR_EMITTERS) : reinterpret_cast<uint8_t *>(g_carEmitters.data());
@@ -1663,6 +1666,8 @@ std::string PoolVisuals()
 // InitCarEffects made: the original frees with its own allocator; else the update).
 std::string RunEmitterOp(const S_CrOp &op)
 {
+    if (SERVER_BUILD)   // (the server has no car effects: car_effects.cpp's pool is the client's)
+        return "Emitter (not on the server)";
     const bool o = g_side != 0;
     switch (op.a % 6) {
     case 1:
@@ -1885,7 +1890,7 @@ std::string RunMessageOp(const S_CrOp &op)
 {
     static const uint32_t roles[] = {GAME_ROLE_LOCAL, GAME_ROLE_SERVER, GAME_ROLE_CLIENT};
     const int kind = op.b % 14;
-    const uint32_t role = kind == CAR_MSG_RESTART ? GAME_ROLE_LOCAL : roles[op.a % 3];
+    const uint32_t role = SERVER_BUILD ? GAME_ROLE_SERVER : kind == CAR_MSG_RESTART ? GAME_ROLE_LOCAL : roles[op.a % 3];
     const bool toServer = op.a / 3 % 2 != 0;
     SetRole(role);
     // (The indices the message may name: the damage parts for glass and parts, the wheels there for wheels and tyres,
@@ -1893,12 +1898,12 @@ std::string RunMessageOp(const S_CrOp &op)
     g_msgIndices.clear();
     const uint8_t *v = g_vehicle[g_side];
     if (kind == CAR_MSG_GLASS || kind == CAR_MSG_PART) {
-        const int parts = int(g_side ? OrigCount(v + 0x664, 60) : Vehicle()->m_parts.size());
+        const int parts = int(g_side ? OrigCount(v + VO(0x664), 60) : Vehicle()->m_parts.size());
         for (int k = 0; k < parts; ++k)
             g_msgIndices.push_back(k);
     } else if (kind == CAR_MSG_WHEEL || kind == CAR_MSG_TYRE) {
-        const int count = g_side ? At<int>(v, 0x7C0) : Vehicle()->m_wheelCount;
-        const uint32_t wheels = g_side ? At<uint32_t>(v, 0xF64) : Ptr(Vehicle()->m_wheels);
+        const int count = g_side ? At<int>(v, VO(0x7C0)) : Vehicle()->m_wheelCount;
+        const uint32_t wheels = g_side ? At<uint32_t>(v, VO(0xF64)) : Ptr(Vehicle()->m_wheels);
         for (int k = 0; k < count && wheels; ++k)
             if (reinterpret_cast<const uint32_t *>(wheels)[k])
                 g_msgIndices.push_back(k);
@@ -1958,7 +1963,7 @@ std::string RunNetStateOp(const S_CrOp &op)
     const bool o = g_side != 0;
     uint8_t *b = g_car[g_side];
     uint8_t *stream = W().bitstream;
-    SetRole(op.a % 2 ? GAME_ROLE_SERVER : GAME_ROLE_CLIENT);
+    SetRole(op.a % 2 || SERVER_BUILD ? GAME_ROLE_SERVER : GAME_ROLE_CLIENT);
     std::string s;
     // (Part 4b: a joining client's ReadState and ReadMessages, with the car's net object (a network game's started car).
     // Not ReadState's wreck shown without the wreck's model: see RunMessageOp.)
@@ -2019,7 +2024,7 @@ std::string RunNetStateOp(const S_CrOp &op)
         g_msgActive = true;
         g_msgState = uint32_t(op.c) * 2654435761u + 7u;
         g_msgKind = -1;
-        g_msgWheels = o ? At<int>(g_vehicle[1], 0x7C0) : Vehicle()->m_wheelCount;
+        g_msgWheels = o ? At<int>(g_vehicle[1], VO(0x7C0)) : Vehicle()->m_wheelCount;
         g_msgWheelBits = g_msgWheels > 0 ? int(std::log(float(g_msgWheels)) / std::log(2.0f) + 1.0f) : -1;
         g_msgWheelEnds = 0;
         g_msgGearNext = g_msgWheels <= 0;
@@ -2047,10 +2052,10 @@ std::string RunSaveOp(const S_CrOp &op, int index)
     // (Not with a weapon seat whose weapon could not be set up: the original saves through null, the port's Fix passes
     // the seat over.)
     const uint8_t *v = g_vehicle[g_side];
-    const int seats = o ? At<int>(v, 0xFB0) : int(Car()->m_vehicle.m_seats.size());
+    const int seats = o ? At<int>(v, VO(0xFB0)) : int(Car()->m_vehicle.m_seats.size());
     for (int k = 0; k < seats && k < 10; ++k) {
-        const uint32_t flags = o ? At<uint32_t>(At<uint8_t *>(v, 0xFA8) + 0x40 * k, 0x24) : Car()->m_vehicle.m_seats[size_t(k)].flags;
-        const void *weapon = o ? At<void *>(b, 0x24B4 + 4 * uint32_t(k)) : Car()->m_seatWeapons[k];
+        const uint32_t flags = o ? At<uint32_t>(At<uint8_t *>(v, VO(0xFA8)) + 0x40 * k, 0x24) : Car()->m_vehicle.m_seats[size_t(k)].flags;
+        const void *weapon = o ? At<void *>(b, CO(0x24B4) + 4 * uint32_t(k)) : Car()->m_seatWeapons[k];
         if ((flags & SEAT_FLAG_WEAPON) && !weapon)
             return F("SaveGame (seat %d's weapon not set up)", k);
     }
@@ -2075,8 +2080,15 @@ std::string RunSaveOp(const S_CrOp &op, int index)
         std::fwrite(bytes.data(), 1, bytes.size(), f);
         std::fclose(f);
     }
+    // (Hashed with NaNs' signs cleared, at any byte offset: x87 and the harness's SSE pick a NaN result's sign
+    // differently, as the state lines' "nan" shows neither.)
+    std::string hashed = bytes;
+    for (size_t i = 3; i < hashed.size(); ++i)
+        if ((uint8_t(hashed[i]) & 0x7F) == 0x7F && (uint8_t(hashed[i - 1]) & 0x80) &&
+            ((uint8_t(hashed[i - 1]) & 0x7F) | uint8_t(hashed[i - 2]) | uint8_t(hashed[i - 3])))
+            hashed[i] = char(uint8_t(hashed[i]) & 0x7F);
     uint32_t h = 2166136261u;
-    for (char x : bytes)
+    for (char x : hashed)
         h = (h ^ uint8_t(x)) * 16777619u;
     std::string s = F("SaveGame -> %d size %d hash %08x", int(r), int(bytes.size()), h) + set;
     if (op.a / 4 % 3 == 0 || bytes.size() < 6)
@@ -2339,7 +2351,7 @@ void **MessageVtable()
 void QueueTestMessages(int n)
 {
     g_popQueue[g_side].clear();
-    const int seats = g_side ? At<int>(g_vehicle[1], 0xFB0) : int(Car()->m_vehicle.m_seats.size());
+    const int seats = g_side ? At<int>(g_vehicle[1], VO(0xFB0)) : int(Car()->m_vehicle.m_seats.size());
     for (int k = 0; k < n % 3 + 1; ++k) {
         const int m = n / 3 + 11 * k;
         uint8_t *msg = Block(0x60);
@@ -2355,7 +2367,7 @@ void QueueTestMessages(int n)
             int armed = -1;
             for (int t = 0; t < seats && t < 10 && armed < 0; ++t) {
                 const int at = (seat + t) % std::min(seats, 10);
-                if (g_side ? At<void *>(g_car[1], 0x24B4 + 4 * uint32_t(at)) : static_cast<void *>(Car()->m_seatWeapons[at]))
+                if (g_side ? At<void *>(g_car[1], CO(0x24B4) + 4 * uint32_t(at)) : static_cast<void *>(Car()->m_seatWeapons[at]))
                     armed = at;
             }
             if (armed < 0)
@@ -2397,11 +2409,11 @@ std::string RunMarksOp(const S_CrOp &op)
     std::string s = F("Marks %d", kind);
     if (kind == 1) {
         static const uint8_t counters[] = {0x00, 0x20, 0xE0, 0x1F, 0x40, 0xFF, 0xC3};
-        const size_t count = o ? OrigCount(b + 0x2598, 4) : p->m_marks.size();
+        const size_t count = o ? OrigCount(b + CO(0x2598), 4) : p->m_marks.size();
         for (size_t k = 0; k < count; ++k) {
             if (!(op.b >> (k % 16) & 1))
                 continue;
-            uint8_t *record = o ? reinterpret_cast<uint8_t *>(reinterpret_cast<uint32_t *>(At<uint32_t>(b + 0x2598, 4))[k]) : nullptr;
+            uint8_t *record = o ? reinterpret_cast<uint8_t *>(reinterpret_cast<uint32_t *>(At<uint32_t>(b + CO(0x2598), 4))[k]) : nullptr;
             const int point = o ? int(At<uint16_t>(record, 0)) : int(p->m_marks[k].checkpoint);
             if (o)
                 record[2] = 0;
@@ -2420,11 +2432,11 @@ std::string RunMarksOp(const S_CrOp &op)
         const float *v = dirs[op.d / 3 % 13];
         const float speed = op.d / 33 % 3 == 0 ? 0.05f : op.d / 33 % 3 == 1 ? 0.1f : 2.5f;
         uint8_t *vh = g_vehicle[g_side];
-        S_vector4 &velocity = Mut<S_vector4>(vh, o ? 0x410 : uint32_t(offsetof(C_Vehicle, m_velocity)));
+        S_vector4 &velocity = Mut<S_vector4>(vh, o ? VO(0x410) : uint32_t(offsetof(C_Vehicle, m_velocity)));
         velocity.x = v[0];
         velocity.y = v[1];
         velocity.z = v[2];
-        Mut<float>(vh, o ? 0x8C8 : uint32_t(offsetof(C_Vehicle, m_speed))) = speed;
+        Mut<float>(vh, o ? VO(0x8C8) : uint32_t(offsetof(C_Vehicle, m_speed))) = speed;
         s += " (velocity " + Fl(v[0]) + " " + Fl(v[1]) + " " + Fl(v[2]) + " speed " + Fl(speed) + ")";
     }
     static const uint32_t at[] = {0x004db060, 0x004dab60, 0x004dac80, 0x004dafe0};
@@ -2466,7 +2478,7 @@ std::string RunCrOp(const S_CrCase &c, const S_CrOp &op, int index)
         std::string poke;
         if (op.c % 4 == 0) {
             const int slot = op.d % 16 == 15 ? 3 : 4 + op.d % 16;
-            uint8_t *s = Mut<uint8_t *>(g_vehicle[g_side], o ? 0xC48 + 4 * uint32_t(slot) : uint32_t(offsetof(C_Vehicle, m_sounds2) + 4 * size_t(slot)));
+            uint8_t *s = Mut<uint8_t *>(g_vehicle[g_side], o ? VO(0xC48) + 4 * uint32_t(slot) : uint32_t(offsetof(C_Vehicle, m_sounds2) + 4 * size_t(slot)));
             if (s) {
                 AsFrame(s)->m_frameFlags |= 1u;
                 Mut<float>(s, 0x16C) = float(op.d / 16 % 4) * 0.25f;
@@ -2584,7 +2596,7 @@ std::string RunCrOp(const S_CrCase &c, const S_CrOp &op, int index)
                 const S_VehicleParams &params = p->m_vehicle.m_params;
                 fixed = " fixed " + Fl(words[0]) + " " + Fl(words[1]) + " block " + Fl(params.unknown11A0[5]) + " " + Fl(params.unknown11B8[8]);
             } else {
-                const uint8_t *params = g_vehicle[1] + 0xFDC;
+                const uint8_t *params = g_vehicle[1] + VO(0xFDC);
                 fixed = " fixed " + Fl(At<float>(params, uint32_t(offsetof(S_VehicleParams, unknown11A0) + 20))) + " " +
                         Fl(At<float>(params, uint32_t(offsetof(S_VehicleParams, unknown11B8) + 32))) + " block " +
                         Fl(At<float>(params, uint32_t(offsetof(S_VehicleParams, unknown11A0) + 20))) + " " +
@@ -2623,7 +2635,7 @@ std::string RunCrOp(const S_CrCase &c, const S_CrOp &op, int index)
     case CR_FUEL: {
         static const float litres[] = {0.0f, 0.0009f, 0.001f, 0.0012f, 0.0014f, 0.0016f, 0.002f, 5.0f};
         const float f = litres[op.a % 8];
-        Mut<float>(g_vehicle[g_side], o ? 0xF5C : uint32_t(offsetof(C_Vehicle, m_fuel))) = f;
+        Mut<float>(g_vehicle[g_side], o ? VO(0xF5C) : uint32_t(offsetof(C_Vehicle, m_fuel))) = f;
         return "Fuel " + Fl(f);
     }
     case CR_SEAT:
@@ -2749,8 +2761,8 @@ int g_crTyreStops;
 bool WheelOutsideTyreTable()
 {
     const uint8_t *v = g_vehicle[g_side];
-    const int count = g_side ? At<int>(v, 0x7C0) : Vehicle()->m_wheelCount;
-    const uint32_t wheels = g_side ? At<uint32_t>(v, 0xF64) : Ptr(Vehicle()->m_wheels);
+    const int count = g_side ? At<int>(v, VO(0x7C0)) : Vehicle()->m_wheelCount;
+    const uint32_t wheels = g_side ? At<uint32_t>(v, VO(0xF64)) : Ptr(Vehicle()->m_wheels);
     for (int k = 0; k < count && wheels; ++k) {
         const uint8_t *w = reinterpret_cast<const uint8_t *>(reinterpret_cast<const uint32_t *>(wheels)[k]);
         if (!w)
@@ -2807,8 +2819,8 @@ void RunCrCase(const S_CrCase &c)
             Name(texture, F("pool texture %d", i));
             Mut<uint8_t *>(At<uint8_t *>(e, 0x20), 0x1F0) = texture;
         }
-        g_realPool[side] = c.realPool;
-        if (c.realPool) {
+        g_realPool[side] = c.realPool && !SERVER_BUILD;
+        if (g_realPool[side]) {
             if (side) {
                 for (uint32_t k = 0; k < 12; k += 4)
                     *OriginalAt<uint32_t *>(O_CAR_EMITTERS + k) = 0;
@@ -2862,14 +2874,14 @@ void RunCrCase(const S_CrCase &c)
             // (What the original's constructors leave unset: the port's defaults. The vehicle's effect slots and its
             // body volume's descriptor as vh_diff sets them; the charge's and the attacker's -1.)
             uint8_t *v = b + CAR_VEHICLE;
-            Mut<int>(v, 0x638) = -1;
+            Mut<int>(v, VO(0x638)) = -1;
             for (int k = 0; k < 3; ++k)
-                Mut<int>(v, 0x7A8 + 4 * k) = -1;
-            Mut<uint32_t>(v, 0x2278) = 0x40;
-            Mut<uint8_t>(v, 0x227C) = 1;
-            Mut<int>(b, 0x24B0) = -1;
-            Mut<int>(b, 0x2550) = -1;
-            Mut<int>(b, 0x2554) = -1;
+                Mut<int>(v, VO(0x7A8) + 4 * k) = -1;
+            Mut<uint32_t>(v, VO(0x2278)) = 0x40;
+            Mut<uint8_t>(v, VO(0x227C)) = 1;
+            Mut<int>(b, CO(0x24B0)) = -1;
+            Mut<int>(b, CO(0x2550)) = -1;
+            Mut<int>(b, CO(0x2554)) = -1;
         } else {
             new (b) C_Car();
         }
@@ -2885,8 +2897,8 @@ void RunCrCase(const S_CrCase &c)
         g_callbackCalls[side] = 0;
         g_soundCalls[side] = 0;
         // (The case's skid marks per wheel and +0xF74, as vh_diff's.)
-        Mut<int>(g_vehicle[side], side ? 0x678 : uint32_t(offsetof(C_Vehicle, m_unknown678))) = c.vh.skidMarks;
-        Mut<uint32_t>(g_vehicle[side], side ? 0xF74 : uint32_t(offsetof(C_Vehicle, m_unknownF74))) = c.vh.f74;
+        Mut<int>(g_vehicle[side], side ? VO(0x678) : uint32_t(offsetof(C_Vehicle, m_unknown678))) = c.vh.skidMarks;
+        Mut<uint32_t>(g_vehicle[side], side ? VO(0xF74) : uint32_t(offsetof(C_Vehicle, m_unknownF74))) = c.vh.f74;
         // The actor's own (the base's constructor and SetFrame are logged): its type, net id, frame and place.
         uint8_t *model = g_modelFrame[side];
         // The model's file name (+0x134).
@@ -2991,13 +3003,13 @@ void RunCrCase(const S_CrCase &c)
         g_carReady[side] = ok;
         // (The wheels' effect slots the original leaves unset until Start: the port's -1, as vh_diff sets them.)
         if (side && ok)
-            for (uint32_t w = At<uint32_t>(g_vehicle[1], 0xF60); w; w = At<uint32_t>(reinterpret_cast<void *>(w), 0x278))
+            for (uint32_t w = At<uint32_t>(g_vehicle[1], VO(0xF60)); w; w = At<uint32_t>(reinterpret_cast<void *>(w), 0x278))
                 Mut<int>(reinterpret_cast<void *>(w), 0x270) = -1;
         // The car's vehicle callbacks named alike on both sides (the emitters' too since part 3b).
         if (ok) {
             uint8_t *v = g_vehicle[side];
             for (int i = 0; i < VEHICLE_CALLBACKS; ++i) {
-                void *const fn = Mut<void *>(v, side ? 0x680 + 4 * uint32_t(i) : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * size_t(i)));
+                void *const fn = Mut<void *>(v, side ? VO(0x680) + 4 * uint32_t(i) : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * size_t(i)));
                 if (fn)
                     Name(fn, F("car callback %d", i));
             }
@@ -3073,7 +3085,7 @@ void RunCrCase(const S_CrCase &c)
         else
             Car()->~C_Car();
         // (A pool InitCarEffects made freed: the original's with its own allocator.)
-        if (c.realPool) {
+        if (g_realPool[side]) {
             if (side)
                 OriginalAt<void (*)()>(O_FREE_CAR_EMITTERS)();
             else

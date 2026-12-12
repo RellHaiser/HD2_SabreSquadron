@@ -422,7 +422,7 @@ bool C_NetViewCone::Contains(const S_vector4 &pos) const
     float z = pos.z - from.z;
     const float square = z * z + x * x + y * y;
     if (!(std::fabs(square - 1.0f) < 1e-8f)) {
-        if (square >= 1e-8f) {
+        if (!(square < 1e-8f)) {
             const float k = 1.0f / std::sqrt(square);
             x *= k;
             y *= k;

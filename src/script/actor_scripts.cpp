@@ -54,7 +54,7 @@ S_vector NormalizedXzy(const S_vector &v)
     const float sq = (v.x * v.x + v.z * v.z) + v.y * v.y;
     if (std::fabs(sq - 1.0f) < 1e-8f)
         return v;
-    if (sq >= 1e-8f) {
+    if (!(sq < 1e-8f)) {
         const float k = 1.0f / std::sqrt(sq);
         return S_vector(v.x * k, v.y * k, v.z * k);
     }

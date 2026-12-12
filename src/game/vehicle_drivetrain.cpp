@@ -250,7 +250,7 @@ void C_Vehicle::UpdateSteering(float timeDelta)                                 
                                ? (m_unknown93C - m_unknown944) * share + m_unknown944
                                : (m_unknown938 - m_unknown940) * share + m_unknown940;
         const float step = rate * timeDelta;
-        if (step >= std::fabs(m_steering - m_unknown94C))
+        if (!(step < std::fabs(m_steering - m_unknown94C)))   // (NaN: there at once, 0x0050757b)
             m_unknown94C = m_steering;
         else if (m_steering > m_unknown94C)
             m_unknown94C = step + m_unknown94C;
@@ -846,7 +846,8 @@ void C_Vehicle::Step(uint32_t ms)                                               
     const float dx = m_modelPos.x - m_unknown030.x;
     const float dy = m_modelPos.y - m_unknown030.y;
     const float dz = m_modelPos.z - m_unknown030.z;
-    if ((dz * dz + dy * dy) + dx * dx >= 0.0225f || (m_unknown600 & VEHICLE_PHYSICS_KEEP_AWAKE)) {
+    // (Tested as !(d < 0.0225): a NaN position counts as moved, 0x0050b0d3.)
+    if (!((dz * dz + dy * dy) + dx * dx < 0.0225f) || (m_unknown600 & VEHICLE_PHYSICS_KEEP_AWAKE)) {
         m_unknown030 = m_modelPos;
         m_unknown500 = 0;
     } else {

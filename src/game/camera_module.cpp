@@ -45,7 +45,7 @@ void NormalizeSummed(S_vector &v, float square)
 {
     if (std::fabs(square - 1.0f) < 1e-8f)
         return;
-    if (square >= 1e-8f) {
+    if (!(square < 1e-8f)) {
         const float k = 1.0f / std::sqrt(square);
         v.x *= k;
         v.y *= k;

@@ -111,6 +111,13 @@ PAIR_FIXES = {
     0x006C23E0: (0x00708210, 14, "C_GameApp::EndClientUpdate"),     # (no command posted)
     0x006C57C0: (0x00723C20, 14, "FUN_006c57c0"),
     0x006E9170: (0x00733350, 304, "DeleteTree"),                    # (not in the index)
+    # (Part 4h: the vehicle's small getters, paired by position one function off; read by hand.)
+    0x004F4C50: (0x004E6B70, 30, "C_Vehicle::GetEngineRpm"),
+    0x004F4C70: (0x004E6BA0, 12, "C_Vehicle::FUN_004f4c70"),         # (the +0x600 flag's bit 3)
+    0x004F4C80: (0x004E6BC0, 23, "C_Vehicle::GetSize"),
+    0x004F4CA0: (0x004E6BF0, 23, "C_Vehicle::FUN_004f4ca0"),
+    0x004F4CC0: (0x004E6C20, 296, "C_Vehicle::FUN_004f4cc0"),
+    0x004FBB40: (0x004EE6A0, 3, "empty_function_4fbb40"),           # (an empty ret 8, as 0x004fbb30)
 }
 # Data paired by hand: vtables the server's StartStep and UpdateClient store at the client's places, off by one
 # neighbour in the alignment.

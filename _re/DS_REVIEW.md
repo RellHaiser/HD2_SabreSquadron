@@ -473,3 +473,58 @@ Server mode, 246 suites:
 | out of scope | 41 | 53 |
 
 (187 from the full run; `collision` and `vehicle.game_texts` from their own run after it.)
+
+## Part 4h: the cars in server mode (2026-12-11)
+
+The three car suites that compare against the original (`vehicle.orig`, `car.orig`, `seat.weapon.orig`) now build and
+pass in server mode, 1,500 random cases each.
+
+- **Port fixes, server build only.**
+  - *Wheel contacts.* `UpdateWheelContacts` sums the velocity along the contact normal as (x + z) + y
+    (DS 0x0050360e), where the client sums z, y, x. One case in 1,500 differed in the last bit of the impact.
+  - *Doors.* `UpdateDoors` sums its dot product as (y + x) + z (DS 0x004f4dae).
+- **Port fixes, both builds: comparisons with NaN.** Case 761 of `car.orig` gave the car a NaN wheel force and
+  followed it through the solver. The original's compares (MSVC 6, x87) treat NaN in a fixed way: `test ah,5; jp`
+  jumps when `!(a < b)`, NaN included, and `test ah,0x41; jnp` only on `a <= b`. The port had written several of them
+  as the opposite comparison, which is the same for numbers and differs for NaN. Changed to the original's form:
+  - `S_vector::Normalize` and `NormalizedGame` (`src/ls3d/math.h`) and the 24 copies of the SDK's inline normalize
+    in the game code now test `!(sq < 1e-8f)` (checked in the vehicle solver, 0x00510b45; the other copies are the same
+    inline and were changed without a check of each site).
+  - The vehicle's rest tests (0x0050b0d3, 0x00512261), the grip caps (0x0050e4c1), the lean test (0x0050e3e2), the
+    steering step (0x0050757b), a rate test (0x00514447) and a wheel's height test (0x00513ab7).
+  These matter only once a NaN is already in the physics; the client run below covers the shared code.
+- **Harness.**
+  - The server's `C_Vehicle` has no lamps or projectors vectors (the client's +0x590, +0x5A0), so its fields from
+    +0x5B0 are 0x20 bytes lower, and so are `C_Car`'s from +0x640. `gen_vfields.py` writes the field tables through
+    `VO()`/`CO()`, and the hand-written offsets in the three suites use them too (the lights, the speed, the parts,
+    the owner's mass in `sw_diff`). Members the server lacks are left out.
+  - The server has no car effects (`StartEffect`, the wheel bursts, the door sounds) and no emitter pool. The client's
+    pool address translates onto the server's car creator: the suite's writes to the pool wiped the creator's vtable,
+    which crashed the creator test. Those ops do nothing on the server now. `collide.py` found no other client data
+    address that lands on a different server object.
+  - The role is always the server's. In the server, the seat weapon's `Tick` calls `Update` in every role
+    (DS 0x004ad4e4) and `Update` calls `Tick` unless the role is the server's, so the client roles recursed until the
+    stack overflowed (a crash with no report). The car suite's callback, collision and net-state ops no longer switch
+    to client roles.
+  - The save hash clears the sign of NaNs: x87 and the harness's SSE give a NaN result different signs.
+  - `ds_translate.py` pairs the car getters (0x004F4C50 to 0x004FBB40) by hand.
+- **Not checked yet.** 284 functions outside the car code are paired by position only and may contain operand swaps
+  like `StepBox`'s. The NaN compare forms may be wrong elsewhere in the port, where no case reaches them.
+
+The port's server build has no messages and links.
+
+Client mode, all 246 suites: 245 pass; `mp_setup` lacks its data files.
+
+Server mode, 246 suites:
+
+| Result | Part 4g | Part 4h |
+| --- | ---: | ---: |
+| pass | 189 | 192 |
+| fail | 0 | 0 |
+| crashed | 1 | 0 |
+| build-failed | 2 | 0 |
+| missing data | 1 | 1 |
+| out of scope | 53 | 53 |
+
+Every suite that calls the original passes against the server, except `mp_setup`, which lacks its
+data in both modes.

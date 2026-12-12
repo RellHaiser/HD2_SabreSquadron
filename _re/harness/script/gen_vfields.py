@@ -61,6 +61,12 @@ COUNTED = {'S_VehicleTrack.vertices': 0xC, 'S_VehicleTrack.offsets': 0xC}
 # Members not compared: what the original leaves uninitialised (stack leftovers).
 SKIP = {'S_VehicleExhaust.unknown24'}
 
+# The classes whose top-level offsets the server moves (the dedicated server's: no lamps or projectors, so the
+# vehicle's fields from +0x5B0 on, the car's from +0x640, are 0x20 lower): the offsets go through the harness's macro
+# (identity in the client build), and the members the server lacks are not compared there.
+SHIFTED = {'C_Vehicle': 'VO', 'C_Car': 'CO'}
+SERVER_ABSENT = {'C_Vehicle.m_lamps', 'C_Vehicle.m_projectors'}
+
 # Members shown only while a flag of the test is set (the parameter block and what only ApplyParams changes: the test
 # shows them after the operations that may change them).
 GUARDED = {'C_Vehicle.m_params': 'g_showConstant', 'C_Vehicle.m_layers1': 'g_showConstant',
@@ -147,7 +153,12 @@ def emit_struct(name):
         guard = GUARDED.get('%s.%s' % (name, n))
         if guard:
             lines.append('    if (%s) {' % guard)
+        absent = '%s.%s' % (name, n) in SERVER_ABSENT
+        if absent:
+            lines.append('#ifndef HD2_DEDICATED   // (not in the server)')
         emit_member(name, t, n, dims, off, lines)
+        if absent:
+            lines.append('#endif')
         if guard:
             lines.append('    }')
     lines.append('}')
@@ -155,6 +166,7 @@ def emit_struct(name):
 
 
 def emit_member(name, t, n, dims, off, lines):
+    ox = '%s(0x%X)' % (SHIFTED[name], off) if name in SHIFTED else '0x%X' % off
     if '%s.%s' % (name, n) in SKIP:
         lines.append('    // (%s: not compared)' % n)
         return
@@ -165,13 +177,13 @@ def emit_member(name, t, n, dims, off, lines):
         lines.append('        const size_t count = g_side ? size_t(At<int>(o, 0x%X)) : p->%s.size();' % (COUNTED['%s.%s' % (name, n)], n))
         lines.append('        out.push_back(prefix + ".%s" + F(" size %%d", int(count)));' % n)
         lines.append('        for (size_t k = 0; k < count && k < 64; ++k) {')
-        lines.append('            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>(o, 0x%X)) + %d * k : nullptr;' % (off, isz))
+        lines.append('            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>(o, %s)) + %d * k : nullptr;' % (ox, isz))
         emit_value(inner, 'p->%s[k]' % n, 'oe', 'prefix + ".%s" + F("[%%d]", int(k))' % n, lines, 12)
         lines.append('        }')
         lines.append('    }')
         return
     if not dims:
-        emit_value(t, 'p->%s' % n, '(o + 0x%X)' % off, 'prefix + ".%s"' % n, lines, 4, '%s.%s' % (name, n) in ALIGNED)
+        emit_value(t, 'p->%s' % n, '(o + %s)' % ox, 'prefix + ".%s"' % n, lines, 4, '%s.%s' % (name, n) in ALIGNED)
         return
     esz = size_of(t)
     if esz is None:
@@ -180,7 +192,7 @@ def emit_member(name, t, n, dims, off, lines):
     count = ' * '.join('(%s)' % d for d in dims)
     lines.append('    for (int k = 0; k < int(%s); ++k) {' % count)
     flat = '(&p->%s%s)[k]' % (n, '[0]' * len(dims)) if len(dims) > 0 else 'p->%s' % n
-    emit_value(t, flat, '(o + 0x%X + %d * k)' % (off, esz), 'prefix + ".%s" + F("[%%d]", k)' % n, lines, 8)
+    emit_value(t, flat, '(o + %s + %d * k)' % (ox, esz), 'prefix + ".%s" + F("[%%d]", k)' % n, lines, 8)
     lines.append('    }')
 
 

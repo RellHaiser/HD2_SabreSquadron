@@ -333,7 +333,11 @@ void C_Vehicle::UpdateDoors(float timeDelta)                                    
         S_quat turn;
         turn.Make(S_vector(0.0f, 1.0f, 0.0f), left == flipped ? door->angle : -door->angle);
         const S_quat &rest = door->closedRot;
+#ifdef HD2_DEDICATED   // (the server sums the dot y, x, z: DS 0x004f4dae)
+        door->frame->SetRot(Product(turn, rest, (turn.v.y * rest.v.y + turn.v.x * rest.v.x) + turn.v.z * rest.v.z));
+#else
         door->frame->SetRot(Product(turn, rest, (turn.v.x * rest.v.x + turn.v.z * rest.v.z) + turn.v.y * rest.v.y));
+#endif
         door->frame->Update();
     }
 }

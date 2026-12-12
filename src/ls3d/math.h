@@ -61,12 +61,13 @@ struct S_vector {                                       // (its copy: 0x006fb7a0
         return std::sqrt(sq);
     }
     // SDK inline: a (nearly) zero vector becomes a unit vector along its first
-    // non-zero axis (x, then z, then y).
+    // non-zero axis (x, then z, then y). (Tested as !(sq < 1e-8): a NaN vector is scaled and stays
+    // NaN, as the game's copies (vehicle Solve, 0x00510b45).)
     void Normalize() {
         const float sq = Square();
         if (std::fabs(sq - 1.0f) < 1e-8f)
             return;
-        if (sq >= 1e-8f) {
+        if (!(sq < 1e-8f)) {
             *this *= 1.0f / std::sqrt(sq);
         } else if (x != 0.0f) {
             x = x >= 0.0f ? 1.0f : -1.0f;
@@ -83,7 +84,7 @@ struct S_vector {                                       // (its copy: 0x006fb7a0
         const float sq = (y * y + z * z) + x * x;
         if (std::fabs(sq - 1.0f) < 1e-8f)
             return *this;
-        if (sq >= 1e-8f) {
+        if (!(sq < 1e-8f)) {
             const float k = 1.0f / std::sqrt(sq);
             return S_vector(x * k, y * k, z * k);
         }

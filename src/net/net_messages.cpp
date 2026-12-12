@@ -109,7 +109,7 @@ S_vector Unit(float x, float y, float z, bool zFirst)
     const float sq = zFirst ? (z * z + y * y) + x * x : (x * x + y * y) + z * z;
     if (std::fabs(sq - 1.0f) < 1e-8f)
         return S_vector(x, y, z);
-    if (sq >= 1e-8f) {
+    if (!(sq < 1e-8f)) {
         const float k = 1.0f / std::sqrt(sq);
         return S_vector(x * k, y * k, k * z);
     }

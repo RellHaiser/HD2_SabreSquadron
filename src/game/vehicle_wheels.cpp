@@ -43,7 +43,7 @@ void NormalizeBy(S_vector &v, float square)
 {
     if (std::fabs(square - 1.0f) < 1e-8f)
         return;
-    if (square >= 1e-8f)
+    if (!(square < 1e-8f))
         v *= 1.0f / std::sqrt(square);
     else if (v.x != 0.0f)
         v.x = v.x >= 0.0f ? 1.0f : -1.0f;
@@ -318,7 +318,7 @@ void C_Vehicle::UpdateWheelContacts(S_vector4 *headingSum, float timeDelta, cons
             continue;
         if (!(w->flags & (WHEEL_DETACHED | WHEEL_DUMMY))) {
             S_vector local = XYZ(w->worldPos) * m_invModelMatrix;
-            if (!(local.y <= w->modelPos.y))
+            if (local.y > w->modelPos.y)                // (a NaN height kept, 0x00513ab7)
                 local.y = w->modelPos.y;
             I3D_frame *holder = w->holder;
             if (holder->GetParent() == m_model) {
@@ -347,7 +347,11 @@ void C_Vehicle::UpdateWheelContacts(S_vector4 *headingSum, float timeDelta, cons
                     // A face turned far from the step before's: along the car's y by the normal's share.
                     if (DotZYX(w->unknown090, normal) < 0.86f)
                         normal = y * DotZYX(y, normal);
+#ifdef HD2_DEDICATED   // (the server sums it x, z, y: DS 0x0050360e)
+                    const float into = (velocity.x * normal.x + velocity.z * normal.z) + velocity.y * normal.y;
+#else
                     const float into = DotZYX(velocity, normal);
+#endif
                     if (into < 0.0f) {
                         const float speed = std::fabs(into * -1.0f);
                         // The impulse that stops the contact moving into the ground.
@@ -393,7 +397,7 @@ void C_Vehicle::UpdateWheelContacts(S_vector4 *headingSum, float timeDelta, cons
                 PlayBumpSound(bumpVolume);
 #endif
             const float spring = (w->unknown164 - extension) * w->unknown160;
-            if (rate < 0.0f) {
+            if (!(rate >= 0.0f)) {                      // (NaN too: the original tests C0 alone, 0x00514447)
                 w->unknown168 = rate * w->unknown174 + spring;
             } else {
                 w->unknown168 = spring;

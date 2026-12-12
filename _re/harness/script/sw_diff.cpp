@@ -996,6 +996,9 @@ S_SwCase RandomSwCase()
     c.file = files[I(0, 4)];
     static const uint32_t roles[] = {GAME_ROLE_LOCAL, GAME_ROLE_SERVER, GAME_ROLE_CLIENT, GAME_ROLE_SERVER | GAME_ROLE_CLIENT};
     c.role = roles[I(0, 3)];
+#ifdef HD2_DEDICATED   // (the server's role never changes: its Tick calls Update in every role, DS 0x004ad4e4, and
+    c.role = GAME_ROLE_SERVER;   // Update calls Tick unless the role has the server's bit: the two would recurse)
+#endif
     c.ownerKind = I(0, 2);
     c.sender = P(0.5);
     const int count = P(0.1) ? I(80, 200) : I(5, 60);
@@ -1559,7 +1562,11 @@ void RunSwCase(const S_SwCase &c)
             const float mass = 1500.0f;
             const S_vector4 lever = {0.5f, 1.0f, -2.0f, 1.0f};
             if (side) {
+#ifdef HD2_DEDICATED   // (the server's vehicle has no lamps or projectors: its fields from +0x5B0 are 0x20 lower)
+                Mut<float>(owner, 0x90 + 0x918 - 0x20) = mass;
+#else
                 Mut<float>(owner, 0x90 + 0x918) = mass;
+#endif
                 Mut<S_vector4>(owner, 0x90 + 0x1B0) = lever;
             } else {
                 C_Vehicle *vehicle = reinterpret_cast<C_Car *>(owner)->GetVehicle();

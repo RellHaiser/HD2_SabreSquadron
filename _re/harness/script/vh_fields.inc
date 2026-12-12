@@ -466,534 +466,538 @@ void Fields_S_VehicleCollisionDesc(const uint8_t *o, const S_VehicleCollisionDes
 
 void Fields_C_Vehicle(const uint8_t *o, const C_Vehicle *p, const std::string &prefix, std::vector<std::string> &out)
 {
-    out.push_back(prefix + ".m_unknown010" + " " + VN(g_side ? static_cast<const void *>((o + 0x10)) : static_cast<const void *>(&p->m_unknown010), 3));
-    out.push_back(prefix + ".m_unknown020" + " " + VN(g_side ? static_cast<const void *>((o + 0x20)) : static_cast<const void *>(&p->m_unknown020), 3));
-    out.push_back(prefix + ".m_unknown030" + " " + VN(g_side ? static_cast<const void *>((o + 0x30)) : static_cast<const void *>(&p->m_unknown030), 3));
-    out.push_back(prefix + ".m_unknown040" + " " + VN(g_side ? static_cast<const void *>((o + 0x40)) : static_cast<const void *>(&p->m_unknown040), 3));
-    out.push_back(prefix + ".m_frontAxleCentre" + " " + VN(g_side ? static_cast<const void *>((o + 0x50)) : static_cast<const void *>(&p->m_frontAxleCentre), 3));
-    out.push_back(prefix + ".m_rearAxleCentre" + " " + VN(g_side ? static_cast<const void *>((o + 0x60)) : static_cast<const void *>(&p->m_rearAxleCentre), 3));
-    out.push_back(prefix + ".m_frontGround" + " " + VN(g_side ? static_cast<const void *>((o + 0x70)) : static_cast<const void *>(&p->m_frontGround), 4));
-    out.push_back(prefix + ".m_rearGround" + " " + VN(g_side ? static_cast<const void *>((o + 0x80)) : static_cast<const void *>(&p->m_rearGround), 4));
-    out.push_back(prefix + ".m_previousModelPos" + " " + VN(g_side ? static_cast<const void *>((o + 0xB0)) : static_cast<const void *>(&p->m_previousModelPos), 3));
-    out.push_back(prefix + ".m_previousAxisZ" + " " + VN(g_side ? static_cast<const void *>((o + 0xC0)) : static_cast<const void *>(&p->m_previousAxisZ), 3));
-    out.push_back(prefix + ".m_previousAxisY" + " " + VN(g_side ? static_cast<const void *>((o + 0xD0)) : static_cast<const void *>(&p->m_previousAxisY), 3));
-    out.push_back(prefix + ".m_previousAxisX" + " " + VN(g_side ? static_cast<const void *>((o + 0xE0)) : static_cast<const void *>(&p->m_previousAxisX), 3));
-    out.push_back(prefix + ".m_scaledSize" + " " + VN(g_side ? static_cast<const void *>((o + 0xF0)) : static_cast<const void *>(&p->m_scaledSize), 3));
-    out.push_back(prefix + ".m_size" + " " + VN(g_side ? static_cast<const void *>((o + 0x100)) : static_cast<const void *>(&p->m_size), 3));
-    out.push_back(prefix + ".m_scaledBoxOffset" + " " + VN(g_side ? static_cast<const void *>((o + 0x110)) : static_cast<const void *>(&p->m_scaledBoxOffset), 3));
-    out.push_back(prefix + ".m_boxOffset" + " " + VN(g_side ? static_cast<const void *>((o + 0x120)) : static_cast<const void *>(&p->m_boxOffset), 3));
-    out.push_back(prefix + ".m_smokePos" + " " + VN(g_side ? static_cast<const void *>((o + 0x130)) : static_cast<const void *>(&p->m_smokePos), 3));
-    out.push_back(prefix + ".m_unknown140" + " " + VN(g_side ? static_cast<const void *>((o + 0x140)) : static_cast<const void *>(&p->m_unknown140), 3));
-    out.push_back(prefix + ".m_headPos" + " " + VN(g_side ? static_cast<const void *>((o + 0x150)) : static_cast<const void *>(&p->m_headPos), 3));
-    out.push_back(prefix + ".m_modelPos" + " " + VN(g_side ? static_cast<const void *>((o + 0x160)) : static_cast<const void *>(&p->m_modelPos), 3));
-    out.push_back(prefix + ".m_velocityDir" + " " + VN(g_side ? static_cast<const void *>((o + 0x170)) : static_cast<const void *>(&p->m_velocityDir), 3));
-    out.push_back(prefix + ".m_bodyMin" + " " + VN(g_side ? static_cast<const void *>((o + 0x180)) : static_cast<const void *>(&p->m_bodyMin), 3));
-    out.push_back(prefix + ".m_bodyMax" + " " + VN(g_side ? static_cast<const void *>((o + 0x190)) : static_cast<const void *>(&p->m_bodyMax), 3));
-    out.push_back(prefix + ".m_steeringAxis" + " " + VN(g_side ? static_cast<const void *>((o + 0x1A0)) : static_cast<const void *>(&p->m_steeringAxis), 3));
-    out.push_back(prefix + ".m_unknown1B0" + " " + VN(g_side ? static_cast<const void *>((o + 0x1B0)) : static_cast<const void *>(&p->m_unknown1B0), 3));
-    out.push_back(prefix + ".m_unknown1C0" + " " + VN(g_side ? static_cast<const void *>((o + 0x1C0)) : static_cast<const void *>(&p->m_unknown1C0), 3));
-    out.push_back(prefix + ".m_unknown1D0" + " " + VN(g_side ? static_cast<const void *>((o + 0x1D0)) : static_cast<const void *>(&p->m_unknown1D0), 3));
-    out.push_back(prefix + ".m_unknown1E0" + " " + VN(g_side ? static_cast<const void *>((o + 0x1E0)) : static_cast<const void *>(&p->m_unknown1E0), 3));
-    out.push_back(prefix + ".m_centreOfMass" + " " + VN(g_side ? static_cast<const void *>((o + 0x1F0)) : static_cast<const void *>(&p->m_centreOfMass), 3));
-    out.push_back(prefix + ".m_weight" + " " + VN(g_side ? static_cast<const void *>((o + 0x200)) : static_cast<const void *>(&p->m_weight), 3));
-    out.push_back(prefix + ".m_unknown210" + " " + VN(g_side ? static_cast<const void *>((o + 0x210)) : static_cast<const void *>(&p->m_unknown210), 3));
-    out.push_back(prefix + ".m_unknown220" + " " + VN(g_side ? static_cast<const void *>((o + 0x220)) : static_cast<const void *>(&p->m_unknown220), 3));
-    out.push_back(prefix + ".m_inverseInertia" + " " + VN(g_side ? static_cast<const void *>((o + 0x230)) : static_cast<const void *>(&p->m_inverseInertia), 3));
-    out.push_back(prefix + ".m_modelAxisZ" + " " + VN(g_side ? static_cast<const void *>((o + 0x240)) : static_cast<const void *>(&p->m_modelAxisZ), 3));
-    out.push_back(prefix + ".m_modelAxisX" + " " + VN(g_side ? static_cast<const void *>((o + 0x250)) : static_cast<const void *>(&p->m_modelAxisX), 3));
-    out.push_back(prefix + ".m_modelAxisY" + " " + VN(g_side ? static_cast<const void *>((o + 0x260)) : static_cast<const void *>(&p->m_modelAxisY), 3));
-    out.push_back(prefix + ".m_unknown270" + " " + VN(g_side ? static_cast<const void *>((o + 0x270)) : static_cast<const void *>(&p->m_unknown270), 3));
-    out.push_back(prefix + ".m_unknown280" + " " + VN(g_side ? static_cast<const void *>((o + 0x280)) : static_cast<const void *>(&p->m_unknown280), 3));
-    out.push_back(prefix + ".m_modelMatrix" + " " + VN(g_side ? static_cast<const void *>((o + 0x290)) : static_cast<const void *>(&p->m_modelMatrix), 16));
-    out.push_back(prefix + ".m_invModelMatrix" + " " + VN(g_side ? static_cast<const void *>((o + 0x2D0)) : static_cast<const void *>(&p->m_invModelMatrix), 16));
-    out.push_back(prefix + ".m_unknown310" + " " + VN(g_side ? static_cast<const void *>((o + 0x310)) : static_cast<const void *>(&p->m_unknown310), 16));
-    out.push_back(prefix + ".m_unknown350" + " " + VN(g_side ? static_cast<const void *>((o + 0x350)) : static_cast<const void *>(&p->m_unknown350), 16));
-    out.push_back(prefix + ".m_previousModelMatrix" + " " + VN(g_side ? static_cast<const void *>((o + 0x390)) : static_cast<const void *>(&p->m_previousModelMatrix), 16));
-    out.push_back(prefix + ".m_previousInvModelMatrix" + " " + VN(g_side ? static_cast<const void *>((o + 0x3D0)) : static_cast<const void *>(&p->m_previousInvModelMatrix), 16));
-    out.push_back(prefix + ".m_velocity" + " " + VN(g_side ? static_cast<const void *>((o + 0x410)) : static_cast<const void *>(&p->m_velocity), 3));
-    out.push_back(prefix + ".m_previousVelocity" + " " + VN(g_side ? static_cast<const void *>((o + 0x420)) : static_cast<const void *>(&p->m_previousVelocity), 3));
-    Fields_S_CollisionVolume(g_side ? (o + 0x430) : nullptr, g_side ? nullptr : &p->m_bodyVolume, prefix + ".m_bodyVolume", out);
-    Fields_S_CollisionVolume(g_side ? (o + 0x490) : nullptr, g_side ? nullptr : &p->m_volume490, prefix + ".m_volume490", out);
-    out.push_back(prefix + ".m_frontGroundVolume" + " " + NameOf(g_side ? At<uint32_t>((o + 0x4F0), 0) : Ptr(p->m_frontGroundVolume)));
-    out.push_back(prefix + ".m_rearGroundVolume" + " " + NameOf(g_side ? At<uint32_t>((o + 0x4F4), 0) : Ptr(p->m_rearGroundVolume)));
+    out.push_back(prefix + ".m_unknown010" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x10))) : static_cast<const void *>(&p->m_unknown010), 3));
+    out.push_back(prefix + ".m_unknown020" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x20))) : static_cast<const void *>(&p->m_unknown020), 3));
+    out.push_back(prefix + ".m_unknown030" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x30))) : static_cast<const void *>(&p->m_unknown030), 3));
+    out.push_back(prefix + ".m_unknown040" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x40))) : static_cast<const void *>(&p->m_unknown040), 3));
+    out.push_back(prefix + ".m_frontAxleCentre" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x50))) : static_cast<const void *>(&p->m_frontAxleCentre), 3));
+    out.push_back(prefix + ".m_rearAxleCentre" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x60))) : static_cast<const void *>(&p->m_rearAxleCentre), 3));
+    out.push_back(prefix + ".m_frontGround" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x70))) : static_cast<const void *>(&p->m_frontGround), 4));
+    out.push_back(prefix + ".m_rearGround" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x80))) : static_cast<const void *>(&p->m_rearGround), 4));
+    out.push_back(prefix + ".m_previousModelPos" + " " + VN(g_side ? static_cast<const void *>((o + VO(0xB0))) : static_cast<const void *>(&p->m_previousModelPos), 3));
+    out.push_back(prefix + ".m_previousAxisZ" + " " + VN(g_side ? static_cast<const void *>((o + VO(0xC0))) : static_cast<const void *>(&p->m_previousAxisZ), 3));
+    out.push_back(prefix + ".m_previousAxisY" + " " + VN(g_side ? static_cast<const void *>((o + VO(0xD0))) : static_cast<const void *>(&p->m_previousAxisY), 3));
+    out.push_back(prefix + ".m_previousAxisX" + " " + VN(g_side ? static_cast<const void *>((o + VO(0xE0))) : static_cast<const void *>(&p->m_previousAxisX), 3));
+    out.push_back(prefix + ".m_scaledSize" + " " + VN(g_side ? static_cast<const void *>((o + VO(0xF0))) : static_cast<const void *>(&p->m_scaledSize), 3));
+    out.push_back(prefix + ".m_size" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x100))) : static_cast<const void *>(&p->m_size), 3));
+    out.push_back(prefix + ".m_scaledBoxOffset" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x110))) : static_cast<const void *>(&p->m_scaledBoxOffset), 3));
+    out.push_back(prefix + ".m_boxOffset" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x120))) : static_cast<const void *>(&p->m_boxOffset), 3));
+    out.push_back(prefix + ".m_smokePos" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x130))) : static_cast<const void *>(&p->m_smokePos), 3));
+    out.push_back(prefix + ".m_unknown140" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x140))) : static_cast<const void *>(&p->m_unknown140), 3));
+    out.push_back(prefix + ".m_headPos" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x150))) : static_cast<const void *>(&p->m_headPos), 3));
+    out.push_back(prefix + ".m_modelPos" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x160))) : static_cast<const void *>(&p->m_modelPos), 3));
+    out.push_back(prefix + ".m_velocityDir" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x170))) : static_cast<const void *>(&p->m_velocityDir), 3));
+    out.push_back(prefix + ".m_bodyMin" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x180))) : static_cast<const void *>(&p->m_bodyMin), 3));
+    out.push_back(prefix + ".m_bodyMax" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x190))) : static_cast<const void *>(&p->m_bodyMax), 3));
+    out.push_back(prefix + ".m_steeringAxis" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x1A0))) : static_cast<const void *>(&p->m_steeringAxis), 3));
+    out.push_back(prefix + ".m_unknown1B0" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x1B0))) : static_cast<const void *>(&p->m_unknown1B0), 3));
+    out.push_back(prefix + ".m_unknown1C0" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x1C0))) : static_cast<const void *>(&p->m_unknown1C0), 3));
+    out.push_back(prefix + ".m_unknown1D0" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x1D0))) : static_cast<const void *>(&p->m_unknown1D0), 3));
+    out.push_back(prefix + ".m_unknown1E0" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x1E0))) : static_cast<const void *>(&p->m_unknown1E0), 3));
+    out.push_back(prefix + ".m_centreOfMass" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x1F0))) : static_cast<const void *>(&p->m_centreOfMass), 3));
+    out.push_back(prefix + ".m_weight" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x200))) : static_cast<const void *>(&p->m_weight), 3));
+    out.push_back(prefix + ".m_unknown210" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x210))) : static_cast<const void *>(&p->m_unknown210), 3));
+    out.push_back(prefix + ".m_unknown220" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x220))) : static_cast<const void *>(&p->m_unknown220), 3));
+    out.push_back(prefix + ".m_inverseInertia" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x230))) : static_cast<const void *>(&p->m_inverseInertia), 3));
+    out.push_back(prefix + ".m_modelAxisZ" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x240))) : static_cast<const void *>(&p->m_modelAxisZ), 3));
+    out.push_back(prefix + ".m_modelAxisX" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x250))) : static_cast<const void *>(&p->m_modelAxisX), 3));
+    out.push_back(prefix + ".m_modelAxisY" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x260))) : static_cast<const void *>(&p->m_modelAxisY), 3));
+    out.push_back(prefix + ".m_unknown270" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x270))) : static_cast<const void *>(&p->m_unknown270), 3));
+    out.push_back(prefix + ".m_unknown280" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x280))) : static_cast<const void *>(&p->m_unknown280), 3));
+    out.push_back(prefix + ".m_modelMatrix" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x290))) : static_cast<const void *>(&p->m_modelMatrix), 16));
+    out.push_back(prefix + ".m_invModelMatrix" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x2D0))) : static_cast<const void *>(&p->m_invModelMatrix), 16));
+    out.push_back(prefix + ".m_unknown310" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x310))) : static_cast<const void *>(&p->m_unknown310), 16));
+    out.push_back(prefix + ".m_unknown350" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x350))) : static_cast<const void *>(&p->m_unknown350), 16));
+    out.push_back(prefix + ".m_previousModelMatrix" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x390))) : static_cast<const void *>(&p->m_previousModelMatrix), 16));
+    out.push_back(prefix + ".m_previousInvModelMatrix" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x3D0))) : static_cast<const void *>(&p->m_previousInvModelMatrix), 16));
+    out.push_back(prefix + ".m_velocity" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x410))) : static_cast<const void *>(&p->m_velocity), 3));
+    out.push_back(prefix + ".m_previousVelocity" + " " + VN(g_side ? static_cast<const void *>((o + VO(0x420))) : static_cast<const void *>(&p->m_previousVelocity), 3));
+    Fields_S_CollisionVolume(g_side ? (o + VO(0x430)) : nullptr, g_side ? nullptr : &p->m_bodyVolume, prefix + ".m_bodyVolume", out);
+    Fields_S_CollisionVolume(g_side ? (o + VO(0x490)) : nullptr, g_side ? nullptr : &p->m_volume490, prefix + ".m_volume490", out);
+    out.push_back(prefix + ".m_frontGroundVolume" + " " + NameOf(g_side ? At<uint32_t>((o + VO(0x4F0)), 0) : Ptr(p->m_frontGroundVolume)));
+    out.push_back(prefix + ".m_rearGroundVolume" + " " + NameOf(g_side ? At<uint32_t>((o + VO(0x4F4)), 0) : Ptr(p->m_rearGroundVolume)));
     for (int k = 0; k < int((2)); ++k) {
-        out.push_back(prefix + ".m_unknown4F8" + F("[%d]", k) + " " + (g_side ? F("%x", At<uint32_t>((o + 0x4F8 + 4 * k), 0)) : F("%x", uint32_t((&p->m_unknown4F8[0])[k]))));
+        out.push_back(prefix + ".m_unknown4F8" + F("[%d]", k) + " " + (g_side ? F("%x", At<uint32_t>((o + VO(0x4F8) + 4 * k), 0)) : F("%x", uint32_t((&p->m_unknown4F8[0])[k]))));
     }
-    out.push_back(prefix + ".m_unknown500" + " " + (g_side ? F("%x", At<uint32_t>((o + 0x500), 0)) : F("%x", uint32_t(p->m_unknown500))));
-    out.push_back(prefix + ".m_unknown504" + " " + (g_side ? Fl(At<float>((o + 0x504), 0)) : Fl(float(p->m_unknown504))));
-    out.push_back(prefix + ".m_unknown508" + " " + (g_side ? Fl(At<float>((o + 0x508), 0)) : Fl(float(p->m_unknown508))));
-    out.push_back(prefix + ".m_unknown50C" + " " + (g_side ? Fl(At<float>((o + 0x50C), 0)) : Fl(float(p->m_unknown50C))));
-    out.push_back(prefix + ".m_unknown510" + " " + (g_side ? Fl(At<float>((o + 0x510), 0)) : Fl(float(p->m_unknown510))));
-    out.push_back(prefix + ".m_unknown514" + " " + (g_side ? Fl(At<float>((o + 0x514), 0)) : Fl(float(p->m_unknown514))));
-    out.push_back(prefix + ".m_unknown518" + " " + (g_side ? Fl(At<float>((o + 0x518), 0)) : Fl(float(p->m_unknown518))));
-    out.push_back(prefix + ".m_unknown51C" + " " + (g_side ? Fl(At<float>((o + 0x51C), 0)) : Fl(float(p->m_unknown51C))));
-    out.push_back(prefix + ".m_unknown520" + " " + (g_side ? Fl(At<float>((o + 0x520), 0)) : Fl(float(p->m_unknown520))));
-    out.push_back(prefix + ".m_unknown524" + " " + (g_side ? Fl(At<float>((o + 0x524), 0)) : Fl(float(p->m_unknown524))));
-    out.push_back(prefix + ".m_unknown528" + " " + (g_side ? Fl(At<float>((o + 0x528), 0)) : Fl(float(p->m_unknown528))));
-    out.push_back(prefix + ".m_unknown52C" + " " + (g_side ? Fl(At<float>((o + 0x52C), 0)) : Fl(float(p->m_unknown52C))));
-    out.push_back(prefix + ".m_unknown530" + " " + (g_side ? Fl(At<float>((o + 0x530), 0)) : Fl(float(p->m_unknown530))));
-    out.push_back(prefix + ".m_unknown534" + " " + (g_side ? F("%x", At<uint32_t>((o + 0x534), 0)) : F("%x", uint32_t(p->m_unknown534))));
-    out.push_back(prefix + ".m_unknown538" + " " + (g_side ? F("%d", At<int>((o + 0x538), 0)) : F("%d", int(p->m_unknown538))));
-    out.push_back(prefix + ".m_unknown53C" + " " + (g_side ? F("%d", At<int>((o + 0x53C), 0)) : F("%d", int(p->m_unknown53C))));
-    out.push_back(prefix + ".m_unknown540" + " " + (g_side ? F("%d", At<int>((o + 0x540), 0)) : F("%d", int(p->m_unknown540))));
-    out.push_back(prefix + ".m_unknown544" + " " + NameOf(g_side ? At<uint32_t>((o + 0x544), 0) : Ptr(p->m_unknown544)));
-    out.push_back(prefix + ".m_unknown548" + " " + (g_side ? Fl(At<float>((o + 0x548), 0)) : Fl(float(p->m_unknown548))));
-    out.push_back(prefix + ".m_unknown54C" + " " + (g_side ? F("%d", At<int>((o + 0x54C), 0)) : F("%d", int(p->m_unknown54C))));
-    out.push_back(prefix + ".m_unknown550" + " " + (g_side ? F("%d", At<int>((o + 0x550), 0)) : F("%d", int(p->m_unknown550))));
-    out.push_back(prefix + ".m_unknown554" + " " + (g_side ? F("%d", At<int>((o + 0x554), 0)) : F("%d", int(p->m_unknown554))));
-    out.push_back(prefix + ".m_lampFullImpulse" + " " + (g_side ? Fl(At<float>((o + 0x558), 0)) : Fl(float(p->m_lampFullImpulse))));
-    out.push_back(prefix + ".m_lampMinImpulse" + " " + (g_side ? Fl(At<float>((o + 0x55C), 0)) : Fl(float(p->m_lampMinImpulse))));
-    out.push_back(prefix + ".m_lampFullHealth" + " " + (g_side ? Fl(At<float>((o + 0x560), 0)) : Fl(float(p->m_lampFullHealth))));
-    out.push_back(prefix + ".m_lampBreakHealth" + " " + (g_side ? Fl(At<float>((o + 0x564), 0)) : Fl(float(p->m_lampBreakHealth))));
-    out.push_back(prefix + ".m_lampAbsorbed" + " " + (g_side ? Fl(At<float>((o + 0x568), 0)) : Fl(float(p->m_lampAbsorbed))));
+    out.push_back(prefix + ".m_unknown500" + " " + (g_side ? F("%x", At<uint32_t>((o + VO(0x500)), 0)) : F("%x", uint32_t(p->m_unknown500))));
+    out.push_back(prefix + ".m_unknown504" + " " + (g_side ? Fl(At<float>((o + VO(0x504)), 0)) : Fl(float(p->m_unknown504))));
+    out.push_back(prefix + ".m_unknown508" + " " + (g_side ? Fl(At<float>((o + VO(0x508)), 0)) : Fl(float(p->m_unknown508))));
+    out.push_back(prefix + ".m_unknown50C" + " " + (g_side ? Fl(At<float>((o + VO(0x50C)), 0)) : Fl(float(p->m_unknown50C))));
+    out.push_back(prefix + ".m_unknown510" + " " + (g_side ? Fl(At<float>((o + VO(0x510)), 0)) : Fl(float(p->m_unknown510))));
+    out.push_back(prefix + ".m_unknown514" + " " + (g_side ? Fl(At<float>((o + VO(0x514)), 0)) : Fl(float(p->m_unknown514))));
+    out.push_back(prefix + ".m_unknown518" + " " + (g_side ? Fl(At<float>((o + VO(0x518)), 0)) : Fl(float(p->m_unknown518))));
+    out.push_back(prefix + ".m_unknown51C" + " " + (g_side ? Fl(At<float>((o + VO(0x51C)), 0)) : Fl(float(p->m_unknown51C))));
+    out.push_back(prefix + ".m_unknown520" + " " + (g_side ? Fl(At<float>((o + VO(0x520)), 0)) : Fl(float(p->m_unknown520))));
+    out.push_back(prefix + ".m_unknown524" + " " + (g_side ? Fl(At<float>((o + VO(0x524)), 0)) : Fl(float(p->m_unknown524))));
+    out.push_back(prefix + ".m_unknown528" + " " + (g_side ? Fl(At<float>((o + VO(0x528)), 0)) : Fl(float(p->m_unknown528))));
+    out.push_back(prefix + ".m_unknown52C" + " " + (g_side ? Fl(At<float>((o + VO(0x52C)), 0)) : Fl(float(p->m_unknown52C))));
+    out.push_back(prefix + ".m_unknown530" + " " + (g_side ? Fl(At<float>((o + VO(0x530)), 0)) : Fl(float(p->m_unknown530))));
+    out.push_back(prefix + ".m_unknown534" + " " + (g_side ? F("%x", At<uint32_t>((o + VO(0x534)), 0)) : F("%x", uint32_t(p->m_unknown534))));
+    out.push_back(prefix + ".m_unknown538" + " " + (g_side ? F("%d", At<int>((o + VO(0x538)), 0)) : F("%d", int(p->m_unknown538))));
+    out.push_back(prefix + ".m_unknown53C" + " " + (g_side ? F("%d", At<int>((o + VO(0x53C)), 0)) : F("%d", int(p->m_unknown53C))));
+    out.push_back(prefix + ".m_unknown540" + " " + (g_side ? F("%d", At<int>((o + VO(0x540)), 0)) : F("%d", int(p->m_unknown540))));
+    out.push_back(prefix + ".m_unknown544" + " " + NameOf(g_side ? At<uint32_t>((o + VO(0x544)), 0) : Ptr(p->m_unknown544)));
+    out.push_back(prefix + ".m_unknown548" + " " + (g_side ? Fl(At<float>((o + VO(0x548)), 0)) : Fl(float(p->m_unknown548))));
+    out.push_back(prefix + ".m_unknown54C" + " " + (g_side ? F("%d", At<int>((o + VO(0x54C)), 0)) : F("%d", int(p->m_unknown54C))));
+    out.push_back(prefix + ".m_unknown550" + " " + (g_side ? F("%d", At<int>((o + VO(0x550)), 0)) : F("%d", int(p->m_unknown550))));
+    out.push_back(prefix + ".m_unknown554" + " " + (g_side ? F("%d", At<int>((o + VO(0x554)), 0)) : F("%d", int(p->m_unknown554))));
+    out.push_back(prefix + ".m_lampFullImpulse" + " " + (g_side ? Fl(At<float>((o + VO(0x558)), 0)) : Fl(float(p->m_lampFullImpulse))));
+    out.push_back(prefix + ".m_lampMinImpulse" + " " + (g_side ? Fl(At<float>((o + VO(0x55C)), 0)) : Fl(float(p->m_lampMinImpulse))));
+    out.push_back(prefix + ".m_lampFullHealth" + " " + (g_side ? Fl(At<float>((o + VO(0x560)), 0)) : Fl(float(p->m_lampFullHealth))));
+    out.push_back(prefix + ".m_lampBreakHealth" + " " + (g_side ? Fl(At<float>((o + VO(0x564)), 0)) : Fl(float(p->m_lampBreakHealth))));
+    out.push_back(prefix + ".m_lampAbsorbed" + " " + (g_side ? Fl(At<float>((o + VO(0x568)), 0)) : Fl(float(p->m_lampAbsorbed))));
     {
-        const size_t count = g_side ? OrigCount((o + 0x56C), 20) : p->m_tracksL.size();
+        const size_t count = g_side ? OrigCount((o + VO(0x56C)), 20) : p->m_tracksL.size();
         out.push_back(prefix + ".m_tracksL" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0x56C), 4)) + 20 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + VO(0x56C)), 4)) + 20 * k : nullptr;
             Fields_S_VehicleTrack(g_side ? oe : nullptr, g_side ? nullptr : &p->m_tracksL[k], prefix + ".m_tracksL" + F("[%d]", int(k)), out);
         }
     }
     {
-        const size_t count = g_side ? OrigCount((o + 0x57C), 20) : p->m_tracksR.size();
+        const size_t count = g_side ? OrigCount((o + VO(0x57C)), 20) : p->m_tracksR.size();
         out.push_back(prefix + ".m_tracksR" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0x57C), 4)) + 20 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + VO(0x57C)), 4)) + 20 * k : nullptr;
             Fields_S_VehicleTrack(g_side ? oe : nullptr, g_side ? nullptr : &p->m_tracksR[k], prefix + ".m_tracksR" + F("[%d]", int(k)), out);
         }
     }
-    out.push_back(prefix + ".m_unknown58C" + " " + (g_side ? F("%x", At<uint32_t>((o + 0x58C), 0)) : F("%x", uint32_t(p->m_unknown58C))));
+    out.push_back(prefix + ".m_unknown58C" + " " + (g_side ? F("%x", At<uint32_t>((o + VO(0x58C)), 0)) : F("%x", uint32_t(p->m_unknown58C))));
+#ifndef HD2_DEDICATED   // (not in the server)
     {
-        const size_t count = g_side ? OrigCount((o + 0x590), 32) : p->m_lamps.size();
+        const size_t count = g_side ? OrigCount((o + VO(0x590)), 32) : p->m_lamps.size();
         out.push_back(prefix + ".m_lamps" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0x590), 4)) + 32 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + VO(0x590)), 4)) + 32 * k : nullptr;
             Fields_S_VehicleLamp(g_side ? oe : nullptr, g_side ? nullptr : &p->m_lamps[k], prefix + ".m_lamps" + F("[%d]", int(k)), out);
         }
     }
+#endif
+#ifndef HD2_DEDICATED   // (not in the server)
     {
-        const size_t count = g_side ? OrigCount((o + 0x5A0), 28) : p->m_projectors.size();
+        const size_t count = g_side ? OrigCount((o + VO(0x5A0)), 28) : p->m_projectors.size();
         out.push_back(prefix + ".m_projectors" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0x5A0), 4)) + 28 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + VO(0x5A0)), 4)) + 28 * k : nullptr;
             Fields_S_VehicleProjector(g_side ? oe : nullptr, g_side ? nullptr : &p->m_projectors[k], prefix + ".m_projectors" + F("[%d]", int(k)), out);
         }
     }
-    out.push_back(prefix + ".m_unknown5B0" + " " + (g_side ? F("%x", At<uint32_t>((o + 0x5B0), 0)) : F("%x", uint32_t(p->m_unknown5B0))));
-    out.push_back(prefix + ".m_unknown5B4" + " " + (g_side ? F("%x", At<uint32_t>((o + 0x5B4), 0)) : F("%x", uint32_t(p->m_unknown5B4))));
-    out.push_back(prefix + ".m_unknown5B8" + " " + (g_side ? Fl(At<float>((o + 0x5B8), 0)) : Fl(float(p->m_unknown5B8))));
-    out.push_back(prefix + ".m_unknown5BC" + " " + (g_side ? Fl(At<float>((o + 0x5BC), 0)) : Fl(float(p->m_unknown5BC))));
-    out.push_back(prefix + ".m_unknown5C0" + " " + (g_side ? Fl(At<float>((o + 0x5C0), 0)) : Fl(float(p->m_unknown5C0))));
-    out.push_back(prefix + ".m_unknown5C4" + " " + (g_side ? Fl(At<float>((o + 0x5C4), 0)) : Fl(float(p->m_unknown5C4))));
-    out.push_back(prefix + ".m_unknown5C8" + " " + (g_side ? Fl(At<float>((o + 0x5C8), 0)) : Fl(float(p->m_unknown5C8))));
-    out.push_back(prefix + ".m_unknown5CC" + " " + (g_side ? Fl(At<float>((o + 0x5CC), 0)) : Fl(float(p->m_unknown5CC))));
+#endif
+    out.push_back(prefix + ".m_unknown5B0" + " " + (g_side ? F("%x", At<uint32_t>((o + VO(0x5B0)), 0)) : F("%x", uint32_t(p->m_unknown5B0))));
+    out.push_back(prefix + ".m_unknown5B4" + " " + (g_side ? F("%x", At<uint32_t>((o + VO(0x5B4)), 0)) : F("%x", uint32_t(p->m_unknown5B4))));
+    out.push_back(prefix + ".m_unknown5B8" + " " + (g_side ? Fl(At<float>((o + VO(0x5B8)), 0)) : Fl(float(p->m_unknown5B8))));
+    out.push_back(prefix + ".m_unknown5BC" + " " + (g_side ? Fl(At<float>((o + VO(0x5BC)), 0)) : Fl(float(p->m_unknown5BC))));
+    out.push_back(prefix + ".m_unknown5C0" + " " + (g_side ? Fl(At<float>((o + VO(0x5C0)), 0)) : Fl(float(p->m_unknown5C0))));
+    out.push_back(prefix + ".m_unknown5C4" + " " + (g_side ? Fl(At<float>((o + VO(0x5C4)), 0)) : Fl(float(p->m_unknown5C4))));
+    out.push_back(prefix + ".m_unknown5C8" + " " + (g_side ? Fl(At<float>((o + VO(0x5C8)), 0)) : Fl(float(p->m_unknown5C8))));
+    out.push_back(prefix + ".m_unknown5CC" + " " + (g_side ? Fl(At<float>((o + VO(0x5CC)), 0)) : Fl(float(p->m_unknown5CC))));
     for (int k = 0; k < int((3)); ++k) {
-        out.push_back(prefix + ".m_unknown5D0" + F("[%d]", k) + " " + (g_side ? F("%x", At<uint32_t>((o + 0x5D0 + 4 * k), 0)) : F("%x", uint32_t((&p->m_unknown5D0[0])[k]))));
+        out.push_back(prefix + ".m_unknown5D0" + F("[%d]", k) + " " + (g_side ? F("%x", At<uint32_t>((o + VO(0x5D0) + 4 * k), 0)) : F("%x", uint32_t((&p->m_unknown5D0[0])[k]))));
     }
-    out.push_back(prefix + ".m_unknown5DC" + " " + (g_side ? Fl(At<float>((o + 0x5DC), 0)) : Fl(float(p->m_unknown5DC))));
-    out.push_back(prefix + ".m_unknown5E0" + " " + (g_side ? F("%x", At<uint32_t>((o + 0x5E0), 0)) : F("%x", uint32_t(p->m_unknown5E0))));
-    out.push_back(prefix + ".m_unknown5E4" + " " + (g_side ? Fl(At<float>((o + 0x5E4), 0)) : Fl(float(p->m_unknown5E4))));
-    out.push_back(prefix + ".m_unknown5E8" + " " + (g_side ? Fl(At<float>((o + 0x5E8), 0)) : Fl(float(p->m_unknown5E8))));
-    out.push_back(prefix + ".m_unknown5EC" + " " + (g_side ? Fl(At<float>((o + 0x5EC), 0)) : Fl(float(p->m_unknown5EC))));
-    out.push_back(prefix + ".m_unknown5F0" + " " + (g_side ? Fl(At<float>((o + 0x5F0), 0)) : Fl(float(p->m_unknown5F0))));
-    out.push_back(prefix + ".m_unknown5F4" + " " + (g_side ? Fl(At<float>((o + 0x5F4), 0)) : Fl(float(p->m_unknown5F4))));
-    out.push_back(prefix + ".m_unknown5F8" + " " + (g_side ? Fl(At<float>((o + 0x5F8), 0)) : Fl(float(p->m_unknown5F8))));
-    out.push_back(prefix + ".m_unknown5FC" + " " + (g_side ? F("%x", At<uint32_t>((o + 0x5FC), 0)) : F("%x", uint32_t(p->m_unknown5FC))));
-    out.push_back(prefix + ".m_unknown600" + " " + (g_side ? F("%x", At<uint32_t>((o + 0x600), 0)) : F("%x", uint32_t(p->m_unknown600))));
-    out.push_back(prefix + ".m_unknown604" + " " + (g_side ? F("%d", At<int>((o + 0x604), 0)) : F("%d", int(p->m_unknown604))));
-    out.push_back(prefix + ".m_unknown608" + " " + (g_side ? Fl(At<float>((o + 0x608), 0)) : Fl(float(p->m_unknown608))));
-    out.push_back(prefix + ".m_unknown60C" + " " + (g_side ? Fl(At<float>((o + 0x60C), 0)) : Fl(float(p->m_unknown60C))));
-    out.push_back(prefix + ".m_unknown610" + " " + (g_side ? Fl(At<float>((o + 0x610), 0)) : Fl(float(p->m_unknown610))));
-    out.push_back(prefix + ".m_unknown614" + " " + (g_side ? Fl(At<float>((o + 0x614), 0)) : Fl(float(p->m_unknown614))));
-    out.push_back(prefix + ".m_unknown618" + " " + (g_side ? Fl(At<float>((o + 0x618), 0)) : Fl(float(p->m_unknown618))));
-    out.push_back(prefix + ".m_unknown61C" + " " + (g_side ? Fl(At<float>((o + 0x61C), 0)) : Fl(float(p->m_unknown61C))));
-    out.push_back(prefix + ".m_unknown620" + " " + (g_side ? Fl(At<float>((o + 0x620), 0)) : Fl(float(p->m_unknown620))));
-    out.push_back(prefix + ".m_unknown624" + " " + (g_side ? Fl(At<float>((o + 0x624), 0)) : Fl(float(p->m_unknown624))));
-    out.push_back(prefix + ".m_unknown628" + " " + (g_side ? Fl(At<float>((o + 0x628), 0)) : Fl(float(p->m_unknown628))));
-    out.push_back(prefix + ".m_unknown62C" + " " + (g_side ? Fl(At<float>((o + 0x62C), 0)) : Fl(float(p->m_unknown62C))));
-    out.push_back(prefix + ".m_unknown630" + " " + (g_side ? F("%d", At<int>((o + 0x630), 0)) : F("%d", int(p->m_unknown630))));
-    out.push_back(prefix + ".m_unknown634" + " " + (g_side ? F("%d", At<int>((o + 0x634), 0)) : F("%d", int(p->m_unknown634))));
-    out.push_back(prefix + ".m_unknown638" + " " + (g_side ? F("%d", At<int>((o + 0x638), 0)) : F("%d", int(p->m_unknown638))));
-    out.push_back(prefix + ".m_unknown63C" + " " + (g_side ? Fl(At<float>((o + 0x63C), 0)) : Fl(float(p->m_unknown63C))));
-    out.push_back(prefix + ".m_unknown640" + " " + (g_side ? Fl(At<float>((o + 0x640), 0)) : Fl(float(p->m_unknown640))));
-    out.push_back(prefix + ".m_unknown644" + " " + (g_side ? Fl(At<float>((o + 0x644), 0)) : Fl(float(p->m_unknown644))));
-    out.push_back(prefix + ".m_unknown648" + " " + (g_side ? Fl(At<float>((o + 0x648), 0)) : Fl(float(p->m_unknown648))));
-    out.push_back(prefix + ".m_unknown64C" + " " + (g_side ? Fl(At<float>((o + 0x64C), 0)) : Fl(float(p->m_unknown64C))));
-    out.push_back(prefix + ".m_unknown650" + " " + (g_side ? F("%d", At<int>((o + 0x650), 0)) : F("%d", int(p->m_unknown650))));
+    out.push_back(prefix + ".m_unknown5DC" + " " + (g_side ? Fl(At<float>((o + VO(0x5DC)), 0)) : Fl(float(p->m_unknown5DC))));
+    out.push_back(prefix + ".m_unknown5E0" + " " + (g_side ? F("%x", At<uint32_t>((o + VO(0x5E0)), 0)) : F("%x", uint32_t(p->m_unknown5E0))));
+    out.push_back(prefix + ".m_unknown5E4" + " " + (g_side ? Fl(At<float>((o + VO(0x5E4)), 0)) : Fl(float(p->m_unknown5E4))));
+    out.push_back(prefix + ".m_unknown5E8" + " " + (g_side ? Fl(At<float>((o + VO(0x5E8)), 0)) : Fl(float(p->m_unknown5E8))));
+    out.push_back(prefix + ".m_unknown5EC" + " " + (g_side ? Fl(At<float>((o + VO(0x5EC)), 0)) : Fl(float(p->m_unknown5EC))));
+    out.push_back(prefix + ".m_unknown5F0" + " " + (g_side ? Fl(At<float>((o + VO(0x5F0)), 0)) : Fl(float(p->m_unknown5F0))));
+    out.push_back(prefix + ".m_unknown5F4" + " " + (g_side ? Fl(At<float>((o + VO(0x5F4)), 0)) : Fl(float(p->m_unknown5F4))));
+    out.push_back(prefix + ".m_unknown5F8" + " " + (g_side ? Fl(At<float>((o + VO(0x5F8)), 0)) : Fl(float(p->m_unknown5F8))));
+    out.push_back(prefix + ".m_unknown5FC" + " " + (g_side ? F("%x", At<uint32_t>((o + VO(0x5FC)), 0)) : F("%x", uint32_t(p->m_unknown5FC))));
+    out.push_back(prefix + ".m_unknown600" + " " + (g_side ? F("%x", At<uint32_t>((o + VO(0x600)), 0)) : F("%x", uint32_t(p->m_unknown600))));
+    out.push_back(prefix + ".m_unknown604" + " " + (g_side ? F("%d", At<int>((o + VO(0x604)), 0)) : F("%d", int(p->m_unknown604))));
+    out.push_back(prefix + ".m_unknown608" + " " + (g_side ? Fl(At<float>((o + VO(0x608)), 0)) : Fl(float(p->m_unknown608))));
+    out.push_back(prefix + ".m_unknown60C" + " " + (g_side ? Fl(At<float>((o + VO(0x60C)), 0)) : Fl(float(p->m_unknown60C))));
+    out.push_back(prefix + ".m_unknown610" + " " + (g_side ? Fl(At<float>((o + VO(0x610)), 0)) : Fl(float(p->m_unknown610))));
+    out.push_back(prefix + ".m_unknown614" + " " + (g_side ? Fl(At<float>((o + VO(0x614)), 0)) : Fl(float(p->m_unknown614))));
+    out.push_back(prefix + ".m_unknown618" + " " + (g_side ? Fl(At<float>((o + VO(0x618)), 0)) : Fl(float(p->m_unknown618))));
+    out.push_back(prefix + ".m_unknown61C" + " " + (g_side ? Fl(At<float>((o + VO(0x61C)), 0)) : Fl(float(p->m_unknown61C))));
+    out.push_back(prefix + ".m_unknown620" + " " + (g_side ? Fl(At<float>((o + VO(0x620)), 0)) : Fl(float(p->m_unknown620))));
+    out.push_back(prefix + ".m_unknown624" + " " + (g_side ? Fl(At<float>((o + VO(0x624)), 0)) : Fl(float(p->m_unknown624))));
+    out.push_back(prefix + ".m_unknown628" + " " + (g_side ? Fl(At<float>((o + VO(0x628)), 0)) : Fl(float(p->m_unknown628))));
+    out.push_back(prefix + ".m_unknown62C" + " " + (g_side ? Fl(At<float>((o + VO(0x62C)), 0)) : Fl(float(p->m_unknown62C))));
+    out.push_back(prefix + ".m_unknown630" + " " + (g_side ? F("%d", At<int>((o + VO(0x630)), 0)) : F("%d", int(p->m_unknown630))));
+    out.push_back(prefix + ".m_unknown634" + " " + (g_side ? F("%d", At<int>((o + VO(0x634)), 0)) : F("%d", int(p->m_unknown634))));
+    out.push_back(prefix + ".m_unknown638" + " " + (g_side ? F("%d", At<int>((o + VO(0x638)), 0)) : F("%d", int(p->m_unknown638))));
+    out.push_back(prefix + ".m_unknown63C" + " " + (g_side ? Fl(At<float>((o + VO(0x63C)), 0)) : Fl(float(p->m_unknown63C))));
+    out.push_back(prefix + ".m_unknown640" + " " + (g_side ? Fl(At<float>((o + VO(0x640)), 0)) : Fl(float(p->m_unknown640))));
+    out.push_back(prefix + ".m_unknown644" + " " + (g_side ? Fl(At<float>((o + VO(0x644)), 0)) : Fl(float(p->m_unknown644))));
+    out.push_back(prefix + ".m_unknown648" + " " + (g_side ? Fl(At<float>((o + VO(0x648)), 0)) : Fl(float(p->m_unknown648))));
+    out.push_back(prefix + ".m_unknown64C" + " " + (g_side ? Fl(At<float>((o + VO(0x64C)), 0)) : Fl(float(p->m_unknown64C))));
+    out.push_back(prefix + ".m_unknown650" + " " + (g_side ? F("%d", At<int>((o + VO(0x650)), 0)) : F("%d", int(p->m_unknown650))));
     {
-        const size_t count = g_side ? OrigCount((o + 0x654), 16) : p->m_meshOriginals.size();
+        const size_t count = g_side ? OrigCount((o + VO(0x654)), 16) : p->m_meshOriginals.size();
         out.push_back(prefix + ".m_meshOriginals" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0x654), 4)) + 16 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + VO(0x654)), 4)) + 16 * k : nullptr;
             Fields_S_VehicleMeshOriginal(g_side ? oe : nullptr, g_side ? nullptr : &p->m_meshOriginals[k], prefix + ".m_meshOriginals" + F("[%d]", int(k)), out);
         }
     }
     {
-        const size_t count = g_side ? OrigCount((o + 0x664), 60) : p->m_parts.size();
+        const size_t count = g_side ? OrigCount((o + VO(0x664)), 60) : p->m_parts.size();
         out.push_back(prefix + ".m_parts" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0x664), 4)) + 60 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + VO(0x664)), 4)) + 60 * k : nullptr;
             Fields_S_VehiclePart(g_side ? oe : nullptr, g_side ? nullptr : &p->m_parts[k], prefix + ".m_parts" + F("[%d]", int(k)), out);
         }
     }
-    out.push_back(prefix + ".m_unknown674" + " " + (g_side ? F("%d", At<int>((o + 0x674), 0)) : F("%d", int(p->m_unknown674))));
-    out.push_back(prefix + ".m_unknown678" + " " + (g_side ? F("%d", At<int>((o + 0x678), 0)) : F("%d", int(p->m_unknown678))));
-    out.push_back(prefix + ".m_unknown67C" + " " + (g_side ? Fl(At<float>((o + 0x67C), 0)) : Fl(float(p->m_unknown67C))));
+    out.push_back(prefix + ".m_unknown674" + " " + (g_side ? F("%d", At<int>((o + VO(0x674)), 0)) : F("%d", int(p->m_unknown674))));
+    out.push_back(prefix + ".m_unknown678" + " " + (g_side ? F("%d", At<int>((o + VO(0x678)), 0)) : F("%d", int(p->m_unknown678))));
+    out.push_back(prefix + ".m_unknown67C" + " " + (g_side ? Fl(At<float>((o + VO(0x67C)), 0)) : Fl(float(p->m_unknown67C))));
     for (int k = 0; k < int((VEHICLE_CALLBACKS)); ++k) {
-        out.push_back(prefix + ".m_callbacks" + F("[%d]", k) + " " + NameOf(g_side ? At<uint32_t>((o + 0x680 + 4 * k), 0) : Ptr((&p->m_callbacks[0])[k])));
+        out.push_back(prefix + ".m_callbacks" + F("[%d]", k) + " " + NameOf(g_side ? At<uint32_t>((o + VO(0x680) + 4 * k), 0) : Ptr((&p->m_callbacks[0])[k])));
     }
     {
-        const size_t count = g_side ? size_t(At<int>((o + 0x6C4), 8)) : p->m_axleStruts.size();
+        const size_t count = g_side ? size_t(At<int>((o + VO(0x6C4)), 8)) : p->m_axleStruts.size();
         out.push_back(prefix + ".m_axleStruts" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0x6C4), 0)) + 32 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + VO(0x6C4)), 0)) + 32 * k : nullptr;
             Fields_S_VehicleStrut(g_side ? oe : nullptr, g_side ? nullptr : &p->m_axleStruts[k], prefix + ".m_axleStruts" + F("[%d]", int(k)), out);
         }
     }
     {
-        const size_t count = g_side ? size_t(At<int>((o + 0x6D4), 8)) : p->m_sideStruts.size();
+        const size_t count = g_side ? size_t(At<int>((o + VO(0x6D4)), 8)) : p->m_sideStruts.size();
         out.push_back(prefix + ".m_sideStruts" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0x6D4), 0)) + 32 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + VO(0x6D4)), 0)) + 32 * k : nullptr;
             Fields_S_VehicleStrut(g_side ? oe : nullptr, g_side ? nullptr : &p->m_sideStruts[k], prefix + ".m_sideStruts" + F("[%d]", int(k)), out);
         }
     }
-    out.push_back(prefix + ".m_model" + " " + NameOf(g_side ? At<uint32_t>((o + 0x6E4), 0) : Ptr(p->m_model)));
-    out.push_back(prefix + ".m_unknown6E8" + " " + (g_side ? Fl(At<float>((o + 0x6E8), 0)) : Fl(float(p->m_unknown6E8))));
-    out.push_back(prefix + ".m_unknown6EC" + " " + (g_side ? Fl(At<float>((o + 0x6EC), 0)) : Fl(float(p->m_unknown6EC))));
-    out.push_back(prefix + ".m_topSpeed" + " " + (g_side ? Fl(At<float>((o + 0x6F0), 0)) : Fl(float(p->m_topSpeed))));
-    out.push_back(prefix + ".m_unknown6F4" + " " + (g_side ? Fl(At<float>((o + 0x6F4), 0)) : Fl(float(p->m_unknown6F4))));
-    out.push_back(prefix + ".m_unknown6F8" + " " + (g_side ? Fl(At<float>((o + 0x6F8), 0)) : Fl(float(p->m_unknown6F8))));
-    out.push_back(prefix + ".m_throttle" + " " + (g_side ? Fl(At<float>((o + 0x6FC), 0)) : Fl(float(p->m_throttle))));
-    out.push_back(prefix + ".m_unknown700" + " " + (g_side ? Fl(At<float>((o + 0x700), 0)) : Fl(float(p->m_unknown700))));
-    out.push_back(prefix + ".m_unknown704" + " " + (g_side ? Fl(At<float>((o + 0x704), 0)) : Fl(float(p->m_unknown704))));
-    out.push_back(prefix + ".m_unknown708" + " " + (g_side ? Fl(At<float>((o + 0x708), 0)) : Fl(float(p->m_unknown708))));
-    out.push_back(prefix + ".m_unknown70C" + " " + (g_side ? Fl(At<float>((o + 0x70C), 0)) : Fl(float(p->m_unknown70C))));
-    out.push_back(prefix + ".m_unknown710" + " " + (g_side ? Fl(At<float>((o + 0x710), 0)) : Fl(float(p->m_unknown710))));
-    out.push_back(prefix + ".m_unknown714" + " " + (g_side ? Fl(At<float>((o + 0x714), 0)) : Fl(float(p->m_unknown714))));
-    out.push_back(prefix + ".m_unknown718" + " " + (g_side ? Fl(At<float>((o + 0x718), 0)) : Fl(float(p->m_unknown718))));
-    out.push_back(prefix + ".m_unknown71C" + " " + (g_side ? Fl(At<float>((o + 0x71C), 0)) : Fl(float(p->m_unknown71C))));
-    out.push_back(prefix + ".m_unknown720" + " " + (g_side ? Fl(At<float>((o + 0x720), 0)) : Fl(float(p->m_unknown720))));
-    out.push_back(prefix + ".m_unknown724" + " " + (g_side ? Fl(At<float>((o + 0x724), 0)) : Fl(float(p->m_unknown724))));
-    out.push_back(prefix + ".m_unknown728" + " " + (g_side ? Fl(At<float>((o + 0x728), 0)) : Fl(float(p->m_unknown728))));
-    out.push_back(prefix + ".m_unknown72C" + " " + (g_side ? Fl(At<float>((o + 0x72C), 0)) : Fl(float(p->m_unknown72C))));
-    out.push_back(prefix + ".m_unknown730" + " " + (g_side ? Fl(At<float>((o + 0x730), 0)) : Fl(float(p->m_unknown730))));
-    out.push_back(prefix + ".m_unknown734" + " " + (g_side ? Fl(At<float>((o + 0x734), 0)) : Fl(float(p->m_unknown734))));
-    out.push_back(prefix + ".m_unknown738" + " " + (g_side ? Fl(At<float>((o + 0x738), 0)) : Fl(float(p->m_unknown738))));
-    out.push_back(prefix + ".m_drivenWheels" + " " + (g_side ? Fl(At<float>((o + 0x73C), 0)) : Fl(float(p->m_drivenWheels))));
-    out.push_back(prefix + ".m_handbrake" + " " + (g_side ? Fl(At<float>((o + 0x740), 0)) : Fl(float(p->m_handbrake))));
+    out.push_back(prefix + ".m_model" + " " + NameOf(g_side ? At<uint32_t>((o + VO(0x6E4)), 0) : Ptr(p->m_model)));
+    out.push_back(prefix + ".m_unknown6E8" + " " + (g_side ? Fl(At<float>((o + VO(0x6E8)), 0)) : Fl(float(p->m_unknown6E8))));
+    out.push_back(prefix + ".m_unknown6EC" + " " + (g_side ? Fl(At<float>((o + VO(0x6EC)), 0)) : Fl(float(p->m_unknown6EC))));
+    out.push_back(prefix + ".m_topSpeed" + " " + (g_side ? Fl(At<float>((o + VO(0x6F0)), 0)) : Fl(float(p->m_topSpeed))));
+    out.push_back(prefix + ".m_unknown6F4" + " " + (g_side ? Fl(At<float>((o + VO(0x6F4)), 0)) : Fl(float(p->m_unknown6F4))));
+    out.push_back(prefix + ".m_unknown6F8" + " " + (g_side ? Fl(At<float>((o + VO(0x6F8)), 0)) : Fl(float(p->m_unknown6F8))));
+    out.push_back(prefix + ".m_throttle" + " " + (g_side ? Fl(At<float>((o + VO(0x6FC)), 0)) : Fl(float(p->m_throttle))));
+    out.push_back(prefix + ".m_unknown700" + " " + (g_side ? Fl(At<float>((o + VO(0x700)), 0)) : Fl(float(p->m_unknown700))));
+    out.push_back(prefix + ".m_unknown704" + " " + (g_side ? Fl(At<float>((o + VO(0x704)), 0)) : Fl(float(p->m_unknown704))));
+    out.push_back(prefix + ".m_unknown708" + " " + (g_side ? Fl(At<float>((o + VO(0x708)), 0)) : Fl(float(p->m_unknown708))));
+    out.push_back(prefix + ".m_unknown70C" + " " + (g_side ? Fl(At<float>((o + VO(0x70C)), 0)) : Fl(float(p->m_unknown70C))));
+    out.push_back(prefix + ".m_unknown710" + " " + (g_side ? Fl(At<float>((o + VO(0x710)), 0)) : Fl(float(p->m_unknown710))));
+    out.push_back(prefix + ".m_unknown714" + " " + (g_side ? Fl(At<float>((o + VO(0x714)), 0)) : Fl(float(p->m_unknown714))));
+    out.push_back(prefix + ".m_unknown718" + " " + (g_side ? Fl(At<float>((o + VO(0x718)), 0)) : Fl(float(p->m_unknown718))));
+    out.push_back(prefix + ".m_unknown71C" + " " + (g_side ? Fl(At<float>((o + VO(0x71C)), 0)) : Fl(float(p->m_unknown71C))));
+    out.push_back(prefix + ".m_unknown720" + " " + (g_side ? Fl(At<float>((o + VO(0x720)), 0)) : Fl(float(p->m_unknown720))));
+    out.push_back(prefix + ".m_unknown724" + " " + (g_side ? Fl(At<float>((o + VO(0x724)), 0)) : Fl(float(p->m_unknown724))));
+    out.push_back(prefix + ".m_unknown728" + " " + (g_side ? Fl(At<float>((o + VO(0x728)), 0)) : Fl(float(p->m_unknown728))));
+    out.push_back(prefix + ".m_unknown72C" + " " + (g_side ? Fl(At<float>((o + VO(0x72C)), 0)) : Fl(float(p->m_unknown72C))));
+    out.push_back(prefix + ".m_unknown730" + " " + (g_side ? Fl(At<float>((o + VO(0x730)), 0)) : Fl(float(p->m_unknown730))));
+    out.push_back(prefix + ".m_unknown734" + " " + (g_side ? Fl(At<float>((o + VO(0x734)), 0)) : Fl(float(p->m_unknown734))));
+    out.push_back(prefix + ".m_unknown738" + " " + (g_side ? Fl(At<float>((o + VO(0x738)), 0)) : Fl(float(p->m_unknown738))));
+    out.push_back(prefix + ".m_drivenWheels" + " " + (g_side ? Fl(At<float>((o + VO(0x73C)), 0)) : Fl(float(p->m_drivenWheels))));
+    out.push_back(prefix + ".m_handbrake" + " " + (g_side ? Fl(At<float>((o + VO(0x740)), 0)) : Fl(float(p->m_handbrake))));
     {
-        const size_t count = g_side ? size_t(At<int>((o + 0x744), 8)) : p->m_exhausts.size();
+        const size_t count = g_side ? size_t(At<int>((o + VO(0x744)), 8)) : p->m_exhausts.size();
         out.push_back(prefix + ".m_exhausts" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0x744), 0)) + 48 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + VO(0x744)), 0)) + 48 * k : nullptr;
             Fields_S_VehicleExhaust(g_side ? oe : nullptr, g_side ? nullptr : &p->m_exhausts[k], prefix + ".m_exhausts" + F("[%d]", int(k)), out);
         }
     }
-    out.push_back(prefix + ".m_unknown754" + " " + (g_side ? F("%d", At<int>((o + 0x754), 0)) : F("%d", int(p->m_unknown754))));
-    out.push_back(prefix + ".m_unknown758" + " " + (g_side ? Fl(At<float>((o + 0x758), 0)) : Fl(float(p->m_unknown758))));
-    out.push_back(prefix + ".m_unknown75C" + " " + (g_side ? Fl(At<float>((o + 0x75C), 0)) : Fl(float(p->m_unknown75C))));
-    out.push_back(prefix + ".m_unknown760" + " " + (g_side ? Fl(At<float>((o + 0x760), 0)) : Fl(float(p->m_unknown760))));
-    out.push_back(prefix + ".m_unknown764" + " " + (g_side ? Fl(At<float>((o + 0x764), 0)) : Fl(float(p->m_unknown764))));
-    out.push_back(prefix + ".m_unknown768" + " " + (g_side ? Fl(At<float>((o + 0x768), 0)) : Fl(float(p->m_unknown768))));
-    out.push_back(prefix + ".m_unknown76C" + " " + (g_side ? Fl(At<float>((o + 0x76C), 0)) : Fl(float(p->m_unknown76C))));
-    out.push_back(prefix + ".m_unknown770" + " " + (g_side ? Fl(At<float>((o + 0x770), 0)) : Fl(float(p->m_unknown770))));
-    out.push_back(prefix + ".m_unknown774" + " " + (g_side ? Fl(At<float>((o + 0x774), 0)) : Fl(float(p->m_unknown774))));
-    out.push_back(prefix + ".m_unknown778" + " " + (g_side ? Fl(At<float>((o + 0x778), 0)) : Fl(float(p->m_unknown778))));
-    out.push_back(prefix + ".m_unknown77C" + " " + (g_side ? Fl(At<float>((o + 0x77C), 0)) : Fl(float(p->m_unknown77C))));
-    out.push_back(prefix + ".m_unknown780" + " " + (g_side ? Fl(At<float>((o + 0x780), 0)) : Fl(float(p->m_unknown780))));
-    out.push_back(prefix + ".m_unknown784" + " " + (g_side ? Fl(At<float>((o + 0x784), 0)) : Fl(float(p->m_unknown784))));
-    out.push_back(prefix + ".m_gravity" + " " + (g_side ? Fl(At<float>((o + 0x788), 0)) : Fl(float(p->m_gravity))));
-    out.push_back(prefix + ".m_unknown78C" + " " + (g_side ? Fl(At<float>((o + 0x78C), 0)) : Fl(float(p->m_unknown78C))));
-    out.push_back(prefix + ".m_unknown790" + " " + (g_side ? Fl(At<float>((o + 0x790), 0)) : Fl(float(p->m_unknown790))));
-    out.push_back(prefix + ".m_bodyCollision" + " " + NameOf(g_side ? At<uint32_t>((o + 0x794), 0) : Ptr(p->m_bodyCollision)));
+    out.push_back(prefix + ".m_unknown754" + " " + (g_side ? F("%d", At<int>((o + VO(0x754)), 0)) : F("%d", int(p->m_unknown754))));
+    out.push_back(prefix + ".m_unknown758" + " " + (g_side ? Fl(At<float>((o + VO(0x758)), 0)) : Fl(float(p->m_unknown758))));
+    out.push_back(prefix + ".m_unknown75C" + " " + (g_side ? Fl(At<float>((o + VO(0x75C)), 0)) : Fl(float(p->m_unknown75C))));
+    out.push_back(prefix + ".m_unknown760" + " " + (g_side ? Fl(At<float>((o + VO(0x760)), 0)) : Fl(float(p->m_unknown760))));
+    out.push_back(prefix + ".m_unknown764" + " " + (g_side ? Fl(At<float>((o + VO(0x764)), 0)) : Fl(float(p->m_unknown764))));
+    out.push_back(prefix + ".m_unknown768" + " " + (g_side ? Fl(At<float>((o + VO(0x768)), 0)) : Fl(float(p->m_unknown768))));
+    out.push_back(prefix + ".m_unknown76C" + " " + (g_side ? Fl(At<float>((o + VO(0x76C)), 0)) : Fl(float(p->m_unknown76C))));
+    out.push_back(prefix + ".m_unknown770" + " " + (g_side ? Fl(At<float>((o + VO(0x770)), 0)) : Fl(float(p->m_unknown770))));
+    out.push_back(prefix + ".m_unknown774" + " " + (g_side ? Fl(At<float>((o + VO(0x774)), 0)) : Fl(float(p->m_unknown774))));
+    out.push_back(prefix + ".m_unknown778" + " " + (g_side ? Fl(At<float>((o + VO(0x778)), 0)) : Fl(float(p->m_unknown778))));
+    out.push_back(prefix + ".m_unknown77C" + " " + (g_side ? Fl(At<float>((o + VO(0x77C)), 0)) : Fl(float(p->m_unknown77C))));
+    out.push_back(prefix + ".m_unknown780" + " " + (g_side ? Fl(At<float>((o + VO(0x780)), 0)) : Fl(float(p->m_unknown780))));
+    out.push_back(prefix + ".m_unknown784" + " " + (g_side ? Fl(At<float>((o + VO(0x784)), 0)) : Fl(float(p->m_unknown784))));
+    out.push_back(prefix + ".m_gravity" + " " + (g_side ? Fl(At<float>((o + VO(0x788)), 0)) : Fl(float(p->m_gravity))));
+    out.push_back(prefix + ".m_unknown78C" + " " + (g_side ? Fl(At<float>((o + VO(0x78C)), 0)) : Fl(float(p->m_unknown78C))));
+    out.push_back(prefix + ".m_unknown790" + " " + (g_side ? Fl(At<float>((o + VO(0x790)), 0)) : Fl(float(p->m_unknown790))));
+    out.push_back(prefix + ".m_bodyCollision" + " " + NameOf(g_side ? At<uint32_t>((o + VO(0x794)), 0) : Ptr(p->m_bodyCollision)));
     {
-        const size_t count = g_side ? size_t(At<int>((o + 0x798), 8)) : p->m_bodyContacts.size();
+        const size_t count = g_side ? size_t(At<int>((o + VO(0x798)), 8)) : p->m_bodyContacts.size();
         out.push_back(prefix + ".m_bodyContacts" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0x798), 0)) + 32 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + VO(0x798)), 0)) + 32 * k : nullptr;
             Fields_S_VehicleBodyContact(g_side ? oe : nullptr, g_side ? nullptr : &p->m_bodyContacts[k], prefix + ".m_bodyContacts" + F("[%d]", int(k)), out);
         }
     }
     for (int k = 0; k < int((3)); ++k) {
-        out.push_back(prefix + ".m_bodyContactEffects" + F("[%d]", k) + " " + (g_side ? F("%d", At<int>((o + 0x7A8 + 4 * k), 0)) : F("%d", int((&p->m_bodyContactEffects[0])[k]))));
+        out.push_back(prefix + ".m_bodyContactEffects" + F("[%d]", k) + " " + (g_side ? F("%d", At<int>((o + VO(0x7A8) + 4 * k), 0)) : F("%d", int((&p->m_bodyContactEffects[0])[k]))));
     }
-    out.push_back(prefix + ".m_modelName" + " " + (g_side ? OrigCStr(At<uint32_t>((o + 0x7B4), 0)) : PortString(p->m_modelName)));
-    out.push_back(prefix + ".m_modelFileName" + " " + (g_side ? OrigCStr(At<uint32_t>((o + 0x7B8), 0)) : PortString(p->m_modelFileName)));
-    out.push_back(prefix + ".m_axleCount" + " " + (g_side ? F("%d", At<int>((o + 0x7BC), 0)) : F("%d", int(p->m_axleCount))));
-    out.push_back(prefix + ".m_wheelCount" + " " + (g_side ? F("%d", At<int>((o + 0x7C0), 0)) : F("%d", int(p->m_wheelCount))));
-    out.push_back(prefix + ".m_unknown7C4" + " " + (g_side ? Fl(At<float>((o + 0x7C4), 0)) : Fl(float(p->m_unknown7C4))));
+    out.push_back(prefix + ".m_modelName" + " " + (g_side ? OrigCStr(At<uint32_t>((o + VO(0x7B4)), 0)) : PortString(p->m_modelName)));
+    out.push_back(prefix + ".m_modelFileName" + " " + (g_side ? OrigCStr(At<uint32_t>((o + VO(0x7B8)), 0)) : PortString(p->m_modelFileName)));
+    out.push_back(prefix + ".m_axleCount" + " " + (g_side ? F("%d", At<int>((o + VO(0x7BC)), 0)) : F("%d", int(p->m_axleCount))));
+    out.push_back(prefix + ".m_wheelCount" + " " + (g_side ? F("%d", At<int>((o + VO(0x7C0)), 0)) : F("%d", int(p->m_wheelCount))));
+    out.push_back(prefix + ".m_unknown7C4" + " " + (g_side ? Fl(At<float>((o + VO(0x7C4)), 0)) : Fl(float(p->m_unknown7C4))));
     for (int k = 0; k < int((VEHICLE_GEARS + 1)); ++k) {
-        out.push_back(prefix + ".m_shiftUpRevs" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + 0x7CC + 4 * k), 0)) : Fl(float((&p->m_shiftUpRevs[0])[k]))));
+        out.push_back(prefix + ".m_shiftUpRevs" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + VO(0x7CC) + 4 * k), 0)) : Fl(float((&p->m_shiftUpRevs[0])[k]))));
     }
     for (int k = 0; k < int((VEHICLE_GEARS + 1)); ++k) {
-        out.push_back(prefix + ".m_shiftDownRevs" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + 0x810 + 4 * k), 0)) : Fl(float((&p->m_shiftDownRevs[0])[k]))));
+        out.push_back(prefix + ".m_shiftDownRevs" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + VO(0x810) + 4 * k), 0)) : Fl(float((&p->m_shiftDownRevs[0])[k]))));
     }
-    out.push_back(prefix + ".m_unknown850" + " " + (g_side ? Fl(At<float>((o + 0x850), 0)) : Fl(float(p->m_unknown850))));
-    out.push_back(prefix + ".m_unknown854" + " " + (g_side ? Fl(At<float>((o + 0x854), 0)) : Fl(float(p->m_unknown854))));
-    out.push_back(prefix + ".m_unknown858" + " " + (g_side ? Fl(At<float>((o + 0x858), 0)) : Fl(float(p->m_unknown858))));
-    out.push_back(prefix + ".m_unknown85C" + " " + (g_side ? Fl(At<float>((o + 0x85C), 0)) : Fl(float(p->m_unknown85C))));
-    out.push_back(prefix + ".m_unknown860" + " " + (g_side ? Fl(At<float>((o + 0x860), 0)) : Fl(float(p->m_unknown860))));
-    out.push_back(prefix + ".m_engineRevs" + " " + (g_side ? Fl(At<float>((o + 0x864), 0)) : Fl(float(p->m_engineRevs))));
-    out.push_back(prefix + ".m_previousRevs" + " " + (g_side ? Fl(At<float>((o + 0x868), 0)) : Fl(float(p->m_previousRevs))));
-    out.push_back(prefix + ".m_unknown86C" + " " + (g_side ? Fl(At<float>((o + 0x86C), 0)) : Fl(float(p->m_unknown86C))));
-    out.push_back(prefix + ".m_unknown870" + " " + (g_side ? Fl(At<float>((o + 0x870), 0)) : Fl(float(p->m_unknown870))));
-    out.push_back(prefix + ".m_gear" + " " + (g_side ? F("%d", At<int>((o + 0x874), 0)) : F("%d", int(p->m_gear))));
-    out.push_back(prefix + ".m_requestedGear" + " " + (g_side ? F("%d", At<int>((o + 0x878), 0)) : F("%d", int(p->m_requestedGear))));
-    out.push_back(prefix + ".m_unknown87C" + " " + (g_side ? Fl(At<float>((o + 0x87C), 0)) : Fl(float(p->m_unknown87C))));
-    out.push_back(prefix + ".m_gearCount" + " " + (g_side ? F("%d", At<int>((o + 0x880), 0)) : F("%d", int(p->m_gearCount))));
+    out.push_back(prefix + ".m_unknown850" + " " + (g_side ? Fl(At<float>((o + VO(0x850)), 0)) : Fl(float(p->m_unknown850))));
+    out.push_back(prefix + ".m_unknown854" + " " + (g_side ? Fl(At<float>((o + VO(0x854)), 0)) : Fl(float(p->m_unknown854))));
+    out.push_back(prefix + ".m_unknown858" + " " + (g_side ? Fl(At<float>((o + VO(0x858)), 0)) : Fl(float(p->m_unknown858))));
+    out.push_back(prefix + ".m_unknown85C" + " " + (g_side ? Fl(At<float>((o + VO(0x85C)), 0)) : Fl(float(p->m_unknown85C))));
+    out.push_back(prefix + ".m_unknown860" + " " + (g_side ? Fl(At<float>((o + VO(0x860)), 0)) : Fl(float(p->m_unknown860))));
+    out.push_back(prefix + ".m_engineRevs" + " " + (g_side ? Fl(At<float>((o + VO(0x864)), 0)) : Fl(float(p->m_engineRevs))));
+    out.push_back(prefix + ".m_previousRevs" + " " + (g_side ? Fl(At<float>((o + VO(0x868)), 0)) : Fl(float(p->m_previousRevs))));
+    out.push_back(prefix + ".m_unknown86C" + " " + (g_side ? Fl(At<float>((o + VO(0x86C)), 0)) : Fl(float(p->m_unknown86C))));
+    out.push_back(prefix + ".m_unknown870" + " " + (g_side ? Fl(At<float>((o + VO(0x870)), 0)) : Fl(float(p->m_unknown870))));
+    out.push_back(prefix + ".m_gear" + " " + (g_side ? F("%d", At<int>((o + VO(0x874)), 0)) : F("%d", int(p->m_gear))));
+    out.push_back(prefix + ".m_requestedGear" + " " + (g_side ? F("%d", At<int>((o + VO(0x878)), 0)) : F("%d", int(p->m_requestedGear))));
+    out.push_back(prefix + ".m_unknown87C" + " " + (g_side ? Fl(At<float>((o + VO(0x87C)), 0)) : Fl(float(p->m_unknown87C))));
+    out.push_back(prefix + ".m_gearCount" + " " + (g_side ? F("%d", At<int>((o + VO(0x880)), 0)) : F("%d", int(p->m_gearCount))));
     for (int k = 0; k < int((VEHICLE_GEARS + 2)); ++k) {
-        out.push_back(prefix + ".m_gearRatios" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + 0x884 + 4 * k), 0)) : Fl(float((&p->m_gearRatios[0])[k]))));
+        out.push_back(prefix + ".m_gearRatios" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + VO(0x884) + 4 * k), 0)) : Fl(float((&p->m_gearRatios[0])[k]))));
     }
-    out.push_back(prefix + ".m_speed" + " " + (g_side ? Fl(At<float>((o + 0x8C8), 0)) : Fl(float(p->m_speed))));
-    out.push_back(prefix + ".m_previousSpeed" + " " + (g_side ? Fl(At<float>((o + 0x8CC), 0)) : Fl(float(p->m_previousSpeed))));
-    out.push_back(prefix + ".m_unknown8D0" + " " + (g_side ? Fl(At<float>((o + 0x8D0), 0)) : Fl(float(p->m_unknown8D0))));
-    out.push_back(prefix + ".m_unknown8D4" + " " + (g_side ? Fl(At<float>((o + 0x8D4), 0)) : Fl(float(p->m_unknown8D4))));
-    out.push_back(prefix + ".m_maxWheelCircumference" + " " + (g_side ? Fl(At<float>((o + 0x8D8), 0)) : Fl(float(p->m_maxWheelCircumference))));
-    out.push_back(prefix + ".m_maxWheelRadius" + " " + (g_side ? Fl(At<float>((o + 0x8DC), 0)) : Fl(float(p->m_maxWheelRadius))));
-    out.push_back(prefix + ".m_unknown8E0" + " " + (g_side ? Fl(At<float>((o + 0x8E0), 0)) : Fl(float(p->m_unknown8E0))));
-    out.push_back(prefix + ".m_brake" + " " + (g_side ? Fl(At<float>((o + 0x8E4), 0)) : Fl(float(p->m_brake))));
-    out.push_back(prefix + ".m_unknown8E8" + " " + (g_side ? Fl(At<float>((o + 0x8E8), 0)) : Fl(float(p->m_unknown8E8))));
-    out.push_back(prefix + ".m_unknown8EC" + " " + (g_side ? Fl(At<float>((o + 0x8EC), 0)) : Fl(float(p->m_unknown8EC))));
-    out.push_back(prefix + ".m_unknown8F0" + " " + (g_side ? Fl(At<float>((o + 0x8F0), 0)) : Fl(float(p->m_unknown8F0))));
-    out.push_back(prefix + ".m_unknown8F4" + " " + (g_side ? Fl(At<float>((o + 0x8F4), 0)) : Fl(float(p->m_unknown8F4))));
-    out.push_back(prefix + ".m_unknown8F8" + " " + (g_side ? Fl(At<float>((o + 0x8F8), 0)) : Fl(float(p->m_unknown8F8))));
-    out.push_back(prefix + ".m_unknown8FC" + " " + (g_side ? Fl(At<float>((o + 0x8FC), 0)) : Fl(float(p->m_unknown8FC))));
-    out.push_back(prefix + ".m_unknown900" + " " + (g_side ? Fl(At<float>((o + 0x900), 0)) : Fl(float(p->m_unknown900))));
-    out.push_back(prefix + ".m_unknown904" + " " + (g_side ? Fl(At<float>((o + 0x904), 0)) : Fl(float(p->m_unknown904))));
-    out.push_back(prefix + ".m_unknown908" + " " + (g_side ? Fl(At<float>((o + 0x908), 0)) : Fl(float(p->m_unknown908))));
-    out.push_back(prefix + ".m_unknown90C" + " " + (g_side ? Fl(At<float>((o + 0x90C), 0)) : Fl(float(p->m_unknown90C))));
-    out.push_back(prefix + ".m_unknown910" + " " + (g_side ? F("%x", At<uint32_t>((o + 0x910), 0)) : F("%x", uint32_t(p->m_unknown910))));
-    out.push_back(prefix + ".m_idleRevs" + " " + (g_side ? Fl(At<float>((o + 0x914), 0)) : Fl(float(p->m_idleRevs))));
-    out.push_back(prefix + ".m_currentMass" + " " + (g_side ? Fl(At<float>((o + 0x918), 0)) : Fl(float(p->m_currentMass))));
-    out.push_back(prefix + ".m_mass" + " " + (g_side ? Fl(At<float>((o + 0x91C), 0)) : Fl(float(p->m_mass))));
+    out.push_back(prefix + ".m_speed" + " " + (g_side ? Fl(At<float>((o + VO(0x8C8)), 0)) : Fl(float(p->m_speed))));
+    out.push_back(prefix + ".m_previousSpeed" + " " + (g_side ? Fl(At<float>((o + VO(0x8CC)), 0)) : Fl(float(p->m_previousSpeed))));
+    out.push_back(prefix + ".m_unknown8D0" + " " + (g_side ? Fl(At<float>((o + VO(0x8D0)), 0)) : Fl(float(p->m_unknown8D0))));
+    out.push_back(prefix + ".m_unknown8D4" + " " + (g_side ? Fl(At<float>((o + VO(0x8D4)), 0)) : Fl(float(p->m_unknown8D4))));
+    out.push_back(prefix + ".m_maxWheelCircumference" + " " + (g_side ? Fl(At<float>((o + VO(0x8D8)), 0)) : Fl(float(p->m_maxWheelCircumference))));
+    out.push_back(prefix + ".m_maxWheelRadius" + " " + (g_side ? Fl(At<float>((o + VO(0x8DC)), 0)) : Fl(float(p->m_maxWheelRadius))));
+    out.push_back(prefix + ".m_unknown8E0" + " " + (g_side ? Fl(At<float>((o + VO(0x8E0)), 0)) : Fl(float(p->m_unknown8E0))));
+    out.push_back(prefix + ".m_brake" + " " + (g_side ? Fl(At<float>((o + VO(0x8E4)), 0)) : Fl(float(p->m_brake))));
+    out.push_back(prefix + ".m_unknown8E8" + " " + (g_side ? Fl(At<float>((o + VO(0x8E8)), 0)) : Fl(float(p->m_unknown8E8))));
+    out.push_back(prefix + ".m_unknown8EC" + " " + (g_side ? Fl(At<float>((o + VO(0x8EC)), 0)) : Fl(float(p->m_unknown8EC))));
+    out.push_back(prefix + ".m_unknown8F0" + " " + (g_side ? Fl(At<float>((o + VO(0x8F0)), 0)) : Fl(float(p->m_unknown8F0))));
+    out.push_back(prefix + ".m_unknown8F4" + " " + (g_side ? Fl(At<float>((o + VO(0x8F4)), 0)) : Fl(float(p->m_unknown8F4))));
+    out.push_back(prefix + ".m_unknown8F8" + " " + (g_side ? Fl(At<float>((o + VO(0x8F8)), 0)) : Fl(float(p->m_unknown8F8))));
+    out.push_back(prefix + ".m_unknown8FC" + " " + (g_side ? Fl(At<float>((o + VO(0x8FC)), 0)) : Fl(float(p->m_unknown8FC))));
+    out.push_back(prefix + ".m_unknown900" + " " + (g_side ? Fl(At<float>((o + VO(0x900)), 0)) : Fl(float(p->m_unknown900))));
+    out.push_back(prefix + ".m_unknown904" + " " + (g_side ? Fl(At<float>((o + VO(0x904)), 0)) : Fl(float(p->m_unknown904))));
+    out.push_back(prefix + ".m_unknown908" + " " + (g_side ? Fl(At<float>((o + VO(0x908)), 0)) : Fl(float(p->m_unknown908))));
+    out.push_back(prefix + ".m_unknown90C" + " " + (g_side ? Fl(At<float>((o + VO(0x90C)), 0)) : Fl(float(p->m_unknown90C))));
+    out.push_back(prefix + ".m_unknown910" + " " + (g_side ? F("%x", At<uint32_t>((o + VO(0x910)), 0)) : F("%x", uint32_t(p->m_unknown910))));
+    out.push_back(prefix + ".m_idleRevs" + " " + (g_side ? Fl(At<float>((o + VO(0x914)), 0)) : Fl(float(p->m_idleRevs))));
+    out.push_back(prefix + ".m_currentMass" + " " + (g_side ? Fl(At<float>((o + VO(0x918)), 0)) : Fl(float(p->m_currentMass))));
+    out.push_back(prefix + ".m_mass" + " " + (g_side ? Fl(At<float>((o + VO(0x91C)), 0)) : Fl(float(p->m_mass))));
     for (int k = 0; k < int((3)); ++k) {
-        out.push_back(prefix + ".m_centreOfMassFraction" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + 0x920 + 4 * k), 0)) : Fl(float((&p->m_centreOfMassFraction[0])[k]))));
+        out.push_back(prefix + ".m_centreOfMassFraction" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + VO(0x920) + 4 * k), 0)) : Fl(float((&p->m_centreOfMassFraction[0])[k]))));
     }
-    out.push_back(prefix + ".m_unknown92C" + " " + (g_side ? Fl(At<float>((o + 0x92C), 0)) : Fl(float(p->m_unknown92C))));
-    out.push_back(prefix + ".m_unknown930" + " " + (g_side ? Fl(At<float>((o + 0x930), 0)) : Fl(float(p->m_unknown930))));
-    out.push_back(prefix + ".m_unknown934" + " " + (g_side ? Fl(At<float>((o + 0x934), 0)) : Fl(float(p->m_unknown934))));
-    out.push_back(prefix + ".m_unknown938" + " " + (g_side ? Fl(At<float>((o + 0x938), 0)) : Fl(float(p->m_unknown938))));
-    out.push_back(prefix + ".m_unknown93C" + " " + (g_side ? Fl(At<float>((o + 0x93C), 0)) : Fl(float(p->m_unknown93C))));
-    out.push_back(prefix + ".m_unknown940" + " " + (g_side ? Fl(At<float>((o + 0x940), 0)) : Fl(float(p->m_unknown940))));
-    out.push_back(prefix + ".m_unknown944" + " " + (g_side ? Fl(At<float>((o + 0x944), 0)) : Fl(float(p->m_unknown944))));
-    out.push_back(prefix + ".m_steering" + " " + (g_side ? Fl(At<float>((o + 0x948), 0)) : Fl(float(p->m_steering))));
-    out.push_back(prefix + ".m_unknown94C" + " " + (g_side ? Fl(At<float>((o + 0x94C), 0)) : Fl(float(p->m_unknown94C))));
-    out.push_back(prefix + ".m_unknown950" + " " + (g_side ? Fl(At<float>((o + 0x950), 0)) : Fl(float(p->m_unknown950))));
-    out.push_back(prefix + ".m_unknown954" + " " + (g_side ? Fl(At<float>((o + 0x954), 0)) : Fl(float(p->m_unknown954))));
-    out.push_back(prefix + ".m_unknown958" + " " + (g_side ? Fl(At<float>((o + 0x958), 0)) : Fl(float(p->m_unknown958))));
-    out.push_back(prefix + ".m_unknown95C" + " " + (g_side ? Fl(At<float>((o + 0x95C), 0)) : Fl(float(p->m_unknown95C))));
-    out.push_back(prefix + ".m_unknown960" + " " + (g_side ? Fl(At<float>((o + 0x960), 0)) : Fl(float(p->m_unknown960))));
-    out.push_back(prefix + ".m_unknown964" + " " + (g_side ? Fl(At<float>((o + 0x964), 0)) : Fl(float(p->m_unknown964))));
-    out.push_back(prefix + ".m_unknown968" + " " + (g_side ? Fl(At<float>((o + 0x968), 0)) : Fl(float(p->m_unknown968))));
-    out.push_back(prefix + ".m_unknown96C" + " " + (g_side ? Fl(At<float>((o + 0x96C), 0)) : Fl(float(p->m_unknown96C))));
-    out.push_back(prefix + ".m_unknown970" + " " + (g_side ? Fl(At<float>((o + 0x970), 0)) : Fl(float(p->m_unknown970))));
-    out.push_back(prefix + ".m_unknown974" + " " + (g_side ? Fl(At<float>((o + 0x974), 0)) : Fl(float(p->m_unknown974))));
-    out.push_back(prefix + ".m_unknown978" + " " + (g_side ? Fl(At<float>((o + 0x978), 0)) : Fl(float(p->m_unknown978))));
+    out.push_back(prefix + ".m_unknown92C" + " " + (g_side ? Fl(At<float>((o + VO(0x92C)), 0)) : Fl(float(p->m_unknown92C))));
+    out.push_back(prefix + ".m_unknown930" + " " + (g_side ? Fl(At<float>((o + VO(0x930)), 0)) : Fl(float(p->m_unknown930))));
+    out.push_back(prefix + ".m_unknown934" + " " + (g_side ? Fl(At<float>((o + VO(0x934)), 0)) : Fl(float(p->m_unknown934))));
+    out.push_back(prefix + ".m_unknown938" + " " + (g_side ? Fl(At<float>((o + VO(0x938)), 0)) : Fl(float(p->m_unknown938))));
+    out.push_back(prefix + ".m_unknown93C" + " " + (g_side ? Fl(At<float>((o + VO(0x93C)), 0)) : Fl(float(p->m_unknown93C))));
+    out.push_back(prefix + ".m_unknown940" + " " + (g_side ? Fl(At<float>((o + VO(0x940)), 0)) : Fl(float(p->m_unknown940))));
+    out.push_back(prefix + ".m_unknown944" + " " + (g_side ? Fl(At<float>((o + VO(0x944)), 0)) : Fl(float(p->m_unknown944))));
+    out.push_back(prefix + ".m_steering" + " " + (g_side ? Fl(At<float>((o + VO(0x948)), 0)) : Fl(float(p->m_steering))));
+    out.push_back(prefix + ".m_unknown94C" + " " + (g_side ? Fl(At<float>((o + VO(0x94C)), 0)) : Fl(float(p->m_unknown94C))));
+    out.push_back(prefix + ".m_unknown950" + " " + (g_side ? Fl(At<float>((o + VO(0x950)), 0)) : Fl(float(p->m_unknown950))));
+    out.push_back(prefix + ".m_unknown954" + " " + (g_side ? Fl(At<float>((o + VO(0x954)), 0)) : Fl(float(p->m_unknown954))));
+    out.push_back(prefix + ".m_unknown958" + " " + (g_side ? Fl(At<float>((o + VO(0x958)), 0)) : Fl(float(p->m_unknown958))));
+    out.push_back(prefix + ".m_unknown95C" + " " + (g_side ? Fl(At<float>((o + VO(0x95C)), 0)) : Fl(float(p->m_unknown95C))));
+    out.push_back(prefix + ".m_unknown960" + " " + (g_side ? Fl(At<float>((o + VO(0x960)), 0)) : Fl(float(p->m_unknown960))));
+    out.push_back(prefix + ".m_unknown964" + " " + (g_side ? Fl(At<float>((o + VO(0x964)), 0)) : Fl(float(p->m_unknown964))));
+    out.push_back(prefix + ".m_unknown968" + " " + (g_side ? Fl(At<float>((o + VO(0x968)), 0)) : Fl(float(p->m_unknown968))));
+    out.push_back(prefix + ".m_unknown96C" + " " + (g_side ? Fl(At<float>((o + VO(0x96C)), 0)) : Fl(float(p->m_unknown96C))));
+    out.push_back(prefix + ".m_unknown970" + " " + (g_side ? Fl(At<float>((o + VO(0x970)), 0)) : Fl(float(p->m_unknown970))));
+    out.push_back(prefix + ".m_unknown974" + " " + (g_side ? Fl(At<float>((o + VO(0x974)), 0)) : Fl(float(p->m_unknown974))));
+    out.push_back(prefix + ".m_unknown978" + " " + (g_side ? Fl(At<float>((o + VO(0x978)), 0)) : Fl(float(p->m_unknown978))));
     for (int k = 0; k < int((40)); ++k) {
-        out.push_back(prefix + ".m_sounds1" + F("[%d]", k) + " " + NameOf(g_side ? At<uint32_t>((o + 0x97C + 4 * k), 0) : Ptr((&p->m_sounds1[0])[k])));
+        out.push_back(prefix + ".m_sounds1" + F("[%d]", k) + " " + NameOf(g_side ? At<uint32_t>((o + VO(0x97C) + 4 * k), 0) : Ptr((&p->m_sounds1[0])[k])));
     }
     if (g_showConstant) {
     for (int k = 0; k < int((3) * (8) * (VEHICLE_SOUND_LAYERS)); ++k) {
-        out.push_back(prefix + ".m_layers1" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + 0xA1C + 4 * k), 0)) : Fl(float((&p->m_layers1[0][0][0])[k]))));
+        out.push_back(prefix + ".m_layers1" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + VO(0xA1C) + 4 * k), 0)) : Fl(float((&p->m_layers1[0][0][0])[k]))));
     }
     }
-    out.push_back(prefix + ".m_unknownBFC" + " " + (g_side ? Fl(At<float>((o + 0xBFC), 0)) : Fl(float(p->m_unknownBFC))));
-    out.push_back(prefix + ".m_unknownC00" + " " + (g_side ? Fl(At<float>((o + 0xC00), 0)) : Fl(float(p->m_unknownC00))));
-    out.push_back(prefix + ".m_unknownC04" + " " + (g_side ? Fl(At<float>((o + 0xC04), 0)) : Fl(float(p->m_unknownC04))));
-    out.push_back(prefix + ".m_unknownC08" + " " + (g_side ? Fl(At<float>((o + 0xC08), 0)) : Fl(float(p->m_unknownC08))));
-    out.push_back(prefix + ".m_unknownC0C" + " " + (g_side ? Fl(At<float>((o + 0xC0C), 0)) : Fl(float(p->m_unknownC0C))));
-    out.push_back(prefix + ".m_unknownC10" + " " + (g_side ? Fl(At<float>((o + 0xC10), 0)) : Fl(float(p->m_unknownC10))));
-    out.push_back(prefix + ".m_unknownC14" + " " + (g_side ? Fl(At<float>((o + 0xC14), 0)) : Fl(float(p->m_unknownC14))));
-    out.push_back(prefix + ".m_unknownC18" + " " + (g_side ? Fl(At<float>((o + 0xC18), 0)) : Fl(float(p->m_unknownC18))));
-    out.push_back(prefix + ".m_unknownC1C" + " " + (g_side ? Fl(At<float>((o + 0xC1C), 0)) : Fl(float(p->m_unknownC1C))));
+    out.push_back(prefix + ".m_unknownBFC" + " " + (g_side ? Fl(At<float>((o + VO(0xBFC)), 0)) : Fl(float(p->m_unknownBFC))));
+    out.push_back(prefix + ".m_unknownC00" + " " + (g_side ? Fl(At<float>((o + VO(0xC00)), 0)) : Fl(float(p->m_unknownC00))));
+    out.push_back(prefix + ".m_unknownC04" + " " + (g_side ? Fl(At<float>((o + VO(0xC04)), 0)) : Fl(float(p->m_unknownC04))));
+    out.push_back(prefix + ".m_unknownC08" + " " + (g_side ? Fl(At<float>((o + VO(0xC08)), 0)) : Fl(float(p->m_unknownC08))));
+    out.push_back(prefix + ".m_unknownC0C" + " " + (g_side ? Fl(At<float>((o + VO(0xC0C)), 0)) : Fl(float(p->m_unknownC0C))));
+    out.push_back(prefix + ".m_unknownC10" + " " + (g_side ? Fl(At<float>((o + VO(0xC10)), 0)) : Fl(float(p->m_unknownC10))));
+    out.push_back(prefix + ".m_unknownC14" + " " + (g_side ? Fl(At<float>((o + VO(0xC14)), 0)) : Fl(float(p->m_unknownC14))));
+    out.push_back(prefix + ".m_unknownC18" + " " + (g_side ? Fl(At<float>((o + VO(0xC18)), 0)) : Fl(float(p->m_unknownC18))));
+    out.push_back(prefix + ".m_unknownC1C" + " " + (g_side ? Fl(At<float>((o + VO(0xC1C)), 0)) : Fl(float(p->m_unknownC1C))));
     for (int k = 0; k < int((6)); ++k) {
-        out.push_back(prefix + ".m_unknownC20" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + 0xC20 + 4 * k), 0)) : Fl(float((&p->m_unknownC20[0])[k]))));
+        out.push_back(prefix + ".m_unknownC20" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + VO(0xC20) + 4 * k), 0)) : Fl(float((&p->m_unknownC20[0])[k]))));
     }
     for (int k = 0; k < int((VEHICLE_CRASH_SOUNDS)); ++k) {
-        out.push_back(prefix + ".m_crash1Thresholds" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + 0xC38 + 4 * k), 0)) : Fl(float((&p->m_crash1Thresholds[0])[k]))));
+        out.push_back(prefix + ".m_crash1Thresholds" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + VO(0xC38) + 4 * k), 0)) : Fl(float((&p->m_crash1Thresholds[0])[k]))));
     }
     for (int k = 0; k < int((41)); ++k) {
-        out.push_back(prefix + ".m_sounds2" + F("[%d]", k) + " " + NameOf(g_side ? At<uint32_t>((o + 0xC48 + 4 * k), 0) : Ptr((&p->m_sounds2[0])[k])));
+        out.push_back(prefix + ".m_sounds2" + F("[%d]", k) + " " + NameOf(g_side ? At<uint32_t>((o + VO(0xC48) + 4 * k), 0) : Ptr((&p->m_sounds2[0])[k])));
     }
-    out.push_back(prefix + ".m_unknownCEC" + " " + (g_side ? Fl(At<float>((o + 0xCEC), 0)) : Fl(float(p->m_unknownCEC))));
-    out.push_back(prefix + ".m_unknownCF0" + " " + (g_side ? Fl(At<float>((o + 0xCF0), 0)) : Fl(float(p->m_unknownCF0))));
-    out.push_back(prefix + ".m_unknownCF4" + " " + (g_side ? Fl(At<float>((o + 0xCF4), 0)) : Fl(float(p->m_unknownCF4))));
-    out.push_back(prefix + ".m_unknownCF8" + " " + (g_side ? Fl(At<float>((o + 0xCF8), 0)) : Fl(float(p->m_unknownCF8))));
+    out.push_back(prefix + ".m_unknownCEC" + " " + (g_side ? Fl(At<float>((o + VO(0xCEC)), 0)) : Fl(float(p->m_unknownCEC))));
+    out.push_back(prefix + ".m_unknownCF0" + " " + (g_side ? Fl(At<float>((o + VO(0xCF0)), 0)) : Fl(float(p->m_unknownCF0))));
+    out.push_back(prefix + ".m_unknownCF4" + " " + (g_side ? Fl(At<float>((o + VO(0xCF4)), 0)) : Fl(float(p->m_unknownCF4))));
+    out.push_back(prefix + ".m_unknownCF8" + " " + (g_side ? Fl(At<float>((o + VO(0xCF8)), 0)) : Fl(float(p->m_unknownCF8))));
     if (g_showConstant) {
     for (int k = 0; k < int((3) * (8) * (VEHICLE_SOUND_LAYERS)); ++k) {
-        out.push_back(prefix + ".m_layers2" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + 0xCFC + 4 * k), 0)) : Fl(float((&p->m_layers2[0][0][0])[k]))));
+        out.push_back(prefix + ".m_layers2" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + VO(0xCFC) + 4 * k), 0)) : Fl(float((&p->m_layers2[0][0][0])[k]))));
     }
     }
-    out.push_back(prefix + ".m_unknownEDC" + " " + (g_side ? Fl(At<float>((o + 0xEDC), 0)) : Fl(float(p->m_unknownEDC))));
-    out.push_back(prefix + ".m_unknownEE0" + " " + (g_side ? Fl(At<float>((o + 0xEE0), 0)) : Fl(float(p->m_unknownEE0))));
-    out.push_back(prefix + ".m_unknownEE4" + " " + (g_side ? Fl(At<float>((o + 0xEE4), 0)) : Fl(float(p->m_unknownEE4))));
+    out.push_back(prefix + ".m_unknownEDC" + " " + (g_side ? Fl(At<float>((o + VO(0xEDC)), 0)) : Fl(float(p->m_unknownEDC))));
+    out.push_back(prefix + ".m_unknownEE0" + " " + (g_side ? Fl(At<float>((o + VO(0xEE0)), 0)) : Fl(float(p->m_unknownEE0))));
+    out.push_back(prefix + ".m_unknownEE4" + " " + (g_side ? Fl(At<float>((o + VO(0xEE4)), 0)) : Fl(float(p->m_unknownEE4))));
     for (int k = 0; k < int((4)); ++k) {
-        out.push_back(prefix + ".m_unknownEE8" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + 0xEE8 + 4 * k), 0)) : Fl(float((&p->m_unknownEE8[0])[k]))));
+        out.push_back(prefix + ".m_unknownEE8" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + VO(0xEE8) + 4 * k), 0)) : Fl(float((&p->m_unknownEE8[0])[k]))));
     }
-    out.push_back(prefix + ".m_unknownEF8" + " " + (g_side ? Fl(At<float>((o + 0xEF8), 0)) : Fl(float(p->m_unknownEF8))));
-    out.push_back(prefix + ".m_unknownEFC" + " " + (g_side ? Fl(At<float>((o + 0xEFC), 0)) : Fl(float(p->m_unknownEFC))));
-    out.push_back(prefix + ".m_unknownF00" + " " + (g_side ? Fl(At<float>((o + 0xF00), 0)) : Fl(float(p->m_unknownF00))));
-    out.push_back(prefix + ".m_unknownF04" + " " + (g_side ? Fl(At<float>((o + 0xF04), 0)) : Fl(float(p->m_unknownF04))));
-    out.push_back(prefix + ".m_unknownF08" + " " + (g_side ? Fl(At<float>((o + 0xF08), 0)) : Fl(float(p->m_unknownF08))));
-    out.push_back(prefix + ".m_unknownF0C" + " " + (g_side ? Fl(At<float>((o + 0xF0C), 0)) : Fl(float(p->m_unknownF0C))));
+    out.push_back(prefix + ".m_unknownEF8" + " " + (g_side ? Fl(At<float>((o + VO(0xEF8)), 0)) : Fl(float(p->m_unknownEF8))));
+    out.push_back(prefix + ".m_unknownEFC" + " " + (g_side ? Fl(At<float>((o + VO(0xEFC)), 0)) : Fl(float(p->m_unknownEFC))));
+    out.push_back(prefix + ".m_unknownF00" + " " + (g_side ? Fl(At<float>((o + VO(0xF00)), 0)) : Fl(float(p->m_unknownF00))));
+    out.push_back(prefix + ".m_unknownF04" + " " + (g_side ? Fl(At<float>((o + VO(0xF04)), 0)) : Fl(float(p->m_unknownF04))));
+    out.push_back(prefix + ".m_unknownF08" + " " + (g_side ? Fl(At<float>((o + VO(0xF08)), 0)) : Fl(float(p->m_unknownF08))));
+    out.push_back(prefix + ".m_unknownF0C" + " " + (g_side ? Fl(At<float>((o + VO(0xF0C)), 0)) : Fl(float(p->m_unknownF0C))));
     for (int k = 0; k < int((4)); ++k) {
-        out.push_back(prefix + ".m_unknownF10" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + 0xF10 + 4 * k), 0)) : Fl(float((&p->m_unknownF10[0])[k]))));
+        out.push_back(prefix + ".m_unknownF10" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + VO(0xF10) + 4 * k), 0)) : Fl(float((&p->m_unknownF10[0])[k]))));
     }
     for (int k = 0; k < int((6)); ++k) {
-        out.push_back(prefix + ".m_unknownF20" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + 0xF20 + 4 * k), 0)) : Fl(float((&p->m_unknownF20[0])[k]))));
+        out.push_back(prefix + ".m_unknownF20" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + VO(0xF20) + 4 * k), 0)) : Fl(float((&p->m_unknownF20[0])[k]))));
     }
     for (int k = 0; k < int((VEHICLE_CRASH_SOUNDS)); ++k) {
-        out.push_back(prefix + ".m_crash2Thresholds" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + 0xF38 + 4 * k), 0)) : Fl(float((&p->m_crash2Thresholds[0])[k]))));
+        out.push_back(prefix + ".m_crash2Thresholds" + F("[%d]", k) + " " + (g_side ? Fl(At<float>((o + VO(0xF38) + 4 * k), 0)) : Fl(float((&p->m_crash2Thresholds[0])[k]))));
     }
-    out.push_back(prefix + ".m_unknownF48" + " " + (g_side ? Fl(At<float>((o + 0xF48), 0)) : Fl(float(p->m_unknownF48))));
-    out.push_back(prefix + ".m_unknownF4C" + " " + (g_side ? Fl(At<float>((o + 0xF4C), 0)) : Fl(float(p->m_unknownF4C))));
-    out.push_back(prefix + ".m_unknownF50" + " " + (g_side ? Fl(At<float>((o + 0xF50), 0)) : Fl(float(p->m_unknownF50))));
-    out.push_back(prefix + ".m_unknownF54" + " " + (g_side ? Fl(At<float>((o + 0xF54), 0)) : Fl(float(p->m_unknownF54))));
-    out.push_back(prefix + ".m_steeringWheel" + " " + NameOf(g_side ? At<uint32_t>((o + 0xF58), 0) : Ptr(p->m_steeringWheel)));
-    out.push_back(prefix + ".m_fuel" + " " + (g_side ? Fl(At<float>((o + 0xF5C), 0)) : Fl(float(p->m_fuel))));
-    out.push_back(prefix + ".m_wheelList" + " " + NameOf(g_side ? At<uint32_t>((o + 0xF60), 0) : Ptr(p->m_wheelList)));
-    out.push_back(prefix + ".m_wheels" + " " + NameOf(g_side ? At<uint32_t>((o + 0xF64), 0) : Ptr(p->m_wheels)));
-    out.push_back(prefix + ".m_unknownF68" + " " + (g_side ? Fl(At<float>((o + 0xF68), 0)) : Fl(float(p->m_unknownF68))));
-    out.push_back(prefix + ".m_unknownF6C" + " " + (g_side ? F("%x", At<uint32_t>((o + 0xF6C), 0)) : F("%x", uint32_t(p->m_unknownF6C))));
-    out.push_back(prefix + ".m_unknownF70" + " " + (g_side ? F("%x", At<uint32_t>((o + 0xF70), 0)) : F("%x", uint32_t(p->m_unknownF70))));
-    out.push_back(prefix + ".m_unknownF74" + " " + (g_side ? F("%x", At<uint32_t>((o + 0xF74), 0)) : F("%x", uint32_t(p->m_unknownF74))));
-    out.push_back(prefix + ".m_callbackContext" + " " + NameOf(g_side ? At<uint32_t>((o + 0xF78), 0) : Ptr(p->m_callbackContext)));
-    out.push_back(prefix + ".m_unknownF7C" + " " + (g_side ? F("%d", At<int>((o + 0xF7C), 0)) : F("%d", int(p->m_unknownF7C))));
+    out.push_back(prefix + ".m_unknownF48" + " " + (g_side ? Fl(At<float>((o + VO(0xF48)), 0)) : Fl(float(p->m_unknownF48))));
+    out.push_back(prefix + ".m_unknownF4C" + " " + (g_side ? Fl(At<float>((o + VO(0xF4C)), 0)) : Fl(float(p->m_unknownF4C))));
+    out.push_back(prefix + ".m_unknownF50" + " " + (g_side ? Fl(At<float>((o + VO(0xF50)), 0)) : Fl(float(p->m_unknownF50))));
+    out.push_back(prefix + ".m_unknownF54" + " " + (g_side ? Fl(At<float>((o + VO(0xF54)), 0)) : Fl(float(p->m_unknownF54))));
+    out.push_back(prefix + ".m_steeringWheel" + " " + NameOf(g_side ? At<uint32_t>((o + VO(0xF58)), 0) : Ptr(p->m_steeringWheel)));
+    out.push_back(prefix + ".m_fuel" + " " + (g_side ? Fl(At<float>((o + VO(0xF5C)), 0)) : Fl(float(p->m_fuel))));
+    out.push_back(prefix + ".m_wheelList" + " " + NameOf(g_side ? At<uint32_t>((o + VO(0xF60)), 0) : Ptr(p->m_wheelList)));
+    out.push_back(prefix + ".m_wheels" + " " + NameOf(g_side ? At<uint32_t>((o + VO(0xF64)), 0) : Ptr(p->m_wheels)));
+    out.push_back(prefix + ".m_unknownF68" + " " + (g_side ? Fl(At<float>((o + VO(0xF68)), 0)) : Fl(float(p->m_unknownF68))));
+    out.push_back(prefix + ".m_unknownF6C" + " " + (g_side ? F("%x", At<uint32_t>((o + VO(0xF6C)), 0)) : F("%x", uint32_t(p->m_unknownF6C))));
+    out.push_back(prefix + ".m_unknownF70" + " " + (g_side ? F("%x", At<uint32_t>((o + VO(0xF70)), 0)) : F("%x", uint32_t(p->m_unknownF70))));
+    out.push_back(prefix + ".m_unknownF74" + " " + (g_side ? F("%x", At<uint32_t>((o + VO(0xF74)), 0)) : F("%x", uint32_t(p->m_unknownF74))));
+    out.push_back(prefix + ".m_callbackContext" + " " + NameOf(g_side ? At<uint32_t>((o + VO(0xF78)), 0) : Ptr(p->m_callbackContext)));
+    out.push_back(prefix + ".m_unknownF7C" + " " + (g_side ? F("%d", At<int>((o + VO(0xF7C)), 0)) : F("%d", int(p->m_unknownF7C))));
     for (int k = 0; k < int((10)); ++k) {
-        out.push_back(prefix + ".m_unknownF80" + F("[%d]", k) + " " + (g_side ? F("%x", At<uint32_t>((o + 0xF80 + 4 * k), 0)) : F("%x", uint32_t((&p->m_unknownF80[0])[k]))));
+        out.push_back(prefix + ".m_unknownF80" + F("[%d]", k) + " " + (g_side ? F("%x", At<uint32_t>((o + VO(0xF80) + 4 * k), 0)) : F("%x", uint32_t((&p->m_unknownF80[0])[k]))));
     }
     {
-        const size_t count = g_side ? size_t(At<int>((o + 0xFA8), 8)) : p->m_seats.size();
+        const size_t count = g_side ? size_t(At<int>((o + VO(0xFA8)), 8)) : p->m_seats.size();
         out.push_back(prefix + ".m_seats" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0xFA8), 0)) + 64 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + VO(0xFA8)), 0)) + 64 * k : nullptr;
             Fields_S_VehicleSeat(g_side ? oe : nullptr, g_side ? nullptr : &p->m_seats[k], prefix + ".m_seats" + F("[%d]", int(k)), out);
         }
     }
     {
-        const size_t count = g_side ? size_t(At<int>((o + 0xFB8), 8)) : p->m_doors.size();
+        const size_t count = g_side ? size_t(At<int>((o + VO(0xFB8)), 8)) : p->m_doors.size();
         out.push_back(prefix + ".m_doors" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0xFB8), 0)) + 128 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + VO(0xFB8)), 0)) + 128 * k : nullptr;
             Fields_S_VehicleDoor(g_side ? oe : nullptr, g_side ? nullptr : &p->m_doors[k], prefix + ".m_doors" + F("[%d]", int(k)), out);
         }
     }
     {
-        const size_t count = g_side ? size_t(At<int>((o + 0xFC8), 8)) : p->m_ballasts.size();
+        const size_t count = g_side ? size_t(At<int>((o + VO(0xFC8)), 8)) : p->m_ballasts.size();
         out.push_back(prefix + ".m_ballasts" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0xFC8), 0)) + 48 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + VO(0xFC8)), 0)) + 48 * k : nullptr;
             Fields_S_VehicleBallast(g_side ? oe : nullptr, g_side ? nullptr : &p->m_ballasts[k], prefix + ".m_ballasts" + F("[%d]", int(k)), out);
         }
     }
-    out.push_back(prefix + ".m_body" + " " + NameOf(g_side ? At<uint32_t>((o + 0xFD8), 0) : Ptr(p->m_body)));
+    out.push_back(prefix + ".m_body" + " " + NameOf(g_side ? At<uint32_t>((o + VO(0xFD8)), 0) : Ptr(p->m_body)));
     if (g_showConstant) {
-    Fields_S_VehicleParams(g_side ? (o + 0xFDC) : nullptr, g_side ? nullptr : &p->m_params, prefix + ".m_params", out);
+    Fields_S_VehicleParams(g_side ? (o + VO(0xFDC)) : nullptr, g_side ? nullptr : &p->m_params, prefix + ".m_params", out);
     }
-    out.push_back(prefix + ".m_revLimit" + " " + (g_side ? Fl(At<float>((o + 0x221C), 0)) : Fl(float(p->m_revLimit))));
-    out.push_back(prefix + ".m_tankSize" + " " + (g_side ? Fl(At<float>((o + 0x2220), 0)) : Fl(float(p->m_tankSize))));
-    out.push_back(prefix + ".m_unknown2224" + " " + (g_side ? Fl(At<float>((o + 0x2224), 0)) : Fl(float(p->m_unknown2224))));
+    out.push_back(prefix + ".m_revLimit" + " " + (g_side ? Fl(At<float>((o + VO(0x221C)), 0)) : Fl(float(p->m_revLimit))));
+    out.push_back(prefix + ".m_tankSize" + " " + (g_side ? Fl(At<float>((o + VO(0x2220)), 0)) : Fl(float(p->m_tankSize))));
+    out.push_back(prefix + ".m_unknown2224" + " " + (g_side ? Fl(At<float>((o + VO(0x2224)), 0)) : Fl(float(p->m_unknown2224))));
     {
-        const size_t count = g_side ? size_t(At<int>((o + 0x2228), 8)) : p->m_specialCollisionCorners.size();
+        const size_t count = g_side ? size_t(At<int>((o + VO(0x2228)), 8)) : p->m_specialCollisionCorners.size();
         out.push_back(prefix + ".m_specialCollisionCorners" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0x2228), 0)) + 16 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + VO(0x2228)), 0)) + 16 * k : nullptr;
             out.push_back(prefix + ".m_specialCollisionCorners" + F("[%d]", int(k)) + " " + VN(g_side ? static_cast<const void *>(oe) : static_cast<const void *>(&p->m_specialCollisionCorners[k]), 3));
         }
     }
     {
-        const size_t count = g_side ? size_t(At<int>((o + 0x2238), 8)) : p->m_specialCollisions.size();
+        const size_t count = g_side ? size_t(At<int>((o + VO(0x2238)), 8)) : p->m_specialCollisions.size();
         out.push_back(prefix + ".m_specialCollisions" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0x2238), 0)) + 96 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + VO(0x2238)), 0)) + 96 * k : nullptr;
             Fields_S_VehicleSpecialCollision(g_side ? oe : nullptr, g_side ? nullptr : &p->m_specialCollisions[k], prefix + ".m_specialCollisions" + F("[%d]", int(k)), out);
         }
     }
     {
-        const size_t count = g_side ? OrigCount((o + 0x2248), 8) : p->m_specialCollisionDescs.size();
+        const size_t count = g_side ? OrigCount((o + VO(0x2248)), 8) : p->m_specialCollisionDescs.size();
         out.push_back(prefix + ".m_specialCollisionDescs" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0x2248), 4)) + 8 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + VO(0x2248)), 4)) + 8 * k : nullptr;
             Fields_S_VehicleCollisionDesc(g_side ? oe : nullptr, g_side ? nullptr : &p->m_specialCollisionDescs[k], prefix + ".m_specialCollisionDescs" + F("[%d]", int(k)), out);
         }
     }
     {
-        const size_t count = g_side ? OrigCount((o + 0x2258), 4) : p->m_specialVolumeList.size();
+        const size_t count = g_side ? OrigCount((o + VO(0x2258)), 4) : p->m_specialVolumeList.size();
         out.push_back(prefix + ".m_specialVolumeList" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0x2258), 4)) + 4 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + VO(0x2258)), 4)) + 4 * k : nullptr;
             out.push_back(prefix + ".m_specialVolumeList" + F("[%d]", int(k)) + " " + NameOf(g_side ? At<uint32_t>(oe, 0) : Ptr(p->m_specialVolumeList[k])));
         }
     }
     {
-        const size_t count = g_side ? size_t(At<int>((o + 0x2268), 8)) : p->m_specialVolumes.size();
+        const size_t count = g_side ? size_t(At<int>((o + VO(0x2268)), 8)) : p->m_specialVolumes.size();
         out.push_back(prefix + ".m_specialVolumes" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0x2268), 0)) + 96 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + VO(0x2268)), 0)) + 96 * k : nullptr;
             Fields_S_CollisionVolume(g_side ? oe : nullptr, g_side ? nullptr : &p->m_specialVolumes[k], prefix + ".m_specialVolumes" + F("[%d]", int(k)), out);
         }
     }
-    Fields_S_VehicleCollisionDesc(g_side ? (o + 0x2278) : nullptr, g_side ? nullptr : &p->m_bodyCollisionDesc, prefix + ".m_bodyCollisionDesc", out);
-    out.push_back(prefix + ".m_substeps" + " " + (g_side ? F("%d", int(At<uint16_t>((o + 0x2280), 0))) : F("%d", int(uint16_t(p->m_substeps)))));
-    out.push_back(prefix + ".m_unknown2282" + " " + (g_side ? F("%d", int(At<uint16_t>((o + 0x2282), 0))) : F("%d", int(uint16_t(p->m_unknown2282)))));
-    out.push_back(prefix + ".m_sinceRimScrape" + " " + (g_side ? F("%d", int(At<uint16_t>((o + 0x2284), 0))) : F("%d", int(uint16_t(p->m_sinceRimScrape)))));
-    out.push_back(prefix + ".m_wheelOnWater" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x2286), 0))) : F("%d", int(uint8_t(p->m_wheelOnWater)))));
-    out.push_back(prefix + ".m_unknown2287" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x2287), 0))) : F("%d", int(uint8_t(p->m_unknown2287)))));
-    out.push_back(prefix + ".m_unknown2288" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x2288), 0))) : F("%d", int(uint8_t(p->m_unknown2288)))));
-    out.push_back(prefix + ".m_unknown2289" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x2289), 0))) : F("%d", int(uint8_t(p->m_unknown2289)))));
-    out.push_back(prefix + ".m_tracked" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x228A), 0))) : F("%d", int(uint8_t(p->m_tracked)))));
-    out.push_back(prefix + ".m_unknown228B" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x228B), 0))) : F("%d", int(uint8_t(p->m_unknown228B)))));
-    out.push_back(prefix + ".m_unknown228C" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x228C), 0))) : F("%d", int(uint8_t(p->m_unknown228C)))));
-    out.push_back(prefix + ".m_unknown228D" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x228D), 0))) : F("%d", int(uint8_t(p->m_unknown228D)))));
-    out.push_back(prefix + ".m_unknown228E" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x228E), 0))) : F("%d", int(uint8_t(p->m_unknown228E)))));
-    out.push_back(prefix + ".m_unknown228F" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x228F), 0))) : F("%d", int(uint8_t(p->m_unknown228F)))));
-    out.push_back(prefix + ".m_unknown2290" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x2290), 0))) : F("%d", int(uint8_t(p->m_unknown2290)))));
-    out.push_back(prefix + ".m_driven" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x2291), 0))) : F("%d", int(uint8_t(p->m_driven)))));
-    out.push_back(prefix + ".m_unknown2292" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x2292), 0))) : F("%d", int(uint8_t(p->m_unknown2292)))));
-    out.push_back(prefix + ".m_unknown2293" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x2293), 0))) : F("%d", int(uint8_t(p->m_unknown2293)))));
-    out.push_back(prefix + ".m_unknown2294" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x2294), 0))) : F("%d", int(uint8_t(p->m_unknown2294)))));
-    out.push_back(prefix + ".m_unknown2295" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x2295), 0))) : F("%d", int(uint8_t(p->m_unknown2295)))));
-    out.push_back(prefix + ".m_soundsOn" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x2296), 0))) : F("%d", int(uint8_t(p->m_soundsOn)))));
-    out.push_back(prefix + ".m_unknown2297" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x2297), 0))) : F("%d", int(uint8_t(p->m_unknown2297)))));
-    out.push_back(prefix + ".m_unknown2298" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x2298), 0))) : F("%d", int(uint8_t(p->m_unknown2298)))));
-    out.push_back(prefix + ".m_unknown2299" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x2299), 0))) : F("%d", int(uint8_t(p->m_unknown2299)))));
-    out.push_back(prefix + ".m_unknown229A" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x229A), 0))) : F("%d", int(uint8_t(p->m_unknown229A)))));
-    out.push_back(prefix + ".m_unknown229B" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x229B), 0))) : F("%d", int(uint8_t(p->m_unknown229B)))));
-    out.push_back(prefix + ".m_unknown229C" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x229C), 0))) : F("%d", int(uint8_t(p->m_unknown229C)))));
-    out.push_back(prefix + ".m_automatic" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x229D), 0))) : F("%d", int(uint8_t(p->m_automatic)))));
-    out.push_back(prefix + ".m_unknown229E" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x229E), 0))) : F("%d", int(uint8_t(p->m_unknown229E)))));
-    out.push_back(prefix + ".m_unknown229F" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x229F), 0))) : F("%d", int(uint8_t(p->m_unknown229F)))));
-    out.push_back(prefix + ".m_unknown22A0" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x22A0), 0))) : F("%d", int(uint8_t(p->m_unknown22A0)))));
-    out.push_back(prefix + ".m_unknown22A2" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x22A2), 0))) : F("%d", int(uint8_t(p->m_unknown22A2)))));
+    Fields_S_VehicleCollisionDesc(g_side ? (o + VO(0x2278)) : nullptr, g_side ? nullptr : &p->m_bodyCollisionDesc, prefix + ".m_bodyCollisionDesc", out);
+    out.push_back(prefix + ".m_substeps" + " " + (g_side ? F("%d", int(At<uint16_t>((o + VO(0x2280)), 0))) : F("%d", int(uint16_t(p->m_substeps)))));
+    out.push_back(prefix + ".m_unknown2282" + " " + (g_side ? F("%d", int(At<uint16_t>((o + VO(0x2282)), 0))) : F("%d", int(uint16_t(p->m_unknown2282)))));
+    out.push_back(prefix + ".m_sinceRimScrape" + " " + (g_side ? F("%d", int(At<uint16_t>((o + VO(0x2284)), 0))) : F("%d", int(uint16_t(p->m_sinceRimScrape)))));
+    out.push_back(prefix + ".m_wheelOnWater" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x2286)), 0))) : F("%d", int(uint8_t(p->m_wheelOnWater)))));
+    out.push_back(prefix + ".m_unknown2287" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x2287)), 0))) : F("%d", int(uint8_t(p->m_unknown2287)))));
+    out.push_back(prefix + ".m_unknown2288" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x2288)), 0))) : F("%d", int(uint8_t(p->m_unknown2288)))));
+    out.push_back(prefix + ".m_unknown2289" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x2289)), 0))) : F("%d", int(uint8_t(p->m_unknown2289)))));
+    out.push_back(prefix + ".m_tracked" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x228A)), 0))) : F("%d", int(uint8_t(p->m_tracked)))));
+    out.push_back(prefix + ".m_unknown228B" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x228B)), 0))) : F("%d", int(uint8_t(p->m_unknown228B)))));
+    out.push_back(prefix + ".m_unknown228C" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x228C)), 0))) : F("%d", int(uint8_t(p->m_unknown228C)))));
+    out.push_back(prefix + ".m_unknown228D" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x228D)), 0))) : F("%d", int(uint8_t(p->m_unknown228D)))));
+    out.push_back(prefix + ".m_unknown228E" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x228E)), 0))) : F("%d", int(uint8_t(p->m_unknown228E)))));
+    out.push_back(prefix + ".m_unknown228F" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x228F)), 0))) : F("%d", int(uint8_t(p->m_unknown228F)))));
+    out.push_back(prefix + ".m_unknown2290" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x2290)), 0))) : F("%d", int(uint8_t(p->m_unknown2290)))));
+    out.push_back(prefix + ".m_driven" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x2291)), 0))) : F("%d", int(uint8_t(p->m_driven)))));
+    out.push_back(prefix + ".m_unknown2292" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x2292)), 0))) : F("%d", int(uint8_t(p->m_unknown2292)))));
+    out.push_back(prefix + ".m_unknown2293" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x2293)), 0))) : F("%d", int(uint8_t(p->m_unknown2293)))));
+    out.push_back(prefix + ".m_unknown2294" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x2294)), 0))) : F("%d", int(uint8_t(p->m_unknown2294)))));
+    out.push_back(prefix + ".m_unknown2295" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x2295)), 0))) : F("%d", int(uint8_t(p->m_unknown2295)))));
+    out.push_back(prefix + ".m_soundsOn" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x2296)), 0))) : F("%d", int(uint8_t(p->m_soundsOn)))));
+    out.push_back(prefix + ".m_unknown2297" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x2297)), 0))) : F("%d", int(uint8_t(p->m_unknown2297)))));
+    out.push_back(prefix + ".m_unknown2298" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x2298)), 0))) : F("%d", int(uint8_t(p->m_unknown2298)))));
+    out.push_back(prefix + ".m_unknown2299" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x2299)), 0))) : F("%d", int(uint8_t(p->m_unknown2299)))));
+    out.push_back(prefix + ".m_unknown229A" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x229A)), 0))) : F("%d", int(uint8_t(p->m_unknown229A)))));
+    out.push_back(prefix + ".m_unknown229B" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x229B)), 0))) : F("%d", int(uint8_t(p->m_unknown229B)))));
+    out.push_back(prefix + ".m_unknown229C" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x229C)), 0))) : F("%d", int(uint8_t(p->m_unknown229C)))));
+    out.push_back(prefix + ".m_automatic" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x229D)), 0))) : F("%d", int(uint8_t(p->m_automatic)))));
+    out.push_back(prefix + ".m_unknown229E" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x229E)), 0))) : F("%d", int(uint8_t(p->m_unknown229E)))));
+    out.push_back(prefix + ".m_unknown229F" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x229F)), 0))) : F("%d", int(uint8_t(p->m_unknown229F)))));
+    out.push_back(prefix + ".m_unknown22A0" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x22A0)), 0))) : F("%d", int(uint8_t(p->m_unknown22A0)))));
+    out.push_back(prefix + ".m_unknown22A2" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x22A2)), 0))) : F("%d", int(uint8_t(p->m_unknown22A2)))));
     for (int k = 0; k < int((VEHICLE_SOUND_LAYERS)); ++k) {
-        out.push_back(prefix + ".m_layers1AFlags" + F("[%d]", k) + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x22A3 + 1 * k), 0))) : F("%d", int(uint8_t((&p->m_layers1AFlags[0])[k])))));
+        out.push_back(prefix + ".m_layers1AFlags" + F("[%d]", k) + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x22A3) + 1 * k), 0))) : F("%d", int(uint8_t((&p->m_layers1AFlags[0])[k])))));
     }
     for (int k = 0; k < int((VEHICLE_SOUND_LAYERS)); ++k) {
-        out.push_back(prefix + ".m_layers1BFlags" + F("[%d]", k) + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x22A8 + 1 * k), 0))) : F("%d", int(uint8_t((&p->m_layers1BFlags[0])[k])))));
+        out.push_back(prefix + ".m_layers1BFlags" + F("[%d]", k) + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x22A8) + 1 * k), 0))) : F("%d", int(uint8_t((&p->m_layers1BFlags[0])[k])))));
     }
     for (int k = 0; k < int((VEHICLE_CRASH_SOUNDS)); ++k) {
-        out.push_back(prefix + ".m_crash1Flags" + F("[%d]", k) + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x22AD + 1 * k), 0))) : F("%d", int(uint8_t((&p->m_crash1Flags[0])[k])))));
+        out.push_back(prefix + ".m_crash1Flags" + F("[%d]", k) + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x22AD) + 1 * k), 0))) : F("%d", int(uint8_t((&p->m_crash1Flags[0])[k])))));
     }
     for (int k = 0; k < int((VEHICLE_SOUND_LAYERS)); ++k) {
-        out.push_back(prefix + ".m_layers2AFlags" + F("[%d]", k) + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x22B1 + 1 * k), 0))) : F("%d", int(uint8_t((&p->m_layers2AFlags[0])[k])))));
+        out.push_back(prefix + ".m_layers2AFlags" + F("[%d]", k) + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x22B1) + 1 * k), 0))) : F("%d", int(uint8_t((&p->m_layers2AFlags[0])[k])))));
     }
     for (int k = 0; k < int((VEHICLE_SOUND_LAYERS)); ++k) {
-        out.push_back(prefix + ".m_layers2BFlags" + F("[%d]", k) + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x22B6 + 1 * k), 0))) : F("%d", int(uint8_t((&p->m_layers2BFlags[0])[k])))));
+        out.push_back(prefix + ".m_layers2BFlags" + F("[%d]", k) + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x22B6) + 1 * k), 0))) : F("%d", int(uint8_t((&p->m_layers2BFlags[0])[k])))));
     }
     for (int k = 0; k < int((VEHICLE_CRASH_SOUNDS)); ++k) {
-        out.push_back(prefix + ".m_crash2Flags" + F("[%d]", k) + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x22BB + 1 * k), 0))) : F("%d", int(uint8_t((&p->m_crash2Flags[0])[k])))));
+        out.push_back(prefix + ".m_crash2Flags" + F("[%d]", k) + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x22BB) + 1 * k), 0))) : F("%d", int(uint8_t((&p->m_crash2Flags[0])[k])))));
     }
-    out.push_back(prefix + ".m_engineOn" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x22BF), 0))) : F("%d", int(uint8_t(p->m_engineOn)))));
-    out.push_back(prefix + ".m_unknown22C0" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x22C0), 0))) : F("%d", int(uint8_t(p->m_unknown22C0)))));
-    out.push_back(prefix + ".m_unknown22C1" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x22C1), 0))) : F("%d", int(uint8_t(p->m_unknown22C1)))));
-    out.push_back(prefix + ".m_unknown22C2" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x22C2), 0))) : F("%d", int(uint8_t(p->m_unknown22C2)))));
-    out.push_back(prefix + ".m_specialVolumesOn" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x22C3), 0))) : F("%d", int(uint8_t(p->m_specialVolumesOn)))));
-    out.push_back(prefix + ".m_mainVolumesInWorld" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x22C4), 0))) : F("%d", int(uint8_t(p->m_mainVolumesInWorld)))));
-    out.push_back(prefix + ".m_volume490InWorld" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x22C5), 0))) : F("%d", int(uint8_t(p->m_volume490InWorld)))));
-    out.push_back(prefix + ".m_unknown22C6" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x22C6), 0))) : F("%d", int(uint8_t(p->m_unknown22C6)))));
-    out.push_back(prefix + ".m_unknown22C7" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x22C7), 0))) : F("%d", int(uint8_t(p->m_unknown22C7)))));
-    out.push_back(prefix + ".m_unknown22C8" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x22C8), 0))) : F("%d", int(uint8_t(p->m_unknown22C8)))));
+    out.push_back(prefix + ".m_engineOn" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x22BF)), 0))) : F("%d", int(uint8_t(p->m_engineOn)))));
+    out.push_back(prefix + ".m_unknown22C0" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x22C0)), 0))) : F("%d", int(uint8_t(p->m_unknown22C0)))));
+    out.push_back(prefix + ".m_unknown22C1" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x22C1)), 0))) : F("%d", int(uint8_t(p->m_unknown22C1)))));
+    out.push_back(prefix + ".m_unknown22C2" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x22C2)), 0))) : F("%d", int(uint8_t(p->m_unknown22C2)))));
+    out.push_back(prefix + ".m_specialVolumesOn" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x22C3)), 0))) : F("%d", int(uint8_t(p->m_specialVolumesOn)))));
+    out.push_back(prefix + ".m_mainVolumesInWorld" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x22C4)), 0))) : F("%d", int(uint8_t(p->m_mainVolumesInWorld)))));
+    out.push_back(prefix + ".m_volume490InWorld" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x22C5)), 0))) : F("%d", int(uint8_t(p->m_volume490InWorld)))));
+    out.push_back(prefix + ".m_unknown22C6" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x22C6)), 0))) : F("%d", int(uint8_t(p->m_unknown22C6)))));
+    out.push_back(prefix + ".m_unknown22C7" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x22C7)), 0))) : F("%d", int(uint8_t(p->m_unknown22C7)))));
+    out.push_back(prefix + ".m_unknown22C8" + " " + (g_side ? F("%d", int(At<uint8_t>((o + VO(0x22C8)), 0))) : F("%d", int(uint8_t(p->m_unknown22C8)))));
 }
 
 void Fields_S_VehicleSkidMark(const uint8_t *o, const S_VehicleSkidMark *p, const std::string &prefix, std::vector<std::string> &out)

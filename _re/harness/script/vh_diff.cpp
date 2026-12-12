@@ -38,6 +38,8 @@
 // ---- the port's side of what the vehicles call and the test provides ----
 #ifndef VH_DIFF_NO_MAIN
 uint32_t g_carEffectCount;                              // (car_effects.cpp's, not linked here)
+#elif defined(HD2_DEDICATED)
+std::vector<S_CarEmitter> g_carEmitters;                // (car_effects.cpp's: the server's stand-ins keep no pool)
 #endif
 // LS3DF.dll's math (the original's calls go there too; a struct answer's address after `this`).
 template <class T> T Ls3dfFn(const char *name) { return reinterpret_cast<T>(reinterpret_cast<void *>(Ls3df(name))); }
@@ -155,6 +157,18 @@ size_t OrigCount(const uint8_t *o, size_t elemSize)
 // the last operation.)
 bool g_showConstant = true;
 int g_fullEvery = 4;                                    // (every so many operations all the fields: HD2_VH_FULL_EVERY)
+// The original's vehicle offsets on the server: the dedicated server's C_Vehicle has no lamps or projectors (the
+// client's vectors at +0x590 and +0x5A0), so its fields from +0x5B0 on are 0x20 lower (its constructor, DS 0x004d2770,
+// sets +0x598 as the client's sets +0x5B8). The car holds the vehicle at +0x90: its fields from +0x640 on move alike.
+#ifdef HD2_DEDICATED
+constexpr bool SERVER_BUILD = true;
+constexpr uint32_t VO(uint32_t off) { return off >= 0x5B0 ? off - 0x20 : off; }
+constexpr uint32_t CO(uint32_t off) { return off >= 0x640 ? off - 0x20 : off; }
+#else
+constexpr bool SERVER_BUILD = false;
+constexpr uint32_t VO(uint32_t off) { return off; }
+constexpr uint32_t CO(uint32_t off) { return off; }
+#endif
 #include "vh_fields.inc"
 
 // ---- the original's functions ----
@@ -1213,10 +1227,10 @@ void SetUpVhAnswers()
     };
     g_answers["I3D_object_visual::DuplicateMesh"] = [](const std::vector<uint32_t> &a) {
         uint8_t *v = reinterpret_cast<uint8_t *>(a[0]);
-        if (const uint8_t *from = At<uint8_t *>(v, 0x1E0)) {
+        if (const uint8_t *from = At<uint8_t *>(v, VO(0x1E0))) {
             uint8_t *m = NewMesh(F("made mesh %d", ++g_meshesMade[g_side]));
             CopyMesh(m, from);
-            Mut<uint8_t *>(v, 0x1E0) = m;
+            Mut<uint8_t *>(v, VO(0x1E0)) = m;
         }
         return 0u;
     };
@@ -1391,6 +1405,8 @@ void VH_FC CbCollision(void *context, I3D_frame *frame, S_VehicleCollisionDesc *
 // (As C_Car's: the effect set up on the emitter, every third refused; another emitter's slot reused now and then.)
 int EmitterIndex(const void *emitter)
 {
+    if (SERVER_BUILD)
+        return -1;
     const uint8_t *base = g_side ? *OriginalAt<uint8_t **>(O_CAR_EMITTERS) : reinterpret_cast<const uint8_t *>(g_carEmitters.data());
     return base ? int((static_cast<const uint8_t *>(emitter) - base) / (g_side ? 0x30 : int(sizeof(S_CarEmitter)))) : -1;
 }
@@ -1412,8 +1428,11 @@ int VH_FC CbReuseEmitter(int slot, uint32_t effect)
 }
 // The pool on each side (the original's at O_CAR_EMITTERS: data, capacity, count, growth): the case's emitters, their
 // particle visuals, every fourth taken already, effects 0..7 and the exhausts' 12, 15, 23.
+// (Not on the server: it has no pool, and the client's address translates onto its car creator.)
 void BuildEmitters(int count)
 {
+    if (SERVER_BUILD)
+        return;
     std::vector<S_CarEmitter> pool(static_cast<size_t>(count));
     for (int i = 0; i < count; ++i) {
         S_CarEmitter &e = pool[size_t(i)];
@@ -1441,6 +1460,8 @@ void BuildEmitters(int count)
 std::string EmitterState()
 {
     std::string s = "emitters";
+    if (SERVER_BUILD)
+        return s + " (none on the server)";
     const int count = g_side ? *OriginalAt<int *>(O_CAR_EMITTERS + 8) : int(g_carEmitters.size());
     const uint8_t *base = g_side ? *OriginalAt<uint8_t **>(O_CAR_EMITTERS) : reinterpret_cast<const uint8_t *>(g_carEmitters.data());
     for (int i = 0; i < count; ++i) {
@@ -1459,7 +1480,7 @@ void SetVhCallbacks(uint8_t *v)
         reinterpret_cast<void *>(&CbRepaired), nullptr, reinterpret_cast<void *>(&CbSetupEmitter),
         reinterpret_cast<void *>(&CbReuseEmitter)};
     for (int i = 0; i < VEHICLE_CALLBACKS; ++i) {
-        Mut<void *>(v, g_side ? 0x680 + 4 * uint32_t(i) : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * size_t(i))) = callbacks[i];
+        Mut<void *>(v, g_side ? VO(0x680) + 4 * uint32_t(i) : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * size_t(i))) = callbacks[i];
         Name(callbacks[i], F("callback %d", i));
     }
 }
@@ -1471,8 +1492,8 @@ std::vector<std::string> VhState()
     const uint8_t *o = g_side ? g_vehicle[1] : nullptr;
     const C_Vehicle *p = g_side ? nullptr : Vehicle();
     Fields_C_Vehicle(o, p, "v", out);
-    const int count = g_side ? At<int>(o, 0x7C0) : p->m_wheelCount;
-    const uint32_t wheels = g_side ? At<uint32_t>(o, 0xF64) : Ptr(p->m_wheels);
+    const int count = g_side ? At<int>(o, VO(0x7C0)) : p->m_wheelCount;
+    const uint32_t wheels = g_side ? At<uint32_t>(o, VO(0xF64)) : Ptr(p->m_wheels);
     for (int k = 0; k < count && wheels && k < 32; ++k) {
         const uint32_t w = reinterpret_cast<const uint32_t *>(wheels)[k];
         if (!w) {
@@ -1483,7 +1504,7 @@ std::vector<std::string> VhState()
                               g_side ? nullptr : reinterpret_cast<const S_VehicleWheel *>(w), F("wheel%d", k), out);
     }
     // The body collision boxes (a tree: each box's points, children, then the next).
-    std::vector<std::pair<uint32_t, std::string>> todo = {{g_side ? At<uint32_t>(o, 0x794) : Ptr(p->m_bodyCollision), "box"}};
+    std::vector<std::pair<uint32_t, std::string>> todo = {{g_side ? At<uint32_t>(o, VO(0x794)) : Ptr(p->m_bodyCollision), "box"}};
     int shown = 0;
     while (!todo.empty() && shown < 200) {
         uint32_t b = todo.back().first;
@@ -1517,7 +1538,7 @@ std::vector<std::string> VhCompactState()
     const C_Vehicle *p = g_side ? nullptr : Vehicle();
     const I3D_frame *model = AsFrame(g_modelFrame[g_side]);
     out.push_back("model " + VN(&model->m_localMatrix, 16));
-#define VH_FIELD(off, member) (g_side ? static_cast<const void *>(o + (off)) : static_cast<const void *>(&p->member))
+#define VH_FIELD(off, member) (g_side ? static_cast<const void *>(o + VO(off)) : static_cast<const void *>(&p->member))
     out.push_back("velocity " + V3(VH_FIELD(0x410, m_velocity)) + " spin " + V3(VH_FIELD(0x210, m_unknown210)) + " pos " +
                   V3(VH_FIELD(0x160, m_modelPos)) + " com " + V3(VH_FIELD(0x1B0, m_unknown1B0)));
     out.push_back("revs " + Fl(At<float>(VH_FIELD(0x864, m_engineRevs), 0)) + F(" gear %d/%d", At<int>(VH_FIELD(0x874, m_gear), 0),
@@ -1528,8 +1549,8 @@ std::vector<std::string> VhCompactState()
                                                                            At<int>(VH_FIELD(0x500, m_unknown500), 0), At<int>(VH_FIELD(0x604, m_unknown604), 0)));
 #undef VH_FIELD
     out.push_back(EmitterState());
-    const int count = g_side ? At<int>(o, 0x7C0) : p->m_wheelCount;
-    const uint32_t wheels = g_side ? At<uint32_t>(o, 0xF64) : Ptr(p->m_wheels);
+    const int count = g_side ? At<int>(o, VO(0x7C0)) : p->m_wheelCount;
+    const uint32_t wheels = g_side ? At<uint32_t>(o, VO(0xF64)) : Ptr(p->m_wheels);
     for (int k = 0; k < count && wheels && k < 32; ++k) {
         const uint8_t *w = reinterpret_cast<const uint8_t *>(reinterpret_cast<const uint32_t *>(wheels)[k]);
         if (!w)
@@ -1836,16 +1857,19 @@ std::string RunEffectsOp(const S_VhOp &op)
     const bool o = g_side != 0;
     uint8_t *v = g_vehicle[g_side];
     C_Vehicle *p = o ? nullptr : Vehicle();
-    const int count = o ? *OriginalAt<int *>(O_CAR_EMITTERS + 8) : int(g_carEmitters.size());
+    const int count = SERVER_BUILD ? 0 : o ? *OriginalAt<int *>(O_CAR_EMITTERS + 8) : int(g_carEmitters.size());
     const int slots[] = {-1, 0, count - 1, count, count + 2, count ? op.c % count : 0, -7};
     const int slot = slots[op.c / 7 % 7];
     const int kind = op.a % 6;
     std::string s = F("Effects %d", kind);
     if (kind == 0) {
+#ifdef HD2_DEDICATED   // (the server has no StartEffect: its effects start nothing)
+        return s + " (no StartEffect on the server)";
+#endif
         const int effect = op.b % 30 - 2;
-        void *&reuse = Mut<void *>(v, o ? 0x680 + 4 * VEHICLE_CALLBACK_REUSE_EMITTER
+        void *&reuse = Mut<void *>(v, o ? VO(0x680) + 4 * VEHICLE_CALLBACK_REUSE_EMITTER
                                         : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * VEHICLE_CALLBACK_REUSE_EMITTER));
-        void *&setup = Mut<void *>(v, o ? 0x680 + 4 * VEHICLE_CALLBACK_SETUP_EMITTER
+        void *&setup = Mut<void *>(v, o ? VO(0x680) + 4 * VEHICLE_CALLBACK_SETUP_EMITTER
                                         : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * VEHICLE_CALLBACK_SETUP_EMITTER));
         void *const kept[2] = {reuse, setup};
         if (op.d % 4 & 1)
@@ -1869,7 +1893,7 @@ std::string RunEffectsOp(const S_VhOp &op)
         uint8_t *b = static_cast<uint8_t *>(at);
         kept.emplace_back(b, std::vector<uint8_t>(b, b + n));
     };
-    const auto field = [&](uint32_t orig, size_t port) -> uint8_t * { return v + (o ? orig : uint32_t(port)); };
+    const auto field = [&](uint32_t orig, size_t port) -> uint8_t * { return v + (o ? VO(orig) : uint32_t(port)); };
     float &speed = *reinterpret_cast<float *>(field(0x8C8, offsetof(C_Vehicle, m_speed)));
     uint32_t &sim = *reinterpret_cast<uint32_t *>(field(0xF6C, offsetof(C_Vehicle, m_unknownF6C)));
     uint8_t &effectsOn = *field(0x2292, offsetof(C_Vehicle, m_unknown2292));
@@ -2022,7 +2046,7 @@ std::string RunSkidsOp(const S_VhOp &op)
     std::string s = F("Skids %d", kind);
     if (!g_started[g_side])
         return s + " (not started)";
-    const auto field = [&](uint32_t orig, size_t port) -> uint8_t * { return v + (o ? orig : uint32_t(port)); };
+    const auto field = [&](uint32_t orig, size_t port) -> uint8_t * { return v + (o ? VO(orig) : uint32_t(port)); };
     const int wheels = *reinterpret_cast<int *>(field(0x7C0, offsetof(C_Vehicle, m_wheelCount)));
     uint8_t **wheelArray = *reinterpret_cast<uint8_t ***>(field(0xF64, offsetof(C_Vehicle, m_wheels)));
     if (wheels <= 0 || !wheelArray || !wheelArray[op.c % wheels])
@@ -2391,7 +2415,7 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
         if (o) {
             OriginalAt<T_VhVoid>(O_VH_START)(v);
             // (The skid marks' "fresh" flags the original leaves unset: the port's 0.)
-            for (uint32_t w = At<uint32_t>(v, 0xF60); w; w = At<uint32_t>(reinterpret_cast<void *>(w), 0x278)) {
+            for (uint32_t w = At<uint32_t>(v, VO(0xF60)); w; w = At<uint32_t>(reinterpret_cast<void *>(w), 0x278)) {
                 uint8_t *wb = reinterpret_cast<uint8_t *>(w);
                 for (uint32_t m = At<uint32_t>(wb, 0x208); m && m < At<uint32_t>(wb, 0x20C); m += 12)
                     Mut<uint8_t>(reinterpret_cast<void *>(m), 9) = 0;
@@ -2590,7 +2614,7 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
         static const float distances[] = {100.0f, 450.0f, 700.0f, 950.0f, 5000.0f, 30000.0f};
         const float d2 = distances[op.a % 6];
         const bool shown = op.b % 2 != 0, wrecked = op.c % 10 == 0, server = op.c % 10 == 1;
-        uint32_t options = (o ? At<uint32_t>(v, 0xF6C) : p->m_unknownF6C) & 0x7FFC2026u;
+        uint32_t options = (o ? At<uint32_t>(v, VO(0xF6C)) : p->m_unknownF6C) & 0x7FFC2026u;
         if (wrecked) {
             options |= 0x800313D1u;
         } else if (server) {
@@ -2617,7 +2641,7 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
         // (Part 5: now and then without the detailed sounds, which nothing in the car's code clears.)
         if (!wrecked && op.c / 10 % 4 == 0)
             options &= ~uint32_t(VEHICLE_SIM_DETAIL_SOUNDS);
-        Mut<uint32_t>(v, o ? 0xF6C : uint32_t(offsetof(C_Vehicle, m_unknownF6C))) = options;
+        Mut<uint32_t>(v, o ? VO(0xF6C) : uint32_t(offsetof(C_Vehicle, m_unknownF6C))) = options;
         return F("Options %x", options);
     }
     case OP_FIELDS: {
@@ -2626,54 +2650,54 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
         const int which = op.a % 16;
         switch (which) {
         case 0:
-            Mut<int>(v, o ? 0x550 : uint32_t(offsetof(C_Vehicle, m_unknown550))) = op.b % 3;
+            Mut<int>(v, o ? VO(0x550) : uint32_t(offsetof(C_Vehicle, m_unknown550))) = op.b % 3;
             return F("Fields mode %d", op.b % 3);
         case 1: {
             const S_matrix &m = AsFrame(g_modelFrame[g_side])->m_localMatrix;
             const S_vector target = S_vector(m.m[3][0], m.m[3][1], m.m[3][2]) + OpV(op.b, 30.0f);
-            Mut<S_vector>(v, o ? 0x040 : uint32_t(offsetof(C_Vehicle, m_unknown040))) = target;
-            Mut<uint8_t>(v, o ? 0x2287 : uint32_t(offsetof(C_Vehicle, m_unknown2287))) = uint8_t(op.c % 3 != 0);
+            Mut<S_vector>(v, o ? VO(0x040) : uint32_t(offsetof(C_Vehicle, m_unknown040))) = target;
+            Mut<uint8_t>(v, o ? VO(0x2287) : uint32_t(offsetof(C_Vehicle, m_unknown2287))) = uint8_t(op.c % 3 != 0);
             return "Fields target " + V3(&target) + F(" %d", int(op.c % 3 != 0));
         }
         case 2: {
             static const float steps[] = {0.028f, 0.01f, 0.05f, 0.1f};
-            Mut<float>(v, o ? 0xF54 : uint32_t(offsetof(C_Vehicle, m_unknownF54))) = steps[op.b % 4];
+            Mut<float>(v, o ? VO(0xF54) : uint32_t(offsetof(C_Vehicle, m_unknownF54))) = steps[op.b % 4];
             return "Fields max step " + Fl(steps[op.b % 4]);
         }
         case 3: {
-            uint32_t &state = Mut<uint32_t>(v, o ? 0x600 : uint32_t(offsetof(C_Vehicle, m_unknown600)));
+            uint32_t &state = Mut<uint32_t>(v, o ? VO(0x600) : uint32_t(offsetof(C_Vehicle, m_unknown600)));
             state ^= op.b % 2 ? VEHICLE_PHYSICS_KEEP_AWAKE : VEHICLE_PHYSICS_RESTING;
             return F("Fields state %x", state);
         }
         case 4:
-            Mut<int>(v, o ? 0x554 : uint32_t(offsetof(C_Vehicle, m_unknown554))) = op.b % 3 == 0;
+            Mut<int>(v, o ? VO(0x554) : uint32_t(offsetof(C_Vehicle, m_unknown554))) = op.b % 3 == 0;
             return F("Fields frozen %d", int(op.b % 3 == 0));
         case 5:
-            Mut<uint8_t>(v, o ? 0x228C : uint32_t(offsetof(C_Vehicle, m_unknown228C))) = uint8_t(op.b % 2);
+            Mut<uint8_t>(v, o ? VO(0x228C) : uint32_t(offsetof(C_Vehicle, m_unknown228C))) = uint8_t(op.b % 2);
             return F("Fields own friction %d", op.b % 2);
         case 6:
-            Mut<uint8_t>(v, o ? 0x228D : uint32_t(offsetof(C_Vehicle, m_unknown228D))) = uint8_t(op.b % 2);
+            Mut<uint8_t>(v, o ? VO(0x228D) : uint32_t(offsetof(C_Vehicle, m_unknown228D))) = uint8_t(op.b % 2);
             return F("Fields own bumps %d", op.b % 2);
         // (Flags only a loaded state sets in this executable: the engine held off, the steering at once, the clutch's
         // limit at once.)
         case 7:
-            Mut<uint8_t>(v, o ? 0x22C1 : uint32_t(offsetof(C_Vehicle, m_unknown22C1))) = uint8_t(op.b % 2);
+            Mut<uint8_t>(v, o ? VO(0x22C1) : uint32_t(offsetof(C_Vehicle, m_unknown22C1))) = uint8_t(op.b % 2);
             return F("Fields engine held %d", op.b % 2);
         case 8:
-            Mut<uint8_t>(v, o ? 0x2299 : uint32_t(offsetof(C_Vehicle, m_unknown2299))) = uint8_t(op.b % 2);
+            Mut<uint8_t>(v, o ? VO(0x2299) : uint32_t(offsetof(C_Vehicle, m_unknown2299))) = uint8_t(op.b % 2);
             return F("Fields steering at once %d", op.b % 2);
         case 9:
-            Mut<uint8_t>(v, o ? 0x229C : uint32_t(offsetof(C_Vehicle, m_unknown229C))) = uint8_t(op.b % 2);
+            Mut<uint8_t>(v, o ? VO(0x229C) : uint32_t(offsetof(C_Vehicle, m_unknown229C))) = uint8_t(op.b % 2);
             return F("Fields clutch limit at once %d", op.b % 2);
         // (A wheel knocked off (as the car's 0x004d4eb0 does), the engine's and gearbox's wear part way (as impacts
         // leave it), the engine's +0x22A0 left on, the stability brake (a block byte the shipped blocks leave 0), a
         // steering target close by.)
         case 10: {
-            const int count = o ? At<int>(v, 0x7C0) : p->m_wheelCount;
+            const int count = o ? At<int>(v, VO(0x7C0)) : p->m_wheelCount;
             if (count <= 0)
                 return "Fields detach (no wheels)";
             const int i = op.b % count;
-            uint8_t *w = o ? At<uint8_t *>(At<uint8_t *>(v, 0xF64), 4 * uint32_t(i)) : reinterpret_cast<uint8_t *>(p->m_wheels[i]);
+            uint8_t *w = o ? At<uint8_t *>(At<uint8_t *>(v, VO(0xF64)), 4 * uint32_t(i)) : reinterpret_cast<uint8_t *>(p->m_wheels[i]);
             if (!w)
                 return F("Fields detach %d (missing)", i);
             Mut<uint32_t>(w, o ? 0x1FC : uint32_t(offsetof(S_VehicleWheel, flags))) |= WHEEL_DETACHED;
@@ -2682,26 +2706,26 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
         case 11: {
             static const float wear[] = {0.5f, 0.25f, 0.9f, 0.05f};
             const float e = wear[op.b % 4], g = wear[op.c % 4];
-            Mut<float>(v, o ? 0x610 : uint32_t(offsetof(C_Vehicle, m_unknown610))) = e;
-            Mut<float>(v, o ? 0x63C : uint32_t(offsetof(C_Vehicle, m_unknown63C))) = g;
+            Mut<float>(v, o ? VO(0x610) : uint32_t(offsetof(C_Vehicle, m_unknown610))) = e;
+            Mut<float>(v, o ? VO(0x63C) : uint32_t(offsetof(C_Vehicle, m_unknown63C))) = g;
             return "Fields wear " + Fl(e) + " " + Fl(g);
         }
         case 12:
-            Mut<uint8_t>(v, o ? 0x22A0 : uint32_t(offsetof(C_Vehicle, m_unknown22A0))) = uint8_t(op.b % 2);
+            Mut<uint8_t>(v, o ? VO(0x22A0) : uint32_t(offsetof(C_Vehicle, m_unknown22A0))) = uint8_t(op.b % 2);
             return F("Fields +22A0 %d", op.b % 2);
         case 13:
-            Mut<uint8_t>(v, o ? 0x2290 : uint32_t(offsetof(C_Vehicle, m_unknown2290))) = uint8_t(op.b % 2);
+            Mut<uint8_t>(v, o ? VO(0x2290) : uint32_t(offsetof(C_Vehicle, m_unknown2290))) = uint8_t(op.b % 2);
             return F("Fields stability brake %d", op.b % 2);
         // (Part 5: the two switched loops' flags, which only the car's code sets.)
         case 14:
-            Mut<uint8_t>(v, o ? 0x2294 : uint32_t(offsetof(C_Vehicle, m_unknown2294))) = uint8_t(op.b % 2);
-            Mut<uint8_t>(v, o ? 0x2295 : uint32_t(offsetof(C_Vehicle, m_unknown2295))) = uint8_t(op.c % 2);
+            Mut<uint8_t>(v, o ? VO(0x2294) : uint32_t(offsetof(C_Vehicle, m_unknown2294))) = uint8_t(op.b % 2);
+            Mut<uint8_t>(v, o ? VO(0x2295) : uint32_t(offsetof(C_Vehicle, m_unknown2295))) = uint8_t(op.c % 2);
             return F("Fields loops %d %d", op.b % 2, op.c % 2);
         default: {
             const S_matrix &m = AsFrame(g_modelFrame[g_side])->m_localMatrix;
             const S_vector target = S_vector(m.m[3][0], m.m[3][1], m.m[3][2]) + OpV(op.b, 3.0f);
-            Mut<S_vector>(v, o ? 0x040 : uint32_t(offsetof(C_Vehicle, m_unknown040))) = target;
-            Mut<uint8_t>(v, o ? 0x2287 : uint32_t(offsetof(C_Vehicle, m_unknown2287))) = 1;
+            Mut<S_vector>(v, o ? VO(0x040) : uint32_t(offsetof(C_Vehicle, m_unknown040))) = target;
+            Mut<uint8_t>(v, o ? VO(0x2287) : uint32_t(offsetof(C_Vehicle, m_unknown2287))) = 1;
             return "Fields target near " + V3(&target);
         }
         }
@@ -2709,7 +2733,7 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
     case OP_DRIVER: {
         // (As C_Car::SetDriver: a driver in the seat or none.)
         const int driven = op.a % 4 != 0;
-        Mut<uint8_t>(v, o ? 0x2291 : uint32_t(offsetof(C_Vehicle, m_driven))) = uint8_t(driven);
+        Mut<uint8_t>(v, o ? VO(0x2291) : uint32_t(offsetof(C_Vehicle, m_driven))) = uint8_t(driven);
         return F("Driver %d", driven);
     }
     case OP_CAR_HIT: {
@@ -2805,11 +2829,11 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
     }
     case OP_DOOR: {
         // (As a loaded state sets them: a door swinging open or shut, its window winding down or up.)
-        const int count = o ? At<int>(v, 0xFB8 + 8) : int(p->m_doors.size());
+        const int count = o ? At<int>(v, VO(0xFB8) + 8) : int(p->m_doors.size());
         if (count <= 0)
             return "Door (none)";
         const int k = op.a % count;
-        uint8_t *od = o ? At<uint8_t *>(v, 0xFB8) + 0x80 * k : nullptr;
+        uint8_t *od = o ? At<uint8_t *>(v, VO(0xFB8)) + 0x80 * k : nullptr;
         S_VehicleDoor *pd = o ? nullptr : &p->m_doors[size_t(k)];
         const float open = o ? At<float>(od, 0x2C) : pd->unknown2C;
         const float target = op.b % 3 == 0 ? 0.0f : op.b % 3 == 1 ? open : open * 0.5f;
@@ -2851,19 +2875,21 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
                                         VEHICLE_LIGHT_AUTO_REVERSE, VEHICLE_LIGHT_HEADLIGHTS, VEHICLE_LIGHT_INDICATOR_BEAMS,
                                         VEHICLE_LIGHT_FLASH_BEAMS, VEHICLE_LIGHT_REAR_BEAMS, VEHICLE_LIGHT_HEADLIGHT_BEAMS,
                                         VEHICLE_LIGHT_BRAKE_BEAMS, VEHICLE_LIGHT_REVERSE_BEAMS};
-        uint32_t lights = Mut<uint32_t>(v, o ? 0x5B0 : uint32_t(offsetof(C_Vehicle, m_unknown5B0)));
+        uint32_t lights = Mut<uint32_t>(v, o ? VO(0x5B0) : uint32_t(offsetof(C_Vehicle, m_unknown5B0)));
         for (int k = 0; k < 15; ++k)
             if ((uint32_t(op.b) >> k) & 1u)
                 lights ^= bits[k];
-        Mut<uint32_t>(v, o ? 0x5B0 : uint32_t(offsetof(C_Vehicle, m_unknown5B0))) = lights;
+        Mut<uint32_t>(v, o ? VO(0x5B0) : uint32_t(offsetof(C_Vehicle, m_unknown5B0))) = lights;
         return F("Lights %x", lights);
     }
     case OP_SOUNDS2: {
         // (The sounds the car's code plays: a wheel's burst, a seat door's; or the sound group wanted, which
         // ApplyParams sets from the block's group 1 sounds.)
         const int which = op.a % 3;
+        if (SERVER_BUILD && which < 2)   // (the server plays no sounds: neither function is in it)
+            return which ? "PlayDoorSound (not on the server)" : "PlayWheelBurst (not on the server)";
         if (which == 0) {
-            const int count = o ? At<int>(v, 0x7C0) : p->m_wheelCount;
+            const int count = o ? At<int>(v, VO(0x7C0)) : p->m_wheelCount;
             if (count <= 0)
                 return "PlayWheelBurst (no wheels)";
             const int wheel = op.b % count;
@@ -2875,11 +2901,11 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
         }
         if (which == 1) {
             // (A seat with a door: the original reads through a missing one.)
-            const int seats = o ? At<int>(v, 0xFA8 + 8) : int(p->m_seats.size());
+            const int seats = o ? At<int>(v, VO(0xFA8) + 8) : int(p->m_seats.size());
             if (seats <= 0)
                 return "PlayDoorSound (no seats)";
             const int seat = op.b % seats;
-            const uint32_t door = o ? At<uint32_t>(At<uint8_t *>(v, 0xFA8) + 0x40 * seat, 0x28) : Ptr(p->m_seats[size_t(seat)].door);
+            const uint32_t door = o ? At<uint32_t>(At<uint8_t *>(v, VO(0xFA8)) + 0x40 * seat, 0x28) : Ptr(p->m_seats[size_t(seat)].door);
             if (!door)
                 return F("PlayDoorSound %d (no door)", seat);
             const int opening = op.c % 2;
@@ -2889,7 +2915,7 @@ std::string RunVhOp(const S_VhCase &c, const S_VhOp &op, int index)
                 p->PlayDoorSound(seat, opening != 0);
             return F("PlayDoorSound %d %d", seat, opening);
         }
-        Mut<uint8_t>(v, o ? 0x2297 : uint32_t(offsetof(C_Vehicle, m_unknown2297))) = uint8_t(op.b % 2);
+        Mut<uint8_t>(v, o ? VO(0x2297) : uint32_t(offsetof(C_Vehicle, m_unknown2297))) = uint8_t(op.b % 2);
         return F("Sound group %d", op.b % 2);
     }
     case OP_EFFECTS:
@@ -3081,12 +3107,12 @@ void RunVhCase(const S_VhCase &c)
         if (side) {
             OriginalAt<T_VhVoid>(O_VH_CTOR)(v);
             // (The effect slots the original leaves unset until Start: the port's -1.)
-            Mut<int>(v, 0x638) = -1;
+            Mut<int>(v, VO(0x638)) = -1;
             for (int k = 0; k < 3; ++k)
-                Mut<int>(v, 0x7A8 + 4 * k) = -1;
+                Mut<int>(v, VO(0x7A8) + 4 * k) = -1;
             // (Nor its body volume's descriptor: the port's defaults.)
-            Mut<uint32_t>(v, 0x2278) = 0x40;
-            Mut<uint8_t>(v, 0x227C) = 1;
+            Mut<uint32_t>(v, VO(0x2278)) = 0x40;
+            Mut<uint8_t>(v, VO(0x227C)) = 1;
         } else
             new (v) C_Vehicle();
         g_vehicle[side] = v;
@@ -3096,12 +3122,12 @@ void RunVhCase(const S_VhCase &c)
         g_vhSaved[side].clear();
         g_vhClock[side] = 1000;
         // (The case's skid marks per wheel and +0xF74.)
-        Mut<int>(v, side ? 0x678 : uint32_t(offsetof(C_Vehicle, m_unknown678))) = c.skidMarks;
-        Mut<uint32_t>(v, side ? 0xF74 : uint32_t(offsetof(C_Vehicle, m_unknownF74))) = c.f74;
+        Mut<int>(v, side ? VO(0x678) : uint32_t(offsetof(C_Vehicle, m_unknown678))) = c.skidMarks;
+        Mut<uint32_t>(v, side ? VO(0xF74) : uint32_t(offsetof(C_Vehicle, m_unknownF74))) = c.f74;
         // (The callbacks' context: the car, as its constructor sets it.)
         uint8_t *car = Block(0x40);
         Name(car, "car");
-        Mut<uint8_t *>(v, side ? 0xF78 : uint32_t(offsetof(C_Vehicle, m_callbackContext))) = car;
+        Mut<uint8_t *>(v, side ? VO(0xF78) : uint32_t(offsetof(C_Vehicle, m_callbackContext))) = car;
         g_callbackCalls[side] = 0;
         g_soundCalls[side] = 0;
         Name(v, "vehicle");
@@ -3114,8 +3140,8 @@ void RunVhCase(const S_VhCase &c)
         // (Part 4: now and then the seat's and the collision's callbacks before Setup, which calls them.)
         if (c.setupCallbacks) {
             void *const seat = reinterpret_cast<void *>(&CbSeat), *const collision = reinterpret_cast<void *>(&CbCollision);
-            Mut<void *>(v, side ? 0x680 + 4 * VEHICLE_CALLBACK_SEAT : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * VEHICLE_CALLBACK_SEAT)) = seat;
-            Mut<void *>(v, side ? 0x680 + 4 * VEHICLE_CALLBACK_COLLISION
+            Mut<void *>(v, side ? VO(0x680) + 4 * VEHICLE_CALLBACK_SEAT : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * VEHICLE_CALLBACK_SEAT)) = seat;
+            Mut<void *>(v, side ? VO(0x680) + 4 * VEHICLE_CALLBACK_COLLISION
                                 : uint32_t(offsetof(C_Vehicle, m_callbacks) + 4 * VEHICLE_CALLBACK_COLLISION)) = collision;
             Name(seat, "callback seat");
             Name(collision, "callback collision");
@@ -3126,7 +3152,7 @@ void RunVhCase(const S_VhCase &c)
             SetVhCallbacks(v);
         // (The wheels' effect slots the original leaves unset until Start: the port's -1.)
         if (side)
-            for (uint32_t w = At<uint32_t>(v, 0xF60); w; w = At<uint32_t>(reinterpret_cast<void *>(w), 0x278))
+            for (uint32_t w = At<uint32_t>(v, VO(0xF60)); w; w = At<uint32_t>(reinterpret_cast<void *>(w), 0x278))
                 Mut<int>(reinterpret_cast<void *>(w), 0x270) = -1;
         for (const std::string &s : g_log[side])
             out.push_back("  call " + s);

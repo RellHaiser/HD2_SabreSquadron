@@ -342,7 +342,7 @@ void C_NetDirTrack::EndRead(C_NetMessage *stream)
     // The rate normalised (the engine's way: a tiny vector to its largest-looking axis) and scaled to 8.
     square = SquareXYZ(m_rate);
     if (!(std::fabs(square - 1.0f) < 1e-8f)) {
-        if (square >= 1e-8f) {
+        if (!(square < 1e-8f)) {
             const float k = 1.0f / std::sqrt(square);
             m_rate.x = k * m_rate.x;
             m_rate.y = k * m_rate.y;

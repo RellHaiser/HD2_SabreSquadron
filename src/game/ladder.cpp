@@ -40,7 +40,7 @@ void NormalizeBy(S_vector &v, float square)
 {
     if (std::fabs(square - 1.0f) < 1e-08f)
         return;
-    if (square >= 1e-08f) {
+    if (!(square < 1e-08f)) {
         const float scale = 1.0f / std::sqrt(square);
         v.x = v.x * scale;
         v.y = v.y * scale;

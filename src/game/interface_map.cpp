@@ -81,7 +81,7 @@ void NormalizeXZ(float &x, float &z)
     const float sq = z * z + x * x;
     if (!(std::fabs(sq - 1.0f) >= 1e-8f))
         return;
-    if (sq >= 1e-8f) {
+    if (!(sq < 1e-8f)) {
         const float k = 1.0f / std::sqrt(sq);
         x = x * k;
         z = k * z;
@@ -723,7 +723,7 @@ void C_MapScreen::UpdateSinglePlayer(int /*timeDelta*/)
         // (The SDK's normalization, summed y, z, then x.)
         const float sq = (dir.y * dir.y + dir.z * dir.z) + dir.x * dir.x;
         if (std::fabs(sq - 1.0f) >= 1e-8f) {
-            if (sq >= 1e-8f) {
+            if (!(sq < 1e-8f)) {
                 const float k = 1.0f / std::sqrt(sq);
                 dir.x = dir.x * k;
                 dir.y = dir.y * k;

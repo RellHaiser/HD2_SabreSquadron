@@ -75,46 +75,46 @@ void Fields_S_CarParts(const uint8_t *o, const S_CarParts *p, const std::string 
 void Fields_C_Car(const uint8_t *o, const C_Car *p, const std::string &prefix, std::vector<std::string> &out)
 {
     // (prefix + ".m_vehicle": type C_Vehicle not known)
-    out.push_back(prefix + ".m_netObject" + " " + NameOf(g_side ? At<uint32_t>((o + 0x2360), 0) : Ptr(p->m_netObject)));
+    out.push_back(prefix + ".m_netObject" + " " + NameOf(g_side ? At<uint32_t>((o + CO(0x2360)), 0) : Ptr(p->m_netObject)));
     for (int k = 0; k < int((0xC)); ++k) {
-        out.push_back(prefix + ".m_unknown2364" + F("[%d]", k) + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x2364 + 1 * k), 0))) : F("%d", int(uint8_t((&p->m_unknown2364[0])[k])))));
+        out.push_back(prefix + ".m_unknown2364" + F("[%d]", k) + " " + (g_side ? F("%d", int(At<uint8_t>((o + CO(0x2364) + 1 * k), 0))) : F("%d", int(uint8_t((&p->m_unknown2364[0])[k])))));
     }
     for (int k = 0; k < int((2)); ++k) {
-        Fields_S_NetQuantization(g_side ? (o + 0x2370 + 128 * k) : nullptr, g_side ? nullptr : &(&p->m_quantizations[0])[k], prefix + ".m_quantizations" + F("[%d]", k), out);
+        Fields_S_NetQuantization(g_side ? (o + CO(0x2370) + 128 * k) : nullptr, g_side ? nullptr : &(&p->m_quantizations[0])[k], prefix + ".m_quantizations" + F("[%d]", k), out);
     }
-    Fields_S_PerfTimer(g_side ? (o + 0x2470) : nullptr, g_side ? nullptr : &p->m_respawnTimer, prefix + ".m_respawnTimer", out);
-    out.push_back(prefix + ".m_startPosition" + " " + VN(g_side ? static_cast<const void *>((o + 0x2480)) : static_cast<const void *>(&p->m_startPosition), 3));
-    out.push_back(prefix + ".m_startDirection" + " " + VN(g_side ? static_cast<const void *>((o + 0x2490)) : static_cast<const void *>(&p->m_startDirection), 3));
-    out.push_back(prefix + ".m_stateChanged" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x24A0), 0))) : F("%d", int(uint8_t(p->m_stateChanged)))));
-    out.push_back(prefix + ".m_started" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x24A1), 0))) : F("%d", int(uint8_t(p->m_started)))));
-    out.push_back(prefix + ".m_wreckModel" + " " + NameOf(g_side ? At<uint32_t>((o + 0x24A4), 0) : Ptr(p->m_wreckModel)));
-    out.push_back(prefix + ".m_restrictions" + " " + (g_side ? F("%x", At<uint32_t>((o + 0x24A8), 0)) : F("%x", uint32_t(p->m_restrictions))));
-    out.push_back(prefix + ".m_driver" + " " + NameOf(g_side ? At<uint32_t>((o + 0x24AC), 0) : Ptr(p->m_driver)));
-    out.push_back(prefix + ".m_lastAttacker" + " " + (g_side ? F("%d", At<int>((o + 0x24B0), 0)) : F("%d", int(p->m_lastAttacker))));
+    Fields_S_PerfTimer(g_side ? (o + CO(0x2470)) : nullptr, g_side ? nullptr : &p->m_respawnTimer, prefix + ".m_respawnTimer", out);
+    out.push_back(prefix + ".m_startPosition" + " " + VN(g_side ? static_cast<const void *>((o + CO(0x2480))) : static_cast<const void *>(&p->m_startPosition), 3));
+    out.push_back(prefix + ".m_startDirection" + " " + VN(g_side ? static_cast<const void *>((o + CO(0x2490))) : static_cast<const void *>(&p->m_startDirection), 3));
+    out.push_back(prefix + ".m_stateChanged" + " " + (g_side ? F("%d", int(At<uint8_t>((o + CO(0x24A0)), 0))) : F("%d", int(uint8_t(p->m_stateChanged)))));
+    out.push_back(prefix + ".m_started" + " " + (g_side ? F("%d", int(At<uint8_t>((o + CO(0x24A1)), 0))) : F("%d", int(uint8_t(p->m_started)))));
+    out.push_back(prefix + ".m_wreckModel" + " " + NameOf(g_side ? At<uint32_t>((o + CO(0x24A4)), 0) : Ptr(p->m_wreckModel)));
+    out.push_back(prefix + ".m_restrictions" + " " + (g_side ? F("%x", At<uint32_t>((o + CO(0x24A8)), 0)) : F("%x", uint32_t(p->m_restrictions))));
+    out.push_back(prefix + ".m_driver" + " " + NameOf(g_side ? At<uint32_t>((o + CO(0x24AC)), 0) : Ptr(p->m_driver)));
+    out.push_back(prefix + ".m_lastAttacker" + " " + (g_side ? F("%d", At<int>((o + CO(0x24B0)), 0)) : F("%d", int(p->m_lastAttacker))));
     for (int k = 0; k < int((10)); ++k) {
-        out.push_back(prefix + ".m_seatWeapons" + F("[%d]", k) + " " + NameOf(g_side ? At<uint32_t>((o + 0x24B4 + 4 * k), 0) : Ptr((&p->m_seatWeapons[0])[k])));
+        out.push_back(prefix + ".m_seatWeapons" + F("[%d]", k) + " " + NameOf(g_side ? At<uint32_t>((o + CO(0x24B4) + 4 * k), 0) : Ptr((&p->m_seatWeapons[0])[k])));
     }
-    out.push_back(prefix + ".m_periodicLink" + " " + (g_side ? F("%d", At<int>((o + 0x24DC), 0)) : F("%d", int(p->m_periodicLink))));
-    Fields_S_CarParts(g_side ? (o + 0x24E0) : nullptr, g_side ? nullptr : &p->m_parts, prefix + ".m_parts", out);
-    out.push_back(prefix + ".m_wreckShown" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x2548), 0))) : F("%d", int(uint8_t(p->m_wreckShown)))));
-    out.push_back(prefix + ".m_deadlyReported" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x2549), 0))) : F("%d", int(uint8_t(p->m_deadlyReported)))));
-    out.push_back(prefix + ".m_wrecked" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x254A), 0))) : F("%d", int(uint8_t(p->m_wrecked)))));
-    out.push_back(prefix + ".m_chargeVisual" + " " + NameOf(g_side ? At<uint32_t>((o + 0x254C), 0) : Ptr(p->m_chargeVisual)));
-    out.push_back(prefix + ".m_chargeTime" + " " + (g_side ? F("%d", At<int>((o + 0x2550), 0)) : F("%d", int(p->m_chargeTime))));
-    out.push_back(prefix + ".m_chargeOwner" + " " + (g_side ? F("%d", At<int>((o + 0x2554), 0)) : F("%d", int(p->m_chargeOwner))));
-    out.push_back(prefix + ".m_chargePos" + " " + VN(g_side ? static_cast<const void *>((o + 0x2560)) : static_cast<const void *>(&p->m_chargePos), 3));
-    out.push_back(prefix + ".m_chargeNormal" + " " + VN(g_side ? static_cast<const void *>((o + 0x2570)) : static_cast<const void *>(&p->m_chargeNormal), 3));
-    out.push_back(prefix + ".m_vehiclesAllowed" + " " + (g_side ? F("%d", int(At<uint8_t>((o + 0x2580), 0))) : F("%d", int(uint8_t(p->m_vehiclesAllowed)))));
-    out.push_back(prefix + ".m_impulseSent" + " " + (g_side ? F("%d", At<int>((o + 0x2584), 0)) : F("%d", int(p->m_impulseSent))));
-    out.push_back(prefix + ".m_seatLeftTimes" + " " + NameOf(g_side ? At<uint32_t>((o + 0x2588), 0) : Ptr(p->m_seatLeftTimes)));
-    out.push_back(prefix + ".m_seatLeftIds" + " " + NameOf(g_side ? At<uint32_t>((o + 0x258C), 0) : Ptr(p->m_seatLeftIds)));
-    out.push_back(prefix + ".m_marksTime" + " " + (g_side ? F("%d", At<int>((o + 0x2594), 0)) : F("%d", int(p->m_marksTime))));
+    out.push_back(prefix + ".m_periodicLink" + " " + (g_side ? F("%d", At<int>((o + CO(0x24DC)), 0)) : F("%d", int(p->m_periodicLink))));
+    Fields_S_CarParts(g_side ? (o + CO(0x24E0)) : nullptr, g_side ? nullptr : &p->m_parts, prefix + ".m_parts", out);
+    out.push_back(prefix + ".m_wreckShown" + " " + (g_side ? F("%d", int(At<uint8_t>((o + CO(0x2548)), 0))) : F("%d", int(uint8_t(p->m_wreckShown)))));
+    out.push_back(prefix + ".m_deadlyReported" + " " + (g_side ? F("%d", int(At<uint8_t>((o + CO(0x2549)), 0))) : F("%d", int(uint8_t(p->m_deadlyReported)))));
+    out.push_back(prefix + ".m_wrecked" + " " + (g_side ? F("%d", int(At<uint8_t>((o + CO(0x254A)), 0))) : F("%d", int(uint8_t(p->m_wrecked)))));
+    out.push_back(prefix + ".m_chargeVisual" + " " + NameOf(g_side ? At<uint32_t>((o + CO(0x254C)), 0) : Ptr(p->m_chargeVisual)));
+    out.push_back(prefix + ".m_chargeTime" + " " + (g_side ? F("%d", At<int>((o + CO(0x2550)), 0)) : F("%d", int(p->m_chargeTime))));
+    out.push_back(prefix + ".m_chargeOwner" + " " + (g_side ? F("%d", At<int>((o + CO(0x2554)), 0)) : F("%d", int(p->m_chargeOwner))));
+    out.push_back(prefix + ".m_chargePos" + " " + VN(g_side ? static_cast<const void *>((o + CO(0x2560))) : static_cast<const void *>(&p->m_chargePos), 3));
+    out.push_back(prefix + ".m_chargeNormal" + " " + VN(g_side ? static_cast<const void *>((o + CO(0x2570))) : static_cast<const void *>(&p->m_chargeNormal), 3));
+    out.push_back(prefix + ".m_vehiclesAllowed" + " " + (g_side ? F("%d", int(At<uint8_t>((o + CO(0x2580)), 0))) : F("%d", int(uint8_t(p->m_vehiclesAllowed)))));
+    out.push_back(prefix + ".m_impulseSent" + " " + (g_side ? F("%d", At<int>((o + CO(0x2584)), 0)) : F("%d", int(p->m_impulseSent))));
+    out.push_back(prefix + ".m_seatLeftTimes" + " " + NameOf(g_side ? At<uint32_t>((o + CO(0x2588)), 0) : Ptr(p->m_seatLeftTimes)));
+    out.push_back(prefix + ".m_seatLeftIds" + " " + NameOf(g_side ? At<uint32_t>((o + CO(0x258C)), 0) : Ptr(p->m_seatLeftIds)));
+    out.push_back(prefix + ".m_marksTime" + " " + (g_side ? F("%d", At<int>((o + CO(0x2594)), 0)) : F("%d", int(p->m_marksTime))));
     // (prefix + ".m_marks": std::vector<S_CarCheckpointMark> not known)
     {
-        const size_t count = g_side ? OrigCount((o + 0x25A8), 2) : p->m_marksAhead.size();
+        const size_t count = g_side ? OrigCount((o + CO(0x25A8)), 2) : p->m_marksAhead.size();
         out.push_back(prefix + ".m_marksAhead" + F(" size %d", int(count)));
         for (size_t k = 0; k < count && k < 64; ++k) {
-            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + 0x25A8), 4)) + 2 * k : nullptr;
+            const uint8_t *oe = g_side ? reinterpret_cast<const uint8_t *>(At<uint32_t>((o + CO(0x25A8)), 4)) + 2 * k : nullptr;
             out.push_back(prefix + ".m_marksAhead" + F("[%d]", int(k)) + " " + (g_side ? F("%d", int(At<uint16_t>(oe, 0))) : F("%d", int(uint16_t(p->m_marksAhead[k])))));
         }
     }
