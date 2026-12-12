@@ -12,7 +12,7 @@ R = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 def ranges(path):
     lines = open(os.path.join(R, path), errors="replace").read().splitlines()
     stack = []          # per #if: (kind, active_server_only) kind: 'ds' (server branch now), 'cl' (client branch now), None
-    out, odd = [], []
+    out, odd, client = [], [], set()
     for i, l in enumerate(lines, 1):
         s = l.strip()
         m = re.match(r"#\s*(ifdef|ifndef|if|elif|else|endif)\b(.*)", s)
@@ -39,7 +39,9 @@ def ranges(path):
                 if stack:
                     stack.pop()
             continue
-        if "ds" in stack and "cl" not in stack:
+        if "cl" in stack:
+            client.add(i)
+        elif "ds" in stack:
             out.append(i)
     rs = []
     for n in out:
@@ -47,6 +49,7 @@ def ranges(path):
             rs[-1][1] = n
         else:
             rs.append([n, n])
+    ranges.client_only = client       # (the lines only the client build compiles, of the last file read)
     return rs, odd, len(out)
 
 

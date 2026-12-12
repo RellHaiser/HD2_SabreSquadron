@@ -9260,3 +9260,14 @@ instructions or data). Of the networking and application rows, all run except de
   `profile` and `script`).
 - **No port bugs found.** `human.small_files`'s lightmap test no longer cuts a saved name so short that both sides
   look up an unwritten stack buffer.
+
+## The dedicated server, phase 2: the rules of play, and client-role mutants (2026-12-12)
+
+`game.cpp`, `mp_zone.cpp`, `team.cpp`, `spawn_point.cpp`, `mission_loader.cpp` and `actors_module.cpp` against
+`HD2DS_SabreSquadron.exe` (`DS_REVIEW.md` part 8). Their group B and D rows all run in the server-mode suites; the one
+that no suite compiles, `C_MissionDef::AreObjectivesInactive`, was read against the server's copy.
+- **Mutants:** `_re/tools/ds_mutations.py` lists the lines only the server build compiles, and makes each client-role
+  test (`GAME_ROLE_CLIENT_TEST`, 0 in the server build; `IsClient()`, `IsNetClient()`) live again. Rules of play: 23
+  of 23 non-equivalent killed (6 equivalent). The networking's role tests and part 7's skipped repeated lines: 7 of 7
+  killed (3 equivalent, 1 does not compile). The lists are the `mutate_ds_*.py` files beside each suite.
+- **No port bugs found.**

@@ -777,3 +777,59 @@ modes.
 
 No port bug was found, and only test code changed: no suite outside the two runs above was rerun. The Ghidra database
 is unchanged.
+
+## Part 8: the rules of play; client-role mutants (2026-12-12)
+
+The rules of play are `game.cpp` (rounds, scores, the end), `mp_zone.cpp`, `team.cpp`, `spawn_point.cpp`,
+`mission_loader.cpp`, the campaign's objectives, `squad_order.cpp` and `actors_module.cpp`. Their group B and D rows
+all run in the server-mode suites (`ds_coverage.py`), except one.
+- `C_MissionDef::AreObjectivesInactive` (D, DS 0x0047a4a0). The server keeps it as its own function, while the client
+  and the port inline it. I read it against the port. Both return false at the first objective whose status (+0x10)
+  is not inactive (4), and true otherwise, including when there are none.
+
+**Client-role mutants.** In the port's server build, `GAME_ROLE_CLIENT_TEST` is 0 (part 3), so these files' client
+tests (`IsClient()`, `IsNetClient()`, the constant) are false at compile time. That changes the build without an
+`#ifdef`.
+- `_re/tools/ds_mutations.py` writes the server-mode lists. It applies `gen_mutations.py`'s kinds to the lines only the
+  server compiles, and adds a "role" mutant for each client test outside client-only blocks. The role mutant makes the
+  test read `GAME_ROLE_CLIENT` again, so the client's branch runs whenever the role has the bit: `GAME_ROLE_LOCAL` at
+  the start, `GAME_ROLE_CLIENT` after a join.
+- A killed role mutant means a suite drives that line in such a role and the server's original does not take the
+  client's branch there.
+- A line whose text repeats in its file is widened by the lines before it until it is unique. Part 7's lists had
+  skipped those lines.
+
+| File | Suite | Killed | Equivalent |
+| --- | --- | ---: | ---: |
+| `game.cpp` | `human.game` | 7 | 1 |
+| `mp_zone.cpp` | `mp_zone` | 2 | 1 |
+| `team.cpp` | `human.team` | 2 | 3 |
+| `spawn_point.cpp` | `spawn_point` | 4 | 1 |
+| `mission_loader.cpp` | `mission.loader` | 1 | 0 |
+| `actors_module.cpp` | `actors` | 7 | 0 |
+
+The equivalents:
+- the interface's input filter, an empty stand-in in the server build;
+- `mp_zone.cpp`'s own `IsClient`, whose calls are all in client-only blocks;
+- three bare `GetGame()` calls, kept as the server's copy has them;
+- a line in `C_SpawnPoint::OnMessage`, which returns at its first test on the server.
+
+`squad_order.cpp`, the campaign and `operation_end.cpp` have no such lines.
+
+**The networking again, with role mutants.** Each line below was killed, and none of the new mutants survived for a
+non-equivalent reason:
+- `net_firewall.cpp`'s message on opening the firewall (`net.fw`);
+- `net_messages.cpp`'s server message (`net.msgs`);
+- `net_players.cpp`'s score line (`net.players`);
+- `net_game.cpp`'s loopback queue and bandwidth step (`net.ng`);
+- three repeated server-only lines of `Host` that part 7 had skipped (`net.sess`).
+
+Three new mutants are equivalent:
+- `SetPlayer`'s own test: every call of it in the server build is behind a client test;
+- `Host`'s voice client: `StartVoiceClient` is empty in the server build;
+- a buffer a byte longer.
+
+One more does not compile. Close's and Host's lists are now one, `net/mutations/mutate_ds_sess.py`.
+
+`ds_mutrun.py` gained `--inc` (include directories) and `--only` (labels). No port bug was found. Only test code
+changed, so no suite was rerun. The Ghidra database is unchanged.
