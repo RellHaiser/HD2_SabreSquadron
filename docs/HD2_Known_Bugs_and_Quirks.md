@@ -201,6 +201,7 @@ These go beyond avoiding a crash. They matter when comparing the port with the o
 | `human_idle.cpp:369` | No random seat swap for a living occupant. |
 | `debris.h:43` | Wheel debris no longer fades or stays at random. |
 | `ai_movement.cpp:318` | A one-point path counts as arrived. |
+| `formation.cpp` (`IsFormationLeaderStill`), `squad_controller.cpp:653` | A formation leader moving slower than 0.1 m/s across the ground counts as standing, so float noise in a standing leader's position no longer turns the followers' slots round it (issue #25). |
 | `melee_tracker_ai.cpp:1776`, `melee_tracker_movement.cpp:1599` | Dogs send no uninitialised velocity; the slope-slide path is always off. |
 | `squad_actions.cpp:1340`, `team.cpp:382` | Swapping a uniform with a non-human fails; removing a team member shows the right member. |
 | `common/os_files.cpp:114` | If a directory cannot be entered, nothing is deleted; the original deleted in the current directory instead. |

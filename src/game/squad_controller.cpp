@@ -650,7 +650,9 @@ void C_SquadController::UpdateIdle(int /*timeDelta*/)
         const float my = m_move->pos.y - slotPos.y;
         const float mz = m_move->pos.z - slotPos.z;
         const float moved2 = mx * mx + mz * mz + my * my;
-        const bool leaderMoving = leader->m_vehicle || !(leader->GetVelocity().Square() < 1e-16f);
+        // (Fix, issue #25: a leader below 0.1 m/s stands, as in the formation; see IsFormationLeaderStill.)
+        const bool leaderMoving = leader->m_vehicle ||
+                                  (!(leader->GetVelocity().Square() < 1e-16f) && !IsFormationLeaderStill(leader));
         slotMoved = leaderMoving ? moved2 > 36.0f : moved2 > 0.25f;
     } else if (distance2 < 0.25f) {
         // In the slot: its direction is the one to keep.
