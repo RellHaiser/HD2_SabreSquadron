@@ -116,6 +116,9 @@ PAIR_FIXES = {
     0x004F4C70: (0x004E6BA0, 12, "C_Vehicle::FUN_004f4c70"),         # (the +0x600 flag's bit 3)
     0x004F4C80: (0x004E6BC0, 23, "C_Vehicle::GetSize"),
     0x004F4CA0: (0x004E6BF0, 23, "C_Vehicle::FUN_004f4ca0"),
+    # (2026-12-13: the server's emptied StartSwimSound, its sound request's Init only; nothing calls it, and
+    # ds_compare.py pairs dead server copies only when they are the same code.)
+    0x00770A40: (0x007DA670, 22, "C_HumanLocomotion::StartSwimSound"),
     0x004F4CC0: (0x004E6C20, 296, "C_Vehicle::FUN_004f4cc0"),
     0x004FBB40: (0x004EE6A0, 3, "empty_function_4fbb40"),           # (an empty ret 8, as 0x004fbb30)
 }

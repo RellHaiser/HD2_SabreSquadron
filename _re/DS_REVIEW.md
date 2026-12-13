@@ -1098,3 +1098,51 @@ there for. Each needs its asm read; that is a sweep of its own.
   data). In the last full run `human.aictl` failed 14 checks; it passes now.
 
 The Ghidra database is unchanged.
+
+## Part 13: a stable pair map (2026-12-13)
+
+`ds_compare.py`, run again on 2026-12-12, gave a pair map that crashed or failed 8 server-mode suites (`human`,
+`human.move`, `path_points`, `volumetrics`, `human.squad`, `camera.module`, `game_app`, `menu_game_menu`). Against
+the map phase 2 used, it lost 192 pairs, gained 261, moved 9 and changed 172 data-map entries.
+
+**Cause.** The tool is deterministic: run again on the same inputs, it gives the same map byte for byte. The map
+phase 2 used was made before part 6's change, and the marks grew by 44 since (phase 2). Part 6 kept unreferenced
+server functions out of the unique-fingerprint and position pairing. But a dead server copy is often the server's
+only copy of a live client function, like `RemovePlayer` (0x00401a90, DS 0x0041ad90),
+`HermiteInterpolate` or `BroadcastGlobalAlarm`. 131 "unique, same" pairs and 33 position pairs were lost that way,
+and the data votes their bodies gave went with them. The new marks then changed which pairs were learned first. A
+pair learned from a stretch that only aligns by shape can take a server function before an exact match does:
+`BindSkeleton` (0x0079c780, 3,501 bytes) took `FindHeadDummy`'s 30-byte server copy (DS 0x007ea5e0), and
+`FUN_006c58b0` took the wrong one of `EraseAnims`/`EraseNames`.
+
+**Tool changes.** `ds_compare.py`:
+- The fingerprint pass takes unreferenced server functions again. A live match wins; a dead copy pairs only when no
+  live one matches and it is the only one.
+- A learned pair whose own verdict is length or code is weak. A unique fingerprint match takes its server function
+  (or its client function) from it.
+- Position pairing pairs a dead server copy only when it is the same code (same or offsets). Most dead copies in a
+  gap are the server's emptied versions (`ReadTypedChars`, 22 bytes), which the server-mode suites take for absent.
+- Position pairs need the same RET pops on both sides. `DrawClouds` (`ret 4`) had paired with a lone `ret`
+  (DS 0x004a1560), and the volumetrics suite crashed on the stack; `DrawString`, `DrawCaret` and `C_VideoState`
+  went the same way.
+- A fixed order: marks read in sorted file order, fingerprints kept as tuples (Python randomizes string hashes;
+  only a collision could have changed the grouping). Two runs with different `PYTHONHASHSEED`s write the same
+  `ds_pairs.json` and `ds_extra.json`.
+
+`ds_translate.py` pairs `StartSwimSound` (0x00770a40) by hand with the server's emptied copy (DS 0x007da670, 22
+bytes: the aligned frame and the sound request's `Init`). Nothing calls that copy, and it is not the same code, so
+the tool no longer pairs it.
+
+**The map.** Against phase 2's map: 25 pairs lost (14 learned and 8 position "length" pairs, 3 learned
+"same"), 339 gained, 10 moved. Every moved pair now lands on a "same" pair or on a mark; four of them match
+`ds_translate.py`'s hand fixes (`ApplyMusicVolume`, `Refresh`, `GetSize`, `StartVoiceClient`). One data-map entry
+changed. `SetViewDir` (0x007b92e0) lost its position pair: DS 0x007df8c0 is `Set`'s exact copy (18 bytes each).
+
+**Runs.** Server mode (`ds_translate.py --all` on the new map): all 193 suites in scope pass (`mp_setup` lacks its
+data), the same as on the earlier map. The new map is in `T:\mutwork\ds0` (the earlier one is kept in
+`T:\mutwork\ds6\before`).
+
+**Inventory.** Regenerated: A 6280, A2 375, B 475, C 117, C2 93, D 84, E 728, F 98, N 2810 (from a clean checkout of
+the last commit). Group E is 244 smaller: the dead copies paired again.
+
+The Ghidra database is unchanged.

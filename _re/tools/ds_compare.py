@@ -255,9 +255,10 @@ def hunks(A, B, cl, ds, code):
 def load_marks():
     pairs = {}
     for root, dirs, files in os.walk(os.path.join(REPO, "src")):
+        dirs.sort()             # (a fixed order: the first pairs seed the rounds' learning order)
         if "tier1" in root:
             continue
-        for fn in files:
+        for fn in sorted(files):
             if not fn.endswith((".cpp", ".h", ".inc")):
                 continue
             path = os.path.join(root, fn)
@@ -381,7 +382,7 @@ def main():
     code = {}            # client -> server, the accepted map
     source = {}          # client -> "mark" / "learned"
     multi = {}
-    for c, ds_list in marks.items():
+    for c, ds_list in sorted(marks.items()):
         code[c] = thunks.get(ds_list[0], ds_list[0])
         source[c] = "mark"
         if len(ds_list) > 1:
@@ -506,27 +507,42 @@ def main():
         return ("offsets" if offsets_at is not None else None), (offsets_at or 0), tokpairs
 
     def fingerprint(ins):
-        return hash(tuple((x[0], x[1], tuple(t if t[0] in ("L", "N", "I") else (t[0],) for t in x[2]))
-                          for x in ins))
+        # (The tuple itself, not its hash(): string hashes change from run to run.)
+        return tuple((x[0], x[1], tuple(t if t[0] in ("L", "N", "I") else (t[0],) for t in x[2])) for x in ins)
 
     def fingerprint_pass():
-        """Unpaired functions of 8 instructions or more whose fingerprint is unique on both sides."""
-        taken = set(code.values())
-        fc, fd = collections.defaultdict(list), collections.defaultdict(list)
-        for c in csize:
-            if c not in code and c < 0x0080F000:
+        """Unpaired functions of 8 instructions or more whose fingerprint is unique on both sides.
+        A live server function wins; an unreferenced one (a dead copy the incremental link kept) pairs
+        only when no live one matches and it is the only one (the client's copy may be live: RemovePlayer).
+        A pair learned from a stretch that only aligns by shape (its own verdict length or code) is weak: its client
+        and server functions take part too, and a unique match replaces it (BindSkeleton, 3,501 bytes, had learned
+        FindHeadDummy's 30-byte server copy first; which came first depended on the marks)."""
+        weak = {c for c, d in code.items() if source.get(c) == "learned" and c in csize and
+                structure(c, d)[0] in ("length", "code", "missing")}
+        taken = {d for c, d in code.items() if c not in weak}
+        holders = collections.defaultdict(list)
+        for c in sorted(weak):
+            holders[code[c]].append(c)
+        fc, fd, fu = collections.defaultdict(list), collections.defaultdict(list), collections.defaultdict(list)
+        for c in sorted(csize):
+            if (c not in code or c in weak) and c < 0x0080F000:
                 A = norm_c(c)
                 if A and len(A) >= 8:
                     fc[fingerprint(A)].append(c)
-        for d in list(dsizes):
-            if d not in taken and d not in guessed and d not in unref_set:
+        for d in sorted(dsizes):
+            if d not in taken and d not in guessed:
                 B = norm_d(d)
                 if B and len(B) >= 8:
-                    fd[fingerprint(B)].append(d)
+                    (fu if d in unref_set else fd)[fingerprint(B)].append(d)
         n = 0
         for h, cs in fc.items():
-            ds_ = fd.get(h)
+            ds_ = fd.get(h) or fu.get(h)
             if len(cs) == 1 and ds_ and len(ds_) == 1:
+                if code.get(cs[0]) == ds_[0]:
+                    continue        # (a weak pair the fingerprint confirms)
+                for other in holders.get(ds_[0], ()):
+                    if other != cs[0] and code.get(other) == ds_[0] and source.get(other) == "learned":
+                        del code[other]
                 code[cs[0]] = ds_[0]
                 source[cs[0]] = "unique"
                 n += 1
@@ -621,6 +637,11 @@ def main():
                     del code[c]
                     dropped += 1
     print("lost-step pairs dropped", dropped, file=sys.stderr)
+
+    def ret_pops(ins):
+        """The bytes its RETs pop (its stack arguments): a set, empty without a RET."""
+        return {tuple(t[1] for t in x[2]) for x in ins or () if x[0] == "ret"}
+
     # By position: link order is the same, so a gap between two paired neighbours that holds as many
     # unpaired functions on both sides (at most 6) pairs them in order. Not verified: the verdict says.
     dreal_sorted = sorted(a for a in dsizes if a not in guessed and a < 0x007E0000)
@@ -633,9 +654,26 @@ def main():
             continue
         cs = [c for c in ckeys[bisect.bisect_right(ckeys, c1):bisect.bisect_left(ckeys, c2)] if c not in code]
         # (Not a function nothing names: the incremental link kept the server's, the client's link dropped its own.)
-        dd = [d for d in dreal_sorted[bisect.bisect_right(dreal_sorted, d1):bisect.bisect_left(dreal_sorted, d2)]
-              if d not in taken and d not in unref_set]
-        if not cs or not dd or len(cs) > 8 or len(dd) > 8:
+        gap = [d for d in dreal_sorted[bisect.bisect_right(dreal_sorted, d1):bisect.bisect_left(dreal_sorted, d2)]
+               if d not in taken]
+        dd = [d for d in gap if d not in unref_set]
+        if not cs or len(cs) > 8:
+            continue
+        # (A dead server copy still pairs when it is the same code: the client's copy may be live, and the server's
+        # dead copy is then its only code. In order. Not by count: most dead copies in a gap are the server's emptied
+        # versions, ReadTypedChars' 22 bytes, which the server-mode suites take for absent.)
+        dead, last = [d for d in gap if d in unref_set], -1
+        for c in list(cs):
+            for j in range(last + 1, len(dead)):
+                if structure(c, dead[j])[0] in (None, "offsets"):
+                    code[c] = dead[j]
+                    source[c] = "position"
+                    taken.add(dead[j])
+                    npos += 1
+                    cs.remove(c)
+                    last = j
+                    break
+        if not cs or not dd or len(dd) > 8:
             continue
         # Exact matches first (the server may have dropped or added one in the gap: a client
         # GetSize paired with the server's copy of the function before it); they split the gap,
@@ -657,6 +695,8 @@ def main():
             if len(sub_c) == len(sub_d) and len(sub_c) <= 6:
                 pieces += list(zip(sub_c, sub_d))
             for c, d in pieces:
+                if ret_pops(norm_c(c)) and ret_pops(norm_d(d)) and ret_pops(norm_c(c)) != ret_pops(norm_d(d)):
+                    continue        # (other arguments: DrawClouds, ret 4, on the server's lone ret)
                 code[c] = d
                 source[c] = "position"
                 taken.add(d)
