@@ -514,19 +514,21 @@ float SteerAngle(const S_vector &ahead, S_vector carDir, const S_vector &aim, co
         blend = 0.0f;
     if (distance > 1e-8f)
         toAim *= 1.0f / distance;
-    S_vector dir = tangent * blend + toAim * (1.0f - blend);
-    dir.Normalize();
+    // (dir's square summed z first, the cross z first and its y term last, the CRT's acos with pi/2 less it rounded:
+    // 0x00579921, 0x00579b2a, 0x00579ba6; SteerReverse's alike.)
+    const S_vector dir = (tangent * blend + toAim * (1.0f - blend)).NormalizedGame();
     carDir.y = 0.0f;
     carDir.Normalize();
-    const float cross = dir.y * 0.0f + dir.x * carDir.z + dir.z * -carDir.x;
+    const float cross = (dir.z * -carDir.x + dir.x * carDir.z) + dir.y * 0.0f;
     if (!std::signbit(dir.Dot(carDir))) {
         float clamped = cross;
         if (clamped > 1.0f)
             clamped = 1.0f;
         else if (clamped < -1.0f)
             clamped = -1.0f;
-        const float angle = std::acos(clamped);
-        return reverse ? (angle - 1.5707964f) * 0.63661975f : (1.5707964f - angle) * 0.63661975f;
+        const double angle = GameAcos(clamped);
+        return reverse ? static_cast<float>(angle - 1.5707963705062866) * 0.63661975f
+                       : static_cast<float>(1.5707963705062866 - angle) * 0.63661975f;
     }
     const float lock = std::signbit(cross) ? -1.0f : 1.0f;
     return reverse ? -lock : lock;
@@ -537,7 +539,8 @@ float SpeedShare(float steer, float turnFactor, float least, bool last, const S_
 {
     float share = (1.0f - std::fabs(steer)) * turnFactor + least;
     if (last) {
-        float nearness = (ahead - end).Square() * 0.0625f;
+        const S_vector d = ahead - end;
+        float nearness = ((d.z * d.z + d.y * d.y) + d.x * d.x) * 0.0625f;   // (0x00579c89)
         if (nearness > 1.0f)
             nearness = 1.0f;
         share = nearness * share;

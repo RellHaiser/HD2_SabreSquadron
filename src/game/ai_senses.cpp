@@ -624,7 +624,7 @@ void C_AIController::OnHit(int type, int zone, int health, C_Actor *attacker, co
         // A hit on zone 11 knocks off the headgear, one in 20 on zone 3 the weapon in the hands
         // (a little upward, 2..3 m/s along the shot).
         const auto knockAway = [&](int uid) {
-            S_vector velocity = dir.Normalized();
+            S_vector velocity = dir.NormalizedGame();       // (y*y + z*z) + x*x, 0x00574723 and 0x00574917
             const float speed = RandFloat() + 2.0f;
             velocity.x *= speed;
             velocity.z *= speed;

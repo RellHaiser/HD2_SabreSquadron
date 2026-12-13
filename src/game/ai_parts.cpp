@@ -353,7 +353,7 @@ int S_AIFacing::SetFacing(const S_vector4 &dir)
 
 int S_AIFacing::LookToward(const S_vector4 &dir)
 {
-    const float angle = Xyz(dir).AngleTo(Xyz(view));
+    const double angle = AngleToUnrounded(Xyz(dir), Xyz(view));   // (compared unrounded: 0x0055d205)
     lookDir = dir;
     if (!(std::fabs(angle) < 1.3089969f)) {            // 75 degrees
         if (locks & LOCK_VIEW)

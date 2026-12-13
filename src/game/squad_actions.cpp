@@ -1590,7 +1590,7 @@ void C_SquadController::MoveTo(const S_vector4 &pos, const S_vector4 &dir, bool 
     const float dx = pos.x - own.x;
     const float dy = pos.y - own.y;
     const float dz = pos.z - own.z;
-    if (dy * dy + dx * dx + dz * dz < 0.04f) {
+    if ((dz * dz + dx * dx) + dy * dy < 0.04) {   // (a double: 0x00537a77)
         // Already there.
         SayReply(quiet ? SENTENCE_CANNOT + 1 : SENTENCE_CANNOT, false, 300, false);
         return;

@@ -969,7 +969,7 @@ C_Actor *C_SquadController::FindMeleeTrackerTarget(float range)
                     const float mx = at.x - m_move->pos.x;
                     const float my = at.y - m_move->pos.y;
                     const float mz = at.z - m_move->pos.z;
-                    if (mx * mx + my * my + mz * mz < 0.04f) {
+                    if ((mz * mz + my * my) + mx * mx < 0.04f) {   // (0x0052b366, 0x0052d2d9)
                         m_action.completed = true;
                         ActOn(m_action.type, target, false, m_action.radius, false);
                         m_action.noCommand = true;
@@ -1063,7 +1063,7 @@ C_Human *C_SquadController::PickCombatTarget(const S_vector *dir)
                 const float mx = at.x - m_move->pos.x;
                 const float my = at.y - m_move->pos.y;
                 const float mz = at.z - m_move->pos.z;
-                if (mx * mx + my * my + mz * mz < 0.04f) {
+                if ((mz * mz + my * my) + mx * mx < 0.04f) {   // (0x0052b366, 0x0052d2d9)
                     m_action.completed = true;
                     ActOn(m_action.type, attacked, false, 1.0f, false);
                     m_action.noCommand = true;
@@ -1138,7 +1138,7 @@ bool C_SquadController::Unknown114(const S_vector *dir)
             } else {
                 distance = -1e16f;
             }
-            if (distance < sphere.w * 1.15f)
+            if (distance < static_cast<float>(sphere.w * 1.15))   // (a double: 0x0052f693)
                 return false;
         }
     }
