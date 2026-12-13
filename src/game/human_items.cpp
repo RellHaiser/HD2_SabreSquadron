@@ -665,7 +665,7 @@ void C_Human::DropItem(int uid, const S_vector &velocity)
     }
     if (!IsLocalGame()) {
         const float speed = velocity.Magnitude();
-        const S_vector dir = velocity.Normalized();
+        const S_vector dir = velocity.NormalizedGame();   // (y² + z²) + x²: 0x005a361c
         m_controller->OnItemDropped(actorId, uid, &dir, speed);
     }
     m_inventoryChanged = true;
@@ -685,7 +685,8 @@ void C_Human::DropAllItems()
     C_Item *hands = GetContainer(ITEM_CONTAINER_HANDS)->GetItem();
     // Thrown forwards and up, twice the unit direction.
     const S_vector &view = m_controller->GetViewDir();
-    const S_vector base = S_vector(view.x, view.y + 1.0f, view.z).Normalized() * 2.0f;
+    const S_vector up(view.x, view.y + 1.0f, view.z);
+    const S_vector base = up.NormalizedBy((up.z * up.z + up.y * up.y) + up.x * up.x) * 2.0f;   // 0x005a3030
     if (hands && hands->GetMaxAmount() > 0.0f) {
         // Dropped weapons are full. (Fix: the original writes the weapon field whatever
         // kind of item is in the hands.)

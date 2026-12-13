@@ -126,6 +126,8 @@ S_vector4 ToVector4(const S_vector &v, float w) { return {v.x, v.y, v.z, w}; }
 float LengthSquared(const S_vector4 &v) { return v.x * v.x + v.y * v.y + v.z * v.z; }
 // The SDK's normalisation of (x, 0, z) (a horizontal unit vector; up when zero).
 S_vector Flat(const S_vector &v) { return S_vector(v.x, 0.0f, v.z).Normalized(); }
+// A normalize with the square summed (x*x + z*z) + y*y, as some of the original's inline copies compile.
+S_vector NormalizedXZ(const S_vector &v) { return v.NormalizedBy((v.x * v.x + v.z * v.z) + v.y * v.y); }
 
 // The last contact normal of a move (the end position itself without contacts, as the
 // original indexes it).
@@ -554,7 +556,7 @@ void C_HumanLocomotion::Update(int time)
         m_groundTestTime -= time;
     if (m_directionChanged) {
         const S_vector4 &dir = m_owner->GetDirection4();
-        m_owner->SetDirection4(ToVector4(XYZ(dir).Normalized(), dir.w));
+        m_owner->SetDirection4(ToVector4(XYZ(dir).NormalizedGame(), dir.w));   // ((y*y + z*z) + x*x, 0x007641c2)
     }
     if (!m_positionChanged)
         m_move.x = m_move.y = m_move.z = 0.0f;
@@ -733,8 +735,10 @@ bool C_HumanLocomotion::MoveOnGround(int time)
                 if (movement->m_stillTime > 10000000)
                     movement->m_stillTime = 10000000;
             } else {
-                const S_vector dir = (to - XYZ(pos)).Normalized();
-                const float flatness = static_cast<float>(std::cos(HALF_PI_D - std::acos(std::fabs(dir.y))));
+                const S_vector dir = (to - XYZ(pos)).NormalizedGame();   // ((z*z + y*y) + x*x, 0x00764e83)
+                // (The CRT's acos, its result and the difference unrounded: 0x00764f94.)
+                // (The FSUBR rounds to float under the game's precision before the FCOS: 0x00764f99.)
+                const float flatness = static_cast<float>(std::cos(static_cast<double>(static_cast<float>(HALF_PI_D - GameAcos(std::fabs(dir.y))))));
                 const float up = dir.y <= 0.0f ? 0.0f : 1.0f;
                 S_vector4 to4 = ToVector4(to, pos.w);
                 SlowOnSlope(flatness, (1000.0f / static_cast<float>(time)) * (to.y - pos.y), up, &to4, &pos, time);
@@ -830,9 +834,9 @@ bool C_HumanLocomotion::MoveOnGround(int time)
         // The move (with the fall) swept through the world.
         m_move.y -= FallDistance(time, m_fallSpeed, m_fallStepTime);
         SweepBody(contacts, &hit, &groundBelow, &offset, 0.0f);
-        if (hit && stance == HUMAN_STANCE_PRONE && contacts.spheres[0].y - contacts.pos.y < static_cast<float>(time) * -0.0017f) {
+        if (hit && stance == HUMAN_STANCE_PRONE && contacts.spheres[0].y - contacts.pos.y < static_cast<float>(time * -0.0017)) {   // (doubles: 0x007655ef)
             // Lying: up by 1 m/s at most, pushed off the contact.
-            contacts.pos = {contacts.spheres[0].x, static_cast<float>(time) * 0.001f + contacts.spheres[0].y, contacts.spheres[0].z,
+            contacts.pos = {contacts.spheres[0].x, static_cast<float>(time * 0.001) + contacts.spheres[0].y, contacts.spheres[0].z,
                             contacts.pos.w};
             const S_vector4 &normal = LastContactNormal(contacts);
             movement->m_mixer.AddMove({normal.x * 0.4f, normal.y * 0.4f, normal.z * 0.4f, normal.w}, 80);
@@ -881,7 +885,7 @@ bool C_HumanLocomotion::MoveOnGround(int time)
     }
     if (IsSimulatedHere(m_owner) && !idle) {
         // Ending against a wall or a ceiling (not a floor).
-        const bool onWall = contacts.count != 0 && !(0.26f <= LastContactNormal(contacts).y);
+        const bool onWall = contacts.count != 0 && !(0.26 <= LastContactNormal(contacts).y);   // (a double: 0x00765a74)
         const bool standing = !hit || !groundBelow || ground.standing || m_fallSpeed <= 14.715f ? ground.standing : false;
         UpdateFall(hit, standing, time, onWall, true);
     }
@@ -906,8 +910,8 @@ bool C_HumanLocomotion::MoveOnGround(int time)
                 if (!movement->m_onDynamicGround) {
                     m_owner->SetPosition4(contacts.pos);
                     movement->m_stillTime = 0;
-                } else if ((std::fabs(delta.x) > 0.0001f || std::fabs(delta.z) > 0.0001f) &&
-                           (std::fabs(m_move.x) > 0.0001f || std::fabs(m_move.z) > 0.0001f || (!ground.standing && !floorBelow))) {
+                } else if ((std::fabs(delta.x) > 0.0001 || std::fabs(delta.z) > 0.0001) &&   // (doubles: 0x00765c6c..)
+                           (std::fabs(m_move.x) > 0.0001 || std::fabs(m_move.z) > 0.0001 || (!ground.standing && !floorBelow))) {
                     // Moved on a dynamic volume: the visual position jumps along.
                     m_owner->SetPosition4(contacts.pos);
                     C_HumanMovement *body = m_owner->GetMovement();
@@ -940,7 +944,7 @@ bool C_HumanLocomotion::MoveOnGround(int time)
                     // At an edge: pushed away from it (or slid off it falling fast).
                     const float y = m_owner->GetPosition4().y;
                     const bool slideOff = groundBelow && m_fallSpeed > GRAVITY && hit && !ground.standing;
-                    const bool atEdge = m_edgeTime < 250 || (m_edgeHeight != MOVE_NO_VALUE && std::fabs(m_edgeHeight - y) > 0.15f);
+                    const bool atEdge = m_edgeTime < 250 || (m_edgeHeight != MOVE_NO_VALUE && std::fabs(m_edgeHeight - y) > 0.15f);   // (a double: 0x00765ffe)
                     if (slideOff) {
                         movement->m_mixer.AddMove({last.x * 0.6666667f, last.y * 0.6666667f, last.z * 0.6666667f, last.w}, 120);
                     } else if (atEdge) {
@@ -1092,7 +1096,7 @@ void C_HumanLocomotion::SweepBody(S_MoveContacts &contacts, S_CollisionVolume **
 
     // The cheap ground mode: a ray down at the end of the move.
     S_vector4 move = {m_move.x, 0.0f, m_move.z, m_move.w};
-    if (IsLocalGame() && movement->m_slideFactor > 1e-5f) {
+    if (IsLocalGame() && movement->m_slideFactor > 1e-5) {   // (a true double, 0x007665d0; the next one a float's)
         // Down a steep slope: faster by the slide factor.
         const float length = S_vector(move.x, 0.0f, move.z).Magnitude();
         if (std::fabs(length) > 1e-5f) {
@@ -1753,12 +1757,14 @@ void C_HumanLocomotion::PitchTowards(const S_vector4 &target, int time)
         dir.x = facing.x;
         dir.z = facing.z;
     }
-    dir.Normalize();
+    // (The squares summed (z*z + x*x) + y*y here, 0x007699e8, and (y*y + z*z) + x*x at the end, 0x00769c27.)
+    dir = dir.NormalizedBy((dir.z * dir.z + dir.x * dir.x) + dir.y * dir.y);
     const S_vector up(0.0f, 1.0f, 0.0f);
     // 1 rad per 650 ms at most.
     const float most = static_cast<float>(time) * 0.0015384615f;
-    float pitch = XYZ(facing).AngleTo(up) - dir.AngleTo(up);
-    if (!(std::fabs(pitch) > 0.0001f))
+    // (The second angle unrounded, as FPATAN leaves it: 0x00769b3e.)
+    float pitch = static_cast<float>(XYZ(facing).AngleTo(up) - AngleToUnrounded(dir, up));
+    if (!(std::fabs(pitch) > 0.0001))   // (a double: 0x00769b48)
         return;
     if (most < std::fabs(pitch))
         pitch = pitch <= 0.0f ? -most : most;
@@ -1772,7 +1778,7 @@ void C_HumanLocomotion::PitchTowards(const S_vector4 &target, int time)
     RotateAboutX(rotated, pitch);
     v = XYZ(rotated);
     v *= RotateYMatrix(-yaw);
-    v.Normalize();
+    v = v.NormalizedGame();
     if (IsSimulatedHere(m_owner) || m_movement->m_unknown1AC != 1) {
         m_owner->SetDirection4(ToVector4(v, facing.w));
         m_directionChanged = true;
@@ -1908,7 +1914,8 @@ void C_HumanLocomotion::MoveDying(int time)
             pitch = 0.0f;
             movement->m_unknown98C = false;
         }
-        const S_vector level = S_vector(dir.x, pitch, dir.z).Normalized();
+        const S_vector raised(dir.x, pitch, dir.z);
+        const S_vector level = raised.NormalizedBy((raised.z * raised.z + raised.x * raised.x) + raised.y * raised.y);   // (0x0076a0fd)
         m_owner->SetDirection4(ToVector4(level, dir.w));
         m_directionChanged = true;
         return;
@@ -1977,7 +1984,7 @@ void C_HumanLocomotion::MoveDeadBody(int time)
     m_move.y -= FallDistance(time, m_fallSpeed, m_fallStepTime);
     for (int i = 0; i < movement->m_stanceVolumeCount; ++i) {
         const S_vector4 &sphere = movement->m_stanceSpheres[i];
-        contacts.radii[i] = sphere.w * 0.85f;
+        contacts.radii[i] = static_cast<float>(sphere.w * 0.85);   // (a double: 0x0076a91c)
         contacts.spheres[i] = sphere;
         contacts.sphereCount = movement->m_stanceVolumeCount;
         contacts.excludeTypes = 0xCC002;
@@ -2012,8 +2019,9 @@ void C_HumanLocomotion::MoveDeadBody(int time)
     // On a slope: settles later, slides down it.
     const float speed = XYZ(m_move).Magnitude();
     const S_vector4 &last = LastContactNormal(contacts);
-    const float tilt = XYZ(last).AngleTo(S_vector(0.0f, 1.0f, 0.0f));
-    const float slope = ground.hasNormal ? tilt * TWO_OVER_PI : 0.0f;
+    // (The angle unrounded into the product: 0x0076ab67.)
+    const double tilt = AngleToUnrounded(XYZ(last), S_vector(0.0f, 1.0f, 0.0f));
+    const float slope = ground.hasNormal ? static_cast<float>(tilt * TWO_OVER_PI) : 0.0f;
     if (!ground.standing) {
         movement->m_unknown9CC = static_cast<int>(ms * slope + static_cast<float>(movement->m_unknown9CC));
         m_fallSpeed -= (1.0f - slope) * GRAVITY * seconds;
@@ -2033,15 +2041,18 @@ void C_HumanLocomotion::MoveDeadBody(int time)
             m_move.y *= inverse;
             m_move.z *= inverse;
             const S_vector moveDir = XYZ(m_move);
-            const float angle = (-moveDir).AngleTo(XYZ(last));
-            float headOn = angle * TWO_OVER_PI;
+            // (The angle kept unrounded on the FPU, for both its uses: 0x0076aca6, 0x0076aed1.)
+            const double angle = AngleToUnrounded(-moveDir, XYZ(last));
+            float headOn = static_cast<float>(angle * TWO_OVER_PI);
             if (headOn > 1.0f)
                 headOn = 1.0f;
             const S_vector axis = moveDir.Cross(XYZ(last));
             S_vector bounce = -moveDir;
-            if (axis.Square() >= 1e-16f) {
+            // (The square summed (x + z) + y, kept for the normalize: 0x0076ad48.)
+            const float axisSq = (axis.x * axis.x + axis.z * axis.z) + axis.y * axis.y;
+            if (axisSq >= 1e-16f) {
                 S_quat q;
-                q.Make(axis.Normalized(), angle + angle);
+                q.Make(axis.NormalizedBy(axisSq), static_cast<float>(angle + angle));
                 bounce *= q.RotationMatrix();
             }
             const float factor = (1.0f - headOn) * speed * 0.5f;
@@ -2083,13 +2094,13 @@ void C_HumanLocomotion::AlignDeadBody(int time)
     S_vector belowPos, belowNormal, hitPos, hitNormal, middlePos, middleNormal;
     movement->RemoveCollision(false);
     S_CollisionVolume *below = CollisionSphereTest(up, S_vector(0.0f, -2.5f, 0.0f), 0.15f, &belowPos, &belowNormal, 0xFFFFFFFF, TEST_FLAGS);
-    S_CollisionVolume *hit = CollisionRayTest(head + (-ahead).Normalized() * 0.3f, ahead, &hitPos, &hitNormal, 0xFFFFFFFF, TEST_FLAGS);
+    S_CollisionVolume *hit = CollisionRayTest(head + NormalizedXZ(-ahead) * 0.3f, ahead, &hitPos, &hitNormal, 0xFFFFFFFF, TEST_FLAGS);
     if (!hit) {
-        hit = CollisionSphereTest(head + (-along).Normalized() * 0.3f, along, 0.3f, &hitPos, &hitNormal, 0xFFFFFFFF, TEST_FLAGS);
+        hit = CollisionSphereTest(head + NormalizedXZ(-along) * 0.3f, along, 0.3f, &hitPos, &hitNormal, 0xFFFFFFFF, TEST_FLAGS);
         if (!hit) {
-            hit = CollisionSphereTest(head + (-along).Normalized(), along, 0.3f, &hitPos, &hitNormal, 0xFFFFFFFF, TEST_FLAGS);
+            hit = CollisionSphereTest(head + NormalizedXZ(-along), along, 0.3f, &hitPos, &hitNormal, 0xFFFFFFFF, TEST_FLAGS);
             if (!hit)
-                hit = CollisionSphereTest(head + (-back).Normalized() * 0.3f, back, 0.3f, &hitPos, &hitNormal, 0xFFFFFFFF, TEST_FLAGS);
+                hit = CollisionSphereTest(head + NormalizedXZ(-back) * 0.3f, back, 0.3f, &hitPos, &hitNormal, 0xFFFFFFFF, TEST_FLAGS);
         }
     } else {
         hitPos.y += 0.3f;
@@ -2130,8 +2141,10 @@ void C_HumanLocomotion::AlignDeadBody(int time)
         }
     }
     // The body along the line from the head's contact.
+    // (The rays' normalizes sum the square (x*x + z*z) + y*y, 0x0076e971.., these two (z*z + y*y) + x*x, 0x0076f51c
+    // and 0x0076f628, the last x, y, z.)
     S_vector dir = onBack ? S_vector(pos.x, y, pos.z) - hitPos : hitPos - S_vector(pos.x, y, pos.z);
-    dir.Normalize();
+    dir = dir.NormalizedGame();
     const S_vector average = (belowNormal + hitNormal) * 0.5f;
     const float facingXZ[2] = {facing.x, facing.z};
     const float averageXZ[2] = {average.x, average.z};
@@ -2140,7 +2153,7 @@ void C_HumanLocomotion::AlignDeadBody(int time)
     const float dirXZ[2] = {dir.x, dir.z};
     const float yaw = -AngleBetween2D(facingXZ, dirXZ);
     dir *= RotateYMatrix(yaw);
-    dir.Normalize();
+    dir = dir.NormalizedGame();
     const S_vector4 &now = m_owner->GetDirection4();
     if (pitchStep < std::fabs(now.y - dir.y)) {
         dir.y = now.y + (dir.y <= now.y ? -pitchStep : pitchStep);
@@ -2217,7 +2230,8 @@ void C_HumanLocomotion::UpdatePitch(int time)
         if (!ladder)
             return;
         const S_vector slant = XYZ(GetLadderTop(ladder)) - XYZ(GetLadderBottom(ladder));
-        float pitch = slant.AngleTo(S_vector(0.0f, 1.0f, 0.0f)) * -0.8333333f - facing.y;
+        // (The angle unrounded into the product: 0x00770380.)
+        float pitch = static_cast<float>(AngleToUnrounded(slant, S_vector(0.0f, 1.0f, 0.0f)) * -0.8333333f) - facing.y;
         if (std::fabs(pitch) < 1e-8f)
             return;
         const float most = static_cast<float>(time) * 0.0018f;
@@ -2225,7 +2239,7 @@ void C_HumanLocomotion::UpdatePitch(int time)
             pitch = (pitch <= 0.0f ? -1.0f : 1.0f) * most;
         if (std::fabs(pitch) > 0.15f)
             pitch = (pitch <= 0.0f ? -1.0f : 1.0f) * 0.15f;
-        const S_vector dir = S_vector(facing.x, facing.y + pitch, facing.z).Normalized();
+        const S_vector dir = NormalizedXZ(S_vector(facing.x, facing.y + pitch, facing.z));   // (0x0077043e)
         m_owner->SetDirection4(ToVector4(dir, facing.w));
         return;
     }
@@ -2243,7 +2257,7 @@ void C_HumanLocomotion::UpdatePitch(int time)
             pitch = 0.0f;
             movement->m_unknown98C = false;
         }
-        const S_vector dir = S_vector(facing.x, pitch, facing.z).Normalized();
+        const S_vector dir = NormalizedXZ(S_vector(facing.x, pitch, facing.z));   // (0x00770132)
         m_owner->SetDirection4(ToVector4(dir, facing.w));
         m_directionChanged = true;
     }
@@ -2610,7 +2624,7 @@ void C_HumanLocomotion::UpdateVelocity(bool replace)
                 if (!IsOnLadder(now) && now != ANIM_LADDER_TOP_OFF && now != ANIM_LADDER_TOP_ON)
                     v.y = 0.0f;
             }
-            v.Normalize();
+            v = v.NormalizedGame();                 // ((y*y + z*z) + x*x, 0x0076cef4 and 0x0076d00a)
             if (way == 1) {
                 v = -v;
             } else if (askedSquared < 1e-16f) {
@@ -2830,7 +2844,8 @@ void C_HumanLocomotion::UpdateDetail()
     const int count = movement->m_stanceVolumeCount;
     if (count > 0)
         top.y = movement->m_stanceSpheres[count - 1].y + movement->m_stanceSpheres[count - 1].w;
-    const float distance = (top - camera->GetWorldPos()).Magnitude();
+    const S_vector toCamera = top - camera->GetWorldPos();
+    const float distance = S_vector::MagnitudeBy((toCamera.z * toCamera.z + toCamera.y * toCamera.y) + toCamera.x * toCamera.x);   // (0x007706e8)
     const float fov = camera->GetFOV();
     const float aspect = camera->GetAspectRatio();
     float nearRange, farRange;

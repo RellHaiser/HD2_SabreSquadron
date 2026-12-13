@@ -317,8 +317,9 @@ void C_HumanIdle::Interact(C_Actor *target, uint32_t interaction, int arg)
         movement->m_mixer.m_move.y = 0.0f;
         movement->m_mixer.m_move.z = 0.0f;
     };
-    // The direction from the body to `to` (normalized).
-    const auto towards = [&](const C_Actor *to) { return (XYZ(to->GetPosition4()) - XYZ(m_owner->GetPosition4())).Normalized(); };
+    // The direction from the body to `to` (normalized). (Each case inlines its own copy, and they sum the square in
+    // different orders: (y*y + z*z) + x*x here by default, 0x0075238b and 0x00754419.)
+    const auto towards = [&](const C_Actor *to) { return (XYZ(to->GetPosition4()) - XYZ(m_owner->GetPosition4())).NormalizedGame(); };
     // The end of an interaction: the work takes requests again (the steps of the start are
     // dropped by the caller), the body stands, the locomotion waits a moment.
     const auto standUp = [&](int animation) {
@@ -631,7 +632,9 @@ void C_HumanIdle::Interact(C_Actor *target, uint32_t interaction, int arg)
             return;
         restart();
         // Up behind / to the other one (0.9 m, the knife 0.5 m).
-        const S_vector dir = towards(target);
+        // (The knife's copy sums the square x, y, z: 0x0075501d.)
+        const S_vector dir = code == INTERACT_TIE_UP ? towards(target)
+                                                     : (XYZ(target->GetPosition4()) - XYZ(m_owner->GetPosition4())).Normalized();
         const S_vector to = XYZ(target->GetPosition4()) - dir * (code == INTERACT_TIE_UP ? 0.9f : 0.5f);
         movement->m_mixer.MoveTo({to.x, to.y, to.z, 0.0f}, 2.0f, 2000);
         work->SetFacingDir(dir, true);
@@ -658,7 +661,8 @@ void C_HumanIdle::Interact(C_Actor *target, uint32_t interaction, int arg)
         if (code == INTERACT_BE_TIED_UP) {
             // Facing away from the captor (it ties the hands behind the back); the hands item goes
             // away.
-            const S_vector dir = (XYZ(m_owner->GetPosition4()) - XYZ(target->GetPosition4())).Normalized();
+            const S_vector away = XYZ(m_owner->GetPosition4()) - XYZ(target->GetPosition4());
+            const S_vector dir = away.NormalizedBy((away.z * away.z + away.x * away.x) + away.y * away.y);   // (0x007548ad)
             work->SetFacingDir(dir, true);
             movement->m_stanceVolumeScale = 0.45f;
             if (!IsServer()) {

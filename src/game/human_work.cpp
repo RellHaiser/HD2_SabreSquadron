@@ -787,14 +787,16 @@ void C_HumanWork::ApplyHit(uint32_t flags, const S_vector &pos, const S_vector &
     }
     // The side the hit came from.
     m_request.hitFlags = flags;
-    const S_vector from = (-force).Normalized();
+    // (Both normalizes sum the square (z*z + y*y) + x*x and both dots z first, 0x0077fc8e..0x0077ff48; the limits
+    // are doubles.)
+    const S_vector from = (-force).NormalizedGame();
     const S_matrix &m = (*m_owner)->GetFrame()->GetMatrix();
-    const float ahead = S_vector(m.m[2][0], m.m[2][1], m.m[2][2]).Normalized().Dot(from);
-    if (ahead > 0.707f)
+    const float ahead = S_vector(m.m[2][0], m.m[2][1], m.m[2][2]).NormalizedGame().DotZyx(from);
+    if (ahead > 0.707)
         m_request.hitFlags |= WORK_HIT_FROM_FRONT;
-    else if (ahead < -0.707f)
+    else if (ahead < -0.707)
         m_request.hitFlags |= WORK_HIT_FROM_BEHIND;
-    else if (from.Dot(S_vector(m.m[0][0], m.m[0][1], m.m[0][2])) <= 0.0f)
+    else if (from.DotZyx(S_vector(m.m[0][0], m.m[0][1], m.m[0][2])) <= 0.0f)
         m_request.hitFlags |= WORK_HIT_FROM_LEFT;
     else
         m_request.hitFlags |= WORK_HIT_FROM_RIGHT;

@@ -623,7 +623,8 @@ void C_HumanAnimMixer::Update(int time)
         // (The player's own blends of the body animation are not limited.)
         m_weightA = 0.0f;
         if (m_maxSpeed > 0.0f) {
-            const float length = velocity.Magnitude();
+            // (Both lengths here sum the square (x*x + z*z) + y*y: 0x00772fac, 0x00773328.)
+            const float length = S_vector::MagnitudeBy((velocity.x * velocity.x + velocity.z * velocity.z) + velocity.y * velocity.y);
             if (length > m_maxSpeed) {
                 // Down to the limit, or to half when that is more than twice over.
                 limited = length <= m_maxSpeed + m_maxSpeed ? m_maxSpeed : length * 0.5f;
@@ -667,7 +668,7 @@ void C_HumanAnimMixer::Update(int time)
     }
     if (m_moveToDuration != MOVE_NO_TIME) {
         const S_vector to = XYZ(m_moveToTarget) - m_model->GetWorldPos();
-        const float distance = to.Magnitude();
+        const float distance = S_vector::MagnitudeBy((to.x * to.x + to.z * to.z) + to.y * to.y);
         m_moveToTime += time;
         if (m_moveToDuration < m_moveToTime)
             m_moveToDuration = MOVE_NO_TIME;

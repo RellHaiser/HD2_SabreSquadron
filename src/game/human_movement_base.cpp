@@ -1067,7 +1067,11 @@ void C_HumanMovement::Footstep(bool left)
         }
         if (m_owner->IsLocalPlayer() && GetGame()->IsFirstPersonView()) {
             // The player's own steps a bit ahead of the foot.
-            const S_vector forward = foot->GetLocalDir();
+            // (The inline GetLocalDir sums the square (y*y + z*z) + x*x, 0x0075dd7d.)
+            bool normalize;
+            S_vector forward = foot->GetLocalDirUnnormalized(&normalize);
+            if (normalize)
+                forward = forward.NormalizedGame();
             request.pos.x += forward.x * 0.6666667f;
             request.pos.z += forward.z * 0.6666667f;
         }

@@ -267,7 +267,7 @@ void C_Human::Hit(E_HitType hitType, float amount, const S_vector &pos, const S_
         m_body.ResetMovement();
         return;
     }
-    const S_vector hitDir = dir.Normalized();
+    const S_vector hitDir = dir.NormalizedBy((dir.x * dir.x + dir.z * dir.z) + dir.y * dir.y);   // 0x005a1d9d
     int reflectPercent = 0;
     if (!IsLocalGame()) {
         if (m_stats[STAT_HEALTH] > 0 && this != attacker && g_mpSettings->gameType != MP_GAME_DEATHMATCH && attacker &&
@@ -479,7 +479,7 @@ void C_Human::ApplyRemoteHit(int type, int zone, int health, int killerId, const
     if (type != HIT_THROWN_OBJECT) {
         flags |= HitTypeFlags(type);
         // (The body gets the position relative to the human, as it was sent.)
-        m_body.ApplyHit(flags, pos, dir.Normalized() * damage);
+        m_body.ApplyHit(flags, pos, dir.NormalizedGame() * damage);   // (z² + y²) + x²: 0x005a181b
     }
     if (m_stats[STAT_HEALTH] <= 0) {
         if (m_role == HUMAN_ROLE_PLAYER && !IsLocalGame())

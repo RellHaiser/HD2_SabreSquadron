@@ -662,7 +662,10 @@ void C_HumanMovement::AddBloodPool(const S_vector &pos, const S_vector &normal, 
 {
     if (!IsClient())
         return;
-    const float size = (m_bloodZone == 0 ? 0.35f : 0.25f) + static_cast<float>(std::rand() % 150) * 0.0013f;
+    // (0.0013 a double, the product rounded to a float under the game's 24-bit precision: 0x007875a9; the sizes are
+    // floats' values.)
+    const float spread = static_cast<float>(static_cast<double>(std::rand() % 150) * 0.0013);
+    const float size = spread + (m_bloodZone == 0 ? 0.35f : 0.25f);
     if (m_bloodZone != 5) {
         // On the ground under the frame of the wound.
         const S_vector from = m_bloodFrame->GetWorldPos();
