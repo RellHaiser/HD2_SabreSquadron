@@ -541,6 +541,10 @@ void WideToAnsi(char *out, const wchar_t *text, int maxLength)
 
 int __stdcall GameRenderCallback(int phase, int, int)
 {
+#ifdef HD2_DEDICATED   // DS 0x0070da40: returns 0 (nothing is rendered)
+    (void)phase;
+    return 0;
+#endif
     C_game *game = GetGame();
     if (game && game->GetState() == GAME_STATE_GAME_MENU)
         return 0;

@@ -9299,3 +9299,18 @@ four, which were read against the server's copies (and the port-only physics sui
   server's, as a dedicated server's mission has it. 5 drivetrain mutants are not reached by the cases (a downshift of
   several gears); that loop was read against the server's asm instead.
 - **No port bugs found.**
+
+## The dedicated server, phase 2: the AI, the scripts and the rest of group B (2026-12-12)
+
+The rest of group B against `HD2DS_SabreSquadron.exe` (`DS_REVIEW.md` part 11).
+- **Rows not run:** the rows no server-mode suite runs (menu, font, video and sound stubs, the menus' drag functions,
+  the GameSpy list sort) were read against the server's copies.
+- **Mutants:** server-only lines and client-role tests of 49 more files (the `mutate_ds_*.py` lists beside each
+  suite). 237 in all:
+  - 82 killed and 9 do not build;
+  - 146 survived, none for a port bug: 56 `(void)` casts, 37 client-role tests run in the server role only, 23 in the
+    uncalled GameSpy sort, and 30 explained one by one in the lists.
+- **New tool** `_re/harness/ds_mutsuite.py`: it runs a list on a suite by its name, with all of the bat's options
+  (defines, `--wrap`, response files, helper objects).
+- **Port bugs fixed:** in the server build, `C_MovieControl::Refresh` is empty, and `GameRenderCallback` returns 0, as
+  the server's copies do.

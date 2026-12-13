@@ -1552,7 +1552,7 @@ public:
 
     // Playing: the next picture drawn (driver state 3 off, the render state 0 kept); at its end
     // stopped, fitted again, played again.
-    void Refresh() override;                            // 0x00668300
+    void Refresh() override;                            // 0x00668300 (DS 0x006a1770)
     // The control's (false: not made); the frame off, the stream made (none: false), the area found.
     bool Create(I3D_frame *frame, I3D_frame *root, const S_ControlDesc *desc) override;   // 0x00668140 (DS 0x006a1730)
     bool HandleMessage(S_ControlMessage *message) override;   // 0x006681a0 (DS 0x006a1750)

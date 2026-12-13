@@ -5534,6 +5534,9 @@ void C_MovieControl::FitRect()
 
 void C_MovieControl::Refresh()
 {
+#ifdef HD2_DEDICATED   // DS 0x006a1770: empty (the server's Create makes no stream)
+    return;
+#endif
     if (!m_stream->IsPlaying())
         return;
     m_stream->UpdateVideo(0);

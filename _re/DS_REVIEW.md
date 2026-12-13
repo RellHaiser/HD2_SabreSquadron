@@ -944,3 +944,73 @@ cases per mutant, and the weak survivors run again on 1,500.
 
 No port bug was found. Only mutation lists and docs changed, so no suite was rerun. The Ghidra database is
 unchanged.
+
+## Part 11: the AI, the scripts and the rest of group B (2026-12-12)
+
+The AI's and the scripts' group B and D rows all run in the server-mode suites (`ds_coverage.py`). This part takes
+the rest of group B: the rows that no suite runs, and the server-only lines of every file the earlier parts left.
+
+**The rows no suite runs, read against the server's copies.** Most of them are menu, font, video and sound stubs.
+These match the server's copies:
+- the stubs' return values:
+  - `C_MovieControl::Create` false, `HandleMessage` true;
+  - the fonts' `Add*Font` true;
+  - `C_PagedTextBox::RenderPage`, `ApplyGamma`, `ApplyMouse`, `SetDopplerWobble`, `ResetSpeechSlots` and
+    `StopFrameSpeech` empty;
+  - `IsHumanSpeaking` false;
+  - the video and movie states' `Start`, `Stop` and `HandleInput` true;
+- the graphic effects' stubs (`LoadGame` true, the model setters false, `GetGroundCover` and `GetTimeScale` 1.0);
+- the particles' `SaveGame` and `LoadGame` (true), and `OpenSound` (0).
+- `C_Cursor::SetClicksOff`: the server writes a byte at 0x883e20 that nothing reads, while the port's server cursor
+  does nothing.
+- `DrawClouds`: the server never loads the cloud textures, so the port returns at its first test. The server's copy
+  is an empty `ret`.
+- `C_DescriptionScreen::Tick` and `C_MedalDescriptionScreen::Tick` (DS 0x006a3180, 0x006a3870): the server keeps
+  only the hiding branch. The port's server cursor has a still time of 0, so it takes the same branch.
+- The menus' drag-and-drop functions, the game menu's item notify and the squad menu's soldier notify: these differ
+  from the client's only by the cursor's calls, which do nothing on the server. `S_VertexAnimPlayer::Reset` differs
+  by one virtual slot of the engine's interface.
+- The GameSpy SDK's list sort and count: nothing calls them. `SBServerListSort` and `CompareIntKey` match their
+  server copies (DS 0x0079ac70, 0x0079acf0).
+
+**Port bugs fixed** (two server stubs the port had left as the client's code):
+- `C_MovieControl::Refresh` (DS 0x006a1770) is an empty `ret` in the server. The port's server build read the stream
+  that its `Create` never makes.
+- `GameRenderCallback` (DS 0x0070da40) returns 0 in the server. The port's server build ran the client's overlay
+  code.
+
+**Mutants.** These lists cover the server-only lines and client-role tests of 49 files, all but `net_autorestart.cpp`
+(tested 2026-12-09). Each list's header names its suite, how it is run, and why each survivor survived.
+- `_re/harness/ds_mutsuite.py` is new. It runs a list on a suite by name. It takes everything from the suite's bat:
+  every define, the `--wrap` options and response files, the helper objects, and the sources the line includes.
+  `ds_mutrun.py` reads only part of that, so the human suites (`HUMAN_*` defines, `%WRAP%`) and `human.mt`
+  (`--wrap`) did not build or did not pass under it.
+- `items.human` also needs the equipment save that `run_suites.py` finds in the user's temp folder.
+
+| | Mutants |
+| --- | ---: |
+| killed | 82 |
+| do not build | 9 |
+| survived: a `(void)` cast or a read with no effect | 56 |
+| survived: a client-role test the suite runs in the server role only | 37 |
+| survived: the GameSpy list sort and count, which nothing calls | 23 |
+| survived: other, explained one by one in the lists | 30 |
+
+- **The role survivors.** Part 3's audit found that the server's original never tests the client bit, and the port's
+  constant 0 does the same. These suites run the lines in the server role only, so the mutant's client branch never
+  opens. Where a suite does drive the line in a client role, the role mutant was killed: 57 of them, in
+  22 files (`human_combat.cpp`, `script_vm.cpp`, `actor.cpp` among them).
+- **The other survivors**:
+  - stubs no suite calls, whose values were read against the server;
+  - `C_CameraModule::Update`, which is empty in the server (DS 0x004873e0), so its mouse lines are unreached;
+  - particle ids and a stream that are already -1 or null;
+  - `ReadUnicodeInput` and `InitUnknown8CA4C8`, which the server build never calls;
+  - three fields the tests do not compare. Each was read against the server's asm:
+    - the melee tracker's tick count (DS 0x005e8290);
+    - the human's `m_deadTime` (DS 0x005abfd9);
+    - the weapon pose a server death settles (DS 0x007b0ce0).
+- `script_vm.cpp`'s lines are tested on `script.commands`: all 10 killed. Its first suite, `game_app`, did not reach
+  them.
+
+The server build links with the two fixes (`hd2ds_sabresquadron/build.py`: 0 unresolved). The Ghidra database is
+unchanged.

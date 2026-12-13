@@ -390,7 +390,7 @@ bool TimedEvents_Load(C_chunk &chunk);              // 0x006dfa60
 void FreeAllFrameData(I3D_scene *scene);            // 0x006e9f20
 // (PauseAirAttackSounds, FindAirAttackFor: see game/air_attack.h.)
 // The scene's render callback (the fade, the interface, the debug joints; `phase` 1 / 2).
-int __stdcall GameRenderCallback(int phase, int unknown1, int unknown2);   // 0x006c95b0
+int __stdcall GameRenderCallback(int phase, int unknown1, int unknown2);   // 0x006c95b0 (DS 0x0070da40)
 
 // (The in-game menu, C_GameMenu: game/game_menu.h.)
 // The console commands of a dedicated server (the singleton at 0x0098c0fc).
