@@ -653,7 +653,9 @@ void C_HumanLocomotion::UpdateCollisionVolumes(bool remote)
         movement->UpdateDummies();
         movement->UpdateHitSpheres();
         const S_matrix &world = frame->GetMatrix();
-        m_volumesDir = ToVector4(world(2).Normalized(), world.m[2][3]);
+        // (The square summed (x² + z²) + y², as both originals' inline copy: 0x00764748, DS 0x007cb6d8.)
+        const S_vector z = world(2);
+        m_volumesDir = ToVector4(z.NormalizedBy((z.x * z.x + z.z * z.z) + z.y * z.y), world.m[2][3]);
         if (movement->m_stillTime > -1000) {
             if (movement->m_clock < 5000) {
                 m_volumesTime = 0;

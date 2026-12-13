@@ -80,8 +80,9 @@ struct S_vector {                                       // (its copy: 0x006fb7a0
     S_vector Normalized() const { S_vector v(*this); v.Normalize(); return v; }
     // Normalized() as the game's inline copies of it compile (the mine, the spawn point, ...): the
     // square summed (y² + z²) + x², the same rules otherwise.
-    S_vector NormalizedGame() const {
-        const float sq = (y * y + z * z) + x * x;
+    S_vector NormalizedGame() const { return NormalizedBy((y * y + z * z) + x * x); }
+    // The same with the square as the caller's inline copy sums it (UpdateCollisionVolumes: (x² + z²) + y²).
+    S_vector NormalizedBy(float sq) const {
         if (std::fabs(sq - 1.0f) < 1e-8f)
             return *this;
         if (!(sq < 1e-8f)) {

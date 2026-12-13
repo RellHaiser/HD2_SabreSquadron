@@ -1014,3 +1014,87 @@ These match the server's copies:
 
 The server build links with the two fixes (`hd2ds_sabresquadron/build.py`: 0 unresolved). The Ghidra database is
 unchanged.
+
+## Part 12: what phase 0 turned up: group C's port bugs and group E (2026-12-13)
+
+This part closes phase 2. It covers what phase 0 left open: the group C rows (the port's code differs from both
+originals) and group E's live functions.
+
+**The inventory does not regenerate the same.** The full regeneration (`ds_compare.py`, then `ds_port_compare.py`
+and `ds_inventory.py`, in `T:\mutwork\ds0`) gave a different pair map from the one phase 2 used:
+- 192 pairs lost, 261 new and 9 moved (`Refresh` 0x004922a0 to DS 0x004a7860, for one);
+- most lost pairs are "unique" or "position" pairs whose server function is now unpaired (`RemovePlayer`,
+  `HermiteInterpolate`, `BroadcastGlobalAlarm`);
+- 172 data-map entries changed.
+
+The server-mode suites (`ds_translate.py --all`) translate addresses through that map. On the new map 4 suites
+crashed in the original's code and 4 failed: `human`, `human.move`, `path_points`, `volumetrics`, `human.squad`,
+`camera.module`, `game_app`, `menu_game_menu`. On the earlier map, with the same sources, all 8 pass.
+
+`ds_compare.py` reads the live Ghidra function lists, so a changed function set moves the position and unique
+pairs. Which change caused this is not yet known. `T:\mutwork\ds0` keeps the earlier map (the new one is in
+`T:\mutwork\ds6\regen`), and `DS_INVENTORY.md` is unchanged in this part. Making the pairing reproducible is left for
+its own part.
+
+**The GameSpy marks that pair nothing.** Five functions are marked with server addresses that have no pair in the
+map: the two hash tables' hash and compare (DS 0x00797700, 0x00797720, 0x00798270, 0x00798290) and
+`FreeSharedString` (DS 0x00797750). These were read against the server's asm. The hash (DS 0x00798130) multiplies by
+-0x63306CE7, the port's 0x9CCF9319, and lowercases each character. The compare is `_stricmp` of the first fields, and
+the free releases the first field. The server passes the element in ECX, but the port's tables call their own
+callbacks, so the convention does not matter.
+
+**Port bugs fixed: the order of a normalize's square** (on main: both originals agree, and the port differed). The
+game's inline copies of `S_vector::Normalize` sum the square in one of three orders. Float addition is not
+associative, so the order can change the last bit. `I3D_frame::GetWorldDir` (0x0041d200, DS 0x0043da40) sums
+`(y² + z²) + x²`. The port's `GetWorldDir` summed `(x² + y²) + z²`, the order of `S_vector::Normalize`.
+
+`T:\mutwork\ds6\wdir.py` lists every inline normalize in a function and its server pair: whether it reads a frame's
+world z axis (frame +0x60) and which square is summed last. The port's 18 `GetWorldDir` calls compared:
+
+| Site | Client | Server | Port now |
+| --- | --- | --- | --- |
+| `C_HumanEquipment::AttachModel`, `DetachModel` (cases 4, 8), `Unknown7938f0` | x last | x last | `GetWorldDir` |
+| `C_HumanIdle::Update`, `C_HumanVisual::ProcessAnimEvents` | x last | no normalize (a `(void)` read) | `GetWorldDir` |
+| `C_HumanVisual::SetNetworkDirection`, `SetDirection` | x last | x last | `GetWorldDir` |
+| `C_HumanIdle::UpdateInteraction` (the model's facing) | x last (0x00756e8b) | z last (DS 0x007bbdda) | split by `HD2_DEDICATED` |
+| `AnimationActor::Step`, the car's `ThrowOff`, `DetachModel` case 9 (twice) | z last | z last | `GetWorldDirXyz` |
+| the seat weapon's `TurnToView` and `Fire`, `Footstep` (client only) | z last | z last / `ret 4` | `GetWorldDirXyz` |
+| `ExecuteCommand`'s wire cut (client branch) | z last | x last (already `NormalizedGame`) | `GetWorldDirXyz` |
+
+- `I3D_frame::GetWorldDir` (`src/ls3d/i3d.h`) now sums as the original's own copy. It is `NormalizedGame()`, whose
+  tests, fall-back axes (x, z, y) and scaling match 0x0041d200 line by line.
+- The new `GetWorldDirXyz` keeps the x-first order for the sites whose inline copy sums z last.
+- The vehicle setup harness's `ThrowOff` check expects the debris direction exactly, so it now uses
+  `GetWorldDirXyz` too.
+
+**How the tests missed it.** The human harness compares floats within 2e-4 (`g_tol`), so a one-bit difference in a
+direction passes. All the suites passed with the old order. `human_test.cpp` now reads env `HUMAN_TOL`, and
+`HUMAN_TOL=0` compares exactly. Exact runs of `human.visual` and `human.idle` found two more sites with the same
+kind of slip, in both originals:
+- `C_HumanLocomotion::UpdateCollisionVolumes` (0x00764748, DS 0x007cb6d8) sums the world z axis's square
+  `(x² + z²) + y²`, a third order. `m_volumesDir` differed in its last bit.
+- `C_HumanMovement::UpdateHitSpheres` (0x0075be9b, DS 0x007c21bb) sums a dead body's axis `(y² + z²) + x²`. The first
+  hit sphere's y and the volumes' places differed in their last bit.
+
+`S_vector::NormalizedBy(square)` is new (`src/ls3d/math.h`): the same rules with the caller's square.
+`NormalizedGame` calls it.
+
+With these fixes, `human.visual` and `human.idle` pass with `HUMAN_TOL=0` (they failed 16 and 10 checks).
+
+**Left for a later sweep.** Twenty-one of the 45 human suites still fail with `HUMAN_TOL=0`. Some fail a few checks
+(`human.scripted` 1, `human.sniper` 3, `human.player` 17), others thousands (`human.self`, `human.weapon`,
+`human.body`, `human.ik`). The differences are one-bit float differences, for example:
+- `DropItem`'s place (`OnHit`, `OnDeath`);
+- `TrackSetDirection`'s argument;
+- the mixer's +592.
+
+Some will be the same kind of order slip. Others are the harness's own trig and library calls, which the tolerance is
+there for. Each needs its asm read; that is a sweep of its own.
+
+**Runs.**
+- Client: all 246 suites pass (`mp_setup` lacks its data, as before), and the server build links
+  (`hd2ds_sabresquadron/build.py`: 267 compiled, 0 unresolved).
+- Server mode (`ds_translate.py --all`, the earlier pair map): all 193 suites in scope pass (`mp_setup` lacks its
+  data). In the last full run `human.aictl` failed 14 checks; it passes now.
+
+The Ghidra database is unchanged.

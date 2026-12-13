@@ -1034,7 +1034,11 @@ void C_HumanIdle::UpdateInteraction(int time)
                 movement->m_stillTime = -2000;
             } else {
                 // 0.4 m ahead.
+#ifdef HD2_DEDICATED   // (the server's inline copy sums the square x first: DS 0x007bbdda)
+                const S_vector ahead = model->GetWorldDirXyz();
+#else
                 const S_vector ahead = model->GetWorldDir();
+#endif
                 S_vector flat(ahead.x, 0.0f, ahead.z);
                 flat.Normalize();
                 const S_vector4 from = WorldPos4(model);

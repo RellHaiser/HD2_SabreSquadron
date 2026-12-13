@@ -713,7 +713,7 @@ void C_SeatWeapon::TurnToView(int time)                 // 0x004c2580
     // (The angles in doubles where the original keeps them on the x87 stack.)
     bool turned = false;
     const S_vector view = m_gunner->GetViewDir();
-    const S_vector aim = m_vert->GetWorldDir();
+    const S_vector aim = m_vert->GetWorldDirXyz();
     m_flags &= ~SEAT_WEAPON_TURNING;
     float viewHeading = static_cast<float>(std::atan2(-static_cast<double>(view.x), static_cast<double>(view.z)));
     const float viewElevation = static_cast<float>(std::atan2(
@@ -881,7 +881,7 @@ void C_SeatWeapon::Fire()                               // 0x004c4780 (__fastcal
         }
     }
     if (alongMuzzle) {
-        dir = muzzle->GetWorldDir();
+        dir = muzzle->GetWorldDirXyz();
         dirW = muzzle->GetMatrix().m[2][3];
     }
     // Fix: an item without a component neither spreads nor waits (the original reads through null).

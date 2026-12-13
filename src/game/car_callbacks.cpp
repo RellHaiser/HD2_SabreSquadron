@@ -89,7 +89,7 @@ C_Debris *ThrowOff(I3D_frame *frame)
 {
     if (frame->GetType() != FRAME_VISUAL)
         return nullptr;
-    return g_temporaryActors.CreateDebris(frame, frame->GetWorldPos(), frame->GetWorldDir());
+    return g_temporaryActors.CreateDebris(frame, frame->GetWorldPos(), frame->GetWorldDirXyz());
 }
 
 }  // namespace

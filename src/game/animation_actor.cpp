@@ -577,7 +577,7 @@ void C_AnimationActor::Step(int time)                   // 0x005b5190
         m_collisions[i]->Refresh(false);
     for (size_t i = m_wings.size(); i-- > 0;) {
         if (m_wings[i]->Sweep())
-            Hit(HIT_EXPLOSION, WING_SELF_HIT, m_frame->GetWorldPos(), m_frame->GetWorldDir(), nullptr, 0);
+            Hit(HIT_EXPLOSION, WING_SELF_HIT, m_frame->GetWorldPos(), m_frame->GetWorldDirXyz(), nullptr, 0);
     }
 }
 

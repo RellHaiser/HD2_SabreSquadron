@@ -420,7 +420,7 @@ bool C_Script::ExecuteCommand(const S_ScriptCommand &cmd)
 #ifdef HD2_DEDICATED   // (the server's inline copy sums the square in another order: DS 0x00436c5d)
             const S_vector dir = actor->GetFrame()->GetMatrix()(2).NormalizedGame();
 #else
-            const S_vector dir = actor->GetFrame()->GetWorldDir();
+            const S_vector dir = actor->GetFrame()->GetWorldDirXyz();
 #endif
             if (state)
                 static_cast<C_WireCut *>(actor)->Cut(dir, true);

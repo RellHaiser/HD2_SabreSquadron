@@ -915,7 +915,7 @@ void C_HumanEquipment::DetachModel(int place)
         model->SetAnimation(g_humanAnimTable->GetUnknownDAC(), 6, 1.0f, 2);
         m_specialModel->Tick(1000);
         I3D_frame *ownerFrame = m_owner->GetFrame();
-        S_vector dir = ownerFrame->GetWorldDir();
+        S_vector dir = ownerFrame->GetWorldDirXyz();
         const S_vector p = ownerFrame->GetWorldPos();
         const S_vector target(p.x + dir.x * THROW_DISTANCE, p.y + 0.5f, p.z + dir.z * THROW_DISTANCE);
         movement->RemoveCollision(false);
@@ -929,7 +929,7 @@ void C_HumanEquipment::DetachModel(int place)
                 pos = from;
             } else {
                 const float back = 0.5f - distance;
-                dir = ownerFrame->GetWorldDir();
+                dir = ownerFrame->GetWorldDirXyz();
                 pos = S_vector(p.x - dir.x * back, p.y + 0.5f - back * dir.y, p.z - back * dir.z);
             }
         }

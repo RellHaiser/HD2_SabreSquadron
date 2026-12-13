@@ -9314,3 +9314,26 @@ The rest of group B against `HD2DS_SabreSquadron.exe` (`DS_REVIEW.md` part 11).
   (defines, `--wrap`, response files, helper objects).
 - **Port bugs fixed:** in the server build, `C_MovieControl::Refresh` is empty, and `GameRenderCallback` returns 0, as
   the server's copies do.
+
+## The dedicated server, phase 2: what phase 0 turned up (2026-12-13)
+
+Group C's port bugs and the open phase 0 items against both originals (`DS_REVIEW.md` part 12).
+- **Port bugs fixed: the order of a normalize's square.** The port summed `(x² + y²) + z²` where the originals sum
+  `(y² + z²) + x²` or `(x² + z²) + y²`. Float addition is not associative, so the last bit could differ. The
+  affected code:
+  - `I3D_frame::GetWorldDir` (0x0041d200);
+  - 8 of its callers in the human's equipment, idle and visual;
+  - the locomotion's `UpdateCollisionVolumes`;
+  - a dead body's hit spheres.
+
+  `GetWorldDirXyz` and `S_vector::NormalizedBy` are new.
+- **A tolerance that hid it:** the human harness compares floats within 2e-4. Env `HUMAN_TOL=0` now compares
+  exactly. `human.visual` and `human.idle` pass exactly; 21 other human suites still show one-bit differences, left
+  for a sweep.
+- **The GameSpy marks without a pair** (5 hash table callbacks) were read against the server: they match.
+- **The pair map:** a fresh `ds_compare.py` gave a different map (192 pairs lost, 261 new). It broke 8 server-mode
+  suites, so the earlier map is kept, and the inventory is unchanged.
+- **Runs:**
+  - client: 246 suites pass;
+  - server mode: 193 suites pass;
+  - the server build links.

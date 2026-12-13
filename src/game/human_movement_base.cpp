@@ -552,7 +552,8 @@ void C_HumanMovement::UpdateHitSpheres()
     }
     if (m_owner->GetHealth() < 1) {
         // A dead body lies: smaller spheres moved apart along it.
-        const S_vector along = (XYZ(m_hitSpheres[0]) - XYZ(m_hitSpheres[1])).Normalized();
+        // (The square summed (y² + z²) + x², as both originals: 0x0075be9b, DS 0x007c21bb.)
+        const S_vector along = (XYZ(m_hitSpheres[0]) - XYZ(m_hitSpheres[1])).NormalizedGame();
         m_hitSpheres[0].w *= 0.5f;
         SetXYZ(m_hitSpheres[0], XYZ(m_hitSpheres[0]) - along * 0.4f);
         m_hitSpheres[1].w *= 0.5f;
@@ -976,7 +977,7 @@ void C_HumanMovement::Footstep(bool left)
     else if (m_footstepSurface < 0)
         ++m_footstepSurface;
     I3D_frame *foot = m_joints[left ? HUMAN_JOINT_U : HUMAN_JOINT_Q].frame;
-    const S_vector dir = foot->GetWorldDir();
+    const S_vector dir = foot->GetWorldDirXyz();
     const S_vector footPos = foot->GetWorldPos();
 
     // The ground under the foot.

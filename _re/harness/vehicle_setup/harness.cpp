@@ -10341,7 +10341,7 @@ void CallbacksTest(const char *path)
                 const S_DebrisMade &d = g_debris[0];
                 const S_WheelDebrisParams &q = d.wheelParams;
                 return d.frame == wh.frame && d.wheel && !d.setup && SameV(d.pos, wh.frame->GetWorldPos(), 0.0f) &&
-                       SameV(d.dir, wh.frame->GetWorldDir(), 0.0f) && SameV(V3(q.velocity), want, 0.0f) &&
+                       SameV(d.dir, wh.frame->GetWorldDirXyz(), 0.0f) && SameV(V3(q.velocity), want, 0.0f) &&
                        q.velocity.w == 0.0f && q.radius == wh.radius && q.width == wh.width && q.weight == 10.0f &&
                        q.unknown1C == 3.5f && q.unknown20 == 4.5f && !q.callback && !q.moveCollision;
             };

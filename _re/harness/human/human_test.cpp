@@ -689,7 +689,8 @@ void ToOriginal()
 }
 
 // ---- comparing the copies: by field, floats within a tolerance
-float g_tol = 2e-4f;
+// (Env HUMAN_TOL overrides it: 0 compares exactly, which shows a sum-order slip of one ulp.)
+float g_tol = std::getenv("HUMAN_TOL") ? static_cast<float>(std::atof(std::getenv("HUMAN_TOL"))) : 2e-4f;
 bool FloatLike(uint32_t w)
 {
     const uint32_t e = (w >> 23) & 0xFF;

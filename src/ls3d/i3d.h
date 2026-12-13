@@ -208,8 +208,12 @@ public:
         return m_worldMatrix;
     }
     const S_vector &GetWorldPos() const { return GetMatrix()(3); }     // 0x0041d160 (DS 0x0043d960)
-    // Normalized world z axis.
-    S_vector GetWorldDir() const { return GetMatrix()(2).Normalized(); }
+    // Normalized world z axis, as the game's own copy sums it (0x0041d200, DS 0x0043da40): (y² + z²) + x².
+    // Many callers inline it with that order; those whose inline copy sums x first use GetWorldDirXyz.
+    S_vector GetWorldDir() const { return GetMatrix()(2).NormalizedGame(); }
+    // The inline copies that sum the square x first ((x² + y²) + z²): the animation actor's Step, the car's
+    // ThrowOff, the seat weapon's TurnToView and Fire, ...
+    S_vector GetWorldDirXyz() const { return GetMatrix()(2).Normalized(); }
     const S_vector &GetPos() const { return m_localMatrix(3); }
     // Inline position setter (the virtual SetPos also notifies the scene).
     void SetPosInline(const S_vector &pos)                  // 0x0041d110 (DS 0x0043d8f0)
