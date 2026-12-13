@@ -9288,3 +9288,14 @@ and particles' server shells against `HD2DS_SabreSquadron.exe` (`DS_REVIEW.md` p
   - the original's inline vector sums (z or y first) at the shots' sites;
   - on the server, flares fly at a bullet's speed (no flare flag) and `SprayBlood` is empty.
 - **Test fix:** `human.aictl` zeroes the stack before `OnBodyFlags`, whose unwritten origin both sides send.
+
+## The dedicated server, phase 2: the vehicles (2026-12-12)
+
+The car actor, the vehicle physics, the seat weapons, the Junkers, the submarine and the physics module against
+`HD2DS_SabreSquadron.exe` (`DS_REVIEW.md` part 10). Their group B and D rows run in the server-mode suites, except
+four, which were read against the server's copies (and the port-only physics suite's two lines).
+- **Mutants:** `script/mutate_ds_cr.py`, `_vh`, `_sw`, `_jk`, `_sb`: 20 of 20 reached non-equivalent mutants killed
+  (35 equivalent, 2 do not build). The client-role mutants are equivalent: the server-mode tests fix the role at the
+  server's, as a dedicated server's mission has it. 5 drivetrain mutants are not reached by the cases (a downshift of
+  several gears); that loop was read against the server's asm instead.
+- **No port bugs found.**

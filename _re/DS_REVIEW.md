@@ -903,3 +903,44 @@ each side's call. The original has the same flaw, so it is not a port bug.
 were not checked: it is shared engine code, left for a later part. The full client suites pass (246, `mp_setup`
 without its data), and so do the server-mode suites (193, `mp_setup` the same). `human.aictl` and `shots_diff` changed
 after those runs and were rerun alone in both modes. The Ghidra database is unchanged.
+
+## Part 10: the vehicles (2026-12-12)
+
+The vehicles' server versions: the car actor (`car_*.cpp`), the vehicle physics (`vehicle_*.cpp`), the seat weapons,
+the Junkers, the submarine and the physics module. Their group B and D rows all run in the server-mode suites
+(`car.orig`, `vehicle.orig`, `seat.weapon.orig`, `junkers`, `submarine`), except four, which were read against the
+server's copies:
+- `CarOnVehicleImpact` (DS 0x004c2020): the server's copy leaves out the local driver's test, which folds away in the
+  port's server build (`GAME_ROLE_CLIENT_TEST` is 0).
+- `CarOnPartOff` (DS 0x004c2700): no lamp breaks with the part (the port's `#ifndef`); the server inlines the debris'
+  `SetVelocity`, and its push sums match the port's.
+- `C_Vehicle::LoadGlassTextures` (DS 0x004f1a50) returns true; `OpenSound` (DS 0x004bd8b0) returns 0.
+
+The physics suite tests the port alone, so `physics.cpp`'s two server lines were read instead: the server's
+`C_PhysicsModule::Tick` (DS 0x0042d3a0) drops the doors' client test, and its `Update` is a bare `ret 4`, as the
+port's server build has them.
+
+**Mutants** (`script/mutate_ds_cr.py`, `_vh`, `_sw`, `_jk`, `_sb`). `ds_mutrun.py` takes the server build's own sources
+(`hd2ds_sabresquadron/src/*_ds.cpp`, named in the translated bats) as `--extra`. The car and vehicle tests run 300
+cases per mutant, and the weak survivors run again on 1,500.
+
+| File | Suite | Killed | Equivalent | Not reached |
+| --- | --- | ---: | ---: | ---: |
+| `car_*.cpp` | `car.orig` | 5 | 17 | 0 |
+| `vehicle_*.cpp` | `vehicle.orig` | 11 | 6 | 5 |
+| `seat_weapon.cpp` | `seat.weapon.orig` | 1 | 2 | 0 |
+| `junkers88.cpp` | `junkers` | 3 | 9 | 0 |
+| `submarine.cpp` | `submarine` | 0 | 1 | 0 |
+
+- **The role mutants are equivalent here.** In server mode `cr_diff` and `sw_diff` fix the role at the server's,
+  because in other roles the original server's Update and Tick call each other without end. A dedicated server is
+  in that role for the whole of a mission. So the client branches these mutants open never run, and their 15
+  mutants (13 for the car, 2 for the seat weapon) are equivalent.
+- The other equivalents are `(void)` casts, the wreck's particle handles (-1 already on the server), extra matrix
+  reads after the frame is up to date, a result nobody reads, and a door turn about the y axis.
+- **Not reached:** the automatic gearbox dropping more than one gear at once, in `Step` (DS 0x004f835a). The 1,500
+  cases reach it 13 times and never its second test. It was read against the server's loop instead, and matches the
+  port's server branch: the ratio product first, then the shift-down and shift-up compares one gear down.
+
+No port bug was found. Only mutation lists and docs changed, so no suite was rerun. The Ghidra database is
+unchanged.
