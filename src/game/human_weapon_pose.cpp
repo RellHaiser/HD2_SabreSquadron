@@ -457,7 +457,8 @@ void C_HumanWeaponPose::BindSkeleton(int mode)
                     continue;
                 I3D_frame *child = bone.child[i]->frame;
                 bone.childPos[i] = PoseRow4(child->GetLocalMatrix(), 3);
-                bone.childLength[i] = PoseMagnitude(PoseXYZ(bone.childPos[i]).Square());
+                const S_vector4 &c = bone.childPos[i];
+                bone.childLength[i] = PoseMagnitude((c.x * c.x + c.z * c.z) + c.y * c.y);   // 0x0079ce42
                 bone.childMatrix[i].Identity();
                 PoseAimZ(bone.childMatrix[i], PoseXYZ(bone.childPos[i]));
             }
@@ -1118,8 +1119,9 @@ void C_HumanWeaponPose::UpdateDead(int time)
     if (m_deathAnim) {
         UpdateDeathAnim();
         const S_vector spine = m_bones[POSE_BONE_SPINE].frame->GetWorldPos();
-        const float moved = (PoseXYZ(m_bodyPos) - spine).Square();
-        if (1e-6f < moved)
+        const S_vector d = PoseXYZ(m_bodyPos) - spine;
+        const float moved = (d.x * d.x + d.z * d.z) + d.y * d.y;   // (0x007a7b0d)
+        if (1e-6 < moved)   // (a double: 0x007a7b1b)
             GetGame()->GetScene()->MarkTrackedModel(m_model);
         if (1.0f < moved) {
             m_bodyPos = PoseWorldPos4(m_bones[POSE_BONE_SPINE].frame);
@@ -1151,7 +1153,8 @@ void C_HumanWeaponPose::UpdateDead(int time)
         BlendRagdollToRest(m_rootBody, 1.0f - static_cast<float>(m_unknown68E8) * 0.01f);
         const S_vector4 before = PoseWorldPos4(m_model);
         PoseFromRagdoll(m_rootBody, 1.0f);
-        if (1e-6f < (PoseXYZ(before) - m_model->GetWorldPos()).Square())
+        const S_vector d = PoseXYZ(before) - m_model->GetWorldPos();
+        if (1e-6 < (d.x * d.x + d.z * d.z) + d.y * d.y)   // (0x007a7d5a, a double)
             GetGame()->GetScene()->MarkTrackedModel(m_model);
         // The first person camera follows the head.
         if (m_owner->IsLocalPlayer()) {

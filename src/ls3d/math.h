@@ -51,9 +51,12 @@ struct S_vector {                                       // (its copy: 0x006fb7a0
         return S_vector(y * v.z - z * v.y, z * v.x - x * v.z, x * v.y - y * v.x);
     }
     float Square() const { return Dot(*this); }
+    // The dot product summed z first ((z + y) + x), as many of the game's inline copies compile.
+    float DotZyx(const S_vector &v) const { return (z * v.z + y * v.y) + x * v.x; }
     // SDK inline: exact 0 and 1 for (nearly) zero and unit vectors.
-    float Magnitude() const {
-        const float sq = Square();
+    float Magnitude() const { return MagnitudeBy(Square()); }
+    // The same with the square as the caller's inline copy sums it (UpdateDetail: (z² + y²) + x²).
+    static float MagnitudeBy(float sq) {
         if (sq < 1e-8f)
             return 0.0f;
         if (std::fabs(sq - 1.0f) < 1e-8f)
@@ -123,12 +126,21 @@ inline double AngleToUnrounded(const S_vector &a, const S_vector &b)
 // The game's asin of a float, as its CRT's (_CIasin, 0x007e66c0) works it out in the engine's single precision:
 // atan2(x, sqrt((1 + x)(1 - x))) with the sum, difference, product and root each rounded to float (PC_24 rounds
 // them), FPATAN not; the result rounded to float as stored. (Net part 2: the direction tracks' pitch.)
-inline float GameAsin(float x)
+inline double GameAsinUnrounded(float x)
 {
     const float a = 1.0f + x;
     const float b = 1.0f - x;
     const float root = std::sqrt(a * b);
-    return static_cast<float>(std::atan2(static_cast<double>(x), static_cast<double>(root)));
+    return std::atan2(static_cast<double>(x), static_cast<double>(root));
+}
+inline float GameAsin(float x) { return static_cast<float>(GameAsinUnrounded(x)); }
+
+// The game's acos of a float (the CRT's _CIacos 0x007e6c30): atan2(sqrt((1 + c)(1 - c)), c), the sum, difference,
+// product and root rounded to float, FPATAN's result unrounded (as interface_compass.cpp's AngleToNorth).
+inline double GameAcos(float c)
+{
+    const float root = std::sqrt((1.0f + c) * (1.0f - c));
+    return std::atan2(static_cast<double>(root), static_cast<double>(c));
 }
 
 inline S_vector operator*(float s, const S_vector &v) { return v * s; }

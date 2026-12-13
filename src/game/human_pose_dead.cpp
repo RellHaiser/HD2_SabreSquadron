@@ -79,9 +79,10 @@ void C_HumanWeaponPose::StartDeath(uint32_t hitFlags, const float *force, I3D_an
     if (IsLocalGame() && g_gameProfile.GetDetailSettings()->IsEnabled(DETAIL_RAGDOLL) && kind != DEATH_RAGDOLL) {
         I3D_camera *camera = GetGame()->GetScene()->GetActiveCamera();
         const S_vector toBody = m_bones[POSE_BONE_SPINE].frame->GetWorldPos() - camera->GetWorldPos();
-        S_vector look = camera->GetMatrix()(2);
-        look.Normalize();
-        ragdoll = !(PoseIsNegative(look.Dot(toBody)) || 100.0f <= toBody.Square() || kind == DEATH_KIND_1 ||
+        // (The sums (y + z) + x and z first: 0x007b0ebf..0x007b0fe5.)
+        const S_vector look = camera->GetMatrix()(2).NormalizedGame();
+        ragdoll = !(PoseIsNegative(look.DotZyx(toBody)) ||
+                    100.0f <= (toBody.z * toBody.z + toBody.y * toBody.y) + toBody.x * toBody.x || kind == DEATH_KIND_1 ||
                     kind == DEATH_SEATED || kind == DEATH_HELD);
     }
     const uint32_t detail = m_movement->GetFlags();
@@ -123,12 +124,14 @@ void C_HumanWeaponPose::StartDeathAnim()
         m_slidePoints = static_cast<S_vector4 *>(_aligned_malloc(DEATH_HELD_POINT_COUNT * sizeof(S_vector4), 16));
         const S_vector up = m_model->GetMatrix()(1);
         const S_vector raise = up * 0.25f;
-        auto onGround = [&](const S_vector &pos) {
+        // (The neck's dot summed (x + z) + y, the others x first: 0x007b1429, 0x007b154b, 0x007b16b8.)
+        auto onGround = [&](const S_vector &pos, bool xzFirst = false) {
             const S_vector &origin = m_model->GetWorldPos();
             const S_vector rel = pos - origin;
-            return PoseVector4((rel - up * up.Dot(rel)) + origin + raise, 0.0f);
+            const float d = xzFirst ? (up.x * rel.x + up.z * rel.z) + up.y * rel.y : up.Dot(rel);
+            return PoseVector4((rel - up * d) + origin + raise, 0.0f);
         };
-        m_slidePoints[DEATH_SLIDE_NECK] = onGround(m_bones[POSE_BONE_NECK].frame->GetWorldPos());
+        m_slidePoints[DEATH_SLIDE_NECK] = onGround(m_bones[POSE_BONE_NECK].frame->GetWorldPos(), true);
         m_slidePoints[DEATH_SLIDE_PELVIS] = onGround(m_bones[POSE_BONE_PELVIS].frame->GetWorldPos());
         const S_vector knees =
             (m_bones[POSE_BONE_RIGHT_KNEE].frame->GetWorldPos() + m_bones[POSE_BONE_LEFT_KNEE].frame->GetWorldPos()) *
@@ -470,8 +473,9 @@ void C_HumanWeaponPose::AddSettledBloodPool()
     S_RagdollPoint *pelvis = m_points[RAGDOLL_POINT_PELVIS];
     S_RagdollPoint *chest = m_points[RAGDOLL_POINT_CHEST];
     S_RagdollPoint *neck = m_points[RAGDOLL_POINT_NECK];
+    // (The spine's square and the dot summed (z + x) + y, the point pelvis first: 0x007b3c75..0x007b4033.)
     S_vector spine = PoseXYZ(neck->pos) - PoseXYZ(pelvis->pos);
-    spine.Normalize();
+    spine = spine.NormalizedBy((spine.z * spine.z + spine.x * spine.x) + spine.y * spine.y);
     if (!(spine.y < 0.5f))
         return;
     S_vector normal(0.0f, 1.0f, 0.0f);
@@ -481,12 +485,12 @@ void C_HumanWeaponPose::AddSettledBloodPool()
         normal = PoseXYZ(pelvis->normal);
     else if (neck->flags & RAGDOLL_POINT_CONTACT)
         normal = PoseXYZ(neck->normal);
-    normal -= spine * normal.Dot(spine);
+    normal -= spine * ((spine.z * normal.z + spine.x * normal.x) + normal.y * spine.y);
     normal.Normalize();
     const float t = static_cast<float>(std::rand()) * 3.051851e-05f;
     const float tt = t * t;
-    S_vector pos = PoseXYZ(neck->pos) * ((1.0f - (t + t)) + tt) + PoseXYZ(chest->pos) * ((t + t) - (tt + tt)) +
-                   PoseXYZ(pelvis->pos) * tt;
+    S_vector pos = PoseXYZ(pelvis->pos) * tt + PoseXYZ(chest->pos) * ((t + t) - (tt + tt)) +
+                   PoseXYZ(neck->pos) * ((1.0f - (t + t)) + tt);
     float thickness = m_bodies[RAGDOLL_PELVIS]->thickness;
     if (thickness <= m_bodies[RAGDOLL_CHEST]->thickness)
         thickness = m_bodies[RAGDOLL_CHEST]->thickness;
@@ -728,12 +732,14 @@ const S_CollisionVolume *C_HumanWeaponPose::SlideDeadBody()
     // degrees from the model's up.
     const S_vector ends = PoseSlerpDir(normals[DEATH_SLIDE_NECK], normals[DEATH_SLIDE_KNEES], 0.5f);
     S_vector normal = PoseSlerpDir(ends, normals[DEATH_SLIDE_PELVIS], 0.75f);
+    // (Squares and dots summed (x + z) + y, the axes' dots (y + z) + x: 0x007b6c8c..0x007b7016.)
     S_vector axis = ground[DEATH_SLIDE_NECK] - ground[DEATH_SLIDE_KNEES];
-    axis.Normalize();
-    normal -= axis * normal.Dot(axis);
-    normal.Normalize();
+    axis = axis.NormalizedBy((axis.z * axis.z + axis.x * axis.x) + axis.y * axis.y);
+    normal -= axis * ((normal.z * axis.z + normal.x * axis.x) + normal.y * axis.y);
+    normal = normal.NormalizedBy((normal.x * normal.x + normal.z * normal.z) + normal.y * normal.y);
     const S_matrix &model = m_model->GetMatrix();
-    S_vector local = PoseIntoAxes(model, normal);
+    const auto intoAxis = [&normal](const S_vector &a) { return (normal.y * a.y + normal.z * a.z) + normal.x * a.x; };
+    S_vector local(intoAxis(model(0)), intoAxis(model(1)), intoAxis(model(2)));
     if (local.y < 0.9848f) {
         const float s = std::sqrt(1.0f - local.y * local.y);
         if (!(s > 1e-8f)) {                              // (a NaN too, as the original, 0x007b7053)
@@ -746,7 +752,7 @@ const S_CollisionVolume *C_HumanWeaponPose::SlideDeadBody()
         }
         local.y = 0.9848f;
         normal = local.RotateByMatrix(model);
-        normal.Normalize();
+        normal = normal.NormalizedBy((normal.x * normal.x + normal.z * normal.z) + normal.y * normal.y);   // 0x007b7121
     }
     // The model turned onto it.
     S_matrix m = m_model->GetMatrix();
@@ -755,7 +761,7 @@ const S_CollisionVolume *C_HumanWeaponPose::SlideDeadBody()
     m(1) = normal;
     // (The original leaves stale values in m[0][3] and m[1][3].)
     m.m[1][3] = 0.0f;
-    m(2) -= normal * m(2).Dot(normal);
+    m(2) -= normal * ((m.m[2][0] * normal.x + normal.z * m.m[2][2]) + normal.y * m.m[2][1]);   // 0x007b734f
     m(2).Normalize();
     m(0) = normal.Cross(m(2));
     m.m[0][3] = 0.0f;

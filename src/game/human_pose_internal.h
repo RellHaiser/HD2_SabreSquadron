@@ -71,7 +71,8 @@ inline float PoseDotZYX(const S_vector &a, const S_vector &b) { return (a.z * b.
 // The direction of `v` in the axes of `m` (dotted with its rows).
 inline S_vector PoseIntoAxes(const S_matrix &m, const S_vector &v)
 {
-    return S_vector(v.Dot(m(0)), v.Dot(m(1)), v.Dot(m(2)));
+    // (Each dot summed (z + y) + x, as every inline copy of it: 0x007c972f, 0x007ca90e, 0x007c6361, 0x007a84bb.)
+    return S_vector(v.DotZyx(m(0)), v.DotZyx(m(1)), v.DotZyx(m(2)));
 }
 
 // The SDK's "below 1e-8" test of a squared length as the original inlines it: an integer compare of the float's bits
@@ -101,7 +102,7 @@ inline float PoseFastInvSqrt(float value)
     bits = 0x5F3759DF - (bits >> 1);
     float y;
     std::memcpy(&y, &bits, sizeof(y));
-    return (1.5f - y * y * value * 0.5f) * y;
+    return (1.5f - (value * 0.5f) * (y * y)) * y;   // (the half first: 0x007cd74d, 0x007cc78c)
 }
 
 // The local matrices of these bones are kept when the ragdoll is built (C_HumanWeaponPose::

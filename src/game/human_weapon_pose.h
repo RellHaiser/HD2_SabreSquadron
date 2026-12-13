@@ -472,12 +472,12 @@ private:
     // Holding the weapon (human_pose_hold.cpp).
     void UpdateRightHandTarget();
     void UpdateLeftHandTarget();
-    S_vector HandsDir() const;
+    S_vector HandsDir(bool xzFirst = false) const;
     S_vector HandAxis(const S_vector &dir) const;
     void ClampAim(float minForward, float side);
     void HoldPistol(bool moving);
-    void HoldRifle(const S_matrix *axes, const S_vector &lower, const S_vector &upper, bool settle);
-    void HoldOnGrips(S_vector dir);
+    void HoldRifle(const S_matrix *axes, const S_vector &lower, const S_vector &upper, bool settle, bool xzFirst);
+    void HoldOnGrips(S_vector dir, bool xzFirst);
     S_matrix SpineAxes() const;
     void HoldStanding();                                // 0x007bd420
     void HoldCrouching();                               // 0x007bb9a0

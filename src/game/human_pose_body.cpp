@@ -24,13 +24,23 @@ const float MAX_PRONE_ROLL = 0.5235988f;
 
 S_vector &AsVector(S_vector4 &v) { return *reinterpret_cast<S_vector *>(&v); }
 
-// `n` without its part along `axis` (normalised first), normalised.
-S_vector Across(const S_vector &n, S_vector axis)
+// The orders FitProneBody's inline copies sum squares and dot products in: (x + z) + y or
+// (z + y) + x.
+enum SumOrder { SUM_XZ_Y, SUM_ZY_X };
+
+float OrderedDot(const S_vector &a, const S_vector &b, SumOrder order)
 {
-    axis.Normalize();
-    S_vector r = n - axis * n.Dot(axis);
-    r.Normalize();
-    return r;
+    return order == SUM_XZ_Y ? (a.x * b.x + a.z * b.z) + a.y * b.y : (a.z * b.z + a.y * b.y) + a.x * b.x;
+}
+
+S_vector OrderedNormalized(const S_vector &v, SumOrder order) { return v.NormalizedBy(OrderedDot(v, v, order)); }
+
+// `n` without its part along `axis` (normalised first), normalised; the sums in the orders of
+// the copy (0x007a9aba.., see the callers).
+S_vector Across(const S_vector &n, S_vector axis, SumOrder axisOrder, SumOrder dotOrder, SumOrder order)
+{
+    axis = OrderedNormalized(axis, axisOrder);
+    return OrderedNormalized(n - axis * OrderedDot(n, axis, dotOrder), order);
 }
 
 // A unit vector at least `minY` up (its horizontal part scaled to `xz` when it was steeper).
@@ -157,7 +167,7 @@ void C_HumanWeaponPose::FitProneBody()
                                      PoseXYZ(m_proneNormals[2]), PoseXYZ(m_proneNormals[3])};
             // The chest: the first two normals across the line between them.
             S_vector n = PoseSlerpDir(nrm[0], nrm[1], 0.25f);
-            n = NotSteeper(Across(n, g[0] - g[1]), 0.7071f, 0.7071f);
+            n = NotSteeper(Across(n, g[0] - g[1], SUM_XZ_Y, SUM_XZ_Y, SUM_XZ_Y), 0.7071f, 0.7071f);   // 0x007a9aba
             if ((n - PoseXYZ(m_proneTo[0])).Square() > 1e-5f) {
                 m_proneFrom[0] = m_proneNow[0];
                 PoseSetXYZ(m_proneTo[0], n);
@@ -165,7 +175,7 @@ void C_HumanWeaponPose::FitProneBody()
             }
             // The legs: the last two.
             n = PoseSlerpDir(nrm[2], nrm[3], 0.75f);
-            n = NotSteeper(Across(n, g[2] - g[3]), 0.7071f, 0.7071f);
+            n = NotSteeper(Across(n, g[2] - g[3], SUM_XZ_Y, SUM_XZ_Y, SUM_XZ_Y), 0.7071f, 0.7071f);   // 0x007a9e94
             if ((n - PoseXYZ(m_proneTo[2])).Square() > 1e-5f) {
                 m_proneFrom[2] = m_proneNow[2];
                 PoseSetXYZ(m_proneTo[2], n);
@@ -173,9 +183,10 @@ void C_HumanWeaponPose::FitProneBody()
             }
             // The middle: the middle two across their line, then across the two diagonals.
             n = PoseSlerpDir(nrm[1], nrm[2], 0.5f);
-            n = Across(n, g[1] - g[2]);
-            const S_vector a = Across(n, g[0] * 0.5f - g[2] * 0.5f);
-            const S_vector b = Across(n, g[3] * 0.5f - g[1] * 0.5f);
+            // (0x007aa27c, 0x007aa571, 0x007aa89f)
+            n = Across(n, g[1] - g[2], SUM_XZ_Y, SUM_XZ_Y, SUM_XZ_Y);
+            const S_vector a = Across(n, g[0] * 0.5f - g[2] * 0.5f, SUM_ZY_X, SUM_XZ_Y, SUM_ZY_X);
+            const S_vector b = Across(n, g[3] * 0.5f - g[1] * 0.5f, SUM_ZY_X, SUM_XZ_Y, SUM_XZ_Y);
             n = NotSteeper(PoseSlerpDir(a, b, 0.5f), 0.7071f, 0.7071f);
             if ((n - PoseXYZ(m_proneTo[1])).Square() > 1e-5f) {
                 m_proneFrom[1] = m_proneNow[1];
@@ -232,7 +243,7 @@ void C_HumanWeaponPose::FitProneBody()
     I3D_frame *parent = m_model->GetParent();
     const S_matrix parentInverse = parent ? PoseInverseRotation(parent->GetMatrix()) : IdentityMatrix();
     S_vector n = NotSteeper(PoseXYZ(m_proneNow[1]), 0.766f, 0.6427f);
-    n.Normalize();
+    n = OrderedNormalized(n, SUM_XZ_Y);   // 0x007ab4aa
     m(1) = n;
     m.m[1][3] = m_proneNow[1].w;
     S_vector z = m(2) - n * n.Dot(m(2));
@@ -271,7 +282,8 @@ void C_HumanWeaponPose::FitProneBody()
 
     // The back to the chest's normal (along the body), the chest the rest of the way.
     S_vector front = PoseSlerpDir(n, PoseXYZ(m_proneNow[0]), 0.75f);
-    front = Across(front, (PoseXYZ(spheres[0]) * 0.5f + up * heights.x) - PoseXYZ(spheres[2]) * 0.5f - up * heights.y);
+    front = Across(front, (PoseXYZ(spheres[0]) * 0.5f + up * heights.x) - PoseXYZ(spheres[2]) * 0.5f - up * heights.y,
+                   SUM_ZY_X, SUM_ZY_X, SUM_ZY_X);   // 0x007abbbd
     S_matrix turn = {};
     PoseRotationBetween(n, front, turn);
     turn.m[3][3] = 1.0f;
@@ -283,7 +295,8 @@ void C_HumanWeaponPose::FitProneBody()
 
     // The hips to the legs' normal, the knees the rest of the way.
     S_vector back = PoseSlerpDir(n, PoseXYZ(m_proneNow[2]), 0.75f);
-    back = Across(back, (PoseXYZ(spheres[3]) * 0.5f + up * heights.z) - PoseXYZ(spheres[1]) * 0.5f - up * heights.y);
+    back = Across(back, (PoseXYZ(spheres[3]) * 0.5f + up * heights.z) - PoseXYZ(spheres[1]) * 0.5f - up * heights.y,
+                  SUM_XZ_Y, SUM_ZY_X, SUM_ZY_X);   // 0x007ac322
     turn = {};
     PoseRotationBetween(n, back, turn);
     turn.m[3][3] = 1.0f;
@@ -372,8 +385,9 @@ float LookEase(int left, int length, float power)
                                        static_cast<double>(power)));
 }
 
-float CosDegrees(int degrees) { return static_cast<float>(std::cos(degrees * static_cast<double>(0.017453292f))); }
-float SinDegrees(int degrees) { return static_cast<float>(std::sin(degrees * static_cast<double>(0.017453292f))); }
+// (The radians rounded to float, as the FMUL under the game's precision: 0x007aced0.)
+float CosDegrees(int degrees) { return static_cast<float>(std::cos(static_cast<double>(static_cast<float>(degrees) * 0.017453292f))); }
+float SinDegrees(int degrees) { return static_cast<float>(std::sin(static_cast<double>(static_cast<float>(degrees) * 0.017453292f))); }
 
 }  // namespace
 
@@ -588,7 +602,7 @@ void C_HumanWeaponPose::TurnHead(const S_vector &dir, float blend)
     I3D_frame *head = m_bones[POSE_BONE_HEAD].frame;
     S_matrix m;
     m.Identity();
-    const S_vector headZ = head->GetMatrix()(2).Normalized();
+    const S_vector headZ = head->GetMatrix()(2).NormalizedGame();   // (y² + z²) + x²: 0x007adeda
     PoseRotationBetween(headZ, dir, m);
     m.m[3][3] = 1.0f;
     S_quat from;

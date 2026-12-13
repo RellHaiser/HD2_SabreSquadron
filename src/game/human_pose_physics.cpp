@@ -105,15 +105,15 @@ float SegmentClosestPoints(const S_vector &p0, const S_vector &d0, const S_vecto
 {
     S_vector a = p1 - p0;
     S_vector b = (p1 + d1) - p0;
-    a -= d0 * a.Dot(d0);
-    b -= d0 * b.Dot(d0);
+    a -= d0 * a.DotZyx(d0);   // (the dots summed (z + y) + x: 0x007ce590..0x007ce5ef)
+    b -= d0 * b.DotZyx(d0);
     const S_vector c = b - a;
     const float sq = c.Square();
     if (sq < 1e-8f)
         return PoseUnset();
     const float inv = 1.0f / PoseMagnitude(sq);
     const S_vector n = c * inv;
-    t1 = -(n.Dot(a) * inv);
+    t1 = -(n.DotZyx(a) * inv);   // (0x007ce71f)
     if (PoseIsNegative(t1))
         closest1 = p1;
     else if (t1 <= 1.0f)
@@ -124,7 +124,7 @@ float SegmentClosestPoints(const S_vector &p0, const S_vector &d0, const S_vecto
         return PoseUnset();
     const float invLength = 1.0f / d0.Magnitude();
     const S_vector dir = d0 * invLength;
-    t0 = (closest1 - p0).Dot(dir) * invLength;
+    t0 = (closest1 - p0).DotZyx(dir) * invLength;   // (the game's dot, 0x00454660)
     if (PoseIsNegative(t0))
         closest0 = p0;
     else if (t0 <= 1.0f)
@@ -333,11 +333,11 @@ void C_HumanWeaponPose::IntegrateRagdollPoints(S_RagdollPoint *point, float dt)
         S_vector velocity = (PoseXYZ(point->pos) - PoseXYZ(point->oldPos)) * inv;
         if (point->flags & (RAGDOLL_POINT_CONTACT | RAGDOLL_POINT_TOUCHING)) {
             const S_vector normal = PoseXYZ(point->normal);
-            const float into = normal.Dot(velocity);
+            const float into = normal.DotZyx(velocity);   // (both dots summed (z + y) + x: 0x007c7f22, 0x007c7fd3)
             if (PoseIsNegative(into)) {
                 velocity -= normal * (into + into);
                 if (normal.y > 0.3f) {
-                    const S_vector along = normal * normal.Dot(velocity);
+                    const S_vector along = normal * normal.DotZyx(velocity);
                     const S_vector across = velocity - along;
                     if (into <= -0.01f)
                         velocity = along * RagdollRestitution(point->material) + across;
@@ -386,7 +386,10 @@ void C_HumanWeaponPose::UpdateRagdollBodies(S_RagdollBody *body, bool save, bool
                 PoseTurnZTo(body->world, axis);
                 PoseOrthonormalize(body->world);
             } else {
-                const S_vector local = PoseIntoAxes(body->parent->world, axis);
+                // (The axes' dots summed (z + y) + x: 0x007c86b1.)
+                const S_matrix &pw = body->parent->world;
+                const auto intoAxis = [&axis](const S_vector &a) { return (axis.z * a.z + axis.y * a.y) + axis.x * a.x; };
+                const S_vector local(intoAxis(pw(0)), intoAxis(pw(1)), intoAxis(pw(2)));
                 switch (body->index) {
                 case RAGDOLL_LEFT_FOREARM:
                 case RAGDOLL_RIGHT_FOREARM:
@@ -420,15 +423,24 @@ void C_HumanWeaponPose::UpdateRagdollBodies(S_RagdollBody *body, bool save, bool
             if (left >= 0) {
                 // The line between the hips / shoulders across the axis, turned by the part's
                 // twist, becomes the x axis.
+                // (The dots summed (z + y) + x; the pelvis's square x first and its axes' dots
+                // (z + y) + x (0x007c880b..0x007c89dc), the chest's (y + z) + x (0x007c8c90, 0x007c8d3f).)
+                const bool chest = body->index == RAGDOLL_CHEST;
                 S_vector a = PoseXYZ(m_points[left]->pos) - PoseXYZ(start);
-                a -= axis * a.Dot(axis);
+                a -= axis * a.DotZyx(axis);
                 S_vector b = PoseXYZ(m_points[right]->pos) - PoseXYZ(start);
-                b -= axis * b.Dot(axis);
+                b -= axis * b.DotZyx(axis);
                 S_vector across = b - a;
-                const float acrossLength = PoseMagnitude(across.Square());
+                const float acrossLength = PoseMagnitude(
+                    chest ? (across.y * across.y + across.z * across.z) + across.x * across.x : across.Square());
                 if (acrossLength > 1e-8f) {
                     across *= 1.0f / acrossLength;
-                    S_vector x = PoseIntoAxes(body->world, across).RotateByMatrix(body->lateral);
+                    const auto intoAxis = [&across, chest](const S_vector &v) {
+                        return chest ? (across.y * v.y + across.z * v.z) + across.x * v.x
+                                     : (across.z * v.z + across.y * v.y) + across.x * v.x;
+                    };
+                    const S_matrix &bw = body->world;
+                    S_vector x = S_vector(intoAxis(bw(0)), intoAxis(bw(1)), intoAxis(bw(2))).RotateByMatrix(body->lateral);
                     x = x.RotateByMatrix(body->world);
                     S_matrix &w = body->world;
                     w.m[0][0] = x.x;
@@ -551,8 +563,8 @@ void C_HumanWeaponPose::ConstrainRagdollBody(S_RagdollBody *body, float dt)
         local.y = (PoseIsNegative(local.y) ? -0.5f : 0.5f) * across;
         local.x = across * 0.866f;
         S_vector x = local.RotateByMatrix(pelvis->world);
-        x -= body->world(2) * x.Dot(body->world(2));
-        x.Normalize();
+        x -= body->world(2) * x.DotZyx(body->world(2));   // (0x007c9832)
+        x = x.NormalizedBy((x.z * x.z + x.y * x.y) + x.x * x.x);   // (0x007c987a)
         S_matrix turned = body->world;
         turned(0) = x;
         turned(1) = turned(2).Cross(x);
@@ -733,7 +745,8 @@ void C_HumanWeaponPose::CollideRagdollPoint(S_RagdollPoint *point, S_vector4 &ou
         if (!volume)
             return;
         if (volume->flags & COLLISION_FLAG_WATER) {
-            if (PoseIsNegative(normal.Dot(PoseXYZ(point->step)))) {
+            const S_vector step = PoseXYZ(point->step);
+            if (PoseIsNegative((normal.y * step.y + normal.z * step.z) + normal.x * step.x)) {   // (0x007cc560)
                 m_inWater = true;
                 m_gravity.y = -2.25f;
             } else {
@@ -769,7 +782,7 @@ void C_HumanWeaponPose::CollideRagdollPoint(S_RagdollPoint *point, S_vector4 &ou
         point->contactFramePos = PoseWorldPos4(point->contactFrame);
         if (C_Car *car = PushableCar(actor)) {
             S_vector impulse = PoseXYZ(point->step) * 100.0f;
-            const float sq = impulse.Square();
+            const float sq = (impulse.x * impulse.x + impulse.z * impulse.z) + impulse.y * impulse.y;   // (0x007cc770)
             if (sq > RAGDOLL_CAR_IMPULSE * RAGDOLL_CAR_IMPULSE)
                 impulse *= PoseFastInvSqrt(sq) * RAGDOLL_CAR_IMPULSE;
             car->GetVehicle()->ApplyImpulse(impulse, hit, 0, S_vector(1.0f, 1.0f, 1.0f));
@@ -794,13 +807,13 @@ void C_HumanWeaponPose::CollideRagdollPoint(S_RagdollPoint *point, S_vector4 &ou
         if (!(parentPos.y < point->pos.y))
             break;
         const S_vector toParent = parentPos - PoseXYZ(point->pos);
-        const float sq = toParent.Square();
+        const float sq = (toParent.x * toParent.x + toParent.z * toParent.z) + toParent.y * toParent.y;   // (0x007cc8f1)
         if (!(1e-8f < sq))
             break;
         if (!((toParent * PoseFastInvSqrt(sq)).Dot(normal) < -0.707f))
             break;
         S_vector slide = (toParent - normal * toParent.Dot(normal)) * 0.75f;
-        const float slideSq = slide.Square();
+        const float slideSq = (slide.x * slide.x + slide.z * slide.z) + slide.y * slide.y;   // (0x007cc9dd)
         if (radius * radius * 0.998f < slideSq)
             slide *= PoseFastInvSqrt(slideSq) * radius * 0.999f;
         hit += slide;
@@ -853,11 +866,13 @@ void C_HumanWeaponPose::CollideRagdollBody(S_RagdollBody *body, S_vector4 &start
     hit -= normal * radius;
     const S_vector startMove = PoseXYZ(start->pos) - PoseXYZ(start->lastPos);
     const S_vector lastSegment = PoseXYZ(end->lastPos) - PoseXYZ(start->lastPos);
+    // (The dots here summed (x + z) + y: 0x007ccf24, 0x007ccf8e, 0x007cd0dc; the side's square too, 0x007cce02.)
+    const auto dotXzy = [](const S_vector &a, const S_vector &b) { return (a.x * b.x + a.z * b.z) + a.y * b.y; };
     S_vector side = lastSegment.Cross(startMove);
-    side.Normalize();
-    if (!(std::fabs((hit - PoseXYZ(start->lastPos)).Dot(side)) < body->thickness * 0.5f))
+    side = side.NormalizedBy(dotXzy(side, side));
+    if (!(std::fabs(dotXzy(hit - PoseXYZ(start->lastPos), side)) < body->thickness * 0.5f))
         return;
-    if (PoseIsNegative((hit - lastMiddle).Dot(move)))
+    if (PoseIsNegative(dotXzy(hit - lastMiddle, move)))
         return;
     S_vector dir = middle - lastMiddle;
     const float sq = dir.Square();
@@ -870,7 +885,7 @@ void C_HumanWeaponPose::CollideRagdollBody(S_RagdollBody *body, S_vector4 &start
             return;
     }
     dir *= 1.0f / length;
-    const float t = dir.Dot(hit - lastMiddle) / (body->thickness * 0.5f + length);
+    const float t = dotXzy(dir, hit - lastMiddle) / (body->thickness * 0.5f + length);
     if (!(t < 1.0f))
         return;
     C_Actor *actor = nullptr;
@@ -949,7 +964,7 @@ void C_HumanWeaponPose::SettleRagdoll(S_RagdollPoint *point)
                 const float sq = PoseXYZ(point->step).Square();
                 if (1e-8f < sq) {
                     const float inv = PoseFastInvSqrt(sq);
-                    float along = (PoseXYZ(point->step) * inv).Dot(PoseXYZ(point->normal));
+                    float along = (PoseXYZ(point->step) * inv).DotZyx(PoseXYZ(point->normal));   // (0x007cd771)
                     along *= along;
                     point->weight -= along * along * 0.01f;
                     if (m_inWater)

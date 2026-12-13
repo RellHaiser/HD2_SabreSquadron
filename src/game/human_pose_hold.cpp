@@ -33,12 +33,13 @@ void C_HumanWeaponPose::UpdateLeftHandTarget()
     PoseSetXYZ(m_leftHandTarget, PoseXYZ(m_leftHandOffset) * m_leftHand->GetMatrix());
 }
 
-// From the right hand's target to the left one's.
-S_vector C_HumanWeaponPose::HandsDir() const
+// From the right hand's target to the left one's. The inline copies sum the square
+// (z² + y²) + x² (UpdateGrip 0x007b9d1f, HoldStanding 0x007be16b, HoldProne 0x007bb56b), or
+// with `xzFirst` (x² + z²) + y² (HoldCrouching 0x007bc631, HoldSeated 0x007bf25e).
+S_vector C_HumanWeaponPose::HandsDir(bool xzFirst) const
 {
-    S_vector d = PoseXYZ(m_leftHandTarget) - PoseXYZ(m_rightHandTarget);
-    d.Normalize();
-    return d;
+    const S_vector d = PoseXYZ(m_leftHandTarget) - PoseXYZ(m_rightHandTarget);
+    return d.NormalizedBy(xzFirst ? (d.x * d.x + d.z * d.z) + d.y * d.y : (d.z * d.z + d.y * d.y) + d.x * d.x);
 }
 
 // The direction the weapon hand holds the weapon in: hw1's x axis (right hand) or hw2's
@@ -97,7 +98,7 @@ void C_HumanWeaponPose::HoldPistol(bool moving)
         collar = S_vector(b * 0.75f, b * 0.75f, b * 0.0f);
     } else {
         S_vector up = m_bones[POSE_BONE_NECK].frame->GetWorldPos() - m_bones[POSE_BONE_UPPER_CHEST].frame->GetWorldPos();
-        up.Normalize();
+        up = up.NormalizedBy((up.z * up.z + up.y * up.y) + up.x * up.x);   // 0x007bd8d8, 0x007bbe4c
         TurnBone(POSE_BONE_UPPER_CHEST, up, PoseVector4(UP, 0.0f), S_vector(b * 0.0f, b * 0.0f, b * 0.5f));
         TurnBone(POSE_BONE_LOWER_BACK, m_rightHand->GetMatrix()(0), m_aimDir, S_vector(b * 0.15f, b * 0.35f, b * 0.0f));
         TurnBone(POSE_BONE_UPPER_CHEST, m_rightHand->GetMatrix()(0), m_aimDir, S_vector(b * 0.25f, b * 0.35f, b * 0.0f));
@@ -120,11 +121,11 @@ void C_HumanWeaponPose::HoldPistol(bool moving)
 // right arm settles 80% back towards where its target was (`settle`, without a stock); the
 // weapon turns from the hand's axis (towards the hands' line by m_support) to the aim and the
 // hands go onto the grips.
-void C_HumanWeaponPose::HoldRifle(const S_matrix *axes, const S_vector &lower, const S_vector &upper, bool settle)
+void C_HumanWeaponPose::HoldRifle(const S_matrix *axes, const S_vector &lower, const S_vector &upper, bool settle, bool xzFirst)
 {
     UpdateRightHandTarget();
     UpdateLeftHandTarget();
-    S_vector dir = HandsDir();
+    S_vector dir = HandsDir(xzFirst);
     const S_vector4 rightTarget = m_rightHandTarget;
     if (axes)
         TurnBoneAbout(POSE_BONE_LOWER_BACK, dir, m_aimDir, *axes, lower * m_blend);
@@ -132,7 +133,7 @@ void C_HumanWeaponPose::HoldRifle(const S_matrix *axes, const S_vector &lower, c
         TurnBone(POSE_BONE_LOWER_BACK, dir, m_aimDir, lower * m_blend);
     UpdateRightHandTarget();
     UpdateLeftHandTarget();
-    dir = HandsDir();
+    dir = HandsDir(xzFirst);
     if (axes)
         TurnBoneAbout(POSE_BONE_UPPER_CHEST, dir, m_aimDir, *axes, upper * m_blend);
     else
@@ -144,18 +145,18 @@ void C_HumanWeaponPose::HoldRifle(const S_matrix *axes, const S_vector &lower, c
         const S_vector goal = (PoseXYZ(m_rightHandTarget) - from) * 0.8f + from;
         ReachArm(POSE_BONE_RIGHT_SHOULDER, POSE_BONE_RIGHT_ELBOW, goal, m_rightHandTarget, m_rightHand, 1.0f, nullptr);
     }
-    HoldOnGrips(dir);
+    HoldOnGrips(dir, xzFirst);
 }
 
 // The weapon from the hand's axis (with the support hand: towards the line between the hands)
 // to the aim by m_blend, then the hands onto the grips (the left by m_support; with a stock
 // the elbow down and the right hand onto its grip as well).
-void C_HumanWeaponPose::HoldOnGrips(S_vector dir)
+void C_HumanWeaponPose::HoldOnGrips(S_vector dir, bool xzFirst)
 {
     if (IsSupportHandOn()) {
         UpdateRightHandTarget();
         UpdateLeftHandTarget();
-        dir = HandsDir();
+        dir = HandsDir(xzFirst);
         const uint32_t side = m_hand & 0xFF;
         if (side == 1)
             dir = PoseSlerpDir(m_hw1->GetMatrix()(0), dir, m_support);
@@ -215,7 +216,7 @@ void C_HumanWeaponPose::HoldStanding()
     const float still = 1.0f - speed;
     const S_vector lower(speed * 0.15f + still * 0.35f, speed * 0.7f + still * 0.95f, 0.0f);
     const S_vector upper(speed * 0.25f + still * 0.45f, lower.y, 0.0f);
-    HoldRifle(&axes, lower, upper, speed < 1e-8f);
+    HoldRifle(&axes, lower, upper, speed < 1e-8f, false);
 }
 
 // 0x007bb9a0
@@ -229,9 +230,9 @@ void C_HumanWeaponPose::HoldCrouching()
     }
     const S_matrix axes = SpineAxes();
     if (!moving)
-        HoldRifle(&axes, S_vector(0.25f, 0.75f, 0.0f), S_vector(0.25f, 0.75f, 0.0f), true);
+        HoldRifle(&axes, S_vector(0.25f, 0.75f, 0.0f), S_vector(0.25f, 0.75f, 0.0f), true, true);
     else
-        HoldRifle(&axes, S_vector(0.15f, 0.7f, 0.0f), S_vector(0.25f, 0.7f, 0.0f), false);
+        HoldRifle(&axes, S_vector(0.15f, 0.7f, 0.0f), S_vector(0.25f, 0.7f, 0.0f), false, true);
 }
 
 // 0x007beb50
@@ -242,7 +243,7 @@ void C_HumanWeaponPose::HoldSeated()
         HoldPistol(false);
         return;
     }
-    HoldRifle(nullptr, S_vector(0.35f, 0.95f, 0.0f), S_vector(0.45f, 0.95f, 0.0f), true);
+    HoldRifle(nullptr, S_vector(0.35f, 0.95f, 0.0f), S_vector(0.45f, 0.95f, 0.0f), true, true);
 }
 
 // 0x007bac90: lying: the aim within 60 degrees down / 71 up of the ground under the hands
