@@ -1146,3 +1146,25 @@ data), the same as on the earlier map. The new map is in `T:\mutwork\ds0` (the e
 the last commit). Group E is 244 smaller: the dead copies paired again.
 
 The Ghidra database is unchanged.
+
+## Part 14: the human float fixes on the server (2026-12-13)
+
+The exact-compare sweep (`85230778`, `294db13d`, `d76b40ae`: sum orders, float rounding, unrounded angles, double
+constants) changed 82 functions, by the original addresses its comments give. The server's side of them:
+
+- **31 have a "same" pair.** objdump of client and server, addresses masked, is the same instruction for
+  instruction, so the fixes hold for the server as they are.
+- **11 have a pair that differs** (A2 / B / C). In `Hit`, `ApplyRemoteHit`, `Update` (0x00763c30), `Die`,
+  `ApplyHit`, `SteerForward`, `Interact` and `MoveOnGround`, the x87 trace at every changed site sums in the
+  server's order too (other stack offsets; in `ApplyHit` the first two terms the other way round, the same float).
+  `Footstep` and `UpdateDetail` are empty on the server, and the weapon pose's `SetMode` (DS 0x00805df0) has no
+  float code.
+- **40 have no server copy.** The pose files the server build leaves out (body, dead, hold, ragdoll, seats,
+  weapon, weapon pose) and the ragdoll / IK helpers of `human_pose_physics.cpp` and `human_pose_ik.cpp`. The
+  stand-ins in `hd2ds_sabresquadron/src` have no float math. `AddBloodPool` (0x00787570) is built, but only the
+  client-only `human_pose_dead.cpp` calls it.
+
+No change was needed. **Runs:** the server build links (0 unresolved); server mode (`ds_translate.py --all`): all
+193 suites in scope pass (`mp_setup` lacks its data).
+
+The Ghidra database is unchanged.
