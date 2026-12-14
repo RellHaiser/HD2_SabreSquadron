@@ -1361,3 +1361,35 @@ took 150 s, on all four pairings, so eight runs in all, with shots at 50, 100 an
   (exit code 99).
 
 No port bug was found.
+
+## Phase 3, part 6: a second player joining
+
+**Two clients on one machine can't do it.** Each client's single-instance mutex was closed (a test tool), so a second
+copy started, but both servers refused its connect with reply 6, `NET_JOIN_KEY_IN_USE`. The two connect replies
+are byte-identical between the servers. The server's own CD-key check (`gcd_authenticate_user`) refuses a key whose
+hash is already in use, from any machine. It runs with `domain local` too, since the server ends up with
+`domain internet` either way (part 3). A refused client, original or port, stays at "Connecting to server ..."
+without a message. The same on both servers, so not a port matter.
+
+**A second computer with its own key.** Each server hosted `p3two.cfg` (`p3join.cfg` on port 11011,
+`maxinactivity 0`). The relay listened on 0.0.0.0:11001 (its new `--server-port 11011`), so both clients went through
+it: the local original client through VMnet1, and the user's original client on a LAN laptop through 192.168.1.29.
+The relay now logs each server datagram's client. A join from the game's menu by IP and port 11001 sends its DirectPlay
+connect to 11001, but its game traffic goes straight to the server's own port. The command line's `port 11001` keeps
+everything on the relay. Runs on the original server, on the port's server, and the port's again for a kill, each
+with the second player joining a running game and the user playing both clients:
+
+- *Console*: the same lines in the same words: "Test2 connected" (the second "test" renamed),
+  "test killed Test2.", "Test2 committed suicide !!!", and the disconnects. The rounds end on the same timer,
+  "Loading mission Africa1" at 232.4 s and then 463.7 s, on both servers.
+- *Play*: the two clients see each other, and damage and the kill work on the port's server.
+- *Traffic*: both clients get each reliable message in both runs. After a kill the sequence is the same on both
+  servers, to within a second:
+  - the death's actor message (20 or 22 bytes);
+  - the 43-byte score status;
+  - about 4.2 s later, the 13-byte temporary-actors message (the body);
+  - the identical 6-byte `b40100008009`;
+  - at about 8.5 s, the 146-byte answer to the second player's new setup (103 bytes).
+- *Client to server*: the two players' setup and spawn messages have the same sizes on both servers.
+
+No port bug was found.
