@@ -1233,3 +1233,50 @@ queries). Both use one config from `ServerConfigs` (`domain local`: no GameSpy m
 No client joined yet: that, the recorded traffic between a client and each server, and the long run come next.
 
 The Ghidra database is unchanged.
+
+## Phase 3, part 2: a client joins each server
+
+One client joined each server, for every pairing: the original client (`HD2_SabreSquadron.exe`) and the port's
+(`HD2_Port.exe -window -nowait`), each against the original server and the port's. The config was `p3join.cfg`:
+deathmatch on Africa1, `domain local`, port 11001, `warmup 10`. Each server ran under `ds_conlog` as before. The
+client ran with `-cmd domain local port 11001 join ADDRESS` from the test profile "test" in `H:\HD2_DSPortRun`.
+The test profile got the deathmatch presets of the user's own profile. After 30 s on the Player Setup screen, a
+script opened the equipment list, picked "Soldier-SMG" and pressed Accept, and the soldier spawned. Pictures were
+taken at fixed times, and each run lasted 95 s.
+
+**Tools.**
+
+- `_re/tools/ds_relay.py`: a recording UDP relay on the four ports (DirectPlay, the game's transport, the CD-key
+  socket, the queries). The client joins the relay, which forwards to the server and logs every datagram. Through
+  127.0.0.1 the client's DirectPlay connect never reached the server, and the client waited at "Connecting to server
+  ..." (with the original server too). Through another local address (VMnet1's 192.168.58.1) the join works.
+- `_re/tools/ds_packets.py`: decodes the transport's datagrams. It unseals them (a 24-bit checksum, then XOR with
+  `size * 0x800 + 0x1742BDCD`), then reads the message type, the ack fields and each packet's channel, kind, size
+  and data. It counts the packets per run, or dumps them in order.
+
+**Results.**
+
+- *Server console*: the same lines in all four runs ("test connected", "test disconnected" when the client closed).
+  Both servers ignore `WM_CLOSE` alike.
+- *What the client sees*: the same Player Setup screen and equipment list. After Accept, the soldier spawns with the
+  Sten on Africa1. The score sheet (seen on the original server) shows "Host name: \@". In every run the soldier
+  stands somewhere else 35 s after the spawn, apparently a respawn when the 10-s warmup ends (the reliable
+  messages below mark both at the same times on both servers).
+- *The DirectPlay and CD-key ports*: the CD-key exchange is the same in all runs (27 and 3 packets, same sizes).
+  The DirectPlay connect opens with the same packets (16, 16, 8, 190 bytes from the
+  client; 16, 8, 237 from the server).
+- *Reliable messages, server to client*: the same messages with the same kinds and sizes, in the same order and at
+  the same times in all four runs (within 0.3 s). Examples: the welcome (162 bytes), the spawn (238), the round
+  start (8, 137, 7), the warmup's end (6, 233), and the 37-byte status every 5 s. The bytes are the same except
+  bytes 5-9 of the welcome, the spawn's position and time fields, the round restart's 8 bytes, and byte 9 of the
+  status. Two runs on the original server differ in exactly those bytes too. The original client gets a second
+  copy of the 137-byte message (a resend), on either server.
+- *Reliable messages, client to server*: the same bytes in all four runs.
+- *Unreliable updates* (the player's state, repeated until it changes): their sizes follow where the soldier
+  spawned. In one run on the port server, about 200 of the usual 5-byte updates were 9 bytes. Repeats showed the
+  same thing on the original server (194 nine-byte updates in one run, 369 eight-byte in another), so it is not
+  the server.
+
+No port bug was found. The long run (`-autorestart`, map changes, players leaving, a second player) comes next.
+
+The Ghidra database is unchanged.
