@@ -562,10 +562,13 @@ void C_NetGame::BalanceTeams(int, int percent)
     }
 }
 
-bool IsPlayerAdmin(int slot)
+bool IsPlayerAdmin(int slot)                            // 0x007307e0 (DS 0x0078ae10)
 {
     const S_NetPlayerState *players = g_netGame.LockPlayers();
-    if (players[slot].name[0]) {
+    // Fix: a dedicated server's console asks for its own slot, -1 (svcmd), and the original reads the entry in front
+    // of the table's heap block. The original's server answered "You don't have admin rights!" (that entry's name
+    // byte 0); the port's heap gave it admin rights. Slot -1 has none.
+    if (slot >= 0 && players[slot].name[0]) {
         const bool admin = players[slot].admin;
         g_netGame.UnlockPlayers();
         return admin;

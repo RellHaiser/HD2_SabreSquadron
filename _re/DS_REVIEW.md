@@ -1191,3 +1191,45 @@ or compares on it before storing it sees those bits (`AngleToUnrounded`). The cl
 and the melee tracker suites pass; the server build links.
 
 The Ghidra database is unchanged.
+
+## Phase 3, part 1: both servers alone, side by side (2026-12-13)
+
+**Set-up.** The original runs from `H:\HD2_PortRun`. The port needs its own game folder, because both servers change
+into their exe's folder and the port loads its own `LS3DRF.dll`: `H:\HD2_DSPortRun` is a copy of the run folder
+made of hard links (no extra space), with the port's `LS3DRF.dll` and the port's server under the original's file
+name, `HD2DS_SabreSquadron.exe`. The name matters: DirectPlay's `IPAddressFamilySettings`
+(`HKLM\SOFTWARE\WOW6432Node\Microsoft\DirectPlay8`) force IPv4 per exe name, and this machine has an entry for
+`HD2DS_SabreSquadron` but none for `HD2DS_Port`. Under its own name the port bound its game port to a link-local IPv6
+address while the original bound `192.168.1.29:11101`; under the original's name both bind the same four sockets
+(the DirectPlay port on the LAN address, port + 1 the game's transport, + 2 the CD-key socket, + 3 GameSpy's
+queries). Both use one config from `ServerConfigs` (`domain local`: no GameSpy master is contacted).
+
+**Tools.**
+
+- `_re/tools/ds_conlog.cpp`: runs a server under the debug API with a breakpoint on `C_Console::AddLine` (the
+  console is a GDI window, its text not readable from outside) and logs each line with its time; it types commands
+  into the console at given times (`--input`) and closes it with `WM_CLOSE`. The port's `AddLine` is inlined into
+  `SubmitInputLine`, so its echoes of typed commands are not seen.
+- `_re/tools/ds_conlog_compare.py`: the two logs' lines in order, without times, the tool's lines and the echoes.
+- `_re/tools/ds_query.py`: GameSpy queries to the query port (legacy `\status\` and the like, qr2's 0xFE 0xFD).
+
+**Results.**
+
+- *Start-up*: the same lines ("Creating H&D2 Server v1.12", "Loading mission  Africa1", "Game running").
+- *Queries*: the replies to all 11 requests are the same bytes (server keys, players, teams; no reply to a qr2
+  challenge or to garbage).
+- *Console commands* (help, listmaps, listplayers, listobjectives, mapname of a map the style lacks, nextmap,
+  restart, removemap, an unknown command, svcmd, adminpass, kickplayer, dumpentity, vote): the same 314 lines, once
+  one difference was fixed:
+  - **`svcmd` on the server's console (port bug, fixed).** `IsPlayerAdmin(g_localPlayerSlot)` asks for slot -1 on
+    a dedicated server, and both read the 0xC4-byte entry in front of the player table's heap block. The original
+    said "You don't have admin rights!"; the port's heap gave it admin rights, so it posted the command instead.
+    `IsPlayerAdmin` now answers false for a negative slot (`Fix:`), as the original does.
+- *Map rotation* (Africa1, Poland, Arctic1; 1-minute rounds, one round a map; 270 s): the same 71 lines, the map
+  changes at the same times within 0.6 s.
+- *No config* (`-cmd` alone): both print "Can't open file md" (Q15), and `listobjectives` before hosting crashes
+  both (S2).
+
+No client joined yet: that, the recorded traffic between a client and each server, and the long run come next.
+
+The Ghidra database is unchanged.
