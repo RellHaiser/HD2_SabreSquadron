@@ -43,6 +43,7 @@ cipher, archive keys and pure engine plumbing. Those are not game data.
 22. [Duplicates to merge first](#22-duplicates-to-merge-first)
 23. [Inconsistencies found along the way](#23-inconsistencies-found-along-the-way)
 24. [Suggested approach](#24-suggested-approach)
+25. [What the existing data can already compute](#25-what-the-existing-data-can-already-compute)
 
 ---
 
@@ -93,8 +94,7 @@ Knowing what is already loaded shows where new fields fit most naturally.
 - `C_AnimatedItemDef::m_attachment` (0 none, 1 scope, 2 silencer). Only read and written, never tested. See §3.
 - `C_BackpackComp::m_subtype` (0 backpack, 1 radio, 2 aqualung). The code tests the aqualung's ID 0xE7 instead.
 - `C_HeadgearComp::m_protection` (350 steel helmet, 10 cap). The damage code uses its own fixed helmet rule (§7).
-- `C_MeleeComp::m_idealRange`. Melee uses a fixed 1.2 m reach (`src/game/shots.cpp:2391-2464`).
-- `C_ScopeComp::m_aimedFovFactor`. First-person view uses a fixed 40° aimed FOV (`src/game/first_person_view.cpp:37-56`).
+- `C_MeleeComp::m_idealRange`. Melee uses a fixed 1.2 m reach (`src/game/shots.cpp:2391-2464`); the knives store 2 and empty hands 0.7, so reading it would change melee.
 - `C_UniformComp::m_disguiseSide` and `C_ItemDef::m_team` already carry faction data the disguise rules could use more of.
 
 ---
@@ -107,7 +107,7 @@ kind needs code changes.
 | ID (dec) | Item | Tested in | Data-driven replacement |
 |----------|------|-----------|-------------------------|
 | 7, 0x16 (22), 0x104 (260) | De Lisle C.C., Sten + silencer, silenced Parabellum | `src/game/items.h:44-52` `IsSilencedType`. Open-coded copies: `src/game/item_instances.cpp:713` (shot heard at 0.3 range), `src/game/squad_actions.cpp:1433-1437`, `src/game/squad_commander.cpp:94-98`, `src/game/interface_members.cpp:85-88`, `src/game/interface_rollmenu.cpp:668` (capture order), `src/game/equipment_screen.cpp:87` and `src/game/game_menu.cpp:86` (`PAIRED_ITEMS`, substitute scoring) | `GetAttachment() == 2`: matches stock data exactly. The 0.3 hearing scale could become a weapon field. |
-| 0x26 (38) | Panzerfaust 60 (single-use launcher) | `src/game/enemy_controller.cpp:46`, `src/game/sniper_controller.cpp:37`, `src/game/human_items.cpp:36` (empty one not kept), `src/game/first_person_view.cpp:59` (warhead frame), `src/game/game_menu.cpp:110` (no ammo stocked) | "Disposable" flag on the item |
+| 0x26 (38) | Panzerfaust 60 (single-use launcher) | `src/game/enemy_controller.cpp:46`, `src/game/sniper_controller.cpp:37`, `src/game/human_items.cpp:36` (empty one not kept), `src/game/first_person_view.cpp:59` (warhead frame), `src/game/game_menu.cpp:110` (no ammo stocked) | Already derivable: it is the only launcher with no ammo item (-1). A "disposable" flag would be clearer. |
 | 0x3D (61), 0x3F (63) | Stielhandgranate 39, Type 97 grenade | `src/game/human_equipment.cpp:952-993` `GetHolsterSlot` | Holster slot per item (§4) |
 | 0x42 (66), 0x43 (67), 0xFB (251) | Clam bomb, explosives bag, magnetic mine | `GetHolsterSlot`. Also `src/game/car_save.cpp:30` (0x42 as the charge on a car) | Holster slot per item; a "vehicle charge" flag |
 | 0x35 (53), 0x36 (54) | Medikit big, medikit | `GetHolsterSlot` | Holster slot per item |
@@ -175,7 +175,7 @@ same.
   - Reticle frames by aim mode 0-3 are `arisaka`, `k98`, `springfield`, `lee_enfield` (`src/game/interface_status.cpp:147-150`). Mask `sniper`, binocular frame `scope` (`:143-144`). → A reticle frame name in `C_ScopeComp`.
   - The "aim mode < 4 is a reticle" test is defined 7 times: `src/game/controls.cpp:3404`, `src/game/game_menu.cpp:95`, `src/game/player_weapons.cpp:56`, `src/game/equipment_screen.cpp:88`, `src/game/interface.cpp:89`, `src/game/interface_inventory.cpp:1270`, `src/game/squad_combat.cpp:1230`.
   - The weapon-stats display (zoom from tan 40°, the stat set) is **triplicated**: `src/game/controls.cpp:3697-3731`, `src/game/game_menu.cpp:1568-1595`, `src/game/interface_inventory.cpp:1249-1276`.
-  - First-person FOV: 65° normal, 40° aimed, 10° binoculars (`src/game/first_person_view.cpp:37-56`).
+  - The weapon model's own FOV: 65° normal, 40° through the sights, 10° binoculars (`src/game/first_person_view.cpp:37-56`). The camera's aimed zoom is already per item: `C_ScopeComp::m_aimedFovFactor` (`src/game/player_controller.cpp:236`, `src/game/player_net.cpp:280`).
 - **Ballistics** (`src/game/shots.cpp`):
   - Ricochet rules (`:633-639`); gravity 9.8 (`:653, 994, 1598`); maximum range 600 m (`:656, 997`).
   - Damage scale by what was hit: thin 0.5, human 1.0, car 0.1 (`:902, 940, 966`).
@@ -606,15 +606,15 @@ own inconsistencies; confirm against the exe before "fixing" any of them.
 ## 24. Suggested approach
 
 1. **Name and gather.** Merge the duplicates in §22 into one header per area (`item_rules.h`, `ai_tuning.h`, …). Behaviour is unchanged, and every value then has one home.
-2. **Use the data that already exists.** Replace ID tests with fields the game already loads:
-   - silencer → `m_attachment == 2`;
-   - aqualung → backpack subtype 2;
-   - radios → backpack subtype 1;
-   - wire cutter → behaviour 19;
-   - aimed FOV → `m_aimedFovFactor`;
-   - helmet → `m_protection`;
-   - melee reach → `m_idealRange`.
-   Check each against the stock tables first, as was done here for the silencer. Otherwise the stock game changes.
+2. **Use the data that already exists** (§25). These ID tests can be replaced by fields the game already loads,
+   with the same result on Sabre Squadron's `items.ver` (each checked):
+   - silencer → `m_attachment == 2` (items 7, 22, 260);
+   - aqualung → backpack subtype 2 (item 231 only);
+   - "is a support radio" → backpack subtype 1 (items 243, 244; which kind of support still needs data);
+   - wire cutter → behaviour 19 (item 59 only);
+   - Panzerfaust (single-use) → launcher with no ammo item (item 38 is the only behaviour-6 item with ammo item -1).
+   Other existing fields would change the game if read. For example, the melee ideal ranges (2, 0.7) are not the
+   fixed 1.2 m reach, and headgear protection (350, 100, 10) has no stated mapping to the helmet rule.
 3. **Add sidecar files instead of changing the shipped formats.** For example: an `items_ext` file keyed by item ID (holster slot, disposable, recoil, AI ranges); `holsters`; `mission_props`; `difficulty`; `mp_rules`. The original executable and existing tools keep working on the stock tables. The port reads the sidecar if it exists, and **its built-in defaults equal today's hardcoded values**, so a missing file plays exactly as now. That keeps the port's parity with the original testable.
 4. **Key by name, not index.** Where data refers to models, effects, sound groups or animation slots, prefer names (`explosion_large`, `ANIM_STAND`) to indices, so new entries can be inserted without renumbering.
 5. **Leave in code:**
@@ -623,3 +623,75 @@ own inconsistencies; confirm against the exe before "fixing" any of them.
    - Network protocol and GameSpy cipher.
    - Control-ID bit encodings.
    - The physics solver's internal constants, unless a designer actually needs them.
+
+---
+
+## 25. What the existing data can already compute
+
+Every hardcoded value falls into one of four groups, depending on whether something the game already loads can
+replace it. Groups 1 and 2 were checked against Sabre Squadron's `Tables\items.ver` and `Tables\hdmaterials.ver`
+(the items with the table editor's `Hd2Tables` library).
+
+"Same result" means the same on the stock tables. A modded table could still behave differently, so even
+group 1 changes behaviour in principle and belongs with the other modernization work, not on `main`.
+
+### 25.1 Computable from existing data, same result on the stock tables
+
+| Hardcoded value | Existing field | Stock data |
+|-----------------|----------------|------------|
+| Silenced weapons 7, 22, 260 (§3) | `C_AnimatedItemDef::m_attachment == 2` | Exactly items 7, 22 and 260 |
+| Aqualung 231 | `C_BackpackComp::m_subtype == 2` | Only item 231 |
+| "Is a support radio" (243, 244) | `C_BackpackComp::m_subtype == 1` | Only items 243 and 244 (which support each calls still needs data) |
+| Wire cutter 0x3B (`src/game/squad_commander.cpp:53`) | Behaviour 19 | Only item 59; the rest of the code already uses the behaviour |
+| Single-use launcher 0x26 (5 files) | Behaviour 6 with ammo item -1 | Only item 38; the Bazooka (206) and Panzerschreck (205) have ammo items |
+
+Already computed from data, with only the asset names fixed (no change needed): backpack `bigbag`/`smlbag` from
+max weight; headgear `helm`/`brig`/`lod` from headgear type; `sm`/`me`/`lo`/`panzer` and the store groups from
+behaviour; which headgear counts as a helmet (headgear type 0).
+
+### 25.2 Existing data could drive it, but the game would change
+
+| Hardcoded value | Existing field | Why it is not the same |
+|-----------------|----------------|------------------------|
+| Melee reach 1.2 m (`src/game/shots.cpp:2391-2464`) | `C_MeleeComp::m_idealRange` | Knives store 2, empty hands 0.7 |
+| Helmet: 30% through at ×5, otherwise ×0.2 (`src/game/human_combat.cpp:341-357`) | `C_HeadgearComp::m_protection` | Values 350 (20 helmets), 100 (1 helmet), 10 (caps); no stated mapping to the rule |
+| AI ranges, bursts, recoil by behaviour (§5) | `C_FirearmComp` ideal range and damage falloff | Different numbers; reading them would rebalance combat |
+| Water materials 0x1F, 0x20, 0x46 | Footstep sound 6 (water) | Would also catch swamp (93) and material 100 |
+| Minefield materials 0x44, 0x45, 0x62 | Material names ("Minové pole", "minove pole") | Matches, but only through Czech display names |
+
+### 25.3 Needs new fields in an existing file
+
+Nothing stored separates these cases.
+
+- **`items.sav`**:
+  - **Holster slot.** The German (61) and Japanese (63) grenades get slots 7 and 8; the British ones (60, 62) get 6. Only an accidental mix of team and fuse time tells them apart. The same goes for the clam bomb and magnetic mine (slot 10) vs the explosives bag (slot 11) vs dynamite and mines (slot 9), and for the two medkits (12, 13).
+  - **The "ID below 0xEF gets slot 5" rule.** It leaves out the Sabre Squadron weapons G43 (262), MAS 36 (263) and Panzerschreck (264), so no behaviour test reproduces it.
+  - **Mine trigger** (humans or cars). Items 70 and 71 differ only in damage (2500/25000) and radius (5/8).
+  - **Camera (229) vs compass (9).** Both are behaviour 18 with no component; only the model differs.
+  - Which support a radio calls; signal-pistol flare shots (261).
+  - **"No headgear" for uniform 0x79 (EN06).** Twelve other uniforms also have headgear item -1.
+  - Recoil, full-auto, prone-only and stationary-only, and the reticle frame name per scope.
+- **`hdmaterials.def`**:
+  - **Tyre squeal and skid marks.** Roads, rock, concrete and paving share footstep sounds with walls and stairs.
+  - Water, minefield, always-solid and strafe-dust flags.
+  - **Footprint kind.** Snow material 91 has no snow footstep sound.
+  - Side note: `src/game/shots.h` describes 0x62 as past the table's end. That is true of the base game's `.def` (98 materials). Sabre Squadron's `.ver` has 101, and 0x62 is "Tráva 3 (minove pole)", a minefield grass.
+- **`effects.def`**: a "runs while paused" flag, and names for the effects code uses by index (§15).
+- **Campaign `.gdt`**:
+  - Per-mission flags: solo, no equipment screen, hidden from single missions, no wheel effects.
+  - Per-operation medal soldiers and end screens.
+  - The last mission of each campaign.
+- **`gamecam.set`, `airsupport.tbl` and the vehicle parameter block**: per-vehicle camera entries, artillery, the rim sound and its curves.
+
+### 25.4 Needs new files
+
+No table holds anything like these:
+
+- **Holster sets per uniform model.** Nation and set index are not in the uniform defs; their team is only allied, axis or all.
+- **Per-mission climate, cold weather and camouflage set.** No field is known; whether something like "the scene uses snow materials" could stand in has not been checked.
+- Difficulty rules.
+- AI perception, morale and tuning; squad weapon preferences; formations.
+- **Human tuning:** body-zone damage, movement speeds, stamina, interaction times, progression, ranks and medals.
+- Multiplayer rules and the master server.
+- Menu layouts and text styles; key-binding and option defaults; music cues and movies.
+- The skeleton and animation-ID manifest.
