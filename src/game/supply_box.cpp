@@ -21,7 +21,7 @@ namespace {
 
 bool IsLocalGame() { return (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL; }
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 
 I3D_scene *Scene() { return GetGame()->GetScene(); }
 
@@ -42,7 +42,8 @@ constexpr float PLANE_SPEED = 0.03f;                    // m a ms
 constexpr float DROP_HEIGHT = 85.0f;                    // m
 constexpr float DROP_UNDER_TOP = 0.1f;                  // m under the scene's top
 constexpr float DUMMY_OVER_CRATE = 3.0f;                // m: the cratedummy over the crate
-constexpr float FALL_SPEED = 0.005f;                    // m a ms
+// Fix: the original's bits (0x3ba3d70b), the float above 0.005f the port had.
+constexpr float FALL_SPEED = 0.00500000035f;            // m a ms
 constexpr float FALL_ANIMATION_RATE = 1.5f;             // "#cratefly" plays this much faster
 constexpr float FALL_GAP = 0.01f;                       // m kept over the ground
 constexpr double BOX_RADIUS_SCALE = 1.2;                // (a double in the original)
@@ -526,9 +527,11 @@ void C_SupplyBox::Update(int frameTime)                 // 0x005fb380
         SetState(SUPPLY_LANDED);
 }
 
-void C_SupplyBox::Tick(int timeDelta)                   // 0x005fbd20
+void C_SupplyBox::Tick(int timeDelta)                   // 0x005fbd20 (DS 0x00620490)
 {
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (!IsClient())
+#endif
         Update(timeDelta);
 }
 
@@ -786,7 +789,7 @@ void C_SupplyBox::PutAwayDrop()
     m_frame->LinkTo(nullptr, 1);
 }
 
-void C_SupplyBox::SetState(int state)                   // 0x005fcd80
+void C_SupplyBox::SetState(int state)                   // 0x005fcd80 (DS 0x00621940)
 {
     switch (state) {
     case SUPPLY_READY:

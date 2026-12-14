@@ -280,12 +280,13 @@ void PrepareMarkerPart(I3D_frame *part, const S_vector &emissive, bool own)
         visual->DuplicateMesh();
         visual->GetVisualMesh()->GetLevel(0)->FaceGroups()[0].DuplicateMaterial();
     }
-    I3D_material *material = visual->GetVisualMesh()->GetLevel(0)->GetFaceGroup(0)->material;
-    material->Flags() |= I3DMATERIAL_TRACE_FLAG;
-    material->SetEmissiveColor(emissive);
-    material->SetSpecular(S_vector(0.0f, 0.0f, 0.0f));
-    material->SetDiffuseColor(S_vector(0.0f, 0.0f, 0.0f));
-    material->SetPower(0.0f);
+    // (The material asked for again for each use, as the original does.)
+    auto material = [visual] { return visual->GetVisualMesh()->GetLevel(0)->GetFaceGroup(0)->material; };
+    material()->Flags() |= I3DMATERIAL_TRACE_FLAG;
+    material()->SetEmissiveColor(emissive);
+    material()->SetSpecular(S_vector(0.0f, 0.0f, 0.0f));
+    material()->SetDiffuseColor(S_vector(0.0f, 0.0f, 0.0f));
+    material()->SetPower(0.0f);
     visual->SetLightLevel(MARKER_LIGHT);
 }
 
@@ -294,6 +295,7 @@ void PrepareMarkerPart(I3D_frame *part, const S_vector &emissive, bool own)
 struct S_ScreenBox {
     float left, top, right, bottom;
     float width, height;                                // the box's
+    float screenWidth, screenHeight;                    // (the screen's, as read for the box)
 };
 bool ActorScreenBox(I3D_scene *scene, C_Actor *actor, S_ScreenBox &box)
 {
@@ -312,6 +314,8 @@ bool ActorScreenBox(I3D_scene *scene, C_Actor *actor, S_ScreenBox &box)
     scene->TransformPoints(corners, screen, 8);
     const float screenWidth = static_cast<float>(GetIGraph()->ScrnX());
     const float screenHeight = static_cast<float>(GetIGraph()->ScrnY());
+    box.screenWidth = screenWidth;
+    box.screenHeight = screenHeight;
     box.left = screenWidth;
     box.right = 0.0f;
     box.bottom = 0.0f;
@@ -653,8 +657,11 @@ void C_CommandPanel::Update(int timeDelta)
 
 void C_CommandPanel::ShowHint(int group, int textId)
 {
-    for (int i = 0; i < HINTS; ++i)
-        m_hints[i].SetTextId(HINT_DEFS[i].title, HINT_STYLE, 0);
+    // (The titles in the original's order: the options' before the camera's.)
+    for (int i = 0; i < HINTS; ++i) {
+        const int hint = i == HINT_CAMERA ? HINT_OPTIONS : i == HINT_OPTIONS ? HINT_CAMERA : i;
+        m_hints[hint].SetTextId(HINT_DEFS[hint].title, HINT_STYLE, 0);
+    }
     if (!m_rollMenu.IsOpen() && group != HINT_NONE)
         m_hints[group].SetTextId(textId, HINT_STYLE, 0);
 }
@@ -850,13 +857,14 @@ void C_CommandPanel::PressOrderButton(int id, int index)
     C_Team *team = PlayerTeam();
     if (!button.IsLit() || team->GetCommandedIndex() < 0)
         return;
-    C_Human *commanded = team->GetCommandedMember();
+    // (The soldier asked for in the follow and wait cases only, his order count again for the last
+    // order: the original's calls.)
     switch (id) {
     case MAP_BUTTON_FOLLOW: {
         // From the last order's place.
-        const int count = commanded->GetOrderCount();
-        const S_vector4 pos =
-            count != 0 ? OrderPoint(commanded->GetOrder(count - 1)) : FramePos4(commanded->GetFrame());
+        C_Human *commanded = team->GetCommandedMember();
+        const S_vector4 pos = commanded->GetOrderCount() != 0 ? OrderPoint(commanded->GetOrder(commanded->GetOrderCount() - 1))
+                                                              : FramePos4(commanded->GetFrame());
         AddOrder(HUMAN_ORDER_FOLLOW, pos, S_vector4{0.0f, 0.0f, 0.0f, 0.0f});
         button.Light(false, true);
         break;
@@ -872,18 +880,19 @@ void C_CommandPanel::PressOrderButton(int id, int index)
     case MAP_BUTTON_WAIT_1:
     case MAP_BUTTON_WAIT_2: {
         // At the last order's place, facing its way (or the soldier's).
+        C_Human *commanded = team->GetCommandedMember();
         S_vector4 pos;
         S_vector4 dir;
-        const int count = commanded->GetOrderCount();
-        if (count != 0) {
-            const S_HumanOrder *last = commanded->GetOrder(count - 1);
+        if (commanded->GetOrderCount() != 0) {
+            const S_HumanOrder *last = commanded->GetOrder(commanded->GetOrderCount() - 1);
             pos = OrderPoint(last);
             dir = last->data;
         } else {
             I3D_frame *frame = commanded->GetFrame();
             pos = FramePos4(frame);
             const S_matrix &m = frame->GetMatrix();
-            dir = Vector4(m(2).Normalized(), m.m[2][3]);
+            // (Normalised as the original's inline copy: (y² + z²) + x².)
+            dir = Vector4(m(2).NormalizedGame(), m.m[2][3]);
         }
         AddOrder(id == MAP_BUTTON_WAIT_1 ? HUMAN_ORDER_6 : HUMAN_ORDER_7, pos, dir);
         button.Light(false, true);
@@ -949,19 +958,20 @@ void C_CommandPanel::RemoveOrderAt(int id)
 void C_CommandPanel::AddOrder(int kind, const S_vector4 &pos, const S_vector4 &data)
 {
     C_Human *human = PlayerTeam()->GetCommandedMember();
-    const int index = m_selector->GetSelectedIndex();
-    S_HumanOrder *order = AllocHumanOrder(human, kind, -1, pos, data, m_pace, m_stance, m_mode, nullptr, 0);
-    if (kind != HUMAN_ORDER_FOLLOW && index > -1)
-        human->InsertOrder(order, index);
-    else
-        human->AddOrder(order);
+    // (The selected index asked for the test and again for the insertion, as the original does. Here and below the
+    // mode goes where the stance is declared, as in the original: the three are ORed.)
+    if (kind != HUMAN_ORDER_FOLLOW && m_selector->GetSelectedIndex() >= 0) {
+        const int index = m_selector->GetSelectedIndex();
+        human->InsertOrder(AllocHumanOrder(human, kind, -1, pos, data, m_pace, m_mode, m_stance, nullptr, 0), index);
+    } else
+        human->AddOrder(AllocHumanOrder(human, kind, -1, pos, data, m_pace, m_mode, m_stance, nullptr, 0));
 }
 
 void C_CommandPanel::AddActorOrder(int command, C_Actor *actor, int entry)
 {
     C_Human *human = PlayerTeam()->GetCommandedMember();
     const S_vector4 zero = {0.0f, 0.0f, 0.0f, 0.0f};
-    S_HumanOrder *order = AllocHumanOrder(human, HUMAN_ORDER_ACT, command, zero, zero, m_pace, m_stance, m_mode,
+    S_HumanOrder *order = AllocHumanOrder(human, HUMAN_ORDER_ACT, command, zero, zero, m_pace, m_mode, m_stance,
                                           actor, entry);
     human->AddOrder(order);
 }
@@ -974,7 +984,7 @@ void C_CommandPanel::ApplyFlags()
     C_Human *human = PlayerTeam()->GetCommandedMember();
     const S_vector4 zero = {0.0f, 0.0f, 0.0f, 0.0f};
     S_HumanOrder change;
-    change.InitPlain(human, zero, zero, m_pace, m_stance, m_mode);
+    change.InitPlain(human, zero, zero, m_pace, m_mode, m_stance);
     human->SetOrder(index, &change);
 }
 
@@ -1277,9 +1287,9 @@ void C_CommandPanel::DrawBrackets(C_Actor *actor, const float *color, float grow
         return;
     const float cornerWidth = box.width * 0.25f;
     const float cornerHeight = box.height * 0.25f;
-    // (The corners are measured on the box before it grows.)
-    const float growX = static_cast<float>(GetIGraph()->ScrnX()) * grow;
-    const float growY = static_cast<float>(GetIGraph()->ScrnY()) * grow;
+    // (The corners are measured on the box before it grows; the screen's size is not asked again.)
+    const float growX = box.screenWidth * grow;
+    const float growY = box.screenHeight * grow;
     const float left = box.left - growX;
     const float right = box.right + growX;
     const float top = box.top - growY;
@@ -1518,14 +1528,15 @@ void C_CommandPanel::OnLeftDrag(float * /*held*/, float * /*pressed*/)
     S_HumanOrder change;
     change.InitPlain(human, Vector4(hitPos, 0.0f), zero, 0, 0, 0);
     human->SetOrder(m_selector->GetSelectedIndex(), &change);
-    // A waiting order right after it goes along.
-    if (m_selector->GetSelectedIndex() < human->GetOrderCount() - 1) {
-        const int next = m_selector->GetSelectedIndex() + 1;
-        const int kind = human->GetOrder(next)->kind;
+    // A waiting order right after it goes along. (The order count asked first, the selected index asked again for
+    // each use, as the original does.)
+    const int count = human->GetOrderCount();
+    if (m_selector->GetSelectedIndex() < count - 1) {
+        const int kind = human->GetOrder(m_selector->GetSelectedIndex() + 1)->kind;
         if (kind == HUMAN_ORDER_WATCH || kind == HUMAN_ORDER_6 || kind == HUMAN_ORDER_7) {
             S_HumanOrder follow;
             follow.InitPlain(human, Vector4(hitPos, 0.0f), zero, 0, 0, 0);
-            human->SetOrder(next, &follow);
+            human->SetOrder(m_selector->GetSelectedIndex() + 1, &follow);
         }
     }
 }
@@ -1569,7 +1580,7 @@ void C_CommandPanel::OnRightPress()
         if (!(normal.y > FLAT_GROUND) || PlayerTeam()->GetCommandedIndex() < 0 || followsLast())
             return;
         S_vector away = hitPos - XYZ(PlayerTeam()->GetCommandedMember()->GetPosition4());
-        away.Normalize();
+        away = away.NormalizedGame();   // (the original's inline copy: (z² + y²) + x²)
         AddOrder(HUMAN_ORDER_MOVE, Vector4(hitPos, 0.0f), Vector4(away, 0.0f));
         return;
     }

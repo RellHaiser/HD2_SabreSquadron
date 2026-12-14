@@ -54,7 +54,7 @@ struct S_CarParts {                                     // its vectors' implicit
     // The mission's start (StartMission, RestoreModel): the parts gathered again whole, no fuse,
     // not wrecked, the wreck's fire and smoke destroyed. (Quirk kept: their handles stay set; a
     // later Reset destroys them again, which then misses.)
-    void Reset();                                       // 0x004e0ea0 (__fastcall)
+    void Reset();                                       // 0x004e0ea0 (__fastcall) (DS 0x004d06c0)
     // The car's end: the model released, the explosive parts freed (their effects left), the
     // turrets' frames forgotten.
     void Release();                                     // 0x004e0ee0
@@ -77,12 +77,12 @@ struct S_CarParts {                                     // its vectors' implicit
     // A client's wreck (CAR_MSG_DESTROYED): the explosive parts' effects destroyed, the fire and
     // smoke started at the particle dummy (else the car's frame) with the car's frame their parent,
     // the wreck's sound there (SID; SOUND_CHAPTER_EXPLOSION, silent to the AI).
-    void StartWreckEffects();                           // 0x004e2000 (__fastcall)
+    void StartWreckEffects();                           // 0x004e2000 (__fastcall) (DS 0x004d1c90)
     // A damage part's effect (the server's CAR_MSG_PART_EFFECT, sent from Hit): the explosive
     // part's PARTID effect at its frame, the car's frame its parent. Fix: a part past the list is
     // ignored (the original indexes by the message's number). (Quirk kept: one running is not
     // destroyed first.)
-    void StartPartEffect(int part);                     // 0x004e1f70
+    void StartPartEffect(int part);                     // 0x004e1f70 (DS 0x004d1bf0)
     // The saved game (the car's CHUNK_CAR_PARTS): each explosive part (from the last: its index,
     // started, fuse, effect), each zone (from the last: its index, HP), then wrecked and the fuse.
     // Read back: a part's index out of range is passed over (Fix: the count itself too; the
@@ -114,7 +114,7 @@ private:
     // The damage model's parts and the wreck's effects (Setup, Reset).
     void Gather();                                      // 0x004e09d0 (__fastcall)
     // Forgets the parts, destroying the explosive parts' effects.
-    void Clear();                                       // 0x004e0dc0 (__fastcall)
+    void Clear();                                       // 0x004e0dc0 (__fastcall) (DS 0x004d05b0)
     // The car wrecked, once (the fuse's end, Hit).
     void WreckOnce();                                   // 0x004e1fe0 (__fastcall)
     // The damage model put on the car (its world place and turn, in the scene's primary sector),
@@ -142,7 +142,7 @@ public:
     explicit C_CarMessage(int kind) : m_kind(kind) {}
     virtual ~C_CarMessage() = default;                  // (not in the original's vtables)
     virtual void Read(C_BitStream * /*stream*/) {}      // 0x00 (0x004e0760, 0x004e07b0)
-    virtual void Write(C_BitStream *stream);            // 0x04 (0x004e0770, 0x004e07c0)
+    virtual void Write(C_BitStream *stream);            // 0x04 (0x004e0770, 0x004e07c0, 0x004e0720)
     int GetKind() const { return m_kind; }
 
 protected:
@@ -333,22 +333,22 @@ public:
     // Every 100 ms: the sunk car's timer, a charge, the server's item store, the water, the seat
     // weapons and their ammo (network games), the damage parts, the crew bailing out of a car on
     // its side, the engine's noise for the AI.
-    void Tick(int timeDelta) override;                  // 0x18 0x004d2790
+    void Tick(int timeDelta) override;                  // 0x18 0x004d2790 (DS 0x004bf910)
     // The server's message (game/car_net.cpp): a glass or damage part's health (a part at none
     // comes off), a wheel's on a client (at none off, not in mode +0x550), a tyre burst, the wreck
     // (the parts' effects, ShowDestroyed), a part's effect, the restart, the item store (added on a
     // client), the fuel, a push. Fix: a part or wheel past the car's (or missing) is ignored.
-    void OnMessage(C_BitStream *msg) override;          // 0x1C 0x004db360
+    void OnMessage(C_BitStream *msg) override;          // 0x1C 0x004db360 (DS 0x004c92e0)
     // A client's message to the server: a wheel's health, the deadly ground (Wreck(true), the
     // parts wrecked), a hit of its car (HIT_THROWN_OBJECT by the driver: on every living
     // occupant for -1, else on the human), the fuel (sent on to the clients), a push.
     void Unknown20(C_BitStream *msg) override;          // 0x20 0x004db760
     // Clears the seat weapons, binds the frame, sets the vehicle up from the model (false: not a
     // car model), hands the vehicle the car's callbacks and sets the damage parts up.
-    bool SetFrame(I3D_frame *frame) override;           // 0x2C 0x004d10a0
+    bool SetFrame(I3D_frame *frame) override;           // 0x2C 0x004d10a0 (DS 0x004bdc60)
     // The parameter block as the mission file keeps it (version 3, the packed blob's size, the
     // blob; game/vehicle_params.h).
-    bool WriteProperties(C_chunk &chunk) override;      // 0x30 0x004d1280
+    bool WriteProperties(C_chunk &chunk) override;      // 0x30 0x004d1280 (DS 0x004bdef0)
     bool ReadProperties(C_chunk &chunk) override;       // 0x34 0x004d55c0
     // The source's frame; a car's actor state and parameter block.
     void CopyFrom(const C_Actor *source) override;      // 0x38 0x004d1220
@@ -359,7 +359,7 @@ public:
     // the volumes, full fuel, the lights on automatic, the seats' "SEAT<digits>" flags, "name<n>"
     // texts, weapons and "camera3RD*" keepers, the checkpoints marked, the wreck's model ("C" +
     // the model's file name) loaded, 20 ms of settling.
-    void StartMission(bool server) override;            // 0x3C 0x004d16a0
+    void StartMission(bool server) override;            // 0x3C 0x004d16a0 (DS 0x004be420)
     // The model back, the wreck's model released, the net object removed, the seat weapons
     // stopped and deleted, every seat left and its camera keeper put back; the vehicle stopped
     // (once started, or single player's client side); the actor inactive, the marks cleared.
@@ -368,14 +368,14 @@ public:
     // restarted), the vehicle reset to the start place and settled (5 ms) with full fuel, no
     // attacker, driver or charge; the volumes and the replicated place as at the start. (Quirk
     // kept: the vehicle's Restart then puts the volumes back in the world, a client's too.)
-    void RestartMission(bool server) override;          // 0x44 0x004dd0d0
+    void RestartMission(bool server) override;          // 0x44 0x004dd0d0 (DS 0x004cb800)
     // The saved game (game/car_save.cpp): C_Actor's, the vehicle's state block, each seat
     // weapon's (from the last seat), the wreck's two flags, the periodic link and the last
     // attacker, the damage parts', the placed charge. (Quirk kept: SaveGame returns false;
     // nothing reads it.) LoadGame makes the charge's visual again and shows the wreck (its glass
     // shattered out of sight).
     bool SaveGame(C_chunk &chunk) override;             // 0x48 0x004dd350
-    bool LoadGame(C_chunk &chunk) override;             // 0x4C 0x004dd750
+    bool LoadGame(C_chunk &chunk) override;             // 0x4C 0x004dd750 (DS 0x004cbff0)
     // A joining client's state (game/car_net.cpp): the frame's place and rotation (axis and angle;
     // raw floats), the item store, the engine's health (+0x610), the wreck shown, each wheel
     // (from the last) off, the fuel as its message's. Read back: the place and rotation to the
@@ -391,36 +391,36 @@ public:
     // second; else TakePush). (The original returns true.)
     void OnCollision(C_Actor *other, const S_vector *pos, int a3, int a4, int a5, int a6) override;   // 0x58 0x004d3ef0
     // The seats (game/car_seats.cpp): the vehicle's (S_VehicleSeat, +0xFA8), their weapons.
-    bool IsSeatBlocked(int seat) override;              // 0x6C 0x004d93c0
-    bool SetSeatBlocked(int seat, bool blocked) override;   // 0x70 0x004d93e0
+    bool IsSeatBlocked(int seat) override;              // 0x6C 0x004d93c0 (DS 0x004c6b30)
+    bool SetSeatBlocked(int seat, bool blocked) override;   // 0x70 0x004d93e0 (DS 0x004c6b60)
     // Seats `occupant` (a human; a seat taken by another is left alone): out of the seats it
     // has, linked to the seat's frame facing the seat's z axis; the driver's seat makes it the
     // driver and starts the engine. The server tells the clients the seat weapon's rounds.
-    void SetSeatOccupant(int seat, C_Actor *occupant) override;   // 0x74 0x004d9430
-    C_Actor *GetSeatOccupant(int seat) override;        // 0x78 0x004d99d0
-    int FindSeat(const C_Actor *occupant) override;     // 0x7C 0x004d9a00
-    C_Actor *LeaveSeat(int seat) override;              // 0x80 0x004d9a40
-    bool ExitSeat(int seat) override;                   // 0x84 0x004d9be0
+    void SetSeatOccupant(int seat, C_Actor *occupant) override;   // 0x74 0x004d9430 (DS 0x004c6bd0)
+    C_Actor *GetSeatOccupant(int seat) override;        // 0x78 0x004d99d0 (DS 0x004c7290)
+    int FindSeat(const C_Actor *occupant) override;     // 0x7C 0x004d9a00 (DS 0x004c72d0)
+    C_Actor *LeaveSeat(int seat) override;              // 0x80 0x004d9a40 (DS 0x004c7320)
+    bool ExitSeat(int seat) override;                   // 0x84 0x004d9be0 (DS 0x004c7530)
     int GetSeatCount() override;                        // 0x88 0x004d0e30
-    uint32_t GetSeatFlags(int seat) override;           // 0x8C 0x004d9fc0
+    uint32_t GetSeatFlags(int seat) override;           // 0x8C 0x004d9fc0 (DS 0x004c79d0)
     // The occupant's camera dummy ("camera3RD*", "cameraFPV*" in first person or for an "NO3RD"
     // seat); the driver's, a hidden occupant's and a gunner's are the seat dummy's (or its
     // parent's).
     I3D_frame *GetSeatCamera(int seat) override;        // 0x90 0x004d9e10
-    int GetSeatText(int seat) override;                 // 0x94 0x004d9ff0
-    bool HasSeatWeapon(int seat) override;              // 0x98 0x004da020
-    int GetSeatWeaponRounds(int seat) override;         // 0x9C 0x004da040
-    S_vector GetSeatWeaponAim(int seat) override;       // 0xA4 0x004da150
-    S_vector GetSeatWeaponOrigin(int seat) override;    // 0xA8 0x004da110
-    float UnknownAC(int seat) override;                 // 0xAC 0x004da190
-    int GetSeatWeaponText(int seat) override;           // 0xB0 0x004da1b0
-    C_ItemDef *GetSeatWeaponDef(int seat) override;     // 0xB4 0x004da1d0
-    void GetSeatWeaponLimits(int seat, float *a, float *b, float *c, float *d) override;   // 0xB8 0x004da1f0
-    bool CanSeatWeaponAim(int seat, float *pos) override;   // 0xBC 0x004da240
-    void ApplySeatControls(int seat, float *axes, float *buttons) override;   // 0xC0 0x004da060
-    void ShowSeatView(int seat, bool on) override;      // 0xC4 0x004da090
-    bool UnknownC8(int seat, int *a, int *b, int *c) override;   // 0xC8 0x004da270
-    bool IsSeatFirstPersonOnly(int seat) override;      // 0xCC 0x004da2a0
+    int GetSeatText(int seat) override;                 // 0x94 0x004d9ff0 (DS 0x004c7a10)
+    bool HasSeatWeapon(int seat) override;              // 0x98 0x004da020 (DS 0x004c7a50)
+    int GetSeatWeaponRounds(int seat) override;         // 0x9C 0x004da040 (DS 0x004c7a80)
+    S_vector GetSeatWeaponAim(int seat) override;       // 0xA4 0x004da150 (DS 0x004c7be0)
+    S_vector GetSeatWeaponOrigin(int seat) override;    // 0xA8 0x004da110 (DS 0x004c7b90)
+    float UnknownAC(int seat) override;                 // 0xAC 0x004da190 (DS 0x004c7c30)
+    int GetSeatWeaponText(int seat) override;           // 0xB0 0x004da1b0 (DS 0x004c7c60)
+    C_ItemDef *GetSeatWeaponDef(int seat) override;     // 0xB4 0x004da1d0 (DS 0x004c7c90)
+    void GetSeatWeaponLimits(int seat, float *a, float *b, float *c, float *d) override;   // 0xB8 0x004da1f0 (DS 0x004c7cc0)
+    bool CanSeatWeaponAim(int seat, float *pos) override;   // 0xBC 0x004da240 (DS 0x004c7d30)
+    void ApplySeatControls(int seat, float *axes, float *buttons) override;   // 0xC0 0x004da060 (DS 0x004c7ab0)
+    void ShowSeatView(int seat, bool on) override;      // 0xC4 0x004da090 (DS 0x004c7af0)
+    bool UnknownC8(int seat, int *a, int *b, int *c) override;   // 0xC8 0x004da270 (DS 0x004c7d70)
+    bool IsSeatFirstPersonOnly(int seat) override;      // 0xCC 0x004da2a0 (DS 0x004c7db0)
     void UnknownD0(int, int, int, int) override {}      // 0xD0 0x004dba00
     // A shot or blast (game/car_hits.cpp): not from an enemy without anyone hostile to them
     // aboard, nor an explosion on a wreck. The attacker remembered; the damage part the shot's ray
@@ -430,7 +430,7 @@ public:
     void Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker,
              int flags) override;                       // 0xD4 0x004dba10
     // The frame's "matid" (11 without one).
-    int GetMaterialId(I3D_frame *part) override;        // 0xD8 0x004dbee0
+    int GetMaterialId(I3D_frame *part) override;        // 0xD8 0x004dbee0 (DS 0x004ca150)
 
     // --- the car's own -------------------------------------------------------------------------
     // The engine's health (the vehicle's +0x610) is 0.
@@ -442,7 +442,7 @@ public:
     // to them; the charge's visual dropped; of the first six wheels each on its own coin flip
     // thrown off (not in mode +0x550); a dedicated server reloads the model at the restart; the
     // blast.
-    void Wreck(bool told);                              // 0x004dbf00
+    void Wreck(bool told);                              // 0x004dbf00 (DS 0x004ca180)
     // Material of the part a shot from `pos` along `dir` hits, -1 if none (the damage parts' own
     // test, +0x24E0).
     int GetHitMaterial(const S_vector &pos, const S_vector &dir);   // 0x004dbed0
@@ -513,7 +513,7 @@ public:
     bool GetSeatEntry(int seat, S_vector4 *pos, S_vector4 *dir);   // 0x004da420
     // The car's driver (+0x24AC) and the vehicle's m_driven.
     void SetDriver(C_Human *driver);                    // 0x004d11c0
-    void SetDriven(bool driven) { m_vehicle.m_driven = driven; }   // 0x004d1200
+    void SetDriven(bool driven) { m_vehicle.m_driven = driven; }   // 0x004d1200 (DS 0x004bde30)
     // Puts `occupant` out at its seat's way out, else at another seat's (false: no room).
     bool PutOutside(C_Actor *occupant);                 // 0x004da2f0
     // The weapon of seat `seat`, null without one (and past the ten).
@@ -598,7 +598,7 @@ private:
     void UpdateVehicle(int time);                       // 0x004d38f0
     // The vehicle's simulation options by the active camera's distance (and the sounds on within
     // 100 m of a shown model).
-    void UpdateDetail();                                // 0x004d3970
+    void UpdateDetail();                                // 0x004d3970 (DS 0x004c0ed0)
     // Under water: the engine dies and the crew drowns (network games start m_respawnTimer).
     void CheckWater();                                  // 0x004d2c50
     // The loudest playing engine sound's volume (0 with the engine off) and the engine sounds' far
@@ -634,7 +634,7 @@ private:
     // The seat weapons' messages of the net object: shots and reloads (a client skips its
     // player's own seat; for a living gunner: the server acts and sends them on, a client shows
     // them), rounds, ammo for the store. Fix: a seat without a weapon is passed over.
-    void ReadMessages();                                // 0x004d2ec0
+    void ReadMessages();                                // 0x004d2ec0 (DS 0x004c01f0)
     // The item store's contents: each item's uid (16 bits) and type (8 bits), 0xFFFF last; read
     // back (`add`: the items made and added to the store, not emptied first; else skipped).
     void WriteStore(C_BitStream *msg);                  // 0x004de150
@@ -681,8 +681,8 @@ private:
 class C_CarCreator : public C_ActorCreator {
 public:
     C_Actor *Create() override;                         // 0x004d04f0
-    const char *GetName() override { return "Car"; }    // 0x004d0560 (0x0083bdc8)
-    void Destroy(C_Actor *actor) override;              // 0x004d0570
+    const char *GetName() override { return "Car"; }    // 0x004d0560 (DS 0x004bcd70) (0x0083bdc8)
+    void Destroy(C_Actor *actor) override;              // 0x004d0570 (DS 0x004bcd90)
 };
 
 // Every car (0x0089bd34; the constructor adds, the destructor removes).
@@ -724,13 +724,13 @@ bool __fastcall CarIsActorFirm(void *context, S_CollisionVolume *hit, bool *defo
 // where the car is driven: single player, the local driver's client, else the server.
 void __fastcall CarOnVehicleImpact(void *context, const S_vector *impulse, const S_vector *largest,
                                    const S_vector4 *point, float radius, const S_vector *velocity, C_Actor *actor,
-                                   const S_CollisionVolume *volume, int unknown);   // 0x004d4740
+                                   const S_CollisionVolume *volume, int unknown);   // 0x004d4740 (DS 0x004c2020)
 // A bumper, mirror, light, wing, plate or door is thrown off as debris (true; false for the
 // others), hidden, and the last lamp on a part under it breaks.
-bool __fastcall CarOnPartOff(void *context, int index, const S_vector *velocity, const S_vector *push);   // 0x004d4ca0
+bool __fastcall CarOnPartOff(void *context, int index, const S_vector *velocity, const S_vector *push);   // 0x004d4ca0 (DS 0x004c2700)
 // The wheel is hidden (WHEEL_DETACHED; true) and thrown off as debris where it is shown; the
 // server (or the driver's client) tells the others (CAR_MSG_WHEEL).
-bool __fastcall CarOnWheelOff(void *context, int index, const S_vector *velocity, const S_vector *push);  // 0x004d4eb0
+bool __fastcall CarOnWheelOff(void *context, int index, const S_vector *velocity, const S_vector *push);  // 0x004d4eb0 (DS 0x004c28d0)
 // A shown glass part with its mesh shatters (GEffects) and is hidden.
 void __fastcall CarOnGlassBroken(void *context, int part, const S_vector *velocity, const char *sound);   // 0x004d4a10
 // Water (wading, swimming, cold) is not met; a physics object is hit and a destructible one broken

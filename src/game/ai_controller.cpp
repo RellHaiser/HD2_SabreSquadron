@@ -179,15 +179,15 @@ void C_AIController::UpdateNetwork(int frameTime)
     const S_vector4 pos = reinterpret_cast<const S_vector4 &>(m_human->GetFrame()->GetMatrix().m[3]);
     const S_vector &viewDir = GetViewDir();
     S_vector4 view = reinterpret_cast<const S_vector4 &>(viewDir);
-    reinterpret_cast<S_vector &>(view).Normalize();
+    // (Both inline normalizes here sum the square (y*y + z*z) + x*x: 0x0056f7c6, 0x0056f95f.)
+    reinterpret_cast<S_vector &>(view) = viewDir.NormalizedGame();
     C_NetProperty *property = m_netObject->GetProperty(1);
     // (In a vehicle the vehicle sends the position.)
     if (!InVehicleSeat(m_human->m_vehicle))
         property->GetTrack().SetValue(pos);
     property->GetDirTrack().SetDirection(view, 0.0f);
     // The rate: the walk's direction at the human's speed.
-    S_vector rate = m_human->GetMovement()->GetVelocity();
-    rate.Normalize();
+    S_vector rate = m_human->GetMovement()->GetVelocity().NormalizedGame();
     rate *= m_human->GetVelocity().Magnitude();
     property->GetTrack().SetRate(rate);
     if (m_axes && m_buttons)
@@ -563,17 +563,19 @@ bool C_AIController::Unknown108()
 void C_AIController::GetPathPoints(uint16_t *current, uint16_t *next)
 {
     // The first waypoint's point, and the index of the walking point the human was at
-    // (unchanged without one).
+    // (0xFFFF: none).
     if (!m_waypoints.empty())
         *next = static_cast<uint16_t>(m_waypoints[0]->checkpoint);
     else
         *next = 0xFFFF;
-    if (m_currentCheckpoint) {
-        int index = m_checkpoints->GetIndex(m_currentCheckpoint);
-        if (index >= m_checkpoints->GetCount() || index < 0)
-            index = 0xFFFF;
-        *current = static_cast<uint16_t>(index);
+    if (!m_currentCheckpoint) {
+        *current = 0xFFFF;
+        return;
     }
+    int index = m_checkpoints->GetIndex(m_currentCheckpoint);
+    if (index >= m_checkpoints->GetCount() || index < 0)
+        index = 0xFFFF;
+    *current = static_cast<uint16_t>(index);
 }
 
 // ------------------------------------------------------------------------- driving

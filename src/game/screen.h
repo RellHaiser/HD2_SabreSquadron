@@ -35,7 +35,6 @@ struct S_ScreenDesc {                                   // 0x44 bytes, vtable 0x
 // A message added to a screen description's (after the others; the original's arguments by value).
 void AddScreenMessage(S_ScreenDesc *desc, uint32_t target, uint32_t id, uint32_t value, uintptr_t value2,
                       uintptr_t value3);                // 0x00625f60 (__cdecl)
-void AddScreenMessage(S_ScreenDesc *desc, uint32_t target, uint32_t id, uint32_t value, uintptr_t value2);   // 0x00625ed0 (DS 0x006551b0)
 
 // The ids' top 6 bits: a screen's index + 1.
 constexpr int SCREEN_ID_SHIFT = 26;
@@ -59,9 +58,9 @@ struct S_MenuDesc {                                     // 0x14 bytes, vtable 0x
 class C_Screen : public C_ControlGroup {                // 0x84 bytes, vtable 0x00815540
 public:
     // No parent, no id (the description's, Build); the shared cursor acquired.
-    C_Screen(I3D_scene *scene, I3D_frame *frame);       // 0x00668420
+    C_Screen(I3D_scene *scene, I3D_frame *frame);       // 0x00668420 (DS 0x006a1800)
     // The cursor released.
-    ~C_Screen() override;                               // 0x00668550 (0x00668530)
+    ~C_Screen() override;                               // 0x00668550 (DS 0x006a1980) (0x00668530 (DS 0x006a1950))
 
     // The frame shown: off, the focus left (OnLeave(0)), CONTROL_NOTIFY_HIDDEN.
     void Hide() override;                               // +0x14 0x00668740
@@ -69,7 +68,7 @@ public:
     void Tick(int time) override;                       // +0x1C 0x00668a50
     // A key (its DirectInput code's low byte): the active focus' (taken: true); else Enter, Space
     // or the keypad's Enter: the focus' click (its id); else false.
-    bool Unknown20(int key) override;                   // +0x20 0x00668970
+    bool Unknown20(int key) override;                   // +0x20 0x00668970 (DS 0x006a1eb0)
     // The base's for the screen's own (target 0) and the notifications; CONTROL_MSG_EDIT: the
     // focus left (OnLeave with its index), then the target's enter; then the target's child's
     // (none: false).
@@ -79,7 +78,7 @@ public:
     // The frame hidden: the enter (`id`), the frame on, CONTROL_NOTIFY_SHOWN.
     virtual void Open(int id);                          // +0x84 0x00668700
     // A popup of its own shown (the menu state draws the screen again under it; the base: none).
-    virtual bool HasPopup() const { return false; }     // +0x88 0x00668510
+    virtual bool HasPopup() const { return false; }     // +0x88 0x00668510 (DS 0x006a1910)
     // The description's controls made (on the screen's frame), its name and id taken; true.
     virtual bool Build(const S_ScreenDesc *desc);       // +0x8C 0x00668770
 
@@ -103,14 +102,14 @@ class C_DescriptionScreen : public C_Screen {           // 0x8C bytes, vtable 0x
 public:
     C_DescriptionScreen(I3D_scene *scene, I3D_frame *frame) : C_Screen(scene, frame) {}   // 0x006838a0
     // The text deleted.
-    ~C_DescriptionScreen() override;                    // 0x00676040 (0x00676020)
+    ~C_DescriptionScreen() override;                    // 0x00676040 (DS 0x006b0930) (0x00676020 (DS 0x006b0900))
 
     // The text's.
-    void Refresh() override;                            // +0x18 0x00669bf0
+    void Refresh() override;                            // +0x18 0x00669bf0 (DS 0x006a3200)
     // Shown and the cursor still (500 ms, button 0 up): the box on at the cursor (+0.15, +0.015;
     // its own depth kept), placed, the text refreshed; else the box off (when it was shown or on).
     // (Not the screen's: no tick notification.)
-    void Tick(int time) override;                       // +0x1C 0x00669aa0
+    void Tick(int time) override;                       // +0x1C 0x00669aa0 (DS 0x006a3180)
     // CONTROL_MSG_SHOW / HIDE: shown / hidden (the box with it); the others the text's.
     bool HandleMessage(S_ControlMessage *message) override;   // +0x6C 0x00669a50
     // The box shown.
@@ -133,13 +132,13 @@ class C_MedalDescriptionScreen : public C_Screen {      // 0x98 bytes
 public:
     C_MedalDescriptionScreen(I3D_scene *scene, I3D_frame *frame) : C_Screen(scene, frame) {}
     // The texts deleted.
-    ~C_MedalDescriptionScreen() override;               // 0x00691920 (0x00691900)
+    ~C_MedalDescriptionScreen() override;               // 0x00691920 (DS 0x006d08f0) (0x00691900 (DS 0x006d08c0))
 
     // The texts'.
     void Refresh() override;                            // +0x18 0x0066a2a0
     // Shown and the cursor still: the box on at the cursor (C_DescriptionScreen::Tick's), both texts
     // refreshed; else the box off.
-    void Tick(int time) override;                       // +0x1C 0x0066a100
+    void Tick(int time) override;                       // +0x1C 0x0066a100 (DS 0x006a3870)
     // CONTROL_MSG_SHOW / HIDE: shown / hidden (the box with it); MEDAL_POPUP_MSG_SHOW: the medal `value`
     // (its frame value2, in the "new_medal" place; the one before unlinked, the texts cleared), its name
     // and description (g_rosterTexts' 0x2774 + 2 * value, + 1; style 3). True; the others ignored.
@@ -149,7 +148,7 @@ public:
     // The model's "description01" box off at (0.5, -0.375, -0.5), its "text01" and "text02" made (titles,
     // the screen's id | 2) and the "new_medal" place (a dummy) kept; "description" off. True. (The
     // description is not read.)
-    bool Build(const S_ScreenDesc *desc) override;      // +0x8C 0x00669c00
+    bool Build(const S_ScreenDesc *desc) override;      // +0x8C 0x00669c00 (DS 0x006a3220)
 
 private:
     C_TitleControl *m_name = nullptr;                   // +0x84 "text01"
@@ -185,7 +184,7 @@ enum : uint32_t {
 class C_MessageBox : public C_Screen {                  // 0x90 bytes, vtable 0x008155d8
 public:
     C_MessageBox(I3D_scene *scene, I3D_frame *frame) : C_Screen(scene, frame) {}   // (inline)
-    // (0x0066c6d0 (0x0066c6b0): the screen's.)
+    ~C_MessageBox() override = default;                 // 0x0066c6b0, 0x0066c6d0 (DS 0x006a4d00): the screen's body only
 
     // Shown (none shown before): the buttons of the kind shown, the others hidden (kinds above 3:
     // left), the text set (kind 3: the second style), the answers' messages kept, shown posted.
@@ -197,7 +196,7 @@ public:
     int GetKind() const { return m_kind; }
 
     // None shown or a text alone: taken (true). Escape: closed, the second answer; else the screen's.
-    bool Unknown20(int key) override;                   // +0x20 0x006694b0
+    bool Unknown20(int key) override;                   // +0x20 0x006694b0 (DS 0x006a2c40)
     // Its controls added to the description first: the text ("text", text 2004), the yes / no / ok
     // buttons ("byes*", "bno*", "bok"; texts 2001, 2000, 2013; ok hidden), their clicks to OnButton.
     bool Build(const S_ScreenDesc *desc) override;      // +0x8C 0x00668a90

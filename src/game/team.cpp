@@ -100,10 +100,12 @@ bool C_EnemyRecords::Contains(const C_Human *enemy) const
     return false;
 }
 
-void C_EnemyRecords::Add(C_Human *enemy)                // 0x0045e410
+void C_EnemyRecords::Add(C_Human *enemy)                // 0x0045e410 (DS 0x00479640)
 {
+#ifndef HD2_DEDICATED   // the server has no map
     if (IsClient())
         GetGame()->GetInterface()->ShowEnemy(enemy, true);
+#endif
     if (m_tacticalView && enemy->IsFadedOut())
         enemy->FadeIn(FADE_TIME);
     for (size_t i = 0; i < m_records.size(); ++i) {
@@ -141,10 +143,12 @@ void C_EnemyRecords::MarkDead(C_Human *enemy)           // 0x0045e3b0
     }
 }
 
-void C_EnemyRecords::Remove(C_Human *enemy)             // 0x0045e540
+void C_EnemyRecords::Remove(C_Human *enemy)             // 0x0045e540 (DS 0x004797a0)
 {
+#ifndef HD2_DEDICATED   // the server has no map
     if (IsClient())
         GetGame()->GetInterface()->ShowEnemy(enemy, false);
+#endif
     if (!enemy->IsAlive() || enemy->IsUnconscious())
         return;
     for (S_EnemyRecord *record : m_records) {
@@ -249,7 +253,8 @@ bool C_TeamBase::LoadGame(C_chunk &chunk)               // 0x00461f30
     // (The chunk's id is not checked.)
     if (!chunk.Descend(id))
         return true;
-    while (chunk.RemainingSize() > 0) {
+    // (While the size left is not 0, negative too: the original's test.)
+    while (chunk.HasMore()) {
         chunk.Descend(id);
         switch (id) {
         case CHUNK_TEAM_BASE_COUNT: {
@@ -356,18 +361,26 @@ bool C_Team::AddMember(C_Human *human)                  // 0x0045e5d0
         UpdateCameraTarget();
     }
     // (Also for a human that is a member already: the panel of the last slot gets it.)
+#ifdef HD2_DEDICATED   // no interface on the server (the game is still asked for)
+    GetGame();
+#else
     GetGame()->GetInterface()->AddSquadMember(human, GetMemberCount() - 1);
+#endif
     if (added)
         CollectVolumes(GetMemberCount() - 1);
     return added;
 }
 
-bool C_Team::RemoveMember(C_Human *human)               // 0x0045e670
+bool C_Team::RemoveMember(C_Human *human)               // 0x0045e670 (DS 0x004798e0)
 {
     int index = -1;
     if (!C_TeamBase::RemoveMember(human, &index))
         return false;
+#ifdef HD2_DEDICATED   // no squad panel on the server (its copy still asks for the game)
+    (void)GetGame();
+#else
     GetGame()->GetInterface()->RemoveSquadMember(human, index);
+#endif
     if (m_active == index) {
         // The camera's soldier may have been hidden (first person view).
         // Fix: the original showed the member now in slot `index` (the last one moves there),
@@ -433,7 +446,8 @@ bool C_Team::LoadGame(C_chunk &chunk)                   // 0x0045e040
     uint16_t id = 0;
     if (!chunk.Descend(id))
         return true;
-    while (chunk.RemainingSize() > 0) {
+    // (While the size left is not 0, negative too: the original's test.)
+    while (chunk.HasMore()) {
         chunk.Descend(id);
         if (id == CHUNK_TEAM_MEMBERS)
             C_TeamBase::LoadGame(chunk);
@@ -636,7 +650,7 @@ void C_Team::OnMemberDied(C_Human *human)               // 0x0045e790 (DS 0x0047
 #endif
     if (human == GetCommandedMember())
         SetCommandedIndex(-1);
-    GetGame()->Print("%s is dead !!!", human->GetFullName());
+    GetGame()->PrintColored(S_vector(255.0f, 0.0f, 0.0f), "%s is dead !!!", human->GetFullName());
     // Allied NPCs do not keep the mission going.
     for (int i = GetMemberCount(); i-- > 0;) {
         const C_Human *member = m_members[i];
@@ -647,7 +661,7 @@ void C_Team::OnMemberDied(C_Human *human)               // 0x0045e790 (DS 0x0047
         GetGame()->FailMission(false);
 }
 
-void C_Team::CheckEnvironment()                         // 0x0045ef00
+void C_Team::CheckEnvironment()                         // 0x0045ef00 (DS 0x0047a3b0)
 {
     if (!IsLocalGame())
         return;
@@ -668,7 +682,11 @@ void C_Team::CheckEnvironment()                         // 0x0045ef00
         GetGame()->FailMission(true);
         return;
     }
+#ifdef HD2_DEDICATED   // no interface on the server (the game is still asked for)
+    GetGame();
+#else
     GetGame()->GetInterface()->ShowMessage((flags & HUMAN_ENV_RESTRICTED) ? TEXT_SQUAD_RESTRICTED_AREA : -1);
+#endif
 }
 
 bool C_Team::HasItem(int itemId) const                  // 0x0045e9a0
@@ -947,7 +965,8 @@ bool C_Formation::LoadGame(C_chunk &chunk)              // 0x004605c0
     uint16_t id = 0;
     if (!chunk.Descend(id))
         return false;
-    while (chunk.RemainingSize() > 0) {
+    // (While the size left is not 0, negative too: the original's test.)
+    while (chunk.HasMore()) {
         chunk.Descend(id);
         if (id == CHUNK_FORMATION_SHAPE)
             m_shape->LoadGame(chunk);
@@ -992,11 +1011,13 @@ void C_TeamManager::StartMission(bool server)           // 0x00460aa0
         GetSquadCommander()->Reset();
 }
 
-void C_TeamManager::StopMission(bool server)            // 0x00460b30
+void C_TeamManager::StopMission(bool server)            // 0x00460b30 (DS 0x0047c840)
 {
     if (!server) {
+#ifndef HD2_DEDICATED   // the server has only the server's side
         if (IsClient())
             m_playerTeam.RestartMission(false);
+#endif
         m_clientRunning = false;
         return;
     }
@@ -1008,10 +1029,12 @@ void C_TeamManager::StopMission(bool server)            // 0x00460b30
         m_coopTeam.Clear();
 }
 
-void C_TeamManager::RestartMission(bool server)         // 0x00460c20
+void C_TeamManager::RestartMission(bool server)         // 0x00460c20 (DS 0x0047c970)
 {
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (IsClient())
         m_playerTeam.RestartMission(server);
+#endif
     if (!IsLocalGame() && IsServer() && g_gameProfile.IsCooperativeGame())
         m_coopTeam.RestartMission(server);
     for (size_t i = m_formations.size(); i-- > 0;)
@@ -1047,7 +1070,8 @@ bool C_TeamManager::LoadGame(C_chunk &chunk)            // 0x00460fb0
     uint16_t id = 0;
     if (!chunk.Descend(id))
         return true;
-    while (chunk.RemainingSize() > 0) {
+    // (While the size left is not 0, negative too: the original's test.)
+    while (chunk.HasMore()) {
         chunk.Descend(id);
         if (id == CHUNK_TEAM_MANAGER_PLAYER_TEAM) {
             m_playerTeam.LoadGame(chunk);

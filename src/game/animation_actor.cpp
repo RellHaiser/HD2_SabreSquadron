@@ -25,7 +25,7 @@
 namespace {
 
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 bool IsLocalGame() { return (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL; }
 
 // Saved-game chunks (one of the first three, then the held flag).
@@ -50,8 +50,8 @@ constexpr uint32_t FIND_ANY_FRAME = 0xFFFF;
 constexpr uint32_t ENUM_STOP = 2;                       // EnumFrames: no further frames
 constexpr uint32_t COLLISION_TYPE_ANIMATION = 0x400000; // the boxes' volume type
 constexpr int LOAD_REFRESHES = 2;                       // collision refreshes after a load
-constexpr uint32_t HEAVY_ARMOUR_COST = 1500;            // penetration costs over these
-constexpr uint32_t LIGHT_ARMOUR_COST = 505;
+constexpr uint32_t HEAVY_ARMOUR_ABSORPTION = 1500;      // material absorptions over these
+constexpr uint32_t LIGHT_ARMOUR_ABSORPTION = 505;
 constexpr float WING_MIN_MOVE_SQUARE = 0.04f;           // m²: a wing is swept after moving 0.2 m
 constexpr uint32_t WING_EXCLUDE_TYPES = 0x6FD800;       // (its own boxes, doors, mines, ...)
 constexpr float WING_HIT = 1000000.0f;                  // what a wing deals a car
@@ -284,19 +284,23 @@ void C_AnimationActor::CopyFrom(const C_Actor *source)  // 0x005b3a00
     m_particleId = other->m_particleId;
 }
 
-void C_AnimationActor::RestartMission(bool)             // 0x005b31c0
+void C_AnimationActor::RestartMission(bool)             // 0x005b31c0 (DS 0x005c49c0)
 {
     if (IsServer())
         StopMission(true);
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (IsClient())
         StopMission(false);
+#endif
     if (IsServer())
         StartMission(true);
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (IsClient())
         StartMission(false);
+#endif
 }
 
-void C_AnimationActor::StartMission(bool server)        // 0x005b3be0
+void C_AnimationActor::StartMission(bool server)        // 0x005b3be0 (DS 0x005c5670)
 {
     m_animating = false;
     m_destroy = false;
@@ -305,9 +309,11 @@ void C_AnimationActor::StartMission(bool server)        // 0x005b3be0
     m_refreshes = 0;
     m_name = m_nameTextId == -1 ? C_str("") : g_texts.Get(m_nameTextId);
     Activate(server);
+#ifndef HD2_DEDICATED   // the server has only the server's side
     // (On a listen server the client side does the rest.)
     if (server && IsClient())
         return;
+#endif
     m_collisionFrame = nullptr;
     m_particleFrame = m_frame->FindChildFrame("particle", FIND_ANY_FRAME);
     CreateCollisions(m_frame);
@@ -346,7 +352,7 @@ void C_AnimationActor::StartMission(bool server)        // 0x005b3be0
         m_wings.push_back(new S_Wing(m_frame->FindChildFrame("left_wing", FIND_ANY_FRAME)));
 }
 
-void C_AnimationActor::StopMission(bool server)         // 0x005b5000
+void C_AnimationActor::StopMission(bool server)         // 0x005b5000 (DS 0x005c6fc0)
 {
     Deactivate(server);
     if (server && IsClient())
@@ -425,12 +431,13 @@ void C_AnimationActor::EnablePrimitives(I3D_frame *frame, bool enable)   // 0x00
 uint32_t __stdcall C_AnimationActor::ArmourProc(I3D_frame *frame, void *context)   // 0x005b45b0
 {
     auto *actor = static_cast<C_AnimationActor *>(context);
-    const uint32_t cost = g_materials[actor->GetMaterialId(frame)].penetrationCost;
-    if (cost > HEAVY_ARMOUR_COST) {
+    // (What a bullet loses on the material, +0x28; not its penetration cost.)
+    const uint32_t absorption = g_materials[actor->GetMaterialId(frame)].absorption;
+    if (absorption > HEAVY_ARMOUR_ABSORPTION) {
         actor->m_armour = ANIMATION_ARMOUR_HEAVY;
         return ENUM_STOP;
     }
-    if (cost > LIGHT_ARMOUR_COST) {
+    if (absorption > LIGHT_ARMOUR_ABSORPTION) {
         actor->m_armour = ANIMATION_ARMOUR_LIGHT;
         return ENUM_STOP;
     }
@@ -475,7 +482,7 @@ int __stdcall C_AnimationActor::NoteProc(I3D_frame *frame, uint32_t message, uin
     return 0;
 }
 
-void C_AnimationActor::Stop(bool immediately)           // 0x005b55e0
+void C_AnimationActor::Stop(bool immediately)           // 0x005b55e0 (DS 0x005c7730)
 {
     if (m_stopped)
         return;
@@ -487,6 +494,7 @@ void C_AnimationActor::Stop(bool immediately)           // 0x005b55e0
             EnablePrimitives(m_collisionFrame, false);
     }
     DeleteCollisions();
+#ifndef HD2_DEDICATED   // no sounds or particles on the server
     if (IsClient() && !immediately && !s_loading) {
         if (m_explosionSound != -1) {
             S_SoundRequest sound;
@@ -500,11 +508,13 @@ void C_AnimationActor::Stop(bool immediately)           // 0x005b55e0
         if (m_particleId != -1 && m_particleFrame)
             g_particlesModule.Create(m_particleId, m_particleFrame->GetMatrix(), nullptr, true, false);
     }
+#endif
     if (!m_frame)
         return;
     if (m_model) {
-        if (I3D_animation_set *animation = m_model->GetAnimation(0)) {
-            animation->SetPlayMode(1);
+        // (The animation asked for twice, as the original does.)
+        if (m_model->GetAnimation(0)) {
+            m_model->GetAnimation(0)->SetPlayMode(1);
             m_animating = true;
         }
         m_stopped = true;
@@ -531,7 +541,9 @@ void C_AnimationActor::Finish()                         // 0x005b50c0
     DeleteCollisions();
     // Fix: without the model (it did not load) nothing runs; the original crashes.
     if (m_model) {
-        if (I3D_animation_set *animation = m_model->GetAnimation(0)) {
+        // (The animation asked for twice, as the original does.)
+        if (m_model->GetAnimation(0)) {
+            I3D_animation_set *animation = m_model->GetAnimation(0);
             const int time = m_model->GetAnimTime(0);
             m_model->Tick(animation->GetEndTime() - time - 1);
         }
@@ -565,7 +577,7 @@ void C_AnimationActor::Step(int time)                   // 0x005b5190
         m_collisions[i]->Refresh(false);
     for (size_t i = m_wings.size(); i-- > 0;) {
         if (m_wings[i]->Sweep())
-            Hit(HIT_EXPLOSION, WING_SELF_HIT, m_frame->GetWorldPos(), m_frame->GetWorldDir(), nullptr, 0);
+            Hit(HIT_EXPLOSION, WING_SELF_HIT, m_frame->GetWorldPos(), m_frame->GetWorldDirXyz(), nullptr, 0);
     }
 }
 
@@ -592,7 +604,7 @@ void C_AnimationActor::Hit(E_HitType, float amount, const S_vector &, const S_ve
     m_destroy = true;
 }
 
-int C_AnimationActor::GetMaterialId(I3D_frame *part)    // 0x005b5f20
+int C_AnimationActor::GetMaterialId(I3D_frame *part)    // 0x005b5f20 (DS 0x005c81b0)
 {
     const int material = GetFrameMaterialId(part);
     return material < 0 ? 11 : material;
@@ -690,7 +702,9 @@ bool C_AnimationActor::ReadProperties(C_chunk &chunk)   // 0x005b5af0
     if (chunk.RemainingSize() <= 0)
         return false;
     // Quirk kept: a chunk of another id is entered and not left (its contents are read as the
-    // actor's).
+    // actor's). Fix: a header cut short (fewer than 6 bytes left) ends the list; the original's
+    // inline Descend keeps the last id and reads that property again from the bytes left, then
+    // ascends out of the properties' chunk.
     uint16_t id;
     while (chunk.RemainingSize() > 0 && chunk.Descend(id)) {
         switch (id) {

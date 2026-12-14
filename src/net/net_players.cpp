@@ -292,7 +292,7 @@ void C_NetGame::WriteScores(C_BitStream *stream)
     // Each player with a human: its slot and stats (its ping from DirectPlay; the server's own player none).
     for (size_t i = 0; i < m_players.size(); ++i) {
         S_NetPlayerState &player = m_players[i];
-        if (i == 0 && (g_gameRole & GAME_ROLE_CLIENT)) {
+        if (i == 0 && (g_gameRole & GAME_ROLE_CLIENT_TEST)) {
             player.stats[NET_STAT_PING] = 0;
         } else {
             S_ConnectionInfo info;
@@ -562,10 +562,13 @@ void C_NetGame::BalanceTeams(int, int percent)
     }
 }
 
-bool IsPlayerAdmin(int slot)
+bool IsPlayerAdmin(int slot)                            // 0x007307e0 (DS 0x0078ae10)
 {
     const S_NetPlayerState *players = g_netGame.LockPlayers();
-    if (players[slot].name[0]) {
+    // Fix: a dedicated server's console asks for its own slot, -1 (svcmd), and the original reads the entry in front
+    // of the table's heap block. The original's server answered "You don't have admin rights!" (that entry's name
+    // byte 0); the port's heap gave it admin rights. Slot -1 has none.
+    if (slot >= 0 && players[slot].name[0]) {
         const bool admin = players[slot].admin;
         g_netGame.UnlockPlayers();
         return admin;
@@ -639,9 +642,10 @@ void C_NetGame::PrintTeams()
         else
             alliedKills += player.stats[NET_STAT_KILLS];
     }
+    // (The original's texts, misspelt: "Alied".)
     const S_vector grey(200.0f, 200.0f, 200.0f);
-    GetGame()->PrintColored(grey, "Kills  Axis: %2d Allied: %2d\n", axisKills, alliedKills);
-    GetGame()->PrintColored(grey, "Score  Axis: %2.0f Allied: %2.0f\n", static_cast<double>(m_teamScores[0]),
+    GetGame()->PrintColored(grey, "Kills  Axis: %2d Alied: %2d\n", axisKills, alliedKills);
+    GetGame()->PrintColored(grey, "Score  Axis: %2.0f Alied: %2.0f\n", static_cast<double>(m_teamScores[0]),
                             static_cast<double>(m_teamScores[1]));
     m_playersLock.Leave();
 }

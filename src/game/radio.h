@@ -44,7 +44,7 @@ public:
     bool SaveGame(C_chunk &chunk) override;             // 0x48 0x0060b1c0
     bool LoadGame(C_chunk &chunk) override;             // 0x4C 0x0060b2c0
     // The part's "matid", else the frame's, else 11.
-    int GetMaterialId(I3D_frame *part) override;        // 0xD8 0x0060b170
+    int GetMaterialId(I3D_frame *part) override;        // 0xD8 0x0060b170 (DS 0x00633790)
 
 private:
     // `human` carries the item and is of the side (Use, CanUse).
@@ -63,6 +63,6 @@ private:
 class C_RadioCreator : public C_ActorCreator {
 public:
     C_Actor *Create() override;                         // 0x0060a720
-    const char *GetName() override { return "Radio"; }  // 0x0060a780
-    void Destroy(C_Actor *actor) override;              // 0x0060a790
+    const char *GetName() override { return "Radio"; }  // 0x0060a780 (DS 0x00632a90)
+    void Destroy(C_Actor *actor) override;              // 0x0060a790 (DS 0x00632ab0)
 };

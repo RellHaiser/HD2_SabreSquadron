@@ -132,18 +132,6 @@ void SortByNumber(std::vector<I3D_frame *> &frames, size_t numberAt)
     }
 }
 
-// The capacity the original's frame lists (MSVC 6 std::vector) have after `count` push_backs
-// (0x004f9cc0 grows a full list by its size, at least 1).
-size_t PushBackCapacity(size_t count)
-{
-    size_t capacity = 0;
-    for (size_t size = 0; size < count; ++size) {
-        if (size == capacity)
-            capacity = size + (size < 2 ? 1 : size);
-    }
-    return capacity;
-}
-
 // --- EnumFrames callbacks ----------------------------------------------------------------------
 
 uint32_t __stdcall StoreFoundFrame(I3D_frame *frame, void *found)              // 0x004f9cb0
@@ -152,7 +140,7 @@ uint32_t __stdcall StoreFoundFrame(I3D_frame *frame, void *found)              /
     return 0;
 }
 
-uint32_t __stdcall CollectFrame(I3D_frame *frame, void *list)                  // 0x004f9cc0
+uint32_t __stdcall CollectFrame(I3D_frame *frame, void *list)                  // 0x004f9cc0 (DS 0x004ec1d0)
 {
     static_cast<std::vector<I3D_frame *> *>(list)->push_back(frame);
     return 0;
@@ -339,12 +327,12 @@ C_Vehicle::C_Vehicle()                                                          
     m_model = nullptr;
 }
 
-C_Vehicle::~C_Vehicle()                                                         // 0x004e7f10
+C_Vehicle::~C_Vehicle()                                                         // 0x004e7f10 (DS 0x004d8570)
 {
     Release();
 }
 
-void C_Vehicle::Release()                                                       // 0x004e81a0
+void C_Vehicle::Release()                                                       // 0x004e81a0 (DS 0x004d8840)
 {
     m_modelName.clear();
     m_modelFileName.clear();
@@ -357,6 +345,7 @@ void C_Vehicle::Release()                                                       
     delete[] m_wheels;
     m_wheels = nullptr;
 
+#ifndef HD2_DEDICATED   // the server has no lamps, projectors or light sectors
     // A lamp's own projector and light (a shared one is the projector record's).
     for (size_t i = m_lamps.size(); i-- > 0;) {
         S_VehicleLamp &lamp = m_lamps[i];
@@ -384,11 +373,14 @@ void C_Vehicle::Release()                                                       
         }
     }
     m_projectors.clear();
+#endif
     for (size_t i = m_parts.size(); i-- > 0;) {
         S_VehiclePart &part = m_parts[i];
+#ifndef HD2_DEDICATED   // no textures in LS3DRF.dll
         if (part.glassTexture)
             part.glassTexture->Release();
         part.glassTexture = nullptr;
+#endif
         delete[] part.name;
         delete part.frames;
     }
@@ -633,22 +625,18 @@ bool C_Vehicle::Setup(I3D_frame *model)                                         
         m_doors.push_back(door);
     }
 
-    // The ballast weights, sorted by number (an insertion sort), removed from the model.
+    // The ballast weights (below the body), sorted by number (an insertion sort), removed from the model.
     std::vector<I3D_frame *> ballasts;
-    m_model->EnumFrames(CollectFrame, &ballasts, ENUMF_WILDMASK | FRAME_MASK_DUMMY, "BALLAST*");
+    m_body->EnumFrames(CollectFrame, &ballasts, ENUMF_WILDMASK | FRAME_MASK_DUMMY, "BALLAST*");
     numberAt = m_modelName.size() + 1 + 7;
-    size_t capacity = PushBackCapacity(ballasts.size());
     for (size_t i = 1; i < ballasts.size(); ++i) {
         const int number = std::atoi(Suffix(ballasts[i]->GetName(), numberAt));
         for (size_t j = 0; j < i; ++j) {
             if (number < std::atoi(Suffix(ballasts[j]->GetName(), numberAt))) {
-                // Quirk kept: the original inserts through a reference to ballasts[i]; with spare
-                // capacity its vector shifts first, so the copy is of ballasts[i - 1] (a frame
-                // is lost, another doubled). It then moves the last frame over the old place.
-                I3D_frame *moved = ballasts.size() < capacity ? ballasts[i - 1] : ballasts[i];
-                if (ballasts.size() >= capacity)
-                    capacity = ballasts.size() * 2;
-                ballasts.insert(ballasts.begin() + j, moved);
+                // Quirk kept: the original inserts a copy of ballasts[i] at i itself (not at j),
+                // then moves the last frame over the copy: the last frame comes to i + 1, the
+                // ones from there shift up by one, and nothing is sorted.
+                ballasts.insert(ballasts.begin() + static_cast<std::ptrdiff_t>(i), ballasts[i]);
                 ballasts[i + 1] = ballasts.back();
                 ballasts.pop_back();
                 break;

@@ -99,17 +99,17 @@ public:
     // screens), its camera, the cursor's model, the message box, the menu's screens, the cursor,
     // the light, the click sound, the music (not after a mission, an operation or in the game:
     // none playing, track 0; track 37 crossfaded to 0 in 2 s); running, true.
-    bool Start(void *arg) override;                     // 0x04 0x0066b010
+    bool Start(void *arg) override;                     // 0x04 0x0066b010 (DS 0x006a3db0)
     // OnStop, the screens' stack emptied, the screens deleted (the last first), the models and
     // frames released, the cursor, the camera and the scene released, the queue emptied; true.
-    bool Stop() override;                               // 0x08 0x0066b440
+    bool Stop() override;                               // 0x08 0x0066b440 (DS 0x006a4210)
     // (Keyboard off: nothing.) OnInput; with a screen: the characters typed to the control
     // editing (taken: done), then the key pressed (none: a held control, alt or shift key, else
     // the controls' escape) to the top's Unknown20; Escape not taken: the drag ended,
     // MENU_MSG_ESCAPE; Ctrl + Alt + Shift + N: MENU_MSG_SECRET_KEY. True.
-    bool HandleInput(float *held, float *pressed) override;   // 0x0C 0x0066b6e0
+    bool HandleInput(float *held, float *pressed) override;   // 0x0C 0x0066b6e0 (DS 0x006a4500)
     // The menu's OnTick.
-    void Tick(int timeDelta) override { OnTick(timeDelta); }   // 0x10 0x0066c190
+    void Tick(int timeDelta) override { OnTick(timeDelta); }   // 0x10 0x0066c190 (DS 0x006a4650)
     // OnUpdate and the sound module's update (twice: the first not in the network game's menu),
     // the timer, the queue; with a screen: the cursor's input, the ticks (the control editing,
     // the top, the popup, the ticked controls, the last first).
@@ -125,19 +125,19 @@ public:
     // Called by Stop, Start (the argument; its result dropped), HandleInput, Update (twice),
     // Tick, Render (true: the menu drew) and DrawScreens (its result dropped).
     virtual void OnStop() {}                            // 0x3C 0x0067ed60
-    virtual bool OnStart(void *) { return true; }       // 0x40 0x0067ed70
-    virtual bool OnInput(float *, float *) { return true; }   // 0x44 0x0067ed80
+    virtual bool OnStart(void *) { return true; }       // 0x40 0x0067ed70 (DS 0x006bbcf0)
+    virtual bool OnInput(float *, float *) { return true; }   // 0x44 0x0067ed80 (DS 0x006bbd10)
     virtual void OnUpdate(int) {}                       // 0x48 0x0067ed90
     virtual void OnTick(int) {}                         // 0x4C 0x0067eda0
-    virtual bool OnRender() { return false; }           // 0x50 0x0067edb0
-    virtual bool OnDrawScreens() { return false; }      // 0x54 0x0067edc0
+    virtual bool OnRender() { return false; }           // 0x50 0x0067edb0 (DS 0x006bbd70)
+    virtual bool OnDrawScreens() { return false; }      // 0x54 0x0067edc0 (DS 0x006bbd90)
     // The top screen and the one under its popup drawn, the menu's, the popup, the hint (9d-ii-b).
-    virtual void DrawScreens();                         // 0x58 0x0066e300
+    virtual void DrawScreens();                         // 0x58 0x0066e300 (DS 0x006a6df0)
 
     // A message: kept back or the kept ones posted / dropped (MENU_MSG_DEFER, MENU_MSG_DEFERRED);
     // to a screen by the target's top 6 bits; else the menu's (MENU_MSG_*, the message box's,
     // CONTROL_MSG_NOTIFY's cursor input to the top, the editing), the rest to OnMessage.
-    void HandleMessage(S_ControlMessage *message);      // 0x0066cc50
+    void HandleMessage(S_ControlMessage *message);      // 0x0066cc50 (DS 0x006a53d0)
     // The queued messages handled, the first first (those posted meanwhile too).
     void HandleMessages();                              // 0x0066ca70
     // The control with the id in its screen (by its top 6 bits; none, id 0: null).
@@ -148,7 +148,7 @@ public:
     void CloseMessage();                                // 0x0066dac0 (__fastcall)
 
     // The frame the cursor is over in the top screen (a ray from it, along +z).
-    I3D_frame *PickFrame();                             // 0x0066bb80
+    I3D_frame *PickFrame();                             // 0x0066bb80 (DS 0x006a4520)
     // The menus' frames, released by Stop: a copy of a visual (its own mesh), of a frame tree,
     // named and linked to `parent`; a new frame of a type, linked, named and placed.
     I3D_frame *CloneVisual(const C_str &name, I3D_frame *parent, I3D_frame *source);   // 0x0066dad0
@@ -172,7 +172,7 @@ protected:
     // The frames (their trees) and the models released, the last first.
     void ReleaseModels();                               // 0x0066c9c0 (__fastcall)
     // The cursor's input to the top screen (Update; the input lock -1 only).
-    void CursorInput(int timeDelta);                    // 0x0066bc90
+    void CursorInput(int timeDelta);                    // 0x0066bc90 (DS 0x006a45c0)
 
     uint32_t m_hoveredId = 0xFFFFFFFF;                  // +0x0C the id under the cursor last update
     C_Control *m_editing = nullptr;                     // +0x10 the control the keys go to

@@ -46,29 +46,29 @@ public:
     // decided; a network game: the team changed first, else the squad's edited soldier dropped).
     // The squad's soldier applied (and the spawn asked for) or dropped, then escape; the quit and
     // restart questions and their answers (the app's commands, the mission ended).
-    void OnMessage(S_ControlMessage *message) override; // 0x34 0x0067f850
+    void OnMessage(S_ControlMessage *message) override; // 0x34 0x0067f850 (DS 0x006bcce0)
     // The screens described (the main and options screens; a network game's player screen), their
     // models loaded (none: no screen), the builders' controls added, the screens made; then the
     // first opened (the warmup's menu: the player screen). True.
     bool BuildScreens() override;                       // 0x38 0x0067fe00
     // The volume restored, the options handler, the popup and the network game's info screen
     // deleted, the panel's soldier, the two stocks emptied and deleted.
-    void OnStop() override;                             // 0x3C 0x0067f760
+    void OnStop() override;                             // 0x3C 0x0067f760 (DS 0x006bcb80)
     // Whether the player's team has a member in the player slots, the options handler, the sound
     // muted; the network games: the info screen. True.
-    bool OnStart(void *arg) override;                   // 0x40 0x0067f650
+    bool OnStart(void *arg) override;                   // 0x40 0x0067f650 (DS 0x006bcab0)
     // The game's input (none). True.
     bool OnInput(float *held, float *pressed) override; // 0x44 0x00680960
     // The network games: the panel's soldier, the load's button, the game's status; a client: the
     // game's update.
-    void OnUpdate(int timeDelta) override;              // 0x48 0x006808d0
+    void OnUpdate(int timeDelta) override;              // 0x48 0x006808d0 (DS 0x006be180)
     // The menu time; the server: the game's tick.
     void OnTick(int timeDelta) override;                // 0x4C 0x00680920
     // By the top screen: the equipment screen's (index 3, or the message box over it) or the game's
     // behind the menu; no screen: the game's scene alone (the game behind; else false).
-    bool OnRender() override;                           // 0x50 0x006824f0
+    bool OnRender() override;                           // 0x50 0x006824f0 (DS 0x006c03e0)
     // The info screen drawn when shown; false.
-    bool OnDrawScreens() override;                      // 0x54 0x00682770
+    bool OnDrawScreens() override;                      // 0x54 0x00682770 (DS 0x006c0420)
 
     // The item controls' notifications: an item clicked twice (from the panel: back to the store, the
     // backpack with its contents; from the store: taken, onto the soldier where it goes, a large
@@ -86,9 +86,9 @@ public:
     // the weapons' information label (posted; none: nothing): left: hidden; entered: cleared, its
     // name, weight, a weapon's ammo, muzzle speed and a rifle scope's zoom (C_ItemInfo's lines), shown.
     bool OnItemNotify13(void *argument, C_Control *control, uint32_t notification, uint32_t value) override;   // 0x5C 0x00681ee0
-    bool OnItemNotify60(void *argument, C_Control *control, uint32_t notification, uint32_t value) override;   // 0x60 0x00686e10
+    bool OnItemNotify60(void *argument, C_Control *control, uint32_t notification, uint32_t value) override;   // 0x60 0x00686e10 (DS 0x006c5d80)
     bool OnItemNotify0A(void *argument, C_Control *control, uint32_t notification, uint32_t value) override;   // 0x64 0x00682020
-    bool OnItemNotify08(void *argument, C_Control *control, uint32_t notification, uint32_t value) override;   // 0x68 0x00682210
+    bool OnItemNotify08(void *argument, C_Control *control, uint32_t notification, uint32_t value) override;   // 0x68 0x00682210 (DS 0x006c0030)
     bool OnItemNotify09(void *argument, C_Control *control, uint32_t notification, uint32_t value) override;   // 0x6C 0x006822b0
     bool OnItemHover(void *argument, C_Control *control, uint32_t notification, uint32_t value) override;      // 0x70 0x00680ea0
 
@@ -104,7 +104,7 @@ private:
     // The main screen's buttons (single player: the tutorial's end, back or the mission's end, the
     // restart, the quick save and load, the options, the quit; a network game: back, the options, the
     // player screen, the quit) and the version's text. True. (The model is not used.)
-    bool BuildMainScreen(S_ScreenDesc *desc, I3D_frame *model);   // 0x00680980
+    bool BuildMainScreen(S_ScreenDesc *desc, I3D_frame *model);   // 0x00680980 (DS 0x006be250)
     // The player screen's controls: the panels (the soldiers, the equipment, the store's items, the
     // skills), the screen's shown / hidden callbacks; the soldier types' combo box (its id kept, its
     // items filled), the presets' save and rename buttons, the warmup's and the time's texts (a
@@ -183,13 +183,13 @@ private:
     static bool OnPlayerScreenShown(void *menu, void *argument, C_Control *control, uint32_t notification,
                                     uint32_t value);    // 0x00684fd0 (__thiscall)
     static bool OnPlayerScreenHidden(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                     uint32_t value);   // 0x00684fc0
+                                     uint32_t value);   // 0x00684fc0 (DS 0x006c36d0)
     static bool OnSoldierType(void *menu, void *argument, C_Control *control, uint32_t notification,
                               uint32_t value);          // 0x00687dd0 (__thiscall)
     static bool OnSavePreset(void *menu, void *argument, C_Control *control, uint32_t notification,
                              uint32_t value);           // 0x00687f50 (__thiscall)
     static bool OnGameInfo(void *menu, void *argument, C_Control *control, uint32_t notification,
-                           uint32_t value);             // 0x006861b0 (__thiscall)
+                           uint32_t value);             // 0x006861b0 (__thiscall) (DS 0x006c4d70)
     static bool OnChat(void *menu, void *argument, C_Control *control, uint32_t notification,
                        uint32_t value);                 // 0x00682a20 (__thiscall)
     // A soldier's picture clicked: its profile (the control's index) kept for its list, its stats

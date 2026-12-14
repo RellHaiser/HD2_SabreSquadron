@@ -66,7 +66,7 @@ constexpr int RELOAD_SOUND_GRACE = 200;
 S_SoundRequest g_weaponSound;
 
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 bool IsLocalGame() { return (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL; }
 
 uint32_t Now() { return GetGame()->GetMissionTime(); }
@@ -193,7 +193,9 @@ bool C_Item::LoadGame(C_chunk &chunk)
             break;
         case CHUNK_ITEM_LOAD_OWNER: {
             const int owner = ReadValue<int>(chunk);
-            m_owner = owner == -1 ? nullptr : g_actorsModule.GetActorById(owner);
+            // (By index, as the original: GetActor 0x00475dd0 at 0x007d4430. SaveGame writes the owner under
+            // CHUNK_ITEM_OWNER, which this switch does not read, so the game's own saves never reach here.)
+            m_owner = owner == -1 ? nullptr : g_actorsModule.GetActor(owner);
             break;
         }
         default:
@@ -462,10 +464,12 @@ bool C_WeaponItem::Reload(C_Actor *owner, int container, int *ammoUid, bool keep
             }
         }
 
+#ifndef HD2_DEDICATED   // no reload sound on the server
         if (owner->GetType() == ACTOR_HUMAN && IsClient()) {
             PlayReloadSound(owner, IsOwnWeaponHeard(owner));
             static_cast<C_Human *>(owner)->SetInventoryChanged(true);
         }
+#endif
         readyTime = Now() + comp->GetReloadTimeMs();
     }
 
@@ -483,8 +487,10 @@ void C_WeaponItem::SetRounds(C_Actor *owner, int ammoUid, int rounds)
         static_cast<C_Human *>(owner)->RemoveItem(ammoUid, true);
     m_rounds = static_cast<float>(rounds);
     m_flags &= ~WEAPON_RELOAD_PENDING;
+#ifndef HD2_DEDICATED   // no sounds on the server
     if (IsClient())
         PlayReloadSound(owner, false);
+#endif
 }
 
 void C_WeaponItem::PlayEmptySound(C_Actor *owner)
@@ -538,8 +544,12 @@ int C_WeaponItem::Fire(C_Actor *shooter, const S_vector &pos, const S_vector &di
 
     I3D_frame *blast = GetBlastDummy();
     if (blast) {
+#ifdef HD2_DEDICATED   // no particles on the server; it still reads the matrix
+        (void)blast->GetMatrix();
+#else
         const int effect = static_cast<C_WeaponComp *>(m_def->GetComponent())->GetEffect();
         g_particlesModule.Create(effect, blast->GetMatrix(), blast, true, false);
+#endif
     }
     g_shotManager.FireProjectile(shooter, this, pos, dir, GetProjectileFrame(), 0x5B, false, 0, flags);
     if (I3D_frame *projectile = GetProjectileFrame())
@@ -676,6 +686,7 @@ void C_WeaponItem::PlayShotSound(C_Actor *shooter, I3D_frame *where, bool quiet)
 {
     if (m_shotSoundCount == 0)
         return;
+#ifndef HD2_DEDICATED   // no sounds on the server: only the AI's noise
     if (IsClient()) {
         if (I3D_frame *frame = GetShotSoundFrame(std::rand() % m_shotSoundCount)) {
             I3D_sound *sound = static_cast<I3D_sound *>(frame);
@@ -689,6 +700,7 @@ void C_WeaponItem::PlayShotSound(C_Actor *shooter, I3D_frame *where, bool quiet)
             sound->SetOn(true);
         }
     }
+#endif
     if (IsServer() && !quiet && Now() - m_lastNoiseTime > SHOT_NOISE_INTERVAL) {
         m_lastNoiseTime = Now();
         C_WeaponComp *comp = static_cast<C_WeaponComp *>(m_def->GetComponent());

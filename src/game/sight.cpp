@@ -130,7 +130,7 @@ C_HumanSightTarget::C_HumanSightTarget(C_Human *human_, uint32_t mask_, int inde
     Refresh();
 }
 
-C_Actor *C_HumanSightTarget::GetActor()                 // 0x0046ecb0
+C_Actor *C_HumanSightTarget::GetActor()                 // 0x0046ecb0 (DS 0x0048a790)
 {
     return human;
 }
@@ -149,7 +149,7 @@ C_MeleeTrackerSightTarget::C_MeleeTrackerSightTarget(C_MeleeTracker *meleeTracke
     FindParts(parts, meleeTracker ? meleeTracker->GetFrame() : nullptr, MELEE_TRACKER_PARTS);
 }
 
-C_Actor *C_MeleeTrackerSightTarget::GetActor()          // 0x0046edc0
+C_Actor *C_MeleeTrackerSightTarget::GetActor()          // 0x0046edc0 (DS 0x0048a910)
 {
     return meleeTracker;
 }
@@ -181,12 +181,12 @@ bool C_SightObserver::SetRelation(int target, int relation)   // 0x0046d600
     return true;
 }
 
-C_HumanSightObserver::C_HumanSightObserver(C_Human *human_, uint32_t mask_, int index_)   // 0x0046d730
+C_HumanSightObserver::C_HumanSightObserver(C_Human *human_, uint32_t mask_, int index_)   // 0x0046d730 (DS 0x00488be0)
     : C_SightObserver(human_->GetFrame(), mask_, index_), human(human_)
 {
 }
 
-bool C_HumanSightObserver::WantsTest(int target)        // 0x0046d840
+bool C_HumanSightObserver::WantsTest(int target)        // 0x0046d840 (DS 0x00488d80)
 {
     const C_SightTarget *t = ValidTarget(target);
     if (!t)
@@ -388,12 +388,12 @@ void C_HumanSightObserver::Update(uint32_t, int target, int timeDelta)   // 0x00
     }
 }
 
-C_MeleeTrackerSightObserver::C_MeleeTrackerSightObserver(C_MeleeTracker *meleeTracker_, uint32_t mask_, int index_)   // 0x0046d760
+C_MeleeTrackerSightObserver::C_MeleeTrackerSightObserver(C_MeleeTracker *meleeTracker_, uint32_t mask_, int index_)   // 0x0046d760 (DS 0x00488c20)
     : C_SightObserver(meleeTracker_->GetFrame(), mask_, index_), meleeTracker(meleeTracker_)
 {
 }
 
-bool C_MeleeTrackerSightObserver::WantsTest(int target) // 0x0046dc70
+bool C_MeleeTrackerSightObserver::WantsTest(int target) // 0x0046dc70 (DS 0x004892d0)
 {
     const C_SightTarget *t = ValidTarget(target);
     if (!t)
@@ -435,8 +435,8 @@ bool C_MeleeTrackerSightObserver::TestPart(int target, int timeDelta)   // 0x004
     }
     if (t->GetKind() != 0 && t->GetKind() != 1)
         return false;
-    int status;
-    meleeTracker->TestSight(other, &status, &record.view[part]);
+    // (Quirk kept: the view test's status is written over the wait, which then schedules the next test.)
+    meleeTracker->TestSight(other, &wait, &record.view[part]);
     record.nextTest[part] = GetGame()->GetMissionTime() + wait;
     if (record.view[part] != 100.0f)
         return false;
@@ -498,6 +498,8 @@ C_SightModule::~C_SightModule() = default;              // 0x0046ef40 (the vecto
 
 C_SightTarget *C_SightModule::GetTarget(int id) const
 {
+    // Fix: a null target (AddTarget's for a frame of no human or meleeTracker) is none; the original's
+    // SetTargetState reads its mask through null.
     if (id < 0 || static_cast<size_t>(id) >= m_targets.size())
         return nullptr;
     C_SightTarget *target = m_targets[id];
@@ -514,13 +516,13 @@ void C_SightModule::Clear()                             // 0x0046ffb0
     m_targets.clear();
 }
 
-void C_SightModule::LoadMissionData(bool server)        // 0x0046eee0
+void C_SightModule::LoadMissionData(bool server)        // 0x0046eee0 (DS 0x0048aad0)
 {
     if (server)
         Clear();
 }
 
-void C_SightModule::FreeMissionData(bool server)        // 0x0046eef0
+void C_SightModule::FreeMissionData(bool server)        // 0x0046eef0 (DS 0x0048aaf0)
 {
     if (server)
         Clear();
@@ -535,7 +537,7 @@ void C_SightModule::StartMission(bool server)           // 0x0046efd0
     }
 }
 
-void C_SightModule::StopMission(bool server)            // 0x0046eff0
+void C_SightModule::StopMission(bool server)            // 0x0046eff0 (DS 0x0048ac80)
 {
     if (server)
         Clear();
@@ -693,12 +695,13 @@ int C_SightModule::AddObserver(I3D_frame *frame, uint32_t mask)   // 0x0046f350
             observer->SetRelation(static_cast<int>(t), SIGHT_HOSTILE);
             continue;
         }
+        // (The relation is worked out first, the observer's own actor too.)
+        bool isFriend, isHostile;
+        Relation(actor, other, &isFriend, &isHostile);
         if (other == actor) {
             observer->SetRelation(static_cast<int>(t), SIGHT_FRIEND);
             continue;
         }
-        bool isFriend, isHostile;
-        Relation(actor, other, &isFriend, &isHostile);
         if (isFriend) {
             observer->SetRelation(static_cast<int>(t), SIGHT_FRIEND);
             NotifyFound(actor, static_cast<int>(t));

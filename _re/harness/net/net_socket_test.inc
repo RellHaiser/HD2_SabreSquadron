@@ -169,6 +169,8 @@ void TestLoopback()
     CHECK(received == 43 && sent == 0);
     a.TakeCounters(&received, &sent);
     CHECK(received == 0);
+    // The sender thread counts after sendto returns; the receiver can see the message first.
+    Sleep(20);
     b.TakeCounters(&received, &sent);
     CHECK(sent == 43);
     b.TakeCounters(&received, &sent);

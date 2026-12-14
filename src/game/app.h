@@ -10,7 +10,7 @@
 #pragma pack(push, 1)
 struct S_LS3DSetup {
     uint8_t version;              // +0x00 must be 0x0C
-    uint8_t adapter;              // +0x01 display adapter index
+    int8_t adapter;               // +0x01 display adapter index (signed)
     uint32_t width;               // +0x02
     uint32_t height;              // +0x06
     uint32_t bitsPerPixel;        // +0x0A
@@ -40,7 +40,7 @@ extern S_LS3DSetup g_setup;                       // 0x008aedf8
 extern HINSTANCE g_instance;                      // 0x008aedf4
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE prevInstance, LPSTR cmdLine, int showCmd);  // 0x006dd920
-int RunGame();                                    // 0x006dceb0  returns 2 to request a restart
+int RunGame();                                    // 0x006dceb0 (DS 0x00725c80)  returns 2 to request a restart
 
 bool InitGame(HINSTANCE instance);                // 0x006dc390
 void ShutdownGame();                              // 0x006dc770

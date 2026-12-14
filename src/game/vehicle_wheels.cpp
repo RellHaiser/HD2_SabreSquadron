@@ -43,7 +43,7 @@ void NormalizeBy(S_vector &v, float square)
 {
     if (std::fabs(square - 1.0f) < 1e-8f)
         return;
-    if (square >= 1e-8f)
+    if (!(square < 1e-8f))
         v *= 1.0f / std::sqrt(square);
     else if (v.x != 0.0f)
         v.x = v.x >= 0.0f ? 1.0f : -1.0f;
@@ -70,9 +70,12 @@ bool MeetPlane(const S_plane &plane, const S_vector &start, const S_vector &ray,
 // (unknown1E4 from the centre at unknown1EC to the axis; the rim's on a flat) as the wheel tilts.
 float TiltedReach(const S_VehicleWheel &w, const S_vector &normal)
 {
-    const float angle = w.frame->GetMatrix()(0).AngleTo(normal);
-    const float edge = angle <= HALF_PI ? angle + w.unknown1EC : angle - w.unknown1EC;
-    return std::cos(edge - HALF_PI) * ((w.flags & WHEEL_ON_RIM) ? w.unknown1E8 : w.unknown1E4);
+    // (The angle and the cosine unrounded, as x87 FPATAN and FCOS leave them: the float precision
+    // mode rounds the sums and the product.)
+    const double angle = AngleToUnrounded(w.frame->GetMatrix()(0), normal);
+    const float edge = static_cast<float>(angle <= HALF_PI ? angle + w.unknown1EC : angle - w.unknown1EC);
+    return static_cast<float>(std::cos(static_cast<double>(edge - HALF_PI)) *
+                              ((w.flags & WHEEL_ON_RIM) ? w.unknown1E8 : w.unknown1E4));
 }
 
 // The length of a wheel's ray: its reach (the rim's on a flat), unknown25C[2], the track strips'
@@ -98,7 +101,7 @@ int FindSurface(const S_VehicleWheel &w, int material)
 }  // namespace
 
 void C_Vehicle::UpdateWheelContacts(S_vector4 *headingSum, float timeDelta, const S_vector4 *down,
-                                    bool bumps)                                         // 0x00512390
+                                    bool bumps)                                         // 0x00512390 (DS 0x00501b20)
 {
     const S_vector y = XYZ(m_modelAxisY);
     const S_vector downward = XYZ(*down);
@@ -254,7 +257,11 @@ void C_Vehicle::UpdateWheelContacts(S_vector4 *headingSum, float timeDelta, cons
             w->groundPlaneVolume = ground;
             w->groundPlane.d = -DotZYX(hit, normal);
             reach = TiltedReach(*w, normal);
+#ifdef HD2_DEDICATED   // the server sums the squares z, y, x
+            const float distance = LengthOf(SquareZYX(hit - start));
+#else
             const float distance = LengthOf(SquareXZY(hit - start));
+#endif
             if ((((reach + w->unknown25C[2]) + w->unknown1E0) + w->unknown164) + 0.2f < distance)
                 ground = nullptr;
         }
@@ -311,7 +318,7 @@ void C_Vehicle::UpdateWheelContacts(S_vector4 *headingSum, float timeDelta, cons
             continue;
         if (!(w->flags & (WHEEL_DETACHED | WHEEL_DUMMY))) {
             S_vector local = XYZ(w->worldPos) * m_invModelMatrix;
-            if (!(local.y <= w->modelPos.y))
+            if (local.y > w->modelPos.y)                // (a NaN height kept, 0x00513ab7)
                 local.y = w->modelPos.y;
             I3D_frame *holder = w->holder;
             if (holder->GetParent() == m_model) {
@@ -340,7 +347,11 @@ void C_Vehicle::UpdateWheelContacts(S_vector4 *headingSum, float timeDelta, cons
                     // A face turned far from the step before's: along the car's y by the normal's share.
                     if (DotZYX(w->unknown090, normal) < 0.86f)
                         normal = y * DotZYX(y, normal);
+#ifdef HD2_DEDICATED   // (the server sums it x, z, y: DS 0x0050360e)
+                    const float into = (velocity.x * normal.x + velocity.z * normal.z) + velocity.y * normal.y;
+#else
                     const float into = DotZYX(velocity, normal);
+#endif
                     if (into < 0.0f) {
                         const float speed = std::fabs(into * -1.0f);
                         // The impulse that stops the contact moving into the ground.
@@ -380,11 +391,13 @@ void C_Vehicle::UpdateWheelContacts(S_vector4 *headingSum, float timeDelta, cons
                 }
             }
             w->unknown090 = w->unknown080;
+#ifndef HD2_DEDICATED   // no sounds on the server
             // Quirk kept: once loud enough, the sound plays again for each later wheel of the pass.
             if (bumpVolume > 0.2f)
                 PlayBumpSound(bumpVolume);
+#endif
             const float spring = (w->unknown164 - extension) * w->unknown160;
-            if (rate < 0.0f) {
+            if (!(rate >= 0.0f)) {                      // (NaN too: the original tests C0 alone, 0x00514447)
                 w->unknown168 = rate * w->unknown174 + spring;
             } else {
                 w->unknown168 = spring;
@@ -413,11 +426,12 @@ void C_Vehicle::UpdateWheelContacts(S_vector4 *headingSum, float timeDelta, cons
             if (w->bend > 0.0f) {
                 // Knocked out of true (inferred): turned about the car's y.
                 S_quat turn;
-                turn.Make(y, std::cos(w->unknown1F0) * w->bend);
+                turn.Make(y, static_cast<float>(std::cos(static_cast<double>(w->unknown1F0)) * w->bend));   // (FCOS unrounded)
                 w->unknown0B0 *= turn.RotationMatrix();
             }
             NormalizeBy(w->unknown0B0, SquareYZX(w->unknown0B0));
-            if (DotZYX(w->unknown0A0, w->unknown0B0) >= 0.0f)
+            // (Not below 0, as the original tests it: a NaN dot (a 0 ms step's velocity) rolls forward.)
+            if (!(DotZYX(w->unknown0A0, w->unknown0B0) < 0.0f))
                 w->flags |= WHEEL_ROLLING_FORWARD;
             else
                 w->flags &= ~WHEEL_ROLLING_FORWARD;

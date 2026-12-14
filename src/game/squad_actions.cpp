@@ -1033,10 +1033,10 @@ void C_SquadController::FinishAction(int type)
             leader = g_teamManager.GetPlayerTeam()->GetSelectedMember();
         bool cover = false;
         if (leader) {
-            const uint32_t stance = leader->GetStanceFlags();
-            if ((stance & MOVE_LYING) && m_quietTime > 5000)
+            // (The stance asked again for each test, as the original does.)
+            if ((leader->GetStanceFlags() & MOVE_LYING) && m_quietTime > 5000)
                 m_coverStance = MOVE_LYING;
-            else if (stance & MOVE_CROUCHING)
+            else if (leader->GetStanceFlags() & MOVE_CROUCHING)
                 m_coverStance = MOVE_CROUCHING;
             else if (m_currentCheckpoint)
                 cover = true;
@@ -1590,7 +1590,7 @@ void C_SquadController::MoveTo(const S_vector4 &pos, const S_vector4 &dir, bool 
     const float dx = pos.x - own.x;
     const float dy = pos.y - own.y;
     const float dz = pos.z - own.z;
-    if (dy * dy + dx * dx + dz * dz < 0.04f) {
+    if ((dz * dz + dx * dx) + dy * dy < 0.04) {   // (a double: 0x00537a77)
         // Already there.
         SayReply(quiet ? SENTENCE_CANNOT + 1 : SENTENCE_CANNOT, false, 300, false);
         return;

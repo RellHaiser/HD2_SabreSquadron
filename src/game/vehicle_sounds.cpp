@@ -235,6 +235,9 @@ bool C_Vehicle::LoadSounds(const S_VehicleParams &params)                      /
 
 long C_Vehicle::OpenSound(I3D_sound *sound, const char *fileName, uint32_t flags)   // 0x0051bd50
 {
+#ifdef HD2_DEDICATED   // empty in the server (DS 0x004bd8b0)
+    return 0;
+#endif
     return g_soundCache.OpenInto(sound, fileName, flags);
 }
 

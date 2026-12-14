@@ -45,7 +45,7 @@ void NormalizeBy(S_vector &v, float square)
 {
     if (std::fabs(square - 1.0f) < 1e-8f)
         return;
-    if (square >= 1e-8f)
+    if (!(square < 1e-8f))
         v *= 1.0f / std::sqrt(square);
     else if (v.x != 0.0f)
         v.x = v.x >= 0.0f ? 1.0f : -1.0f;
@@ -69,7 +69,7 @@ void InsertByDistance(std::vector<std::pair<T *, float>> &list, T *item, float d
 }  // namespace
 
 bool C_Vehicle::CollideBody(S_BodyCollisionBox *boxes, S_vector *push, S_vector *push2, float *maxImpulse,
-                            S_vector *maxImpulseVector, const S_vector4 *up, int ms)
+                            S_vector *maxImpulseVector, const S_vector4 *up, int ms)   // 0x00514d70 (DS 0x00504f40)
 {
     if (!boxes)
         return false;
@@ -249,8 +249,10 @@ bool C_Vehicle::BodyContact(const S_BodyCollisionPoint &point, S_CollisionVolume
         }
         if (auto callback = reinterpret_cast<T_VehicleImpactCallback>(m_callbacks[VEHICLE_CALLBACK_IMPACT]))
             callback(m_callbackContext, &impulse, maxImpulseVector, &contact4, radius, &velocity, with, on, 0);
+#ifndef HD2_DEDICATED   // no sounds on the server
         if (m_soundsOn)
             PlayImpactSound(size, m_unknown2293 != 0);
+#endif
     };
     const S_vector lever = turnFor(arm.Cross(normal)).Cross(arm);
 
@@ -302,7 +304,9 @@ bool C_Vehicle::BodyContact(const S_BodyCollisionPoint &point, S_CollisionVolume
         S_vector along = slide.Cross(normal).Cross(normal);
         NormalizeBy(along, SquareZYX(along));
         S_vector force = along * (LengthOf(SquareZYX(impulse)) * (m_unknown228C ? m_unknown6F4 : ground->friction));
-        force *= std::sin(velocity.AngleTo(normal));
+        // (The angle and its sine unrounded, as x87 FPATAN and FSIN leave them: each product rounded.)
+        const double sine = std::sin(AngleToUnrounded(velocity, normal));
+        force = S_vector(static_cast<float>(force.x * sine), static_cast<float>(force.y * sine), static_cast<float>(force.z * sine));
         SetXYZ(m_velocity, XYZ(m_velocity) + force * inverseMass);
         m_unknown210 += turnFor(force.Cross(arm));
         return true;

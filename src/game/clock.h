@@ -10,8 +10,8 @@
 
 class alignas(16) C_Clock : public C_Actor {            // "Clock", vtable 0x00811b98
 public:
-    C_Clock() : C_Actor(ACTOR_CLOCK) {}                 // 0x005b8270
-    ~C_Clock() override = default;                      // 0x005b82b0 (scalar deleting 0x005b8290)
+    C_Clock() : C_Actor(ACTOR_CLOCK) {}                 // 0x005b8270 (DS 0x005cb000)
+    ~C_Clock() override = default;                      // 0x005b82b0 (DS 0x005cb060) (scalar deleting 0x005b8290, DS 0x005cb030)
 
     // The time runs on by `frameTime` ms; with a second hand, once over a second has gathered,
     // the hands turn to the time (quirk kept: without a second hand none of them turns).
@@ -48,6 +48,6 @@ private:
 class C_ClockCreator : public C_ActorCreator {
 public:
     C_Actor *Create() override;                         // 0x005b8040
-    const char *GetName() override { return "Clock"; }  // 0x005b80a0
-    void Destroy(C_Actor *actor) override;              // 0x005b80b0
+    const char *GetName() override { return "Clock"; }  // 0x005b80a0 (DS 0x005cad90)
+    void Destroy(C_Actor *actor) override;              // 0x005b80b0 (DS 0x005cadb0)
 };

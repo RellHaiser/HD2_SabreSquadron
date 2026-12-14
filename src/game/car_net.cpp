@@ -36,7 +36,7 @@ void NormalizeBy(S_vector &v, float square)
 {
     if (std::fabs(square - 1.0f) < 1e-8f)
         return;
-    if (square >= 1e-8f)
+    if (!(square < 1e-8f))
         v *= 1.0f / std::sqrt(square);
     else if (v.x != 0.0f)
         v.x = v.x >= 0.0f ? 1.0f : -1.0f;
@@ -290,7 +290,7 @@ void C_Car::ReadMessages()                              // 0x004d2ec0
 {
     // A client's player sitting at `seat` (its own shots and reloads come back to it).
     const auto ownSeat = [this](int seat) {
-        return (g_gameRole & GAME_ROLE_CLIENT) &&
+        return (g_gameRole & GAME_ROLE_CLIENT_TEST) &&
                static_cast<C_Actor *>(g_teamManager.GetPlayerTeam()->GetSelectedMember()) == GetSeatOccupant(seat);
     };
     const auto livingGunner = [this](int seat) {
@@ -302,6 +302,7 @@ void C_Car::ReadMessages()                              // 0x004d2ec0
         case SEAT_WEAPON_MSG_SHOT: {
             const auto *shot = static_cast<C_SeatWeaponShotMessage *>(msg);
             C_SeatWeapon *weapon = GetSeatWeapon(shot->seat);
+            // Fix: a seat without a weapon is passed over (the original uses the weapon through null).
             if (ownSeat(shot->seat) || !livingGunner(shot->seat) || !weapon)
                 break;
             // (The weapon reads neither the barrel PlayShot is given nor FireShot's 1000.)
@@ -316,6 +317,7 @@ void C_Car::ReadMessages()                              // 0x004d2ec0
         case SEAT_WEAPON_MSG_RELOAD: {
             const auto *reload = static_cast<C_SeatWeaponReloadMessage *>(msg);
             C_SeatWeapon *weapon = GetSeatWeapon(reload->seat);
+            // Fix: a seat without a weapon is passed over (the original uses the weapon through null).
             if (ownSeat(reload->seat) || !livingGunner(reload->seat) || !weapon)
                 break;
             // (The store is not read by the weapon either: it reloads from container 0.)
@@ -330,6 +332,7 @@ void C_Car::ReadMessages()                              // 0x004d2ec0
         }
         case SEAT_WEAPON_MSG_ROUNDS: {
             const auto *rounds = static_cast<C_SeatWeaponRoundsMessage *>(msg);
+            // Fix: a seat without a weapon is passed over (the original sets the rounds through null).
             if (C_SeatWeapon *weapon = GetSeatWeapon(rounds->seat))
                 weapon->SetRounds(rounds->rounds);
             break;
@@ -522,7 +525,7 @@ void C_Car::UpdateNetwork(int time)                     // 0x004d3380
 
 // --- the net object's state handlers ------------------------------------------------------------------
 
-void __fastcall CarNetReadState(void *context, C_BitStream *stream)   // 0x004d0610
+void __fastcall CarNetReadState(void *context, C_BitStream *stream)   // 0x004d0610 (DS 0x004bce80)
 {
     auto *car = static_cast<C_Car *>(context);
     C_Vehicle &vehicle = *car->GetVehicle();
@@ -537,6 +540,7 @@ void __fastcall CarNetReadState(void *context, C_BitStream *stream)   // 0x004d0
     const int bits = CountBits(static_cast<float>(vehicle.m_wheelCount));
     for (const uint32_t flag : {static_cast<uint32_t>(WHEEL_SLIDING), static_cast<uint32_t>(WHEEL_LOCKED)}) {
         for (uint32_t i = stream->ReadBits(bits); i != static_cast<uint32_t>(vehicle.m_wheelCount); i = stream->ReadBits(bits)) {
+            // Fix: an index past the wheels is passed over (the original indexes by the sender's number).
             S_VehicleWheel *wheel = i < static_cast<uint32_t>(vehicle.m_wheelCount) ? vehicle.m_wheels[i] : nullptr;
             if (apply && wheel)
                 wheel->flags |= flag;
@@ -559,7 +563,7 @@ void __fastcall CarNetReadState(void *context, C_BitStream *stream)   // 0x004d0
         vehicle.m_engineRevs = revs;
 }
 
-void __fastcall CarNetWriteState(void *context, C_BitStream *stream)  // 0x004d08c0
+void __fastcall CarNetWriteState(void *context, C_BitStream *stream)  // 0x004d08c0 (DS 0x004bd1e0)
 {
     auto *car = static_cast<C_Car *>(context);
     C_Vehicle &vehicle = *car->GetVehicle();

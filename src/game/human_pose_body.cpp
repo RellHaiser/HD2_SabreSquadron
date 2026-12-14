@@ -24,13 +24,23 @@ const float MAX_PRONE_ROLL = 0.5235988f;
 
 S_vector &AsVector(S_vector4 &v) { return *reinterpret_cast<S_vector *>(&v); }
 
-// `n` without its part along `axis` (normalised first), normalised.
-S_vector Across(const S_vector &n, S_vector axis)
+// The orders FitProneBody's inline copies sum squares and dot products in: (x + z) + y or
+// (z + y) + x.
+enum SumOrder { SUM_XZ_Y, SUM_ZY_X };
+
+float OrderedDot(const S_vector &a, const S_vector &b, SumOrder order)
 {
-    axis.Normalize();
-    S_vector r = n - axis * n.Dot(axis);
-    r.Normalize();
-    return r;
+    return order == SUM_XZ_Y ? (a.x * b.x + a.z * b.z) + a.y * b.y : (a.z * b.z + a.y * b.y) + a.x * b.x;
+}
+
+S_vector OrderedNormalized(const S_vector &v, SumOrder order) { return v.NormalizedBy(OrderedDot(v, v, order)); }
+
+// `n` without its part along `axis` (normalised first), normalised; the sums in the orders of
+// the copy (0x007a9aba.., see the callers).
+S_vector Across(const S_vector &n, S_vector axis, SumOrder axisOrder, SumOrder dotOrder, SumOrder order)
+{
+    axis = OrderedNormalized(axis, axisOrder);
+    return OrderedNormalized(n - axis * OrderedDot(n, axis, dotOrder), order);
 }
 
 // A unit vector at least `minY` up (its horizontal part scaled to `xz` when it was steeper).
@@ -38,7 +48,7 @@ S_vector NotSteeper(S_vector n, float minY, float xz)
 {
     if (n.y < minY) {
         const float s = std::sqrt(1.0f - n.y * n.y);
-        if (s <= 1e-8f) {
+        if (!(s > 1e-8f)) {
             n.x = xz;
             n.z = 0.0f;
         } else {
@@ -157,7 +167,7 @@ void C_HumanWeaponPose::FitProneBody()
                                      PoseXYZ(m_proneNormals[2]), PoseXYZ(m_proneNormals[3])};
             // The chest: the first two normals across the line between them.
             S_vector n = PoseSlerpDir(nrm[0], nrm[1], 0.25f);
-            n = NotSteeper(Across(n, g[0] - g[1]), 0.7071f, 0.7071f);
+            n = NotSteeper(Across(n, g[0] - g[1], SUM_XZ_Y, SUM_XZ_Y, SUM_XZ_Y), 0.7071f, 0.7071f);   // 0x007a9aba
             if ((n - PoseXYZ(m_proneTo[0])).Square() > 1e-5f) {
                 m_proneFrom[0] = m_proneNow[0];
                 PoseSetXYZ(m_proneTo[0], n);
@@ -165,7 +175,7 @@ void C_HumanWeaponPose::FitProneBody()
             }
             // The legs: the last two.
             n = PoseSlerpDir(nrm[2], nrm[3], 0.75f);
-            n = NotSteeper(Across(n, g[2] - g[3]), 0.7071f, 0.7071f);
+            n = NotSteeper(Across(n, g[2] - g[3], SUM_XZ_Y, SUM_XZ_Y, SUM_XZ_Y), 0.7071f, 0.7071f);   // 0x007a9e94
             if ((n - PoseXYZ(m_proneTo[2])).Square() > 1e-5f) {
                 m_proneFrom[2] = m_proneNow[2];
                 PoseSetXYZ(m_proneTo[2], n);
@@ -173,9 +183,10 @@ void C_HumanWeaponPose::FitProneBody()
             }
             // The middle: the middle two across their line, then across the two diagonals.
             n = PoseSlerpDir(nrm[1], nrm[2], 0.5f);
-            n = Across(n, g[1] - g[2]);
-            const S_vector a = Across(n, g[0] * 0.5f - g[2] * 0.5f);
-            const S_vector b = Across(n, g[3] * 0.5f - g[1] * 0.5f);
+            // (0x007aa27c, 0x007aa571, 0x007aa89f)
+            n = Across(n, g[1] - g[2], SUM_XZ_Y, SUM_XZ_Y, SUM_XZ_Y);
+            const S_vector a = Across(n, g[0] * 0.5f - g[2] * 0.5f, SUM_ZY_X, SUM_XZ_Y, SUM_ZY_X);
+            const S_vector b = Across(n, g[3] * 0.5f - g[1] * 0.5f, SUM_ZY_X, SUM_XZ_Y, SUM_XZ_Y);
             n = NotSteeper(PoseSlerpDir(a, b, 0.5f), 0.7071f, 0.7071f);
             if ((n - PoseXYZ(m_proneTo[1])).Square() > 1e-5f) {
                 m_proneFrom[1] = m_proneNow[1];
@@ -232,7 +243,7 @@ void C_HumanWeaponPose::FitProneBody()
     I3D_frame *parent = m_model->GetParent();
     const S_matrix parentInverse = parent ? PoseInverseRotation(parent->GetMatrix()) : IdentityMatrix();
     S_vector n = NotSteeper(PoseXYZ(m_proneNow[1]), 0.766f, 0.6427f);
-    n.Normalize();
+    n = OrderedNormalized(n, SUM_XZ_Y);   // 0x007ab4aa
     m(1) = n;
     m.m[1][3] = m_proneNow[1].w;
     S_vector z = m(2) - n * n.Dot(m(2));
@@ -271,7 +282,8 @@ void C_HumanWeaponPose::FitProneBody()
 
     // The back to the chest's normal (along the body), the chest the rest of the way.
     S_vector front = PoseSlerpDir(n, PoseXYZ(m_proneNow[0]), 0.75f);
-    front = Across(front, (PoseXYZ(spheres[0]) * 0.5f + up * heights.x) - PoseXYZ(spheres[2]) * 0.5f - up * heights.y);
+    front = Across(front, (PoseXYZ(spheres[0]) * 0.5f + up * heights.x) - PoseXYZ(spheres[2]) * 0.5f - up * heights.y,
+                   SUM_ZY_X, SUM_ZY_X, SUM_ZY_X);   // 0x007abbbd
     S_matrix turn = {};
     PoseRotationBetween(n, front, turn);
     turn.m[3][3] = 1.0f;
@@ -283,7 +295,8 @@ void C_HumanWeaponPose::FitProneBody()
 
     // The hips to the legs' normal, the knees the rest of the way.
     S_vector back = PoseSlerpDir(n, PoseXYZ(m_proneNow[2]), 0.75f);
-    back = Across(back, (PoseXYZ(spheres[3]) * 0.5f + up * heights.z) - PoseXYZ(spheres[1]) * 0.5f - up * heights.y);
+    back = Across(back, (PoseXYZ(spheres[3]) * 0.5f + up * heights.z) - PoseXYZ(spheres[1]) * 0.5f - up * heights.y,
+                  SUM_XZ_Y, SUM_ZY_X, SUM_ZY_X);   // 0x007ac322
     turn = {};
     PoseRotationBetween(n, back, turn);
     turn.m[3][3] = 1.0f;
@@ -301,10 +314,35 @@ void C_HumanWeaponPose::FitProneBody()
 
 namespace {
 
-// A direction in the axes of `m` (its 3x3 part).
+// A direction in the axes of `m` (its 3x3 part), each product summed (y + z) + x as the original's inline copies in
+// SetLook and UpdateHeadLook sum them (the rounding decides KeepForward's clamps at +-1).
 S_vector IntoAxes(const S_vector &v, const S_matrix &m)
 {
-    return S_vector(v.Dot(m(0)), v.Dot(m(1)), v.Dot(m(2)));
+    const auto dot = [&](int r) { return (v.y * m.m[r][1] + v.z * m.m[r][2]) + v.x * m.m[r][0]; };
+    return S_vector(dot(0), dot(1), dot(2));
+}
+
+// The same summed (z + y) + x (the point looked at, 0x007ad427).
+S_vector IntoAxesZYX(const S_vector &v, const S_matrix &m)
+{
+    const auto dot = [&](int r) { return (v.z * m.m[r][2] + v.y * m.m[r][1]) + v.x * m.m[r][0]; };
+    return S_vector(dot(0), dot(1), dot(2));
+}
+
+// The SDK's Normalize with the square summed (z + y) + x and a NaN scaled (as UpdateHeadLook inlines it, 0x007ad2fb).
+void NormalizeZYX(S_vector &v)
+{
+    const float sq = (v.z * v.z + v.y * v.y) + v.x * v.x;
+    if (std::fabs(sq - 1.0f) < 1e-8f)
+        return;
+    if (!(sq < 1e-8f))
+        v *= 1.0f / std::sqrt(sq);
+    else if (v.x != 0.0f)
+        v.x = v.x >= 0.0f ? 1.0f : -1.0f;
+    else if (v.z != 0.0f)
+        v.z = v.z >= 0.0f ? 1.0f : -1.0f;
+    else
+        v.y = v.y >= 0.0f ? 1.0f : -1.0f;
 }
 
 // The head's direction in the chest's axes kept forward: x and y within [-1, 1], z at least
@@ -325,10 +363,10 @@ S_vector KeepForward(S_vector c, float minZ, float xy)
     }
     if (c.z < -1.0f)
         c.z = -1.0f;
-    else if (c.z >= minZ)
+    else if (!(c.z < minZ))                             // (a NaN returned as it is, as the original's test has it)
         return c;
     const float s = std::sqrt(1.0f - c.z * c.z);
-    if (s <= 1e-8f) {
+    if (!(s > 1e-8f)) {
         c.x = xy;
         c.y = 0.0f;
     } else {
@@ -347,8 +385,9 @@ float LookEase(int left, int length, float power)
                                        static_cast<double>(power)));
 }
 
-float CosDegrees(int degrees) { return static_cast<float>(std::cos(degrees * static_cast<double>(0.017453292f))); }
-float SinDegrees(int degrees) { return static_cast<float>(std::sin(degrees * static_cast<double>(0.017453292f))); }
+// (The radians rounded to float, as the FMUL under the game's precision: 0x007aced0.)
+float CosDegrees(int degrees) { return static_cast<float>(std::cos(static_cast<double>(static_cast<float>(degrees) * 0.017453292f))); }
+float SinDegrees(int degrees) { return static_cast<float>(std::sin(static_cast<double>(static_cast<float>(degrees) * 0.017453292f))); }
 
 }  // namespace
 
@@ -534,8 +573,8 @@ void C_HumanWeaponPose::UpdateHeadLook(int time)
             }
         }
         S_vector d = PoseXYZ(m_lookAt) - m_bones[POSE_BONE_HEAD].frame->GetWorldPos();
-        d.Normalize();
-        PoseSetXYZ(m_lookTo, IntoAxes(d, model->GetMatrix()));
+        NormalizeZYX(d);
+        PoseSetXYZ(m_lookTo, IntoAxesZYX(d, model->GetMatrix()));
     }
     const float w = LookEase(m_lookTime, m_lookLength, m_lookPower);
     m_lookWeight = w;
@@ -544,7 +583,7 @@ void C_HumanWeaponPose::UpdateHeadLook(int time)
     S_vector c = KeepForward(IntoAxes(v, chest->GetMatrix()), 0.707f, 0.707f);
     if (c.y < -0.342f) {
         const float s = std::sqrt(1.0f - c.y * c.y);
-        if (s <= 1e-8f) {
+        if (!(s > 1e-8f)) {
             c.x = 0.0f;
             c.z = 0.9396f;
         } else {
@@ -563,7 +602,7 @@ void C_HumanWeaponPose::TurnHead(const S_vector &dir, float blend)
     I3D_frame *head = m_bones[POSE_BONE_HEAD].frame;
     S_matrix m;
     m.Identity();
-    const S_vector headZ = head->GetMatrix()(2).Normalized();
+    const S_vector headZ = head->GetMatrix()(2).NormalizedGame();   // (y² + z²) + x²: 0x007adeda
     PoseRotationBetween(headZ, dir, m);
     m.m[3][3] = 1.0f;
     S_quat from;

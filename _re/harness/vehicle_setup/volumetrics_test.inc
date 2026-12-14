@@ -5,6 +5,31 @@
 
 namespace {
 
+// The port's arithmetic (volumetrics.cpp, matched to the original's x87 in vo_diff): the original's float
+// constants, FPTAN / FCOS / FSIN unrounded (in double), a trig result plus an integer on the x87's 2^-64 grid.
+constexpr float VL_DEG = 0.017453292f;
+constexpr float VL_HALF_PI = 1.5707964f;
+float VlTrigSum(double sum)
+{
+    if (std::fabs(sum) < 0x1p-11)
+        sum = std::nearbyint(sum * 0x1p64) * 0x1p-64;
+    return static_cast<float>(sum);
+}
+double VlOnePlusCos(double a)
+{
+    const double c = std::cos(0.5 * a);
+    return 2.0 * c * c;
+}
+double VlOnePlusSin(double a)
+{
+    return VlOnePlusCos(a - 1.5707963267948966);
+}
+double VlCosMinusOne(double a)
+{
+    const double s = std::sin(0.5 * a);
+    return -2.0 * s * s;
+}
+
 std::vector<std::vector<S_LitVertex>> g_vlDraws;        // each draw's vertices
 std::vector<int> g_vlDrawCounts;
 S_matrix g_vlWorld;
@@ -161,7 +186,7 @@ void VolumetricsTest()
         c.uvScale = 2.0f;
         g_gfLog.clear();
         c.Build(false, 1.5f);
-        const float half = static_cast<float>(std::tan(60.0f * 0.0174533f * 0.5f)) * 3.0f;
+        const float half = static_cast<float>(std::tan(static_cast<double>(60.0f * VL_DEG * 0.5f)) * 3.0);
         const float u1 = 0.5f - half / 3.0f * 2.0f, u2 = half / 3.0f * 2.0f + 0.5f;
         WM(r.vlBuild, g_gfLog.empty() && c.fan[0].pos == S_vector(0, 0, 1.5f) && c.fan[0].color == VlColor(0.6f * 255.0f) &&
                           c.fan[0].u == 0.5f && c.fan[0].v == 0.0f && c.fan[1].pos == S_vector(half, 0, 3.0f + 1.5f) &&
@@ -175,16 +200,18 @@ void VolumetricsTest()
         c.angle = 90.0f;
         c.segments = 3;
         c.Build(false, 0.5f);
-        const float rad = 90.0f * 0.0174533f;
-        float a = -0.5f * rad + 1.5708f;
+        const float rad = 90.0f * VL_DEG;
+        float a = -0.5f * rad + VL_HALF_PI;
         const float step = rad / 3.0f;
         bool ok = true;
         for (int i = 0; i < 3; ++i) {
             const float next = step + a;
             ok = ok && c.cone[i][0].pos == S_vector(0, 0, 0.5f) && c.cone[i][0].u == 0.5f && c.cone[i][0].v == 0.5f &&
                  c.cone[i][0].color == VlColor(0.6f * 255.0f) &&
-                 c.cone[i][1].pos == S_vector(std::cos(a) * 3.0f, 0, std::sin(a) * 3.0f + 0.5f) &&
-                 c.cone[i][2].pos == S_vector(std::cos(next) * 3.0f, 0, std::sin(next) * 3.0f + 0.5f) &&
+                 c.cone[i][1].pos == S_vector(static_cast<float>(std::cos(static_cast<double>(a)) * 3.0), 0,
+                                              static_cast<float>(std::sin(static_cast<double>(a)) * 3.0) + 0.5f) &&
+                 c.cone[i][2].pos == S_vector(static_cast<float>(std::cos(static_cast<double>(next)) * 3.0), 0,
+                                              static_cast<float>(std::sin(static_cast<double>(next)) * 3.0) + 0.5f) &&
                  c.alphas[i][0] == 0.6f && c.alphas[i][1] == (i == 0 ? 0.0f : 0.3f) && c.alphas[i][2] == (i == 2 ? 0.0f : 0.3f) &&
                  c.cone[i][1].color == VlColor(c.alphas[i][1] * 255.0f) && c.cone[i][2].color == VlColor(c.alphas[i][2] * 255.0f);
             a = next;
@@ -253,14 +280,14 @@ void VolumetricsTest()
         g_gfLog.clear();
         c.Render(0, 2.0f, 0.8f);
         float a = (2.0f + 0.25f) * 0.5f;
-        const float step = 60.0f * 0.0174533f / 2.0f;
+        const float step = 60.0f * VL_DEG / 2.0f;
         bool ok = g_vlDrawCounts.back() == 2 && g_vlDraws.size() == 1 && g_vlDraws[0].size() == 6 &&
                   GfLogIs({"settex fanimg 0", "draw 3 2 0"});
         for (int i = 0; i < 2 && ok; ++i) {
             const S_LitVertex *v = &g_vlDraws[0][i * 3];
             const float next = step + a;
-            ok = v[1].u == (std::cos(a) + 1.0f) * 0.5f && v[1].v == (std::sin(a) + 1.0f) * 0.5f &&
-                 v[2].u == (std::cos(next) + 1.0f) * 0.5f && v[2].v == (std::sin(next) + 1.0f) * 0.5f &&
+            ok = v[1].u == VlTrigSum(VlOnePlusCos(a)) * 0.5f && v[1].v == VlTrigSum(VlOnePlusSin(a)) * 0.5f &&
+                 v[2].u == VlTrigSum(VlOnePlusCos(next)) * 0.5f && v[2].v == VlTrigSum(VlOnePlusSin(next)) * 0.5f &&
                  v[0].color == VlColor(0.8f * c.alphas[i][0] * 255.0f) && v[1].color == VlColor(0.8f * c.alphas[i][1] * 255.0f) &&
                  v[2].color == VlColor(0.8f * c.alphas[i][2] * 255.0f);
             a = next;
@@ -777,9 +804,13 @@ void VolumetricsTest()
                 for (int iy = cy - 6; iy < cy + 6; ++iy)
                     for (int iz = cz - 6; iz < cz + 6; ++iz) {
                         const float index = static_cast<float>(iz * 3 + iy * 5 + ix * 2);
-                        const float s = std::sin(index);
-                        const float size = s * 0.75f * 4.0f + 12.2f;
-                        const S_vector pos((static_cast<float>(ix) + s) * 16.0f, (std::cos(index) + static_cast<float>(iy)) * 16.0f,
+                        const double sine = std::sin(static_cast<double>(index));
+                        const float s = static_cast<float>(sine);
+                        const float size = static_cast<float>(sine * 0.75) * 4.0f + 12.2f;
+                        const double cy1 = iy == -1  ? VlCosMinusOne(index)
+                                           : iy == 1 ? VlOnePlusCos(index)
+                                                     : std::cos(static_cast<double>(index)) + iy;
+                        const S_vector pos((static_cast<float>(ix) + s) * 16.0f, VlTrigSum(cy1) * 16.0f,
                                            (static_cast<float>(iz) + s) * 16.0f);
                         const S_vector dd(P.x - pos.x, P.y - pos.y, P.z - pos.z);
                         const float d2 = (dd.x * dd.x + dd.z * dd.z) + dd.y * dd.y;
@@ -794,9 +825,11 @@ void VolumetricsTest()
                         } else if (!(d2 > 100.0f)) {
                             alpha = 0.0f;
                         } else {
-                            alpha = static_cast<float>(static_cast<float>(static_cast<float>(std::sqrt(d2) - 10.0) * 0.1) * 0.4);
+                            // (the double of 0.4f)
+                            alpha = static_cast<float>(static_cast<float>(static_cast<float>(std::sqrt(d2) - 10.0) * 0.1) *
+                                                       static_cast<double>(0.4f));
                         }
-                        alpha = alpha < 0.0f ? 0.0f : alpha;
+                        alpha = alpha < 0.0f ? 0.0f : alpha > 1.0f ? 1.0f : alpha;
                         if (!(alpha > 0.001f))
                             continue;
                         S_matrix m;

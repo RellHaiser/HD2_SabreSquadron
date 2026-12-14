@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <string>
 #include <vector>
+#include <malloc.h>                                     // _aligned_malloc, _aligned_free
 
 #include "game/module.h"
 #include "ls3d/math.h"
@@ -55,6 +56,14 @@ struct alignas(16) S_FormationSlot {
     bool dirty = false;                                 // +0x88 the place has changed
     std::vector<uint16_t> path;                         // +0x8C to the first slot's checkpoint
     uint16_t pathFrom = 0xFFFF;                         // +0x9C its checkpoint when found
+
+    // Its own 16-byte aligned blocks (the original's new inlines _aligned_malloc; an exception in the
+    // constructor frees with this delete).
+    static void *operator new[](size_t size) { return _aligned_malloc(size, 16); }
+    static void operator delete[](void *p)              // 0x005976d0 (DS 0x005a15c0)
+    {
+        _aligned_free(p);
+    }
 };
 
 // Shape of a formation and its member slots (0xA0 bytes, 16-byte aligned; humans that lead
@@ -67,7 +76,7 @@ public:
     ~C_FormationShape();                                // 0x00594a70 (SetType(FORMATION_NONE))
     void SetType(E_FormationType type);                 // 0x00597420
     void SetScale(const S_vector &scale);               // 0x005977f0
-    E_FormationType GetType() const { return m_type; }  // 0x00597b40 (+0x78)
+    E_FormationType GetType() const { return m_type; }  // 0x00597b40 (DS 0x005a1b90) (+0x78)
     int GetMemberCount() const { return m_memberCount; }   // +0x7C
     bool AddMember(C_Human *member);                    // 0x00597f80
     bool RemoveMember(C_Human *member);                 // 0x005981c0
@@ -238,7 +247,7 @@ public:
     // Also the selection, the records, the volumes and the meleeTrackers.
     void Clear() override;                              // 0x0045d3a0
     // Also the interface's member panel and the member's collision volumes.
-    bool AddMember(C_Human *human) override;            // 0x0045e5d0
+    bool AddMember(C_Human *human) override;            // 0x0045e5d0 (DS 0x00479840)
     using C_TeamBase::RemoveMember;
     // Forgets enemies nobody has seen for a while.
     void Update(int timeDelta) override;                // 0x0045ddc0

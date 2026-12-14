@@ -49,7 +49,7 @@ void NormalizeBy(S_vector &v, float square)
 {
     if (std::fabs(square - 1.0f) < 1e-8f)
         return;
-    if (square >= 1e-8f)
+    if (!(square < 1e-8f))
         v *= 1.0f / std::sqrt(square);
     else if (v.x != 0.0f)
         v.x = v.x >= 0.0f ? 1.0f : -1.0f;
@@ -217,6 +217,7 @@ void C_Car::TakePush(int id, const S_vector4 &point)    // 0x004d3d10
     if (!other)
         return;
     GetGame()->Print("car do collision");
+    // Fix: only a car's push (the original reads any actor as a car; only cars send them).
     if (other->GetType() != ACTOR_CAR)
         return;
     const C_Vehicle &pusher = static_cast<C_Car *>(other)->m_vehicle;
@@ -364,7 +365,7 @@ void C_Car::Wreck(bool told)                            // 0x004dbf00
     }
     if (hostile && attacker)
         static_cast<C_Human *>(attacker)->AddExperience(600);
-    if (!(g_gameRole & GAME_ROLE_CLIENT))
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST))
         m_wreckShown = true;
     BlastAround();
 }
@@ -448,11 +449,11 @@ bool C_Car::PlaceCharge(C_Item *item, C_Human *human, const S_vector4 &pos, cons
 {
     if (!item || !human || m_chargeTime != -1)
         return false;
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         AttachCharge(item, human, pos, normal);
     m_chargeTime = 15000;
     m_chargeOwner = human->GetNetId();
-    if (!(g_gameRole & GAME_ROLE_CLIENT))
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST))
         human->RemoveItem(item->GetUid(), true);
     return true;
 }

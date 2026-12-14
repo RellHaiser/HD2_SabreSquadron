@@ -199,7 +199,9 @@ void C_HumanMovement::Init()
     if (g_humansInMission < 1) {
         // The first human of the mission: footprints and the mission's climate.
         g_cameraUnderWater = false;
+#ifndef HD2_DEDICATED   // no surface marks on the server
         SurfaceMarks_Init();
+#endif
         if (!IsLocalGame() && !g_gameProfile.IsCooperativeGame())
             I3DGetDriver()->SetState(DRIVER_STATE_2B, 0);
         const C_str &mission = GetGame()->GetMissionName();
@@ -425,11 +427,14 @@ void C_HumanMovement::SetModelVisible(bool on)
 
 // ------------------------------------------------------------------ actions
 
-void C_HumanMovement::Unknown7865c0(int arg)
+void C_HumanMovement::Unknown7865c0(int arg)            // 0x007865c0 (DS 0x007f5260)
 {
+    (void)arg;
     if (m_owner->GetHealth() > 0) {
         m_locomotion.UpdateDetail();
+#ifndef HD2_DEDICATED   // no weapon pose on the server
         m_weaponPose2->Refresh(arg);
+#endif
     }
 }
 
@@ -557,7 +562,7 @@ void C_HumanMovement::OnRemoteAction(int request)
 
 // ------------------------------------------------------------------ model changes
 
-void C_HumanMovement::OnModelChanged()
+void C_HumanMovement::OnModelChanged()                  // 0x00787080 (DS 0x007f5fe0)
 {
     // The joints keep their pose over the change.
     GetGame()->GetScene()->RemoveHumanModel(m_owner->GetFrame());
@@ -571,7 +576,9 @@ void C_HumanMovement::OnModelChanged()
     }
     RelinkJoints();
     m_animPlayer.FindHeadDummy();
+#ifndef HD2_DEDICATED   // no weapon pose on the server
     m_weaponPose->BindSkeleton(2);
+#endif
     if (C_HumanEquipment *equipment = m_owner->GetEquipment())
         equipment->Unknown793b40();
     for (int i = 0; i < HUMAN_JOINT_COUNT; ++i) {
@@ -605,6 +612,9 @@ void C_HumanMovement::Ragdoll(bool volumes, bool light)
             g_collisionWorld.MoveVolume(volume);
         }
     }
+#ifdef HD2_DEDICATED   // no lighting on the server
+    (void)light;
+#else
     if (!light || !IsClient())
         return;
     // The sector is looked up every 300 ms (900 for remote humans moving by the network).
@@ -620,7 +630,10 @@ void C_HumanMovement::Ragdoll(bool volumes, bool light)
     if (m_visual.m_sectorTime > interval) {
         I3D_sector *previous = m_visual.m_sector;
         m_visual.m_sectorTime -= interval;
-        m_visual.m_sector = GetGame()->GetScene()->GetSector(m_owner->GetFrame()->GetWorldPos());
+        // (Half a metre above the model's position, as the original: 0x007872b0.)
+        S_vector at = m_owner->GetFrame()->GetWorldPos();
+        at.y += 0.5f;
+        m_visual.m_sector = GetGame()->GetScene()->GetSector(at);
         if (previous != m_visual.m_sector) {
             if (IsClient() && g_teamManager.GetPlayerTeam()->GetActivePlayer() == m_owner)
                 GetGame()->GetCameraModule()->SelectView(0);
@@ -634,6 +647,7 @@ void C_HumanMovement::Ragdoll(bool volumes, bool light)
         lighting.Update(m_owner->GetFrame(), 100, mode);
     }
     RestoreCollision(false);
+#endif
 }
 
 void C_HumanMovement::SetPlayerControlled(bool on)
@@ -648,7 +662,10 @@ void C_HumanMovement::AddBloodPool(const S_vector &pos, const S_vector &normal, 
 {
     if (!IsClient())
         return;
-    const float size = (m_bloodZone == 0 ? 0.35f : 0.25f) + static_cast<float>(std::rand() % 150) * 0.0013f;
+    // (0.0013 a double, the product rounded to a float under the game's 24-bit precision: 0x007875a9; the sizes are
+    // floats' values.)
+    const float spread = static_cast<float>(static_cast<double>(std::rand() % 150) * 0.0013);
+    const float size = spread + (m_bloodZone == 0 ? 0.35f : 0.25f);
     if (m_bloodZone != 5) {
         // On the ground under the frame of the wound.
         const S_vector from = m_bloodFrame->GetWorldPos();
@@ -1066,6 +1083,11 @@ int C_MovementSounds::GetCount(int group)
 
 I3D_sound *C_MovementSounds::GetSound(int group, int variant)
 {
+#ifdef HD2_DEDICATED   // no sounds on the server
+    (void)group;
+    (void)variant;
+    return nullptr;
+#else
     if (!ISndGetDriver()->IsInitialized())
         return nullptr;
     const S_MovementSoundFile &file = MOVEMENT_SOUND_FILES[group][variant];
@@ -1097,6 +1119,7 @@ I3D_sound *C_MovementSounds::GetSound(int group, int variant)
     // The group and the file, for Return().
     sound->SetData(reinterpret_cast<S_FrameData *>(static_cast<uintptr_t>(group << 8 | variant)));
     return sound;
+#endif
 }
 
 I3D_sound *C_MovementSounds::Play(int group, I3D_frame *frame, const S_vector *pos)
@@ -1195,7 +1218,9 @@ void RotateAboutZ(S_vector4 &v, float angle)
 float AngleBetween2D(const float *a, const float *b)
 {
     constexpr float PI = 3.1415927f;
-    float angle = std::atan2(b[1], b[0]) - std::atan2(a[1], a[0]);
+    // (The two FPATANs at the x87's full precision, their difference rounded to float: as the original.)
+    float angle = static_cast<float>(std::atan2(static_cast<double>(b[1]), static_cast<double>(b[0])) -
+                                     std::atan2(static_cast<double>(a[1]), static_cast<double>(a[0])));
     if (angle < -PI)
         angle += 2.0f * PI;
     if (angle > PI)

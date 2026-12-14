@@ -40,6 +40,30 @@ float EaseIn(float &time, float step, float total)
     return time / total;
 }
 
+// S_vector::Magnitude and Normalize from a square summed in another order (UpdateStruts').
+float LengthOf(float square)
+{
+    if (square < 1e-8f)
+        return 0.0f;
+    if (std::fabs(square - 1.0f) < 1e-8f)
+        return 1.0f;
+    return std::sqrt(square);
+}
+
+void NormalizeBy(S_vector &v, float square)
+{
+    if (std::fabs(square - 1.0f) < 1e-8f)
+        return;
+    if (!(square < 1e-8f))
+        v *= 1.0f / std::sqrt(square);
+    else if (v.x != 0.0f)
+        v.x = v.x >= 0.0f ? 1.0f : -1.0f;
+    else if (v.z != 0.0f)
+        v.z = v.z >= 0.0f ? 1.0f : -1.0f;
+    else
+        v.y = v.y >= 0.0f ? 1.0f : -1.0f;
+}
+
 }  // namespace
 
 // --- the controls -------------------------------------------------------------------------------
@@ -142,18 +166,24 @@ bool C_Vehicle::SetEngine(bool on, bool instant)                                
             m_engineRevs = 0.0f;
             m_engineOn = false;
             m_unknown22A2 = 0;
+#ifndef HD2_DEDICATED   // no sounds on the server
             StopSounds();
+#endif
         }
         return true;
     }
     if (on == m_engineOn)
         return true;
     if (on && (!(m_fuel > 0.02f) || ((m_unknownF6C & 0x4000) && !(m_unknown610 > 0.0f)))) {
+#ifndef HD2_DEDICATED   // no sounds on the server
         if (m_soundsOn)
             PlayEngineFail();
+#endif
         return true;
     }
+#ifndef HD2_DEDICATED   // the server's has no SwitchEngine: the engine flag stays as it was
     SwitchEngine(on);
+#endif
     if (!m_engineOn) {
         m_throttle = 0.0f;
         m_unknown700 = 0.0f;
@@ -189,10 +219,12 @@ bool C_Vehicle::SetHandbrake(bool on, bool unknown)                             
     return true;
 }
 
-void C_Vehicle::EnableSounds(bool on)                                           // 0x004f2710
+void C_Vehicle::EnableSounds(bool on)                                           // 0x004f2710 (DS 0x004e3c70)
 {
+#ifndef HD2_DEDICATED   // no sounds on the server
     if (!on && m_soundsOn)
         StopSounds();
+#endif
     m_soundsOn = on;
 }
 
@@ -312,7 +344,7 @@ void C_Vehicle::EndSkidMark(int wheel)                                          
         w->skidMark = 0;
 }
 
-void C_Vehicle::Reset(uint8_t flags)                                            // 0x004e95b0
+void C_Vehicle::Reset(uint8_t flags)                                            // 0x004e95b0 (DS 0x004d8e00)
 {
     // Fix (all three wheel loops): a missing wheel is skipped; the original crashes (see Setup).
     if (flags & VEHICLE_RESET_HIDE_SKID_MARKS) {
@@ -344,6 +376,7 @@ void C_Vehicle::Reset(uint8_t flags)                                            
     velocity *= m_unknown350;
     SetXYZ(m_velocity, velocity);
 
+#ifndef HD2_DEDICATED   // the server has no lamps or projectors
     // The lamps' and projectors' objects out of the scene.
     for (size_t i = m_lamps.size(); i-- > 0;) {
         const S_VehicleLamp &lamp = m_lamps[i];
@@ -358,6 +391,7 @@ void C_Vehicle::Reset(uint8_t flags)                                            
         if (m_projectors[i].light)
             m_projectors[i].light->LinkTo(nullptr, 0);
     }
+#endif
 
     // The effects.
     for (int i = 0; i < m_wheelCount; ++i) {
@@ -387,7 +421,9 @@ void C_Vehicle::Reset(uint8_t flags)                                            
             m_bodyContactEffects[i] = -1;
         }
     }
+#ifndef HD2_DEDICATED   // no sounds on the server
     StopSounds();
+#endif
 }
 
 // --- the collision volumes -------------------------------------------------------------------
@@ -505,7 +541,7 @@ void C_Vehicle::UpdateStruts()                                                  
         const S_vector wheelPos = wheel->frame->GetPos() * wheel->holder->GetLocalMatrix();
         S_vector dir = strut.offset + wheelPos - strut.frame->GetPos();
         strut.frame->SetScale(S_vector(1.0f, 1.0f, dir.Magnitude()));
-        dir.Normalize();
+        NormalizeBy(dir, (dir.z * dir.z + dir.y * dir.y) + dir.x * dir.x);   // (summed z, y, x)
         strut.frame->SetWorldDir(dir, 0.0f);
     }
 
@@ -522,8 +558,10 @@ void C_Vehicle::UpdateStruts()                                                  
         const S_vector to = strut.offset + left->frame->GetPos() * left->holder->GetLocalMatrix();
         S_vector dir = left->holder->GetPos() - right->holder->GetPos();
         strut.frame->SetPosInline(from);
-        strut.frame->SetScale(S_vector(1.0f, 1.0f, (to - from).Magnitude()));
-        dir.Normalize();
+        // (The gap's square summed y, x, z; the direction's x, z, y.)
+        const S_vector gap = to - from;
+        strut.frame->SetScale(S_vector(1.0f, 1.0f, LengthOf((gap.y * gap.y + gap.x * gap.x) + gap.z * gap.z)));
+        NormalizeBy(dir, (dir.x * dir.x + dir.z * dir.z) + dir.y * dir.y);
         strut.frame->SetWorldDir(dir, 0.0f);
     }
 }

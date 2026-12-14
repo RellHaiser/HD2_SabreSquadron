@@ -22,7 +22,7 @@ namespace {
 
 // Which sides of the game this machine runs (g_gameRole); single player is both.
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 bool IsLocalGame() { return (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL; }
 
 // Width of a message kind: log2(4) + 1 (computed at run time in the original).
@@ -150,8 +150,11 @@ void C_ItemActor::SetupItem(C_Item *item, const S_vector &velocity)   // 0x005b6
     StartBody(velocity);
     m_soundTimer = 0;
     m_respawnTimer = -1;
-    // Only a multiplayer server's dropped items go away (not the pick-ups, nor in co-op).
-    if (!IsServer() || IsLocalGame() || g_gameProfile.IsCooperativeGame() || IsPickUp(item))
+    // Only a multiplayer server's dropped items go away (not the pick-ups, nor in co-op). (The behaviour
+    // asked for once a comparison, as the original does.)
+    if (!IsServer() || IsLocalGame() || g_gameProfile.IsCooperativeGame() ||
+        item->GetDef()->GetBehaviour() == ITEM_BEHAVIOUR_RESPAWNING ||
+        item->GetDef()->GetBehaviour() == ITEM_BEHAVIOUR_MISSION_EXPLOSIVE)
         m_lifeTime = -1;
     else
         m_lifeTime = static_cast<int>(RandFloat() * LIFE_TIME_SPREAD + LIFE_TIME);
@@ -248,7 +251,7 @@ void C_ItemActor::OnMessage(C_BitStream *stream)        // 0x005b7110
     }
 }
 
-void C_ItemActor::Tick(int timeDelta)                   // 0x005b7320
+void C_ItemActor::Tick(int timeDelta)                   // 0x005b7320 (DS 0x005c9c60)
 {
     if (!m_item)
         return;
@@ -333,8 +336,10 @@ int __fastcall C_ItemActor::OnContact(int event, int, void *context, const S_Rig
         const S_CollisionVolume *volume = contact->volume;
         if ((volume->flags & COLLISION_FLAG_DYNAMIC) && (volume->type & HUMAN_VOLUME_TYPES))
             return RIGID_BODY_REFUSE;
+#ifndef HD2_DEDICATED   // no sounds on the server
         if (actor && IsClient())
             actor->PlayHitSound();
+#endif
         return 2;                                       // (counts: any value but 1)
     }
     if (event == RIGID_BODY_EVENT_REST && !IsLocalGame() && IsServer())

@@ -4,6 +4,14 @@ Reference for the mission script language of *Hidden & Dangerous 2: Sabre Squadr
 (`*.scr` files), written from the C++ source port in [`src/script`](../src/script)
 and checked against the original executable and the game's own scripts.
 
+**Revision.** Second edition, 2026-12-09: brought up to date with the port after the full
+client code review (the commits *Script part 1* to *Script part 7*, 2026-11-22/23) and the
+dedicated-server review. The review ran the port's script code and the original's side by
+side; the port fixes it made, and the other port changes since the first edition
+(2026-10-25), are listed in [Appendix C](#appendix-c--port-changes-since-the-first-edition)
+and, where a script writer can notice them, in [section 10](#10-bugs-and-quirks)
+([P5](#p5)–[P12](#p12)).
+
 **Sources and how far each statement is verified**
 
 | Source | Used for |
@@ -12,6 +20,7 @@ and checked against the original executable and the game's own scripts.
 | Original `HD2_SabreSquadron_unpacked.exe` decompilation (`_re/decomp`, live Ghidra) | Every bug below marked *original* was confirmed in the original code (addresses given) |
 | The game's 5,347 shipped scripts (`H:\HD2_Unpacked\SCRIPTS`) and 79 `scripts.dta` / `mpscripts.dta` files | Real syntax, usage counts, bugs that actually occur in shipped content |
 | A test harness that runs the port's real compiler and expression code on its own (Appendix B) | Every *port* bug and every expression example was reproduced, not inferred |
+| The review's differential harnesses (`_re/harness/script`: `sc_diff`, `vm_diff`, `cmd_diff`, `mod_diff`), which run the port's and the original's script code in one process on the same input (Appendix B) | The compiler, interpreter, every command and function, the actor scripts and the script module agree with the original's, apart from the differences listed here |
 
 Usage counts ("Uses") are the number of times a command appears in the **4,793 shipped
 scripts that are referenced by a `scripts.dta` and compile**.
@@ -35,6 +44,7 @@ such as [P1](#p1) or [R5](#r5) point to [section 10](#10-bugs-and-quirks).
 10. [Bugs and quirks](#10-bugs-and-quirks)
 - [Appendix A — Opcodes outside the command table](#appendix-a--opcodes-outside-the-command-table)
 - [Appendix B — How the findings were verified](#appendix-b--how-the-findings-were-verified)
+- [Appendix C — Port changes since the first edition](#appendix-c--port-changes-since-the-first-edition)
 
 ---
 
@@ -53,7 +63,9 @@ Key facts:
 
 - **Server only.** Scripts compile and run only where the game is the server (single player
   is a local server). Commands with visible effects send network messages to the clients
-  ([6.11](#611-network-play)).
+  ([6.11](#611-network-play)). The dedicated server (`HD2DS`, the port's `HD2_DEDICATED`
+  build) runs the same compiler and interpreter; the few places where it behaves
+  differently are listed in [6.12](#612-the-dedicated-server).
 - **Integers, strings and frames** are the only value types; expressions are integer only.
 - **No functions or local scopes.** Code is organised with labels, `GoTo`, `Gosub`/`Return`,
   `If`/`Else` and `{ }` blocks; all variables are global to the script.
@@ -69,7 +81,7 @@ Key facts:
 | `Scripts\<mission>\<name>.scr` | Script source. `.scr` is appended to the name when missing. |
 | `Scripts\<mission>\<file>` then `Scripts\include\<file>` | `#include` lookup order ([4.10](#410-include)). |
 
-At mission start ([`StartMission`](../src/script/script_module.cpp#L330)) every entry whose
+At mission start ([`StartMission`](../src/script/script_module.cpp#L332)) every entry whose
 frame exists in the scene is compiled and started (the list is walked backwards; entries
 for missing frames are dropped). Scripts can attach, replace or remove scripts at run time
 with `ScriptAssign` ([8.1](#81-script-control)). Some script folders also hold `.ver` files
@@ -82,7 +94,7 @@ Source files are read through the data archive layer (`dtaOpen`) and **truncated
 ### 1.3 Script kinds
 
 The frame's actor decides which class runs the script
-([`AssignScript`](../src/script/script_module.cpp#L551)):
+([`AssignScript`](../src/script/script_module.cpp#L556)):
 
 | Frame's actor | Class | Extra commands |
 |---|---|---|
@@ -156,18 +168,41 @@ the end of the file leaves the script idle but still listening for events.
 
 ## 2. Lexical rules
 
-The lexer is [`NextToken`](../src/script/script_compiler.cpp#L225).
+The lexer is [`NextToken`](../src/script/script_compiler.cpp#L246).
 
 | Element | Rule |
 |---|---|
 | Case | Keywords, command names, function names, variables and labels are **case-insensitive** (`INTEGER`, `block{`, `goto`, `Human_Move` all appear in shipped scripts). |
 | Whitespace | Space, tab, CR, LF. Only **CR** advances the line counter used for error positions, so LF-only files report line 0 ([C11](#c11)). |
-| Names | A letter or `_`, then letters, digits, `_`. |
-| Numbers | A run of digits and `.` (`1.5` is one token, `1.2.3` too). No signs, exponents or hex. Values are truncated to integers (`1.9` → 1). |
-| Strings | `"..."` on one line; no escapes. An unterminated string ends at the line end. String literals (command arguments and expressions) pass through `printf` formatting with no arguments, so `%%` means `%` and a lone `%` is dropped (shipped scripts rely on this: [P1](#p1)). |
+| Names | A letter or `_`, then letters, digits, `_`. A token is at most 1,023 characters (the port truncates a longer one; the original overran its buffer). |
+| Numbers | A run of digits and `.` (`1.5` is one token, `1.2.3` too). No signs, exponents or hex. Values are truncated to integers (`1.9` → 1). A value outside the 32-bit range keeps the low 32 bits of its 64-bit truncation, as the original's `__ftol` does (`4294967297` → 1, `2147483648` → -2147483648) ([P7](#p7)). |
+| Strings | `"..."` on one line; no escapes. An unterminated string ends at the line end. String literals (command arguments and expressions) pass through `printf` formatting with no arguments, so `%%` means `%` and a lone `%` is dropped together with what follows it in some cases (shipped scripts rely on this: [2.1](#21-percent-signs-in-string-literals), [P1](#p1)). |
 | Comments | `//` to the end of the line. **Only allowed between statements** ([C4](#c4)). There are no block comments. |
 | Punctuation | Every other character is a token by itself: `( ) { } ; , : = + - * / < > !`. Inside expressions `==`, `<=`, `>=`, `!=` and `<>` are joined from two tokens (so `= =` also works). |
-| Encoding | Bytes; text after a NUL byte is never read. |
+| Encoding | Bytes; text after a NUL byte is never read. A NUL byte in an `#include`d file ends the **whole script** there ([4.10](#410-include)). |
+
+### 2.1 Percent signs in string literals
+
+The original copied every string literal through MSVC 6's `printf` with no arguments, and the
+port reproduces that formatter's state machine
+([`ScriptStringLiteral`](../src/script/script_compiler.cpp#L398)). After a `%`:
+
+| What follows the `%` | Result | Example |
+|---|---|---|
+| `%` | one `%` | `"%%turnright"` → `%turnright` |
+| a flag, width, precision or size: space, `#`, `+`, `-`, `0`, digits, `.`, `*`, `F L N h l w`, `I64` | dropped, and the formatter keeps reading the conversion | `"%-5"` → empty, `"%05d"` → `00000` |
+| a conversion letter: `B C E G S X Z c d e f g i n o p s u x` | the `%` and the letter are dropped; only a width's padding is printed (spaces, or zeros with the `0` flag) | `"%B_eng"` → `_eng`, `"%5d"` → five spaces |
+| any other character (`I` not followed by `64` included) | that character, without the `%` | `"%a"` → `a`, `"%_x"` → `_x` |
+| the end of the literal | the `%` is dropped | `"%%nudazed1%"` → `%nudazed1` |
+
+`B` is in the list because MSVC 6's character table classes it as a conversion, although
+`printf` has no `%B`. Real conversions (`%d`, `%s`, `*`) read
+missing arguments in the original (undefined behaviour); none occurs in shipped scripts, and
+the port prints only their padding. **Rule:** write `%%` for every `%` you mean.
+
+The same formatting is applied to the names of `Whenever` declarations and of the first
+argument of `SetWhenever` / `SetWheneverTime` ([P8](#p8)); ordinary names cannot contain `%`,
+so this only matters for unusual tokens.
 
 ---
 
@@ -236,7 +271,7 @@ Integer argument (`FRM_CreateIndexedParticle`) or a Frame argument (`FRM_FindFra
 | Whenever control | `SetWhenever(name, 0/1);` `SetWheneverTime(name, ms);` | `;` | Literal second argument |
 | Handlers | `OnDeath() { ... }` `OnSignal(3) { ... }` ... | block | [4.8](#48-event-handlers) |
 | Start point | `ScriptStartPoint:` | `:` | Unused by shipped scripts |
-| Include | `#include "file.scr"` | line | Top of file only in the original; start of any line in the port |
+| Include | `#include "file.scr"` | line | Top of file only in the original; start of any line in the port; exactly one space before the name |
 | Comment | `// ...` | line end | Between statements only |
 
 A statement may start only with a keyword, a command name or (for an assignment) a
@@ -407,8 +442,26 @@ The directive is replaced by the contents of `Scripts\<mission>\<file>`, or fail
 `Scripts\include\<file>`. In the original game this works **only for a directive at the
 very top of the file** ([C1](#c1)); all 7 shipped uses are on line 1 and include a file
 from the mission's own folder (there is no `Scripts\include` folder in the shipped data).
-The port expands a directive at the start of any line (after optional spaces or tabs);
-one behind `//` or inside a string literal is left alone ([P3](#p3)).
+The port expands a directive at the start of any line (after optional spaces or tabs)
+([P3](#p3)). Otherwise it now treats the directive exactly as the original
+([P6](#p6),
+[`Preprocess`](../src/script/script_compiler.cpp#L166)):
+
+- The word `#include` **and the character after it** are blanked wherever they occur. In a
+  comment that is harmless; inside a string literal it changes the string (`"a #include b"`
+  becomes `"a          b"`). Such an occurrence is not expanded.
+- The file name is a string token: from a quote to the next quote or the line end. Put
+  **exactly one space (or tab)** between `#include` and the name. The blanking erases the
+  name's length plus one from the character after the word, so with two spaces the closing
+  quote is left behind, and with none (`#include"x.scr"`) the opening quote is blanked with
+  the word; both leave text that fails to compile.
+- `#include ""` (or a lone `"` at the line end) is an empty name: the directive is removed
+  and no file is found.
+- The file's text replaces the directive, and is scanned for further directives (at most 64
+  includes per script). A **NUL byte in an included file ends the whole script** at that
+  point: the rest of the including file is lost.
+- Each file is cut at 65,534 bytes on its own ([C15](#c15)); in the port the text with its
+  includes may be longer (the original's fixed buffer could overflow, [F4](#f4)).
 
 ---
 
@@ -517,12 +570,12 @@ The shipped scripts avoid every expression bug (none of 4,793 referenced scripts
 
 ### 6.1 Scheduling
 
-`C_ScriptModule::Tick` ([script_module.cpp:498](../src/script/script_module.cpp#L498))
+`C_ScriptModule::Tick` ([script_module.cpp:504](../src/script/script_module.cpp#L504))
 runs once per game tick on the server and ticks every script (newest first, which is
 roughly `scripts.dta` order with run-time assignments in front). During a cutscene only
 scripts that are inside an `OnCutscene` handler are ticked.
 
-Each script's `Tick` ([script.cpp:244](../src/script/script.cpp#L244)) does, in order:
+Each script's `Tick` ([script.cpp:245](../src/script/script.cpp#L245)) does, in order:
 
 1. If a `FRM_SetAnimationDelayed` is pending, check whether its animation ended.
 2. Return if the script is **finished** (`EndScript`, `Return` with an empty stack, death
@@ -618,7 +671,7 @@ OnSignal(3) { ... }           // in the script of other_frame
 
 ### 6.8 Whenever scheduling
 
-The scheduler ([script.cpp:271](../src/script/script.cpp#L271)) accumulates game time and
+The scheduler ([script.cpp:273](../src/script/script.cpp#L273)) accumulates game time and
 works in **500 ms steps**:
 
 - In each step every enabled Whenever (last declared first) adds 500 ms to its own
@@ -640,22 +693,24 @@ works in **500 ms steps**:
 
 1. `CSC_RunCutscene(n)` gives every script with an `OnCutscene(n)` handler a jump there and
    marks it "in cutscene". Humans whose scripts have no such handler are deactivated
-   (except player-team members). Player input is disabled, the panel closed, the view
-   letterboxed to 16:9 and the camera's aspect / FOV switched to the cutscene values.
+   (except player-team members). Player input is disabled, the command map closed, the view
+   letterboxed to 16:9 and the camera's aspect / FOV switched to the cutscene values. The
+   band is first sized from the scene's current viewport, then on every update from the
+   screen ([R16](#r16)).
 2. While the cutscene runs, **only scripts in their cutscene handler tick**. A script that
    started the cutscene without handling it is frozen until the end.
 3. `CSC_EndCutscene()` restores the camera, gives `OnCutsceneDone(n)` handlers a jump,
    reactivates the humans that were stopped, re-shows the HUD where a script camera had
    hidden it, removes `CSC_DuplicateHuman` copies and animations started during the
-   cutscene, issues a zero-length fade, sets the camera's aspect to 4:3 ([R16](#r16)), and
-   gives input back after 500 ms.
+   cutscene, issues a zero-length fade, sets the camera's aspect to 4:3 ([R16](#r16)),
+   reopens the command map if it was open, and gives input back after 500 ms.
 
 If **no** script handles `OnCutscene(n)`, nothing will ever call `CSC_EndCutscene` and the
 game stays in the cutscene ([R15](#r15)).
 
 ### 6.10 Saved games
 
-What a script saves ([`SaveGame`](../src/script/script.cpp#L592)): instruction pointer,
+What a script saves ([`SaveGame`](../src/script/script.cpp#L594)): instruction pointer,
 Whenever timer, delay, signal masks, run / finished / disable flags, HUD flags, **all
 Integer variables (including literal slots)**, Frame variables (by frame name), the
 `Gosub` stack, a pending delayed animation and each Whenever's period / counter / enabled
@@ -678,7 +733,27 @@ message:
 | 0xFA / 0xFB subtitles | `SUBTITLES_SetOn`, `SUBTITLES_SetText` |
 
 `FRM_SetOn` does not switch the frame on the server itself; the clients (including the
-local one) do. Several fields are only 8 bits wide ([K9](#k9)).
+local one) do. Several fields are only 8 bits wide ([K9](#k9)). The `WEATHER_*` commands
+also apply the value to the server's own scene unless the game is a client.
+
+The clients' side of these messages, the state sent to a joining client and the module's
+saved games are hand-ported now (`script_module_save.cpp`; in the first edition they were
+still a mechanical translation) and were compared with the original's
+([Appendix C](#appendix-c--port-changes-since-the-first-edition)).
+
+### 6.12 The dedicated server
+
+The dedicated server build (`HD2_DEDICATED`, the original `HD2DS` executable) compiles and runs
+scripts exactly as the client build's server does, with these differences, all as in the
+original server:
+
+| Where | Dedicated server |
+|---|---|
+| `HINT_ClearAll`, `HINT_Add` | Do nothing and move on: the server's interpreter has one case for both that only advances (DS 0x00436f9b). These are the only commands whose dispatch differs. |
+| `CSC_RunCutscene` / `CSC_EndCutscene` | The command map is not touched (the server has none). |
+| Mission restart | Only the server side's scripts are stopped and restarted (no local client side). |
+| `WEATHER_*` | Always applied to the server's scene as well as sent (the server never has the client role). |
+| Visual effects (`CSC_FreeHands`, `CSC_FreeBackPack`, fades, shadows ...) | Reach the server's graphic-effects stubs, which do nothing. |
 
 ---
 
@@ -715,7 +790,7 @@ without a frame** ([K1](#k1)).
 | `_GetNumMembersOfClientTeam` | — | living player-team members | |
 | `_GetHumanStoreID` | F human | the human's soldier-profile index | -1 for non-humans. |
 | `_IsTeamMemberDead` | — | 1 if any player-team member is dead | |
-| `_MP_AllTeamMembersAreInRange` † | I team (0/1), I range | 1 if every playing member of the team is in range | **0 as soon as any dead but connected player exists, on any team** ([K4](#k4)). |
+| `_MP_AllTeamMembersAreInRange` † | I team (0/1), I range | 1 if every playing member of the team is in range | **0 as soon as any dead player who can still respawn exists, on any team** ([K4](#k4)). |
 | `_MP_IsTeamMemberInRange` † | I team (0/1), I range | 1 if a playing member of the team is in range | Same flaw, order dependent ([K4](#k4)). |
 | `_MP_IsItemInTeamInventory` | I team, I itemId, F out | 1 if a playing team member carries the item | Writes that member's frame into `out` (null otherwise). |
 | `_SPGetGameType` | — | `mission + 4 × campaign` field of the campaign state | -1 outside 0..10. |
@@ -760,8 +835,8 @@ script moves on. Commands marked **waits** do not advance until something comple
 | 158 | `SetInterfaceTimer(I ms)` | Shows a countdown in the HUD. | 9 |
 | 250 | `SUBTITLES_SetOn(I on)` | Subtitles on / off (networked). | 987 |
 | 251 | `SUBTITLES_SetText(I textId)` | Shows a subtitle (networked). | 373 |
-| 255 | `HINT_ClearAll()` | Clears the hint list. | 14 |
-| 256 | `HINT_Add(I hintId)` | Adds a hint. | 70 |
+| 255 | `HINT_ClearAll()` | Clears the hint list. Nothing on the dedicated server ([6.12](#612-the-dedicated-server)). | 14 |
+| 256 | `HINT_Add(I hintId)` | Adds a hint. Nothing on the dedicated server. | 70 |
 | 252 | `Mission_SetUniformDisguise(I on)` | Allows disguise by enemy uniform. | 8 |
 | 253 | `SetupTacticalMode(I on)` | Enables / disables the tactical map mode. | 11 |
 | 260 | `MP_EnableSpawnZone(S zone, I side)` | Enables a spawn zone for side 0 axis / 1 allied / 2 neutral. Network games only. | 23 |
@@ -784,7 +859,7 @@ script moves on. Commands marked **waits** do not advance until something comple
 | 69 | `FRM_GetNearestPlayer(F ref, F out)` | Nearest living, playing player-team (co-op team) soldier to `ref`, or null. | 14 |
 | 95 | `FRM_SetOn(F frame, I on)` | Shows / hides a frame on all clients. | 4447 |
 | 100 | `FRM_TeleportNearCheckpoint(F frame, S point, S dirPoint)` | Moves a frame or actor to a checkpoint, facing `dirPoint` (empty: keep direction). Cars use the road network and are reset. | 85 |
-| 104 | `FRM_TeleportNearFrame(F moving, F target, I link)` | Puts `moving` at `target`'s origin; with `link`, parents it to `target`, otherwise to the sector there. Actors take the target's direction. The old state is remembered. | 298 |
+| 104 | `FRM_TeleportNearFrame(F moving, F target, I link)` | Puts `moving` at `target`'s origin; with `link`, parents it to `target`, otherwise to the sector there (looked up 0.5 m above the moved frame; the primary sector if none). Actors take the target's position and direction. The old state is remembered. | 298 |
 | 109 | `FRM_TeleportNearFrameBack(F frame)` | Restores what the previous command remembered. | 9 |
 | 106 | `FRM_SetTarget(F frame, F target, I link)` | Adds (`link` true) or removes `frame` to / from an engine *target* frame (`FRAME_TARGET`). | 9 |
 | 107 | `FRM_CreatePhysicalObject(F frame, I kg, I fadeOut, I moveCollision)` | Turns the frame into a physics debris object (initial upward velocity 1 m/s). | 67 |
@@ -853,11 +928,11 @@ they must be written with `%%` ([P1](#p1)). Names starting with `#` are also com
 | 159 | `CSC_SetTimer(I speed, I acceleration)` | Game speed, 1000 = normal ("zotti"). | 4 |
 | 160 / 161 | `CSC_FadeIn(I ms)` / `CSC_FadeOut(I ms)` | Screen fade. | 113 / 91 |
 | 165 / 166 | `CSC_FadeInFromColor(I ms, I r, I g, I b)` / `CSC_FadeOutToColor(...)` | Coloured fade, 0–255 (clamped). | 1 / 1 |
-| 168 | `CSC_DuplicateHuman(F source, F out, S name)` | During a cutscene only: a model copy of `source` (weapon moved to the right hand), named `name` if that is unique. Removed at the end of the cutscene. | 22 |
+| 168 | `CSC_DuplicateHuman(F source, F out, S name)` | During a cutscene only: a model copy of `source`, fully opaque, named `name` if that is unique. The weapon on the copy's holster joint `hw1` stays on that joint but is placed at the right hand (`rw`), pointing along x. Removed at the end of the cutscene. | 22 |
 | 169 | `CSC_ReleaseHuman(F copy)` | During a cutscene only: removes a copy now. | 9 |
 | 170 | `CSC_GetPlayerNum(I index, F out)` | `out` = the index-th living player-team member (null if none). | 30 |
 | 179 | `CSC_GetPlayerNumNoNPC(I index, F out)` | Same, skipping NPC team members. | 0 |
-| 171 | `CSC_FreeHands(F model)` | Detaches the weapons in the hand joints of a model (use on copies). | 12 |
+| 171 | `CSC_FreeHands(F model)` | Hides the visuals below the model's weapon joints `hw1` and `hw2` (use on copies). | 12 |
 | 172 | `CSC_FreeBackPack(F model)` | Hides the visuals on the backpack joint. | 3 |
 | 175 | `CSC_FrameSetShadow(F model, I on)` | Creates / removes a model's shadow. | 1 |
 | 176 | `CSC_NoTeamDamage(I on)` | Disables team damage. | 8 |
@@ -889,7 +964,7 @@ they must be written with `%%` ([P1](#p1)). Names starting with `#` are also com
 | Radio, switch, static weapon, explosive place, document place, Junkers88 | sets the state | the state (not Junkers88) |
 | Supply box | enabled = state ≠ 0 | 0 |
 | Train | starts (state ignored) | 0 |
-| Animation | 666: stop at the end of the cycle; other: stop now | 1 while running |
+| Animation | 666: **hold** — the animation is no longer advanced and stays at its current pose (the hold is saved, but not restored when a saved game is loaded); other: stop now | 1 while running |
 | Pike | non-zero up, 0 down | state |
 | Fowl generator | starts (state ignored) | 0 |
 | Wire cut | non-zero cuts along the frame's direction | 1 if cut |
@@ -934,8 +1009,8 @@ Only in scripts of humans ([1.3](#13-script-kinds)); they act on the script's ow
 
 | Op | Command | Behaviour | Uses |
 |---|---|---|---|
-| 31 | `HUMAN_Move(S checkpoint)` | **Waits** until arrived. Unknown checkpoint: continues. | 6516 |
-| 32 | `HUMAN_AttackMove(S checkpoint)` | Moves while fighting; **waits**. | 281 |
+| 31 | `HUMAN_Move(S checkpoint)` | **Waits** until arrived. Unknown checkpoint: continues ([P9](#p9)). | 6516 |
+| 32 | `HUMAN_AttackMove(S checkpoint)` | Moves while fighting; **waits**. Unknown checkpoint: continues. | 281 |
 | 33 | `HUMAN_Attack(F target, I ms)` | Attacks an actor or a frame for `ms`; **waits**. | 366 |
 | 48 | `HUMAN_IllFire(F target, I ms)` | Fake attack (bullets pass actors, silent to the AI); **waits**. | 164 |
 | 51 | `HUMAN_MoveToFrame(F target, I m)` | To the checkpoint (within 5 m) nearest the point `m` metres from `target` on the human's side; **waits**. | 67 |
@@ -969,7 +1044,7 @@ Only in scripts of humans ([1.3](#13-script-kinds)); they act on the script's ow
 | 211 | `HUMAN_SETSIGHTRANGE(I m)` | | 1480 |
 | 212 | `HUMAN_SETHEARRANGE(I m)` | | 601 |
 | 248 | `HUMAN_SETEVENTS(I on)` | Perception events on / off. | 811 |
-| 44 | `HUMAN_Investigate(F target)` | Investigation activity; **waits**. | 7 |
+| 44 | `HUMAN_Investigate(F target)` | Investigation activity at `target` (a null frame is passed on as it is); **waits**. | 7 |
 
 Activities (`HUMAN_ACTIVITY_*`). Those that wait use the animation length as a delay.
 
@@ -981,13 +1056,13 @@ Activities (`HUMAN_ACTIVITY_*`). Those that wait use the animation length as a d
 | 228 / 229 | `Cold` / `Hot` | — | **waits** | 10 / 18 |
 | 227 / 247 | `Binoculars` / `BinocularsEnd` | — | looping start / end; no wait | 5 / 7 |
 | 234 | `Telegraph` | I on | on: telegraph, off: stop; **waits** | 0 |
-| 235 / 236 | `Phone` / `Read` | I on, F at | on: at `at`, off: stop; **waits** | 0 / 0 |
-| 237 | `DrinkBottle` | F bottle | with or without a bottle frame; **waits** | 29 |
-| 238 | `Eat` | I on, F at | **waits** | 0 |
+| 235 / 236 | `Phone` / `Read` | I on, F at | on: at `at` (null passed on as it is), off: stop; **waits** | 0 / 0 |
+| 237 | `DrinkBottle` | F bottle | with or without a bottle frame (two different activities); **waits** | 29 |
+| 238 | `Eat` | I on, F at | on: at `at`, or the frameless variant when `at` is null; off: stop; **waits** | 0 |
 | 239 | `Turk` | — | no wait | 18 |
 | 240 | `Salute` | I v | three variants (1, 2, other); **waits** | 45 |
 | 244 | `Sit` | F seat | no wait | 76 |
-| 246 | `Point` | F target | **waits** | 41 |
+| 246 | `Point` | F target | at `target` (null passed on as it is); **waits** | 41 |
 | 217 | `Smoke` | I | **not implemented** ([K6](#k6)) | 252 |
 | 220–223 | `SpotUp / SpotDown / SpotRight / SpotLeft` | I | not implemented | 0 |
 | 230–233 | `PlayCar / PlayAirplane / PlayPuppet` (I), `Trap` (F) | | not implemented | 0 |
@@ -1106,8 +1181,9 @@ compiles to:
 
 ## 10. Bugs and quirks
 
-**Origin**: *Port* = introduced by the C++ port (P1–P4 are fixed now; their entries are
-kept as a record). *Original* = present in the shipped game
+**Origin**: *Port* = introduced by the C++ port (all of P1–P12 are fixed now; their entries
+are kept as a record — P1–P4 were found for the first edition, P5–P12 by the code review).
+*Original* = present in the shipped game
 (confirmed in its code at the given address) and kept by the port. *Fixed* = an original
 bug the port already fixes.
 
@@ -1123,11 +1199,19 @@ hit it, so fixing it alters the original's behaviour.
 | [P2](#p2) | **High** | Port, **fixed** | Negative literal after an operator crashed the compiler (`x == -1`) | 1 unreferenced file |
 | [P3](#p3) | Low | Port, **fixed** | `#include` was expanded anywhere, even in comments | none |
 | [P4](#p4) | Info | Port, **fixed** | Misleading comment about `SetWhenever` forward references | — |
+| [P5](#p5) | Low | Port, **fixed** | `%` followed by a conversion letter (`%B`) kept the letter | 1 file |
+| [P6](#p6) | Low | Port, **fixed** | `#include` blanking, empty names, quotes and NUL bytes differed from the original | none |
+| [P7](#p7) | Low | Port, **fixed** | Numbers outside the 32-bit range became INT_MIN | none |
+| [P8](#p8) | Info | Port, **fixed** | `Whenever` / `SetWhenever` names were not formatted like literals | none |
+| [P9](#p9) | Med | Port, **fixed** | `HUMAN_Move` / `HUMAN_AttackMove` to a missing checkpoint moved instead of continuing | not measured |
+| [P10](#p10) | Low | Port, **fixed** | Activities at a null frame played without a frame | — |
+| [P11](#p11) | Low | Port, **fixed** | Loading a script from a damaged saved game went on where the original stops | none (damaged saves only) |
+| [P12](#p12) | Low | Port, **fixed** | Script module: cutscene band, release orders, animation restore, weather NaNs | — |
 | [C1](#c1)–[C15](#c15) | Low–Med | Original | Compiler | see each |
 | [E1](#e1)–[E10](#e10) | Med | Original | Expressions | none referenced |
 | [R1](#r1)–[R17](#r17) | Low–High | Original | Interpreter | see each |
 | [K1](#k1)–[K10](#k10) | Low–Med | Original | Commands and functions | see each |
-| [F1](#f1)–[F5](#f5) | — | Fixed | Original bugs the port fixes | — |
+| [F1](#f1)–[F9](#f9) | — | Fixed | Original bugs the port fixes | — |
 | [S1](#s1)–[S11](#s11) | — | Content | Errors in the shipped scripts | — |
 
 ### 10.2 Port bugs
@@ -1135,7 +1219,7 @@ hit it, so fixing it alters the original's behaviour.
 #### P1
 **`%%` was no longer turned into `%` in string literals — broke most animation names.**
 *Port, high — **fixed**.* The original copied every string literal argument with
-`sprintf(buffer, literal)` ([`ParseLiteral`](../src/script/script_compiler.cpp#L384),
+`sprintf(buffer, literal)` ([`ParseLiteral`](../src/script/script_compiler.cpp#L472),
 original 0x0042d920), and string literals inside expressions with `C_fstr(literal)`
 (original 0x00411d00). The designers knew this and wrote `%%` for a literal `%`. The port
 had removed the formatting and passed `%%` through unchanged.
@@ -1147,16 +1231,16 @@ had removed the formatting and passed `%%` through unchanged.
   `HUMAN_SetAnim` (≈2,140 calls), `FRM_SetAnimation` (253) and `CSC_SetCameraAnimation`
   (21). Every one of these animations would have failed to load in the port.
 - Fix: both places now pass the literal through
-  [`ScriptStringLiteral`](../src/script/script_compiler.cpp#L372), which applies MSVC's
-  `printf` semantics with no arguments: `%%` → `%`; `%x` → `x` for any other character
-  (MSVC prints a character that starts no conversion); and a `%` at the end is dropped.
-  The last rule matters: `TUTORIAL\TUT_Instructor7FSH0.scr` writes `"%%nudazed1%"`, which
-  the original turned into the existing animation `%nudazed1`. (`ParseLiteral` formatted
-  the text together with its closing quote and then cut off the last character, so a
-  trailing `%` vanished there too.) Real conversions (`%d`, `%s`) read missing arguments in
-  the original. They do not occur in shipped scripts, and the port treats them like any
-  other character. The one other `%` literal ([S10](#s10)) now also behaves as in the
-  original.
+  [`ScriptStringLiteral`](../src/script/script_compiler.cpp#L398). The first fix applied
+  simplified `printf` rules (`%%` → `%`, `%x` → `x` for any other character, a `%` at the
+  end dropped); the review replaced them with MSVC 6's own state machine ([P5](#p5)),
+  described in [2.1](#21-percent-signs-in-string-literals). The trailing-`%` rule matters:
+  `TUTORIAL\TUT_Instructor7FSH0.scr` writes `"%%nudazed1%"`, which the original turned into
+  the existing animation `%nudazed1`. (`ParseLiteral` formatted the text together with its
+  closing quote and then cut off the last character, so a trailing `%` vanished there too.)
+  Real conversions (`%d`, `%s`) read missing arguments in the original. They do not occur
+  in shipped scripts, and the port prints only their padding. The one other `%` literal
+  ([S10](#s10)) now also behaves as in the original.
 - Verified: all 1,732 string-table entries containing `%` in the compiled shipped scripts
   now start with a single `%` (e.g. `"%%turnright"` → `%turnright`), and none contains
   `%%`.
@@ -1188,22 +1272,107 @@ negative literal follows an operator and the expression mixes precedence classes
 
 #### P3
 **`#include` was expanded anywhere, including inside comments and strings.** *Port, low —
-**fixed**.* [`Preprocess`](../src/script/script_compiler.cpp#L164) searched the raw text,
-so `// #include "old.scr"` still included the file, and the keyword was blanked inside
-string literals. The original honoured only a directive at the top of the file
-([C1](#c1)). The port now honours a directive only when nothing but spaces or tabs
-precede it on its line, and leaves any other occurrence untouched. No shipped script is
-affected (all 7 includes start line 1).
+**fixed**.* [`Preprocess`](../src/script/script_compiler.cpp#L166) searched the raw text,
+so `// #include "old.scr"` still included the file. The original honoured only a directive
+at the top of the file ([C1](#c1)). The port now honours a directive only when nothing but
+spaces or tabs precede it on its line. (The first fix also left any other occurrence
+untouched; the review restored the original's blanking of it, [P6](#p6).) No shipped
+script is affected (all 7 includes start line 1).
 
 #### P4
 **Misleading comment about `SetWhenever` forward references.** *Port, documentation —
-**fixed**.* [`ParseWhenever`](../src/script/script_compiler.cpp#L693) said the original
+**fixed**.* [`ParseWhenever`](../src/script/script_compiler.cpp#L761) said the original
 "overwrote their second argument with an unrelated stack value". The original's
 disassembly (0x0042ea45–0x0042eb70) stores `args[1]` in the stack slot right after the
 patched `args[0]` and hands both to `SetArgs`, so the second argument is copied intact —
 the original and the port behave the same. This matters because 476 referenced shipped
 scripts use a forward `SetWhenever`. The comment now says so, so that nobody "restores"
 the bug.
+
+The following were found by the code review's differential tests
+([Appendix B](#appendix-b--how-the-findings-were-verified)), which compile and run the same
+scripts with the port's code and the original's.
+
+#### P5
+**`%` followed by a conversion letter kept the letter.** *Port, low — **fixed**.* The
+first [P1](#p1) fix printed any character after a `%`. MSVC 6's formatter instead drops a
+character its table classes as a conversion (`B C E G S X Z c d e f g i n o p s u x`),
+and drops flags, widths, precisions and sizes, printing only a width's padding. The only
+shipped case is `BURMA2\CUTHLIDKA2.scr`: `"%B_engvtabore.I3D"` is `_engvtabore.I3D` in the
+original, and was `B_engvtabore.I3D` in the port ([S10](#s10)). The port now runs the
+formatter's own state machine with its lookup table (original 0x00817938); 100,000 random
+strings and every byte after a `%` were compared with the original's `sprintf`. Rules:
+[2.1](#21-percent-signs-in-string-literals).
+
+#### P6
+**`#include` details differed from the original.** *Port, low — **fixed**.* Apart from the
+deliberate difference of honouring a directive at the start of any line ([P3](#p3)), the
+port now preprocesses as the original:
+
+- every other `#include` (in a comment or a string literal) is blanked with the character
+  after it (the port had left it alone);
+- the blanking covers the name's length plus one from the character after the word, so
+  only one space or tab may separate the word and the name (the port erased exactly the
+  directive);
+- `#include ""`, or a lone `"` at the line end, is an empty name that is removed (the port
+  left the quotes in the source); `#include"x"` includes nothing (the port included it);
+- a NUL byte in an included file ends the script there (the port dropped the rest of that
+  file only).
+
+No shipped script is affected. See [4.10](#410-include).
+
+#### P7
+**Numbers outside the 32-bit range became INT_MIN.** *Port, low — **fixed**.* The original
+truncates through `__ftol`, which keeps the low 32 bits of the 64-bit result
+(`4294967297` → 1); the port's direct `double` → `int` conversion gave INT_MIN. Number
+literals in arguments, in expressions and in handler numbers (`OnSignal(...)`) now use the
+original's rule. No shipped script has such a literal (the long digit runs in shipped
+scripts are all inside `Printf` texts).
+
+#### P8
+**`Whenever` / `SetWhenever` names were not formatted.** *Port, info — **fixed**.* The
+original keeps the name of a `Whenever` and the first argument of `SetWhenever` /
+`SetWheneverTime` as `C_fstr(token)`, i.e. formatted like a literal
+([2.1](#21-percent-signs-in-string-literals)); the port kept the raw token. Only a token
+containing `%` differs. A related quirk of the original, kept: a quoted name in
+`SetWheneverTime` only finds a `Whenever` declared with the same quotes.
+
+#### P9
+**`HUMAN_Move` / `HUMAN_AttackMove` to a missing checkpoint moved instead of continuing.**
+*Port, medium — **fixed**.* The checkpoint lookup answers 0xFFFF for an unknown name (the
+original tests the 16-bit register); the port compared the answer with -1, so it never saw
+a missing checkpoint and ordered a move to checkpoint 0xFFFF instead of skipping the
+command. A misspelt checkpoint name now continues at once, as in the original.
+
+#### P10
+**Activities at a null frame played without a frame.** *Port, low — **fixed**.*
+`HUMAN_Investigate`, `HUMAN_ACTIVITY_Phone`, `HUMAN_ACTIVITY_Read` and
+`HUMAN_ACTIVITY_Point` called the frameless activity when their frame was null; the
+original always calls the "at a frame" variant and passes the null on. (`DrinkBottle` and
+`Eat` do choose a variant by the frame, as before.)
+
+#### P11
+**Loading a script from a damaged saved game.** *Port, low — **fixed**.* In a script's
+saved state ([6.10](#610-saved-games)): a frame-name sub-chunk that cannot be entered now
+ends the load ("Broken chunk", as the original) where the port skipped it; a numbers chunk
+with fewer values than variables gives the remaining variables the last value read (the
+original reads all of them through one variable) where the port left them unchanged; and
+a string cut short by the end of the file keeps the bytes read (`C_chunk::ReadString`).
+Saved games the game writes itself are not affected.
+
+#### P12
+**Script module details.** *Port, low — **fixed**.*
+
+- `CSC_RunCutscene` sized its 16:9 band from the screen; the original sizes it from the
+  scene's current viewport (the per-frame update uses the screen, as before) ([R16](#r16)).
+- At mission stop, frame rotations and remembered frames (`FRM_TeleportNearFrame`,
+  `FRM_RotateX/Y/Z` ...) are freed and restored last to first, skipping empty entries, as
+  in the original; the port went first to last. A script's frame variables are likewise
+  released last to first.
+- Loading a saved game: a model animation that the cache cannot find is still stopped
+  when it was saved inactive (the port skipped the whole entry).
+- The weather values a client reads (state and messages) pass through the FPU as in the
+  original, so a signalling NaN arrives quiet.
 
 ### 10.3 Original bugs — compiler
 
@@ -1428,10 +1597,13 @@ handler run during it. Starting a cutscene while one runs overwrites the saved c
 
 #### R16
 **Cutscene view assumptions.** `EndCutscene` always sets the camera's aspect to **4:3**
-([script_module.cpp:714](../src/script/script_module.cpp#L714)) and the letterbox band is
+([script_module.cpp:726](../src/script/script_module.cpp#L726)) and the letterbox band is
 `width × 9 / 16` high, which is taller than the screen on displays wider than 16:9
-([script_module.cpp:538](../src/script/script_module.cpp#L538)). Relevant for the port on
-modern screens.
+([script_module.cpp:545](../src/script/script_module.cpp#L545)). Relevant for the port on
+modern screens. `CSC_RunCutscene` sizes the band from the scene's *current* viewport
+([script_module.cpp:679](../src/script/script_module.cpp#L679)), so a cutscene started
+while one runs narrows the band again until the next update resizes it from the screen
+([P12](#p12)).
 
 #### R17
 **`FRM_SetActiveCamera` on a frame that is not a camera** hides the HUD and panel (the
@@ -1455,9 +1627,13 @@ arithmetic).
 
 #### K4
 **`_MP_IsTeamMemberInRange` and `_MP_AllTeamMembersAreInRange` fail on any dead player.**
-Both walk the player slots from 31 down and return 0 at the first dead but connected
-player — of either team — before checking the team (original 0x0041e3f0 cases 0x17,
-0x18). `_MP_IsTeamMemberInRange` is therefore order dependent.
+Both walk the player slots from 31 down and return 0 at the first dead player who can
+still respawn — of either team — before checking the team (original 0x0041e3f0 cases
+0x17, 0x18). "Can respawn" is the network game's rule (`CanPlayerRespawn`, 0x00730970):
+in co-op, lives left (the player's own or the team's); otherwise, respawn allowed in the
+settings. In a game without respawn a dead player is skipped. `_MP_IsTeamMemberInRange` is
+therefore order dependent. (The first edition said "connected": the port then asked
+whether the player was connected; it now calls the same function as the original.)
 
 #### K5
 **`SetNPCTeamStatus(x, true)` ends the calling script even if `x` is not an NPC team
@@ -1493,7 +1669,18 @@ explosion hit.
 | <a id="f2"></a>F2 | `<=` / `>=` read the operator list out of bounds ([E1](#e1)). | Treated as no operation. |
 | <a id="f3"></a>F3 | Use after free / double free in operator grouping ([E6](#e6)). | Nodes kept alive. |
 | <a id="f4"></a>F4 | Included text could overrun the static 64 KB source buffer (e.g. a file that includes itself), per the port's notes. | `std::string`, at most 64 includes. |
-| <a id="f5"></a>F5 | The operator look-ahead counted line breaks twice (per the port's notes). | Line counter rewound. |
+| <a id="f5"></a>F5 | The operator look-ahead counted line breaks twice (per the port's notes). | Line counter rewound (nothing reads it). |
+| <a id="f6"></a>F6 | A token of 1,024 characters or more overran the compiler's token buffer. | Truncated to 1,023. |
+| <a id="f7"></a>F7 | A script ending in the word `#include` hung the preprocessor (it searched for a name for ever). | The word is blanked and the scan ends. |
+| <a id="f8"></a>F8 | An expression ended by an unknown token at the very end of the file moved the cursor before the start of the text. | Checked. |
+| <a id="f9"></a>F9 | `AssignScript` (`ScriptAssign`, mission start) formatted the script's path with `sprintf` into a 256-byte buffer: a long script name overflowed it. `FRM_CreateParticle` with a null frame sent the null frame's name (crash). | Path formatted with `snprintf` (truncated) — **only partly fixed**: the `.scr` appended afterwards with `strcat` can still write up to 4 bytes past the buffer when the truncated path does not contain `.scr` ([script_module.cpp:596](../src/script/script_module.cpp#L596)); empty particle frame name sent. |
+
+Original crashes that the port keeps (both sides crash; no shipped script reaches them):
+`CSC_SetCameraFOV` without an active camera, `CSC_DuplicateHuman` when the copy cannot be
+created, the unchecked script-frame functions ([K1](#k1)), `_PlayerInBox(null)`, and
+`INT_MIN / -1` in an expression. A client's compile also crashes in the original (its
+`AddCommand` answers -1 and the first `}` reads before the command list); scripts only
+compile on the server, and the port checks this case.
 
 (The `sprintf` the original used to copy string literals sized its buffer exactly, so it
 did not overflow for ordinary text. Removing it caused [P1](#p1); the port now reproduces
@@ -1515,7 +1702,7 @@ instrumented scan. They behave the same way in the original game.
 | <a id="s7"></a>S7 | `AFRICA3\AF3a_02`, `AF3a_03`, `Burgundy1\bu1_o03_driver` (referenced) | `Delay` inside `block{}` | Ignored; e.g. `AF3a_03` ends at once instead of after 2 s. |
 | <a id="s8"></a>S8 | `AFRICA3\AF3a_16.scr` (referenced) | `gosub SMOKE` whose subroutine ends with `goto activity` instead of `return` | The second half of the idle loop never runs, and after ~100 loops (about two hours) the next `gosub` freezes the soldier ([R5](#r5)). |
 | <a id="s9"></a>S9 | 92 scripts | `HUMAN_ACTIVITY_Smoke` | Does nothing ([K6](#k6)). |
-| <a id="s10"></a>S10 | `BURMA2\CUTHLIDKA2.scr` | `"%B_engvtabore.I3D"` with a single `%` | The original's `sprintf` drops the `%` (MSVC prints the character after an unknown conversion), so the file `%B_engvtabore` is most likely not found. The port does the same ([P1](#p1)). |
+| <a id="s10"></a>S10 | `BURMA2\CUTHLIDKA2.scr` | `"%B_engvtabore.I3D"` with a single `%` | The original's `sprintf` drops both the `%` and the `B` (MSVC 6 classes `B` as a conversion), so the name used is `_engvtabore.I3D`, which is most likely not found. The port does the same since [P5](#p5); the first edition wrongly said only the `%` was dropped. |
 | <a id="s11"></a>S11 | `TUTORIAL\T_EE_Weather.scr` (unreferenced) | Comparisons with negative literals | Mis-evaluated (`X < -60` is just `X`); the port crashed on it until [P2](#p2) was fixed and now evaluates it the same way. |
 
 ---
@@ -1569,6 +1756,23 @@ command table carries argument hints such as
    `Whenever` and `Gosub` cases. The 79 `scripts.dta` / `mpscripts.dta` files were parsed
    to tell referenced scripts (4,794) from unreferenced ones (553). Usage counts in
    [8](#8-commands) come from the same scan.
+4. **Code review (second edition)**: differential harnesses in `_re/harness/script` load
+   the original executable's code in-process next to the port's and feed both the same
+   input; every call either side makes into the game or the engine is logged and the logs
+   must agree. Details and results per part are in `_re/COVERAGE.md` ("Script part 1" to
+   "Script part 7"); each part was also checked by mutation testing (the port's code
+   mutated line by line; 80–90 % of the building mutants killed, the survivors explained).
+
+   | Suite (harness) | What it compares | Cases |
+   |---|---|---|
+   | `script.compiler` (`sc_diff`) | The compiled program, tables, expression trees and files opened, for all 5,347 shipped scripts, 12 mutated copies of each, 30,000 grammar-generated expressions, crafted include / start-point / handler files, and the literal formatting against the original's `sprintf` | ≈200,000 checks; 5,304 compile and 43 fail in both |
+   | `script.interpreter` (`vm_diff`) | Execution: flags, signals, delay, call stack, Whenevers, variables, save values after random ticks and every event, for the shipped scripts and 20,000 random programs; a script's own saved games | ≈4.6 million steps; no port bug in the interpreter's flow |
+   | `script.commands` (`cmd_diff`) | Every game command (221) and function (33), and the actor scripts' commands, in a fake world of frames and actors | 200,000 cases each run |
+   | `script.module` (`mod_diff`) | The script module: mission start / stop / restart, `AssignScript`, cutscenes, rotations, remembered frames, saved games, client state and messages | 20,000 + 40,000 cases |
+
+   The port bugs found are [P5](#p5)–[P12](#p12) and the smaller ones in
+   [Appendix C](#appendix-c--port-changes-since-the-first-edition). The original's
+   weaknesses the review met are kept unless listed under [10.7](#107-original-bugs-the-port-fixes).
 
 Corpus statistics:
 
@@ -1579,3 +1783,73 @@ Corpus statistics:
 | Referenced scripts / that compile | 4,794 / 4,793 |
 | Most used commands | `GoTo` 13,797 · `FRM_FindFrame` 13,673 · `SetAlarmType` 11,526 · `If` 9,574 · `Delay` 8,526 · `Block` 8,341 · `HUMAN_Move` 6,516 |
 | Never used | `Real`, `Bool`, `Enum`, `String`, `ScriptStartPoint`, `OnGlobalAlarm`, `<=`, `>=`, and 44 commands (e.g. `HUMAN_Bike`, `HUMAN_LookAt`, `FRM_SoundAdjustVolume`, `AddDebriefingText`) |
+
+---
+
+## Appendix C — Port changes since the first edition
+
+The first edition (2026-10-25) described the port as of the repository's initial commit.
+These are the changes to [`src/script`](../src/script) since then that affect what this
+document says. Commits are on `main`.
+
+### C.1 Behaviour fixed by the code review
+
+| Area | Change | Commit | Reference |
+|---|---|---|---|
+| String literals | MSVC 6 `printf` state machine: conversion letters, flags, widths and sizes handled as the original | `c1ac3dcb` (Script part 1) | [2.1](#21-percent-signs-in-string-literals), [P5](#p5), [S10](#s10) |
+| `#include` | Blanking of every occurrence, name token, empty names, quote after the word, NUL bytes in included files | `c1ac3dcb` | [4.10](#410-include), [P6](#p6) |
+| Number literals | Out-of-range values keep `__ftol`'s low 32 bits | `c1ac3dcb` | [2](#2-lexical-rules), [P7](#p7) |
+| `Whenever` names | Kept and looked up formatted | `c1ac3dcb` | [P8](#p8) |
+| `HUMAN_Move`, `HUMAN_AttackMove` | Missing checkpoint detected (0xFFFF): the command is skipped | `ff0b857f` (Script part 4) | [P9](#p9) |
+| `HUMAN_Investigate`, `ACTIVITY_Phone` / `Read` / `Point` | Null frame passed on to the "at a frame" activity | `ff0b857f` | [P10](#p10) |
+| Script saved games | Broken frame-name chunk ends the load; short numbers chunk; strings cut short | `cab9afc1` (Script part 5) | [P11](#p11) |
+| Script module | Cutscene band from the viewport; last-to-first frees at mission stop; animation stop on load; weather NaNs | `86aaf2f8`, `a04165c1` (Script parts 6, 7) | [P12](#p12), [R16](#r16) |
+
+### C.2 Other behaviour changes, and corrections to the first edition
+
+Made while porting or reviewing other modules; the first edition described the earlier port.
+
+| Command / topic | Now | Commit |
+|---|---|---|
+| `SetActorState(animation, 666)` | Holds the animation at its current pose (the first edition said "stop at the end of the cycle") | `21851027` (animation actor) |
+| `CSC_DuplicateHuman` | The copy is made fully opaque; its weapon stays on the holster joint, placed at the right hand (first edition: "moved to the right hand") | `1bed434b`, `4c7f7433` |
+| `CSC_FreeHands` | Hides the visuals below `hw1` / `hw2` (first edition: "detaches") | `4657cfd6`, `cab02105` |
+| `_MP_AllTeamMembersAreInRange`, `_MP_IsTeamMemberInRange` | Their early exit tests "dead and can respawn", as the original (the port tested "dead and connected") | `7956528a` |
+| `SetupJunkers88` | Acts on the Junkers 88 actor itself | `4657cfd6` |
+| `FRM_SetShifting` | Finds the texture-shift entry by the visual's mesh, as the original | `0f9a39ac` |
+| Script module saved games, client state and messages | Hand-ported (`script_module_save.cpp`), replacing the mechanical translation | `cab02105`, then reviewed in `86aaf2f8` |
+| Dedicated server | `HINT_*` do nothing; cutscenes leave the command map alone; restart has no client side; the server never takes the client branch (`GAME_ROLE_CLIENT_TEST`) | `7df456b5`, `f3900498` | 
+| [S10](#s10) | Corrected: the original drops `%B`, not just `%` | — |
+| [K4](#k4) | Corrected: "can respawn", not "connected" | — |
+
+### C.3 Changes with no visible effect on scripts
+
+The review also brought these in line with the original; they change rounding in the last
+bit of a float, the order of random draws, or the order of calls into the engine, and are
+listed only for completeness:
+
+- `CSC_FadeInFromColor` / `CSC_FadeOutToColor` multiply by 1/255 instead of dividing by 255.
+- The direction vectors of `WEATHER_SetDir`, `HUMAN_MoveToFrame` / `HUMAN_MoveFromFrame`,
+  `FRM_TeleportNearFrame` (actor direction) and `FRM_CreatePhysicalObject` are normalised with
+  the original's summation order.
+- `HUMAN_KillAllInBox` draws the random hit direction x, y, z in that order.
+- `FRM_TeleportNearFrame` (unlinked) looks the sector up at the moved frame, as the original
+  (the frame is at the target's origin by then).
+- `SetActorState` on a wire cut reads the frame's direction before testing the state.
+- `CSC_GetPlayerNum`, `FORMATION_AddMember` and `_IsTeamMemberDead` ask the game for their
+  values in the original's order; the unused `IsActivePlayer` helper was removed.
+- `GoTo` / `Gosub` to a defined label append a duplicate label entry, as the original.
+- `FRM_SetAnimationDelayed`'s wait asks for the animation before its time; `EndCutscene`
+  asks for the screen height before the width; `WriteState`'s debug text has its newline.
+- The line counter's comment notes that nothing reads it.
+
+### C.4 Document maintenance
+
+- Every source link (`script_compiler.cpp`, `script.cpp`, `script_module.cpp`) was moved to
+  the current line numbers.
+- New: [2.1](#21-percent-signs-in-string-literals), [6.12](#612-the-dedicated-server),
+  [P5](#p5)–[P12](#p12), [F6](#f6)–[F9](#f9), Appendix B item 4 and this appendix.
+- Usage counts and corpus statistics are unchanged. The shipped scripts compile to the same
+  programs as before except for the one string in [S10](#s10) (the only shipped literal with
+  a single `%` before a conversion letter; the other, `"%%nudazed1%"`, was already right), and
+  the review's compiler suite confirms that the port and the original agree on all 5,347.

@@ -2,7 +2,7 @@
 // 0x004d3110 Update, 0x004d2790 Tick and their helpers 0x004d38f0 UpdateVehicle, 0x004d3970
 // UpdateDetail, 0x004d2c50 CheckWater, 0x004d2dc0 GetEngineNoise; 0x004d5430 IsDrivable,
 // 0x004dd090 GetEnvironmentFlags; 0x004db2a0 Restart, 0x004db2b0 / 0x004db2e0 SendMessage(Ex),
-// 0x004e0760 / 0x004e0770 and 0x004e07b0 / 0x004e07c0 the kind-only messages' slots).
+// 0x004e0760 / 0x004e0770, 0x004e07b0 / 0x004e07c0 and 0x004e0710 / 0x004e0720 the kind-only messages' slots).
 #include "game/car.h"
 
 #include <cfloat>
@@ -64,7 +64,7 @@ float C_Car::GetUprightness() const
 
 // --- the messages ------------------------------------------------------------------------------------
 
-void C_CarMessage::Write(C_BitStream *stream)           // 0x004e0770 (0x004e07c0 the same)
+void C_CarMessage::Write(C_BitStream *stream)           // 0x004e0770 (DS 0x004cfd90) (0x004e07c0 (DS 0x004cfe00), 0x004e0720 (DS 0x004cfd20) the same)
 {
     stream->WriteBits(static_cast<uint32_t>(m_kind), CAR_MSG_KIND_BITS);
 }
@@ -232,7 +232,7 @@ void C_Car::UpdateDetail()                              // 0x004d3970
         return;
     }
     if (!IsLocalGame()) {
-        if (!(g_gameRole & GAME_ROLE_CLIENT)) {
+        if (!(g_gameRole & GAME_ROLE_CLIENT_TEST)) {
             options |= SERVER;
             return;
         }
@@ -326,7 +326,7 @@ void C_Car::Tick(int timeDelta)                         // 0x004d2790
     if (m_respawnTimer.Fire()) {
         C_CarMessage msg(CAR_MSG_RESTART);
         SendMessage(msg);
-        if (!(g_gameRole & GAME_ROLE_CLIENT))
+        if (!(g_gameRole & GAME_ROLE_CLIENT_TEST))
             Restart();
         m_respawnTimer.running = false;
     }
@@ -340,7 +340,7 @@ void C_Car::Tick(int timeDelta)                         // 0x004d2790
         m_stateChanged = false;
     }
     CheckWater();
-    if (!(g_gameRole & GAME_ROLE_CLIENT))
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST))
         UpdateNetwork(timeDelta);
     for (int i = 10; i-- > 0;) {
         if (m_seatWeapons[i])
@@ -370,7 +370,7 @@ void C_Car::Tick(int timeDelta)                         // 0x004d2790
             weapon->SetRefillTime(GetGame()->GetMissionTime());
         }
     }
-    if (!(g_gameRole & GAME_ROLE_CLIENT)) {
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST)) {
         ForgetLeaving();
         UpdateVehicle(timeDelta);
         ReadMessages();

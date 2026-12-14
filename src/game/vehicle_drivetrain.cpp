@@ -173,8 +173,10 @@ void C_Vehicle::UpdateEngineRevs(float timeDelta, float torque, float brakeTorqu
             // Out: the requested gear goes in.
             m_unknown910 = (clutch & ~VEHICLE_CLUTCH_RELEASING) | VEHICLE_CLUTCH_ENGAGING;
             m_unknown904 = 0.0f;
+#ifndef HD2_DEDICATED   // no sounds on the server
             if (m_soundsOn)
                 PlayGearSound();
+#endif
             m_gear = m_requestedGear;
         }
         return;
@@ -201,8 +203,12 @@ void C_Vehicle::UpdateEngineRevs(float timeDelta, float torque, float brakeTorqu
         // With +0x22C6: in at once while the wheels are below 15 % of the gear's shift band.
         if (!m_unknown22C6)
             return;
+        // Quirk kept: in reverse (-1) the band is read from the words before the tables (+0x7C8,
+        // +0x80C), which nothing writes: 0.
         const int g = m_requestedGear;
-        if ((m_shiftUpRevs[g] - m_shiftDownRevs[g]) * 0.15f + m_shiftDownRevs[g] > wheelRevs) {
+        const float up = g >= 0 ? m_shiftUpRevs[g] : 0.0f;
+        const float down = g >= 0 ? m_shiftDownRevs[g] : 0.0f;
+        if ((up - down) * 0.15f + down > wheelRevs) {
             m_unknown910 &= ~(VEHICLE_CLUTCH_ENGAGING | VEHICLE_CLUTCH_RELEASING);
             m_unknown508 = m_unknown50C = 1.0f;
             m_unknown904 = m_unknown90C;
@@ -244,7 +250,7 @@ void C_Vehicle::UpdateSteering(float timeDelta)                                 
                                ? (m_unknown93C - m_unknown944) * share + m_unknown944
                                : (m_unknown938 - m_unknown940) * share + m_unknown940;
         const float step = rate * timeDelta;
-        if (step >= std::fabs(m_steering - m_unknown94C))
+        if (!(step < std::fabs(m_steering - m_unknown94C)))   // (NaN: there at once, 0x0050757b)
             m_unknown94C = m_steering;
         else if (m_steering > m_unknown94C)
             m_unknown94C = step + m_unknown94C;
@@ -335,7 +341,7 @@ void C_Vehicle::Integrate(float timeDelta, float torqueLeft, float torqueRight) 
         m_unknown7C4 = 0.0001f;
 }
 
-void C_Vehicle::Step(uint32_t ms)                                               // 0x00509aa0
+void C_Vehicle::Step(uint32_t ms)                                               // 0x00509aa0 (DS 0x004f7110)
 {
     if (ms == 0)
         ms = 1;
@@ -517,7 +523,9 @@ void C_Vehicle::Step(uint32_t ms)                                               
                                     m_unknown22C6 = 0;
                                     m_unknown904 = 0.0f;
                                     m_gear = 1;
+#ifndef HD2_DEDICATED   // no sounds on the server
                                     PlayGearSound();
+#endif
                                 }
                             }
                         }
@@ -716,10 +724,17 @@ void C_Vehicle::Step(uint32_t ms)                                               
                             if (c > 2) {
                                 const float inverse = 1.0f / m_gearRatios[next];
                                 for (; c > 2; --c) {
+#ifdef HD2_DEDICATED   // the server multiplies by the gear's ratio first
+                                    if (inverse * m_gearRatios[c] * wheelRevs < m_shiftDownRevs[c - 1])
+                                        continue;
+                                    if (inverse * m_gearRatios[c] * m_engineRevs < m_shiftUpRevs[c - 1])
+                                        break;
+#else
                                     if (inverse * wheelRevs * m_gearRatios[c] < m_shiftDownRevs[c - 1])
                                         continue;
                                     if (inverse * m_engineRevs * m_gearRatios[c] < m_shiftUpRevs[c - 1])
                                         break;
+#endif
                                 }
                             }
                             SetGear(c - 1);
@@ -805,8 +820,10 @@ void C_Vehicle::Step(uint32_t ms)                                               
         m_unknown600 |= VEHICLE_PHYSICS_BRAKE_HELD;
     if (!(m_unknown600 & VEHICLE_PHYSICS_FROZEN))
         Integrate(dt, torqueLeft, torqueRight);
+#ifndef HD2_DEDICATED   // the server has no SwitchEngine: the engine flag stays as it was
     if (m_unknown22A0)
         SwitchEngine(false);
+#endif
 
     // Airborne: no wheel on the ground; down again: all on it and none with WHEEL_SLIDING.
     const uint32_t now = m_unknown600;
@@ -829,7 +846,8 @@ void C_Vehicle::Step(uint32_t ms)                                               
     const float dx = m_modelPos.x - m_unknown030.x;
     const float dy = m_modelPos.y - m_unknown030.y;
     const float dz = m_modelPos.z - m_unknown030.z;
-    if ((dz * dz + dy * dy) + dx * dx >= 0.0225f || (m_unknown600 & VEHICLE_PHYSICS_KEEP_AWAKE)) {
+    // (Tested as !(d < 0.0225): a NaN position counts as moved, 0x0050b0d3.)
+    if (!((dz * dz + dy * dy) + dx * dx < 0.0225f) || (m_unknown600 & VEHICLE_PHYSICS_KEEP_AWAKE)) {
         m_unknown030 = m_modelPos;
         m_unknown500 = 0;
     } else {

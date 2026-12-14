@@ -14,6 +14,13 @@ constexpr float SECOND_HAND_RATE = -0.104719758f;
 constexpr float MINUTE_HAND_RATE = -0.00174532935f;
 constexpr float HOUR_HAND_RATE = -0.000145444108f;
 
+// A float to int as the original's __ftol: truncated through 64 bits, the low word (out of range
+// the low word, a NaN or an infinity 0; a 32-bit conversion gives INT_MIN).
+int Ftol(float v)
+{
+    return static_cast<int>(static_cast<int64_t>(v));
+}
+
 // The hand turned by `angle` about z from its rotation at the start.
 void TurnHand(I3D_frame *hand, const S_quat &start, float angle)
 {
@@ -37,7 +44,7 @@ bool C_Clock::SetFrame(I3D_frame *frame)                // 0x005b8240
     return C_Actor::SetFrame(frame);
 }
 
-void C_Clock::RestartMission(bool)                      // 0x005b80d0
+void C_Clock::RestartMission(bool)                      // 0x005b80d0 (DS 0x005cade0)
 {
     StopMission(false);
     StartMission(false);
@@ -94,7 +101,7 @@ void C_Clock::Update(int frameTime)                     // 0x005b8610
         TurnHand(m_minute, m_minuteRot, m_time * MINUTE_HAND_RATE);
     if (m_hour)
         TurnHand(m_hour, m_hourRot, m_time * HOUR_HAND_RATE);
-    m_tick -= static_cast<float>(static_cast<int>(m_tick));
+    m_tick -= static_cast<float>(Ftol(m_tick));
 }
 
 bool C_Clock::SaveGame(C_chunk &chunk)                  // 0x005b80f0
@@ -112,15 +119,16 @@ bool C_Clock::LoadGame(C_chunk &chunk)                  // 0x005b8150
     float tick = 0.0f;
     chunk.Read(time);
     chunk.Read(tick);
-    // The hands turned to the saved time (in whole ms), then the gathered part restored.
-    Update(static_cast<int>(time * 1000.0f));
+    // The hands turned to the saved time (in whole ms; past 2^31 ms the low word of __ftol's 64 bits),
+    // then the gathered part restored.
+    Update(Ftol(time * 1000.0f));
     m_tick = tick;
     return true;
 }
 
 // --- creator --------------------------------------------------------------------------------------
 
-C_Actor *C_ClockCreator::Create()                       // 0x005b8040
+C_Actor *C_ClockCreator::Create()                       // 0x005b8040 (DS 0x005cad10)
 {
     return new C_Clock();                               // _aligned_malloc(0xe0, 16) in the original
 }

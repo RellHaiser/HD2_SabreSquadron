@@ -9,6 +9,7 @@
 #pragma once
 
 #include <cstdint>
+#include <malloc.h>                                     // _aligned_malloc, _aligned_free
 
 #include "ls3d/math.h"
 
@@ -354,6 +355,14 @@ enum {
 
 class C_HumanWeaponPose {
 public:
+    // Its own 16-byte aligned blocks (the original's new inlines _aligned_malloc; an exception in the
+    // constructor frees with this delete).
+    static void *operator new(size_t size) { return _aligned_malloc(size, 16); }
+    static void operator delete(void *p)                // 0x00785c00
+    {
+        _aligned_free(p);
+    }
+
     C_HumanWeaponPose();                                // 0x0079bd70
     ~C_HumanWeaponPose();                               // 0x0079bf20
     C_HumanWeaponPose(const C_HumanWeaponPose &) = delete;
@@ -420,8 +429,8 @@ public:
     // none), E_DeathKind, the human carrying the body when it is dropped (null: none).
     void StartDeath(uint32_t hitFlags, const float *force, I3D_animation_set *deathAnim, int kind, C_Human *carrier);   // 0x007b0d70
 #ifdef HD2_DEDICATED
-    // The server's death of the pose (inline in C_HumanSpecialMoves::Die): it lets go of the movement.
-    void DropMovement() { m_movement = nullptr; }
+    // The server's death of the pose (inline in C_HumanSpecialMoves::Die, DS 0x007b1f0d): no body to settle.
+    void SettleAtOnce() { m_ragdollWeight = 0.0f; }
 #endif
     // The body is picked up.
     void PickUpBody();                                  // 0x007b3510
@@ -463,12 +472,12 @@ private:
     // Holding the weapon (human_pose_hold.cpp).
     void UpdateRightHandTarget();
     void UpdateLeftHandTarget();
-    S_vector HandsDir() const;
+    S_vector HandsDir(bool xzFirst = false) const;
     S_vector HandAxis(const S_vector &dir) const;
     void ClampAim(float minForward, float side);
     void HoldPistol(bool moving);
-    void HoldRifle(const S_matrix *axes, const S_vector &lower, const S_vector &upper, bool settle);
-    void HoldOnGrips(S_vector dir);
+    void HoldRifle(const S_matrix *axes, const S_vector &lower, const S_vector &upper, bool settle, bool xzFirst);
+    void HoldOnGrips(S_vector dir, bool xzFirst);
     S_matrix SpineAxes() const;
     void HoldStanding();                                // 0x007bd420
     void HoldCrouching();                               // 0x007bb9a0

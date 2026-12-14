@@ -77,7 +77,9 @@ void S_SoundSample::ReleaseSounds()
 bool S_SoundSample::Load(C_chunk &chunk)
 {
     uint16_t id = 0;
-    while (!chunk.AtEnd() && chunk.Descend(id)) {
+    // (A cut-off header keeps the last id, as the original.)
+    while (chunk.HasMore()) {
+        chunk.Descend(id);
         switch (id) {
         case CHUNK_SAMPLE_FILE:
             fileName = ReadNameChunk(chunk);
@@ -117,7 +119,9 @@ bool S_SoundGroup::Load(C_chunk &chunk)
 {
     Clear();
     uint16_t id = 0;
-    while (!chunk.AtEnd() && chunk.Descend(id)) {
+    // (A cut-off header keeps the last id, as the original.)
+    while (chunk.HasMore()) {
+        chunk.Descend(id);
         switch (id) {
         case CHUNK_GROUP_NAME:
             name = ReadNameChunk(chunk);
@@ -132,7 +136,7 @@ bool S_SoundGroup::Load(C_chunk &chunk)
             break;
         }
         case CHUNK_GROUP_ALWAYS_AUDIBLE: {
-            uint8_t value = 0;
+            uint8_t value = alwaysAudible;
             chunk.Read(value);
             alwaysAudible = value != 0;
             break;
@@ -154,7 +158,9 @@ bool S_SoundChapter::Load(C_chunk &chunk)
 {
     Clear();
     uint16_t id = 0;
-    while (!chunk.AtEnd() && chunk.Descend(id)) {
+    // (A cut-off header keeps the last id, as the original.)
+    while (chunk.HasMore()) {
+        chunk.Descend(id);
         if (id == CHUNK_CHAPTER_NAME) {
             name = ReadNameChunk(chunk);
         } else if (id == CHUNK_GROUP) {
@@ -193,10 +199,13 @@ void C_SoundTable::Clear()
 
 void C_SoundTable::ReleaseSounds()
 {
-    for (S_SoundChapter *chapter : m_chapters) {
-        for (S_SoundGroup *group : chapter->groups) {
-            for (S_SoundSample *sample : group->samples)
-                sample->ReleaseSounds();
+    // From the last chapter, group and sample to the first.
+    for (std::size_t c = m_chapters.size(); c-- > 0;) {
+        const S_SoundChapter *chapter = m_chapters[c];
+        for (std::size_t g = chapter->groups.size(); g-- > 0;) {
+            const S_SoundGroup *group = chapter->groups[g];
+            for (std::size_t s = group->samples.size(); s-- > 0;)
+                group->samples[s]->ReleaseSounds();
         }
     }
 }
@@ -215,7 +224,8 @@ bool C_SoundTable::Load(bool reload)
     } else {
         Clear();
         bool ok = true;
-        while (ok && !chunk.AtEnd() && chunk.Descend(id)) {
+        while (!chunk.AtEnd()) {
+            chunk.Descend(id);              // (a cut-off header keeps the last id)
             if (id == CHUNK_DUBBING_LENGTHS) {
                 while (!chunk.AtEnd()) {
                     int dubbing = 0;
@@ -244,7 +254,7 @@ bool C_SoundTable::Load(bool reload)
     while (m_chapters.size() < SOUND_CHAPTER_COUNT)
         m_chapters.push_back(new S_SoundChapter);
     chunk.Close();
-    return m_loaded;
+    return false;   // (Quirk kept: loaded or not; nothing asks.)
 }
 
 S_SoundGroup *C_SoundTable::GetGroup(int chapter, int group) const

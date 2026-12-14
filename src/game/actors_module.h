@@ -36,9 +36,9 @@ public:
     C_ActorsModule(int id, const char *name);                       // 0x00475690
     ~C_ActorsModule() override;                                     // 0x00475790
 
-    void Tick(int timeDelta) override;                              // 0x00476080
+    void Tick(int timeDelta) override;                              // 0x00476080 (DS 0x00492670)
     void Update(int frameTime) override;                            // 0x00476160
-    void FreeMissionData(bool server) override { Clear(); }         // 0x00475760
+    void FreeMissionData(bool server) override { Clear(); }         // 0x00475760 (DS 0x00491ab0)
     void StartMission(bool server) override;                        // 0x00476210
     void StopMission(bool server) override;                         // 0x00476260
     bool OnMessage(C_BitStream *msg) override;                      // 0x00475630
@@ -88,7 +88,7 @@ public:
 
 private:
     void ScheduleRemoval(C_Actor *actor, int delay);                // 0x00476680
-    void TickRemovals(int timeDelta);                               // 0x00476860
+    void TickRemovals(int timeDelta);                               // 0x00476860 (DS 0x00493080)
     void ApplyPendingActivations();
     void CountEnemies();                                            // 0x00476a50
 
@@ -119,20 +119,20 @@ public:
 
     void Tick(int timeDelta) override;                              // 0x004774c0
     void Update(int frameTime) override;                            // 0x00477590
-    void FreeMissionData(bool server) override { Clear(); }         // 0x00476fb0
+    void FreeMissionData(bool server) override { Clear(); }         // 0x00476fb0 (DS 0x00493a20)
     void StartMission(bool server) override;                        // 0x00477660
     void StopMission(bool server) override;                         // 0x00477a90
     bool OnMessage(C_BitStream *msg) override;                      // 0x004788e0
     bool Unknown28(C_BitStream *msg) override;                      // 0x004788a0
-    void RestartMission(bool server) override;                      // 0x00477b00
+    void RestartMission(bool server) override;                      // 0x00477b00 (DS 0x00494840)
     bool SaveGame(C_chunk &chunk) override;                         // 0x00477b90
     bool LoadGame(C_chunk &chunk) override;                         // 0x00477f50
     void WriteState(C_BitStream *msg) override;                     // 0x004782c0
     void ReadState(C_BitStream *msg) override;                      // 0x00478520
 
     // Creates a temporary actor of `type` on `frame`; id < 0 takes the next free id.
-    C_Actor *CreateActor(E_ActorType type, I3D_frame *frame, int id = -1);    // 0x004770b0
-    void DestroyActor(C_Actor *actor);                              // 0x00477190
+    C_Actor *CreateActor(E_ActorType type, I3D_frame *frame, int id = -1);    // 0x004770b0 (DS 0x00493b80)
+    void DestroyActor(C_Actor *actor);                              // 0x00477190 (DS 0x00493c90)
     // The mines `owner` laid go (a player left the game).
     void DestroyMinesOf(C_Human *owner);                            // 0x00479700
     void SetActorActive(C_Actor *actor, bool active);               // 0x00477330
@@ -167,7 +167,7 @@ public:
 private:
     // Client side: actors the server announced.
     C_Actor *ClientCreateMine(int id, int ownerId, int itemId, const S_vector &pos, const S_vector &dir);   // 0x00478d30
-    C_Actor *LoadMine(int itemId, int id);                          // 0x00478e50
+    C_Actor *LoadMine(int id, int itemId);                            // 0x00478e50
     void SendCreateMine(int id, int ownerId, int itemId, const S_vector &pos, const S_vector &dir);   // 0x00478cc0
     void CreateBreakables();                                        // 0x004794d0
     void CreateBreakablesOnClient();                                // 0x00479530

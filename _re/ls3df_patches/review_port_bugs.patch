@@ -1,0 +1,115 @@
+diff --git a/src/i3d/proj_geometry.cpp b/src/i3d/proj_geometry.cpp
+index e46180b8..186215a6 100644
+--- a/src/i3d/proj_geometry.cpp
++++ b/src/i3d/proj_geometry.cpp
+@@ -179,15 +179,17 @@ bool Culled(const S_projVertex &v0, const S_projVertex &v1, const S_projVertex &
+ }
+ 
+ // The fan / zipper of a clipped polygon added; its new vertices (index from `firstNew`) moved by
+-// the bias along the face's normal and by the expansion away from the polygon's center.
++// the bias along the face's normal and by the expansion away from the polygon's center. The
++// normal is (v2 - v1) x (v0 - v1), as Culled's (0x100028e5 / 0x10003f1c); the expansion's length
++// sums in another order in the perspective copy (0x1000420b).
+ void PushNewVertices(const uint16_t *poly, int n, const S_projVertex &v0, const S_projVertex &v1,
+-                     const S_projVertex &v2, int firstNew)
++                     const S_projVertex &v2, int firstNew, bool perspective)
+ {
+     const float ax = v0.pos.x - v1.pos.x, ay = v0.pos.y - v1.pos.y, az = v0.pos.z - v1.pos.z;
+     const float bx = v2.pos.x - v1.pos.x, by = v2.pos.y - v1.pos.y, bz = v2.pos.z - v1.pos.z;
+-    float nx = ay * bz - by * az;
+-    float ny = az * bx - ax * bz;
+-    float nz = ax * by - bx * ay;
++    float nx = by * az - ay * bz;
++    float ny = bz * ax - bx * az;
++    float nz = bx * ay - ax * by;
+     const float sq = (nz * nz + ny * ny) + nx * nx;
+     S_vector bias;
+     if (!(sq < kEpsilon)) {
+@@ -223,7 +225,7 @@ void PushNewVertices(const uint16_t *poly, int n, const S_projVertex &v0, const
+         float dx = p.x - center.x;
+         float dy = p.y - center.y;
+         float dz = p.z - center.z;
+-        const float dsq = (dx * dx + dz * dz) + dy * dy;
++        const float dsq = perspective ? (dz * dz + dy * dy) + dx * dx : (dx * dx + dz * dz) + dy * dy;
+         if (!(dsq < kEpsilon)) {
+             const float s = s_edgeExpand / std::sqrt(dsq);
+             dx = s * dx;
+@@ -321,7 +323,7 @@ void ClipOrthogonal(const uint16_t *faces, int numFaces)
+                 outFaces[2] = in[k];
+                 outFaces += 3;
+             }
+-            PushNewVertices(in, s_polyCount, v0, v1, v2, firstNew);
++            PushNewVertices(in, s_polyCount, v0, v1, v2, firstNew, false);
+         }
+         if (s_numTemp >= s_tempLimit)
+             break;
+@@ -489,7 +491,7 @@ bool ClipPerspective(const uint16_t *faces, int numFaces)
+                 outFaces[2] = ring[nextHi];
+             }
+             outFaces += 3;
+-            PushNewVertices(out, count, v0, v1, v2, firstNew);
++            PushNewVertices(out, count, v0, v1, v2, firstNew, true);
+         }
+         if (s_numTemp >= s_tempLimit)
+             break;
+diff --git a/src/i3d/projector.cpp b/src/i3d/projector.cpp
+index 8230b0dc..3bacc5bf 100644
+--- a/src/i3d/projector.cpp
++++ b/src/i3d/projector.cpp
+@@ -555,8 +555,11 @@ void I3D_projector::BuildGeometry()
+     }
+ 
+     const int n = proj::NumVertices();
+-    if (!n)
++    // Nothing projected: no vertices, and the buffers and face counts left as they were (0x1004460c).
++    if (!n) {
+         numVertices = 0;
++        return;
++    }
+     S_projectedVertex *dst = nullptr;
+     if (!buffered) {
+         if (vb.buffer) {
+diff --git a/src/igraph/itexture.cpp b/src/igraph/itexture.cpp
+index 1a77bab5..81d6da38 100644
+--- a/src/igraph/itexture.cpp
++++ b/src/igraph/itexture.cpp
+@@ -589,7 +589,7 @@ bool __stdcall ITexture::DrawRect(int left, int top, int right, int bottom, D3DC
+     const RECT rc = {left, top, right, bottom};
+     RECT visible;
+     if (!IntersectRect(&visible, &rc, &screen))
+-        return false;
++        return true;                        // (off the screen: nothing to draw, which succeeds)
+     g_rectQuad[0].x = static_cast<float>(left);
+     g_rectQuad[0].y = static_cast<float>(top);
+     g_rectQuad[0].diffuse = topLeft;
+@@ -619,7 +619,7 @@ bool __stdcall ITexture::Draw(int x, int y)
+     const RECT screen = {0, 0, g_pIGraph->ScrnX(), g_pIGraph->ScrnY()};
+     RECT visible;
+     if (!IntersectRect(&visible, &rc, &screen))
+-        return false;
++        return true;                        // (off the screen: nothing to draw, which succeeds)
+     g_drawQuad[0].x = static_cast<float>(x);
+     g_drawQuad[0].y = static_cast<float>(y);
+     g_drawQuad[1].x = static_cast<float>(width) + g_drawQuad[0].x;
+diff --git a/src/isnd/isnd_voices.cpp b/src/isnd/isnd_voices.cpp
+index 2087ec38..a5645979 100644
+--- a/src/isnd/isnd_voices.cpp
++++ b/src/isnd/isnd_voices.cpp
+@@ -138,7 +138,7 @@ void DrawStats()
+         const float frequency = sound->frequency;
+         const float volume = sound->volume;
+         const char *name = sound->GetSource()->GetFileName();
+-        std::snprintf(text, sizeof text, "%02i:[%c;P% 3lu;V%.02f;F%.02f;T% 5lu;PT:% 5lu]0x%08X,%s", i,
++        std::snprintf(text, sizeof text, "%02i:[%c;P% 3lu;V%.02f;F%.02f;T% 5lu;PT:% 5lu]0x%08X,%s\n", i,
+                       voice.loop ? 'L' : ' ', static_cast<unsigned long>(voice.priority), volume, frequency,
+                       static_cast<unsigned long>(sound->GetPlayPosition()),
+                       static_cast<unsigned long>(voice.pausedTotal + paused),
+@@ -153,7 +153,7 @@ void DrawStats()
+         const S_suspendedVoice &suspended = g_suspendedVoices[i];
+         const float volume = suspended.sound->volume;
+         const char *name = suspended.sound->GetSource()->GetFileName();
+-        std::snprintf(text, sizeof text, "%02i:[%c;% 3lu;%.02f]0x%08X,%s", i, suspended.loop ? 'L' : ' ',
++        std::snprintf(text, sizeof text, "%02i:[%c;% 3lu;%.02f]0x%08X,%s\n", i, suspended.loop ? 'L' : ' ',
+                       static_cast<unsigned long>(suspended.priority), volume,
+                       static_cast<unsigned>(reinterpret_cast<uintptr_t>(suspended.sound)), name);
+         i3d::DrawText2D(0, (g_voices.Size() + i) * 11 + 230, text, 0x3C, 0.65f);

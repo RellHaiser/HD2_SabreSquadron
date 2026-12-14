@@ -21,7 +21,7 @@ struct S_OperationEnd {                                 // 0x18 bytes
     int unknown14;                                      // +0x14 (-1; not read)
 };
 
-class C_OperationEndMenu : public C_MenuState {
+class C_OperationEndMenu : public C_MenuState {   // destructor and deleting destructor: 0x006c2190 (DS 0x00707df0), 0x006c2170 (DS 0x00707dc0)
 public:
     // (Inline in C_GameApp::StartStep; the destructor is the base's: 0x006c2170.)
     C_OperationEndMenu() = default;
@@ -33,9 +33,9 @@ public:
     // opened. True.
     bool BuildScreens() override;                       // 0x38 0x0068c0d0
     void OnStop() override {}                           // 0x3C 0x0068c050
-    bool OnStart(void *) override { return true; }      // 0x40 0x0068c040
+    bool OnStart(void *) override { return true; }      // 0x40 0x0068c040 (DS 0x006c9a00)
     // Escape or Space: the screen cleared, flipped, the state ended (the campaign's next step). True.
-    bool OnInput(float *held, float *pressed) override; // 0x44 0x0068c070
+    bool OnInput(float *held, float *pressed) override; // 0x44 0x0068c070 (DS 0x006c9a60)
 
     // The row of the campaign played (the first two campaigns' operations 0 .. 7; else the first).
     static const S_OperationEnd *GetOperationEnd();     // 0x0068c000

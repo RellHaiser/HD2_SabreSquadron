@@ -68,7 +68,7 @@ public:
     C_MainMenu(const C_MainMenu &) = delete;
     C_MainMenu &operator=(const C_MainMenu &) = delete;
 
-    int GetTypeId() const override { return GAME_STATE_TYPE_MAIN_MENU; }   // 0x1C 0x006c1970
+    int GetTypeId() const override { return GAME_STATE_TYPE_MAIN_MENU; }   // 0x1C 0x006c1970 (DS 0x00707320)
 
     // In turn to the profile screens', the network screens', the missions', the options' and the
     // connection's handlers (one taking it: done). Then Escape: on the profile screen the profile picked
@@ -76,7 +76,7 @@ public:
     // popup closed; on the quit question likewise (its own ids); else back. MAIN_MSG_PLAY_MOVIE: the
     // movie's state; MAIN_MSG_LOAD_GAME: the saved game picked loaded (none: the application's load
     // command alone).
-    void OnMessage(S_ControlMessage *message) override; // 0x34 0x00626ca0
+    void OnMessage(S_ControlMessage *message) override; // 0x34 0x00626ca0 (DS 0x00656330)
     // The screens described (Describe), their models loaded (none: skipped), each described further by
     // its kind (the quit question's model moved to (0.5, -0.375, -0.5)), made and built; the main screen
     // opened. True.
@@ -86,7 +86,7 @@ public:
     void OnStop() override;                             // 0x3C 0x00626ad0
     // The lock made, the servers found dropped; the multiplayer settings made (the map list read), the
     // options handler; the date shown on the main screen. True.
-    bool OnStart(void *arg) override;                   // 0x40 0x006264c0
+    bool OnStart(void *arg) override;                   // 0x40 0x006264c0 (DS 0x00655950)
     // The date shown again (when known).
     void OnUpdate(int timeDelta) override;              // 0x48 0x00626b30
 
@@ -107,7 +107,7 @@ protected:
 
     // ---- the screens' callbacks (later sub-parts but OnMainShown) ----
     static bool OnMainShown(void *menu, void *argument, C_Control *control, uint32_t notification,
-                            uint32_t value);            // 0x006276a0
+                            uint32_t value);            // 0x006276a0 (DS 0x00656f90)
     // The profile screen shown: refreshed; the name's box, the list's refresh, the difficulties off; create on,
     // rename / delete only with a profile picked; back on. True.
     static bool OnProfileShown(void *menu, void *argument, C_Control *control, uint32_t notification,
@@ -148,7 +148,7 @@ protected:
     // shown; load on, its picture, the description: the heading, the mission's texts (its text id 0x1194 on:
     // the title, the lines after it up to six more found), carnage's note. True.
     static bool OnMissionPick(void *menu, void *argument, C_Control *control, uint32_t notification,
-                              uint32_t value);          // 0x0063b310
+                              uint32_t value);          // 0x0063b310 (DS 0x0066fc00)
     // The play mode's save slot: its file the saved game picked; "load the last save" on only when the slot's
     // mission is `mission` (another mode: nothing).
     void ShowSaveSlot(int mission);                     // 0x0063b0f0
@@ -267,7 +267,7 @@ protected:
     // The options from the current rules; inverse damage / the respawn time on by friendly fire / respawning;
     // the rows of the game type on (deathmatch, team play, hidden maps: 2 .. 32 players; cooperative: 2 .. 6,
     // respawning forced, its difficulty, lives, team lives).
-    void ShowServerOptions(int type);                   // 0x0062d950
+    void ShowServerOptions(int type);                   // 0x0062d950 (DS 0x0065eb50)
     // A titled edit box's text (none, another kind: empty).
     C_str GetEditText(uint32_t id);                     // 0x0062c6d0
     // The hosted session from the create server screen (OnNetworkMessage's start): the settings reset, hosting;
@@ -286,7 +286,7 @@ protected:
     // Shown (part 9h-xiv): the settings loaded; the host's name, the game type, internet (the session's listing
     // kind 1), dedicated, the password, the port, the voice codec, the rotation shown. True.
     static bool OnCreateServerShown(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                    uint32_t value);    // 0x0062c2a0
+                                    uint32_t value);    // 0x0062c2a0 (DS 0x0065ced0)
     // Hidden: the settings saved. True.
     static bool OnCreateServerHidden(void *menu, void *argument, C_Control *control, uint32_t notification,
                                      uint32_t value);   // 0x0062c290
@@ -316,18 +316,18 @@ protected:
                                    uint32_t value);     // 0x0062e870
     // Moved (no copy: false): the copy with the cursor; a picked map over another picked line moved there.
     static bool OnMapLineDragMove(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                  uint32_t value);      // 0x0062e9f0
+                                  uint32_t value);      // 0x0062e9f0 (DS 0x0065ff00)
     // Dropped: the copy released; a picked map over the lists taken off, a list's over the picked ones added
     // (moved to the line under the cursor); the drag ended, the picked maps, start. True.
     static bool OnMapLineDrop(void *menu, void *argument, C_Control *control, uint32_t notification,
-                              uint32_t value);          // 0x0062eb60
+                              uint32_t value);          // 0x0062eb60 (DS 0x00660080)
     // The password screen (over the browser: a server's password; over the options: the parental lock's code):
     // the model placed as the quit question's; the question, the box (no blanks, '>', '-', '"'; Return and
     // Escape: OnPasswordInput), yes and no (the same), the two other boxes hidden. True.
     bool DescribePasswordScreen(S_ScreenDesc *desc, I3D_frame *model);      // 0x00637890
     // The box's and the buttons' callback: a server's password while m_step is 7, else the parental lock's.
     static bool OnPasswordInput(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                uint32_t value);        // 0x00637a40
+                                uint32_t value);        // 0x00637a40 (DS 0x0066b620)
     // A server's password (none: false; another control: false): Return in the box / yes: a password typed
     // kept (g_mpSettings, g_sessionPasswordSet), the connection started (the popup replaced by the connect
     // screen); Escape / no: the kept messages dropped, the popup closed. The step ended (yes with no password:

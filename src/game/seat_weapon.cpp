@@ -69,6 +69,25 @@ constexpr float PI = 3.1415927f;
 constexpr float TWO_PI = 6.2831855f;
 // TurnToView's smallest step (rad; a double in the original).
 constexpr double MIN_TURN = 0.001;
+
+// The x87's FSIN and FCOS of an FPATAN heading: FPATAN's +-pi and +-pi / 2 carry 64-bit mantissas,
+// which the CPU reduces with a 66-bit pi, giving -+2^-64 and -2^-65 where the double's sine and
+// cosine of +-pi and +-pi / 2 give 1.2e-16 and 6.1e-17 (a turret straight behind or sideways).
+double HeadingSin(double heading)
+{
+    if (heading == 3.141592653589793)
+        return -0x1p-64;
+    if (heading == -3.141592653589793)
+        return 0x1p-64;
+    return std::sin(heading);
+}
+
+double HeadingCos(double heading)
+{
+    if (heading == 1.5707963267948966 || heading == -1.5707963267948966)
+        return -0x1p-65;
+    return std::cos(heading);
+}
 // The turning sound stops after more ms than that without turning.
 constexpr int MOTOR_STOP_IDLE = 300;
 // A local player's aim in third person: a ray from 5 m in front of the camera, 500 m along it (the
@@ -121,7 +140,7 @@ void NormalizeBy(S_vector &v, float square)
 {
     if (std::fabs(square - 1.0f) < 1e-8f)
         return;
-    if (square >= 1e-8f)
+    if (!(square < 1e-8f))
         v *= 1.0f / std::sqrt(square);
     else if (v.x != 0.0f)
         v.x = v.x >= 0.0f ? 1.0f : -1.0f;
@@ -577,7 +596,7 @@ void C_SeatWeapon::Update(int time)                     // 0x004c56a0
         m_idleTime = 0;
 }
 
-void C_SeatWeapon::Tick(int time)                       // 0x004c55e0
+void C_SeatWeapon::Tick(int time)                       // 0x004c55e0 (DS 0x004ad470)
 {
     if (m_failed || !m_gunner)
         return;
@@ -586,7 +605,7 @@ void C_SeatWeapon::Tick(int time)                       // 0x004c55e0
             StopMotorSound();
         return;
     }
-    if (!(g_gameRole & GAME_ROLE_CLIENT))
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST))
         Update(time);
     if (m_delay != 0) {
         m_delay -= time;
@@ -656,9 +675,9 @@ void C_SeatWeapon::TurnByControls(int time)             // 0x004c3120
             next = std::max(std::min(next, MAX_ELEVATION), -MAX_ELEVATION);
             const double across = std::cos(static_cast<double>(next));
             S_vector up;
-            up.x = -static_cast<float>(std::sin(heading) * across);
+            up.x = -static_cast<float>(HeadingSin(heading) * across);
             up.y = static_cast<float>(std::sin(static_cast<double>(next)));
-            up.z = static_cast<float>(std::cos(heading) * across);
+            up.z = static_cast<float>(HeadingCos(heading) * across);
             m_vert->SetWorldDir(up, 0.0f);
             m_tilt = next;
         }
@@ -694,7 +713,7 @@ void C_SeatWeapon::TurnToView(int time)                 // 0x004c2580
     // (The angles in doubles where the original keeps them on the x87 stack.)
     bool turned = false;
     const S_vector view = m_gunner->GetViewDir();
-    const S_vector aim = m_vert->GetWorldDir();
+    const S_vector aim = m_vert->GetWorldDirXyz();
     m_flags &= ~SEAT_WEAPON_TURNING;
     float viewHeading = static_cast<float>(std::atan2(-static_cast<double>(view.x), static_cast<double>(view.z)));
     const float viewElevation = static_cast<float>(std::atan2(
@@ -825,7 +844,7 @@ void C_SeatWeapon::ApplyControls(float *axes, float *buttons)   // 0x004c3b60
 
 // --- firing (part 3b) -------------------------------------------------------------------------------
 
-void C_SeatWeapon::Fire()                               // 0x004c4780 (__fastcall)
+void C_SeatWeapon::Fire()                               // 0x004c4780 (__fastcall) (DS 0x004ac320)
 {
     if (m_delay > 0 || m_item->GetAmount() == 0.0f || !m_gunner)
         return;
@@ -862,7 +881,7 @@ void C_SeatWeapon::Fire()                               // 0x004c4780 (__fastcal
         }
     }
     if (alongMuzzle) {
-        dir = muzzle->GetWorldDir();
+        dir = muzzle->GetWorldDirXyz();
         dirW = muzzle->GetMatrix().m[2][3];
     }
     // Fix: an item without a component neither spreads nor waits (the original reads through null).
@@ -886,7 +905,7 @@ void C_SeatWeapon::Fire()                               // 0x004c4780 (__fastcal
     m_gunner->MakeNoise();
 }
 
-bool C_SeatWeapon::FireShot(const S_vector4 *pos, const S_vector4 *dir, int barrel, int unused)   // 0x004c3dc0
+bool C_SeatWeapon::FireShot(const S_vector4 *pos, const S_vector4 *dir, int barrel, int unused)   // 0x004c3dc0 (DS 0x004ab810)
 {
     (void)unused;
     if (m_item->GetAmount() == 0.0f || !m_gunner)
@@ -903,7 +922,7 @@ bool C_SeatWeapon::FireShot(const S_vector4 *pos, const S_vector4 *dir, int barr
     return true;
 }
 
-void C_SeatWeapon::PlayShot(int barrel)                 // 0x004c4010
+void C_SeatWeapon::PlayShot(int barrel)                 // 0x004c4010 (DS 0x004aba70)
 {
     (void)barrel;                                       // (Quirk kept: the client fires its own next barrel)
     if (!m_gunner)
@@ -933,14 +952,18 @@ void C_SeatWeapon::Shoot(int barrel, const S_vector &pos, const S_vector &dir, b
     else
         g_shotManager.FireBulletFrom(m_gunner, m_item, pos, dir, shot.muzzle, shot.ejector, true, 0,
                                      m_item->GetDef()->GetShellSound());
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         m_item->PlayShotSound(m_gunner, m_barrels[barrel].muzzle, false);
 }
 
 void C_SeatWeapon::ShowFlash(int barrel)
 {
     I3D_frame *muzzle = m_barrels[barrel].muzzle;
+#ifdef HD2_DEDICATED   // no particles on the server; it still reads the matrix
+    (void)muzzle->GetMatrix();
+#else
     g_particlesModule.Create(m_flashEffect, muzzle->GetMatrix(), muzzle, true, false);
+#endif
 }
 
 void C_SeatWeapon::Recoil(const S_vector &dir, float factor)
@@ -960,7 +983,7 @@ void C_SeatWeapon::Recoil(const S_vector &dir, float factor)
 
 // --- reloading (part 3b) ----------------------------------------------------------------------------
 
-void C_SeatWeapon::StartReload(C_ItemContainer *store)  // 0x004c6400
+void C_SeatWeapon::StartReload(C_ItemContainer *store)  // 0x004c6400 (DS 0x004ae580)
 {
     (void)store;
     if (m_flags & SEAT_WEAPON_RELOADING)
@@ -974,8 +997,10 @@ void C_SeatWeapon::StartReload(C_ItemContainer *store)  // 0x004c6400
     m_delay = time;
     m_reloadLeft = time;
     m_reloadTime = time;
-    if (g_gameRole & GAME_ROLE_CLIENT)
+#ifndef HD2_DEDICATED   // no sounds on the server
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         PlayReloadSound();
+#endif
     if (m_sender)
         m_sender(SEAT_WEAPON_MSG_RELOAD, nullptr, nullptr, 0, m_seat, m_senderContext);
 }
@@ -993,7 +1018,7 @@ void C_SeatWeapon::Reload(C_ItemContainer *store)       // 0x004c6270
     m_delay = static_cast<C_WeaponComp *>(m_item->GetDef()->GetComponent())->GetReloadTimeMs();
 }
 
-void C_SeatWeapon::ShowReload(C_ItemContainer *store)   // 0x004c62e0
+void C_SeatWeapon::ShowReload(C_ItemContainer *store)   // 0x004c62e0 (DS 0x004ae4e0)
 {
     (void)store;
     if (m_flags & SEAT_WEAPON_RELOADING)
@@ -1006,8 +1031,10 @@ void C_SeatWeapon::ShowReload(C_ItemContainer *store)   // 0x004c62e0
     m_delay = time;
     m_reloadLeft = time;
     m_reloadTime = time;
-    if (g_gameRole & GAME_ROLE_CLIENT)
+#ifndef HD2_DEDICATED   // no sounds on the server
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         PlayReloadSound();
+#endif
 }
 
 void C_SeatWeapon::PlayReloadSound()

@@ -15,7 +15,7 @@
 namespace {
 
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 bool IsLocalGame() { return (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL; }
 
 // ReadProperties' / WriteProperties' chunks.
@@ -30,13 +30,12 @@ enum : uint32_t {
     MSG_DELIVERED = 0,
     MSG_STATE = 1,
 };
-// The original writes and reads the kind with the bit count (int)(log(0) / log(2) + 1), which
-// __ftol makes INT_MIN; its bit stream then masks with its table's first entry (0) and moves on
-// by a word, so the writer ORs the kind into the word and the reader always gets 0 (quirk kept: a
-// state message reaches the clients as a delivery, the state's bits read as the human's id).
-// Fix: before that the original's growing stream reserves 2^31 bits more, a 256 MB reallocation
-// per message; the port writes the kind in a whole word, which moves the stream on the same way.
-constexpr int KIND_BITS = 32;
+// The original writes and reads the kind with the bit count (int)(log(0) / log(2) + 1): __ftol
+// stores -infinity as the 64-bit "indefinite" value and returns its low word, 0. So the kind takes
+// no bits: the writer ORs it into the word in place (the next field's write clears it again) and
+// the reader always gets 0 (quirk kept: a state message reaches the clients as a delivery, the
+// state's bits and the bits after them read as the human's id).
+constexpr int KIND_BITS = 0;
 constexpr int HUMAN_ID_BITS = 10;
 constexpr int UID_BITS = 16;
 // The state's bits: (int)(log(2) / log(2) + 1), worked out at run time by the original.
@@ -82,7 +81,7 @@ void C_DocumentPlace::StopMission(bool server)          // 0x0060df20
     Deactivate(server);
 }
 
-bool C_DocumentPlace::WriteProperties(C_chunk &chunk)   // 0x0060df50
+bool C_DocumentPlace::WriteProperties(C_chunk &chunk)   // 0x0060df50 (DS 0x00637300)
 {
     chunk.Begin(PROPERTY_TEXT_ITEM);
     chunk.Write(m_nameTextId);
@@ -133,16 +132,20 @@ void C_DocumentPlace::ReadState(C_BitStream *msg)       // 0x0060e510
         ShowDocuments();
 }
 
-void C_DocumentPlace::RestartMission(bool)              // 0x0060e560
+void C_DocumentPlace::RestartMission(bool)              // 0x0060e560 (DS 0x00637ac0)
 {
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (IsClient())
         StopMission(false);
+#endif
     if (IsServer()) {
         StopMission(true);
         StartMission(true);
     }
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (IsClient())
         StartMission(false);
+#endif
 }
 
 bool C_DocumentPlace::SaveGame(C_chunk &chunk)          // 0x0060e5b0

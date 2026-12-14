@@ -92,7 +92,7 @@ S_RagdollBody *C_HumanWeaponPose::NewRagdollBody(S_RagdollBody *parent, int bone
         parent->children[slot] = body;
     }
     if (boneCount) {
-        body->bones = static_cast<int *>(operator new(boneCount * sizeof(int)));
+        body->bones = static_cast<int *>(::operator new(boneCount * sizeof(int)));
         body->boneOffsets = static_cast<S_matrix *>(_aligned_malloc(boneCount * sizeof(S_matrix), 16));
     }
     return body;
@@ -110,7 +110,7 @@ void C_HumanWeaponPose::FreeRagdollBody(S_RagdollBody *body)
         m_rootBody = nullptr;
     m_bodies[body->index] = nullptr;
     if (body->bones)
-        operator delete(body->bones);
+        ::operator delete(body->bones);
     if (body->boneOffsets)
         _aligned_free(body->boneOffsets);
     if (S_RagdollBody *parent = body->parent) {
@@ -525,13 +525,16 @@ void C_HumanWeaponPose::BuildRagdoll(bool reload)
         S_RagdollBody *part = b[twist.body];
         // (The axis is not measured yet: zero here, so nothing is taken off.)
         const S_vector axis = PoseXYZ(part->axis);
+        // (Dots and the square summed (z + y) + x, the axes' dots (y + z) + x: 0x007c268b..0x007c2838.)
         S_vector left = PoseXYZ(p[twist.left]->pos) - part->world(3);
-        left -= axis * left.Dot(axis);
+        left -= axis * left.DotZyx(axis);
         S_vector right = PoseXYZ(p[twist.right]->pos) - part->world(3);
-        right -= axis * right.Dot(axis);
+        right -= axis * right.DotZyx(axis);
         S_vector across = right - left;
-        across.Normalize();
-        PoseRotationBetween(PoseIntoAxes(part->world, across), S_vector(1.0f, 0.0f, 0.0f), part->lateral);
+        across = across.NormalizedBy((across.z * across.z + across.y * across.y) + across.x * across.x);
+        const auto intoAxis = [&across](const S_vector &a) { return (across.y * a.y + across.z * a.z) + across.x * a.x; };
+        const S_vector local(intoAxis(part->world(0)), intoAxis(part->world(1)), intoAxis(part->world(2)));
+        PoseRotationBetween(local, S_vector(1.0f, 0.0f, 0.0f), part->lateral);
     }
 
     // The local matrices of the bones the parts keep straight (restored when the body falls).

@@ -34,7 +34,7 @@ public:
     // The loading screen started for `name` (shown on a client, waiting for space in single
     // player, in two parts), the old mission freed, the name kept (C_game's and the loader's),
     // the car's scene set; the model, shadow and version model caches emptied.
-    void Begin(const char *name, const C_MissionDef *mission);   // 0x006d4270
+    void Begin(const char *name, const C_MissionDef *mission);   // 0x006d4270 (DS 0x0071ab10)
     // "missions\<m>\Scene" into the game's scene (its progress: the loading screen's first
     // stage).
     HRESULT LoadScene();                                // 0x006d44d0
@@ -44,8 +44,8 @@ public:
     // another chunk), 1 when the chunk failed, 3 without the file.
     int LoadScene2();                                   // 0x006cc280 (DS 0x00710dd0)
     // actors.bin / sounds.bin: their object chunk (the loading screen's stages 2 / 3).
-    void LoadActors();                                  // 0x006d4910
-    void LoadSounds();                                  // 0x006d4bd0
+    void LoadActors();                                  // 0x006d4910 (DS 0x0071b350)
+    void LoadSounds();                                  // 0x006d4bd0 (DS 0x0071b6c0)
     // check2.bin: the walking and the road networks; without it both are cleared (the old
     // check.bin is only opened).
     void LoadCheckpoints();                             // 0x006d45d0
@@ -54,7 +54,7 @@ public:
     // the objects (chunk 0x4000), the shifting textures, the actors, the checkpoints, the lightmap
     // groups, the shadows' parameters. False when a chunk header does not read (or an object
     // fails).
-    bool LoadObjects(C_chunk &chunk, int stage);        // 0x006ccab0
+    bool LoadObjects(C_chunk &chunk, int stage);        // 0x006ccab0 (DS 0x00711840)
     // An object (chunk 0x4010; part 8f-iv).
     bool LoadObject(C_chunk &chunk);                    // 0x006cdc90 (DS 0x00712e50)
 

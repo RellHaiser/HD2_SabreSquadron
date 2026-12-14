@@ -6,6 +6,7 @@
 
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "game/game_texts.h"
@@ -99,8 +100,8 @@ void LoadSymbolFiles(HANDLE process, DWORD processId)
     CloseHandle(snapshot);
 }
 
-// A frame's local variable (0x006e3cf0). The context is the fault's ESP.
-BOOL CALLBACK ReportLocalVariable(PSYMBOL_INFO symbol, ULONG, PVOID context)
+// A frame's local variable. The context is the fault's ESP.
+BOOL CALLBACK ReportLocalVariable(PSYMBOL_INFO symbol, ULONG, PVOID context)   // 0x006e3cf0 (DS 0x0072e3a0)
 {
     const DWORD address = static_cast<DWORD>(reinterpret_cast<DWORD_PTR>(context)) + static_cast<DWORD>(symbol->Address) - 8;
     // Fix: the original reads it directly, and a bad address faults inside the filter.
@@ -166,6 +167,7 @@ void ReportCallStack(CONTEXT *context)
         locals.ReturnOffset = frame.AddrReturn.Offset;
         locals.FrameOffset = frame.AddrFrame.Offset;
         locals.StackOffset = frame.AddrStack.Offset;
+        locals.BackingStoreOffset = frame.AddrBStore.Offset;
         locals.FuncTableEntry = static_cast<LONG>(reinterpret_cast<DWORD_PTR>(frame.FuncTableEntry));
         for (int i = 0; i < 4; ++i)
             locals.Params[i] = frame.Params[i];
@@ -188,9 +190,14 @@ void ReportException(EXCEPTION_POINTERS *exception)
     GetLocalTime(&time);
     char date[0x40];
     std::sprintf(date, "%2.2d.%2.2d.%4.4d  (%2.2d:%2.2d:%2.2d)", time.wDay, time.wMonth, time.wYear, time.wHour, time.wMinute, time.wSecond);
-    // (The build's date and time as they stand in the original.)
+    // (The build's date and time as they stand in the original; the server was built seven minutes later.)
+#ifdef HD2_DEDICATED
+    const char *const buildTime = "16:45:07";
+#else
+    const char *const buildTime = "16:38:15";
+#endif
     ReportLine("Machine: \"%s\"  LS3DVer: %d  BuildID: [%s %s]  Date: %s \nException code: %08X %s\n", machine, GetEngineVersion(), "Aug 18 2004",
-               "16:38:15", date, record->ExceptionCode, ExceptionName(record->ExceptionCode));
+               buildTime, date, record->ExceptionCode, ExceptionName(record->ExceptionCode));
 
     char module[0x1000];
     std::strcpy(module, UNKNOWN_NAME);
@@ -235,7 +242,7 @@ void ReportWithDbgHelp(EXCEPTION_POINTERS *exception)
 // Installed before WinMain, removed after it (0x006e33d0, 0x006e33f0).
 struct S_FilterInstaller {
     S_FilterInstaller() { s_previousFilter = SetUnhandledExceptionFilter(ReportUnhandledException); }
-    ~S_FilterInstaller() { SetUnhandledExceptionFilter(s_previousFilter); }
+    ~S_FilterInstaller() { SetUnhandledExceptionFilter(s_previousFilter); }   // 0x006e33f0 (DS 0x0072d860)
 };
 S_FilterInstaller s_filterInstaller;                    // 0x008bf0e0
 
@@ -345,7 +352,7 @@ bool GetLogicalAddress(const void *address, char *module, DWORD moduleSize, int 
     return false;
 }
 
-LONG WINAPI ReportUnhandledException(EXCEPTION_POINTERS *exception)
+LONG WINAPI ReportUnhandledException(EXCEPTION_POINTERS *exception)   // 0x006e3400 (DS 0x0072d880)
 {
     ClearCrashReport();
     ReportLine("\n%s", LINE_OF_HASHES);
@@ -355,9 +362,13 @@ LONG WINAPI ReportUnhandledException(EXCEPTION_POINTERS *exception)
     ReportLine("%s", LINE_OF_HASHES);
     if (g_fatalErrorHandler)
         g_fatalErrorHandler(s_report);
+#ifdef HD2_DEDICATED   // the server ends there, without the previous filter
+    _exit(1);
+#else
     if (s_previousFilter)
         return s_previousFilter(exception);
     return EXCEPTION_CONTINUE_SEARCH;
+#endif
 }
 
 void OnFatalError(const char *report)

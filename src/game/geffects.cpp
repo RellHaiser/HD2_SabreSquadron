@@ -126,8 +126,9 @@ I3D_material *FindFaceGroups(I3D_frame *frame, const char *mark, std::vector<I3D
 {
     groups.clear();
     auto *visual = static_cast<I3D_visual *>(frame);
+    uint32_t type;
     if (frame->GetType() == FRAME_VISUAL && (visual->VisualFlags() & VISFLAGS_OBJECT_PARAMS) &&
-        (frame->GetVisualType() == I3DVISUAL_SINGLEMESH || frame->GetVisualType() == I3DVISUAL_SINGLEMORPH)) {
+        ((type = frame->GetVisualType()) == I3DVISUAL_SINGLEMESH || type == I3DVISUAL_SINGLEMORPH)) {
         if (I3D_mesh *mesh = visual->GetVisualMesh()) {
             I3D_material *found = nullptr;
             for (uint32_t l = 0; l < mesh->NumLevels(); ++l) {
@@ -237,7 +238,8 @@ void MakeShard(const S_vector &p0, const S_vector &p1, const S_vector &p2, float
     auto *shard = static_cast<I3D_object_visual *>(driver->CreateVisual(I3DVISUAL_OBJECT));
     I3D_mesh *mesh = driver->CreateMesh();
     I3D_mesh_level *level = driver->CreateMeshLevel();
-    auto *vertices = static_cast<S_ShardVertex *>(level->AllocVertices(6));
+    level->AllocVertices(6);
+    auto *vertices = static_cast<S_ShardVertex *>(level->GetVertices(0));
     const S_vector a = (p2 - p1) * 10000.0f;
     const S_vector b = (p0 - p1) * 10000.0f;
     const S_vector normal = NormalizedZYX(S_vector(b.z * a.y - b.y * a.z, b.x * a.z - a.x * b.z, a.x * b.y - b.x * a.y));
@@ -455,9 +457,16 @@ void C_GEffectsModule::Update(int timeDelta)
         if (m_waterCamera.underwaterNow && m_waterCamera.fovWobble) {
             I3D_camera *camera = scene->GetActiveCamera();
             if (GetCameraModule()->IsGameCamera(camera)) {
-                const float time = static_cast<float>(static_cast<uint32_t>(m_time));
-                camera->SetFOV(std::sin(0.001f * time) * 0.008f + std::cos(time * 0.002f) * 0.01f +
-                               m_waterCamera.fov * 0.0174533f);
+                // (The x87's: the time loaded whole, its products rounded once; FSIN and FCOS unrounded,
+                // in double, times the constants (doubles holding 0.008f and 0.01f), each product rounded to float.)
+                const double time = static_cast<double>(static_cast<uint32_t>(m_time));
+                const float s = static_cast<float>(
+                    std::sin(static_cast<double>(static_cast<float>(time * static_cast<double>(0.001f)))) *
+                    static_cast<double>(0.008f));
+                const float c = static_cast<float>(
+                    std::cos(static_cast<double>(static_cast<float>(time * static_cast<double>(0.002f)))) *
+                    static_cast<double>(0.01f));
+                camera->SetFOV(s + c + m_waterCamera.fov * 0.017453292f);
                 camera->Update();
             }
         }
@@ -475,7 +484,7 @@ void C_GEffectsModule::Update(int timeDelta)
                 TakeCamera(camera);
                 GetCameraModule()->SetSpecialMode(CAMERA_MODE_UNDERWATER, true, g_waterLevel);
                 m_waterCamera.underwaterNow = true;
-                camera->SetFOV(m_waterCamera.fov * 0.0174533f);
+                camera->SetFOV(m_waterCamera.fov * 0.017453292f);
                 camera->SetRange(m_waterCamera.nearRange, m_waterCamera.farRange);
                 camera->Update();
                 ShowAboveWater(false);
@@ -900,7 +909,7 @@ bool C_GEffectsModule::SetModelTransparency(I3D_frame *model, float level)
 // 0x00486df0
 bool C_GEffectsModule::SetModelLightLevel(I3D_frame *model, float level)
 {
-    if (!(g_gameRole & GAME_ROLE_CLIENT) || !model)
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST) || !model)
         return false;
     model->SetHierarchyLightLevel(level);
     return true;
@@ -1088,7 +1097,7 @@ void C_GEffectsModule::Fade(int time, int direction, const S_vector *color)
 // 0x004867b0
 void C_GEffectsModule::SetWeatherOn(bool on)
 {
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         GetGame()->GetScene()->SetWeather(WEATHER_ON, on);
 }
 
@@ -1300,7 +1309,7 @@ S_ShadowParams *C_GEffectsModule::GetShadowParams()
 // 0x004894e0
 I3D_frame *C_GEffectsModule::CreateShadow(I3D_frame *frame)
 {
-    if (!(g_gameRole & GAME_ROLE_CLIENT) || !frame)
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST) || !frame)
         return nullptr;
     auto *model = static_cast<I3D_model *>(frame);
     if (I3D_frame *old = GetShadow(model)) {
@@ -1329,9 +1338,9 @@ I3D_frame *C_GEffectsModule::CreateShadow(I3D_frame *frame)
     I3D_frame *body = model->FindChildFrame("a", FRAME_MASK_ANY);
     shadow->LinkTo(body && body->GetOwnerModel() == model ? body : model, 0);
     model->AddModelFrame(shadow);
-    // sin(10 degrees) squared.
-    const float sine = static_cast<float>(std::sin(0x1.6571855555556p-3));
-    shadow->SetOpacity(sine * sine);
+    // sin(10 degrees) squared (the sine unrounded, the square rounded once).
+    const double sine = std::sin(0x1.6571855555556p-3);
+    shadow->SetOpacity(static_cast<float>(sine * sine));
     shadow->SetColor(m_shadowParams.color);
     shadow->SetSize(m_shadowParams.width, m_shadowParams.height);
     shadow->SetUnknown1FC(m_shadowParams.range);

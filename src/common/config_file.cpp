@@ -62,11 +62,12 @@ bool C_ConfigFile::Load(C_str fileName)             // 0x006e9600
         return false;
     }
     for (int i = 0; i < size; ++i) {
-        C_str line = "";
-        for (; i < size && buffer[i] != '\n' && buffer[i] != '\r'; ++i)
-            line += C_str(&buffer[i], 1);
-        if (!line.IsEmpty())
-            m_lines.push_back(line);
+        // (A 0 within the line is kept: it counts in the length and is written back.)
+        const int start = i;
+        while (i < size && buffer[i] != '\n' && buffer[i] != '\r')
+            ++i;
+        if (i > start)
+            m_lines.push_back(C_str(&buffer[start], i - start));
     }
     delete[] buffer;
     dtaClose(file);
@@ -121,10 +122,10 @@ bool C_ConfigFile::GetInt(const char *key, int *value)  // 0x006e9cf0 (__fastcal
     const char *text = FindValue(key);
     if (!text)
         return false;
-    // Fix: the word went into a 16-byte buffer without a width (and stayed uninitialised
+    // Fix: the word went into the 20-byte buffer without a width (and stayed uninitialised
     // for an empty value).
-    char word[16] = "";
-    std::sscanf(text, "%15s", word);
+    char word[20] = "";
+    std::sscanf(text, "%19s", word);
     char *end = nullptr;
     const long number = std::strtol(word, &end, 10);
     if (static_cast<size_t>(end - word) != std::strlen(word))

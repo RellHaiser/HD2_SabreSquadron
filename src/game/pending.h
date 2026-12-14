@@ -39,7 +39,7 @@ public:
     void ShowBanner();                              // 0x007443a0
     bool IsShown() const { return m_shown; }        // byte +0x210
     bool Start(void *arg) override;                 // 0x00744360
-    bool Stop() override { return true; }           // 0x00744390
+    bool Stop() override { return true; }           // 0x00744390 (DS 0x007a4960)
     // The console's commands, the first command (failed: the game ends), hosting or joining asked for.
     void Update(int timeDelta) override;            // 0x007443d0
     int GetTypeId() const override { return GAME_STATE_TYPE_CONSOLE; }   // 0x00744320
@@ -52,7 +52,7 @@ private:
     int m_mode = 0;                                 // +0x20C
     bool m_shown = false;                           // +0x210
 };
-// The next word of a console command line (quotes allowed; spaces, tabs, '>' and a '-' before a letter or digit
+// The next word of a console command line (quotes allowed; spaces, tabs, '>' and a '-' before a letter
 // skipped; `*cursor` moves past it): 3 at the end; 2 a keyword of `keywords` (any case; null: none looked for; its id
 // in *value), 1 a number (in *value), 0 another word.
 int ReadConsoleToken(const char **cursor, char *out, int *value, char *keywords);   // 0x007445d0
@@ -270,7 +270,7 @@ struct S_MultiplayerSettings {
 
     // The defaults (no session, no password, +0x21C "\1\2\3", no listing, not dedicated, the server entry reset,
     // no name, game type 0, port 11001, the rules' defaults, the first map current), the maps deleted (part 9i-ii).
-    void Reset();                                   // 0x006ad600 (__fastcall)
+    void Reset();                                   // 0x006ad600 (DS 0x006ee050) (__fastcall)
     // The rules (+0x228 .. +0x27F) from / to S_MpGameRules (its 22 values in order; the original copies them).
     void SetRules(const S_MpGameRules &rules);
     void GetRules(S_MpGameRules &rules);
@@ -390,7 +390,7 @@ bool TimedEvents_Load(C_chunk &chunk);              // 0x006dfa60
 void FreeAllFrameData(I3D_scene *scene);            // 0x006e9f20
 // (PauseAirAttackSounds, FindAirAttackFor: see game/air_attack.h.)
 // The scene's render callback (the fade, the interface, the debug joints; `phase` 1 / 2).
-int __stdcall GameRenderCallback(int phase, int unknown1, int unknown2);   // 0x006c95b0
+int __stdcall GameRenderCallback(int phase, int unknown1, int unknown2);   // 0x006c95b0 (DS 0x0070da40)
 
 // (The in-game menu, C_GameMenu: game/game_menu.h.)
 // The console commands of a dedicated server (the singleton at 0x0098c0fc).
@@ -399,7 +399,7 @@ public:
     C_CommandProcessor();                           // 0x007426a0 (the settings' set-up made)
     ~C_CommandProcessor();                          // 0x007426e0
     // A line of keywords and their values (net/net_console_commands.cpp). False: a word that is no keyword.
-    bool Execute(const char *command);              // 0x00742850
+    bool Execute(const char *command);              // 0x00742850 (DS 0x007a2810)
 
 private:
     // A file of commands, a line each ("exec").
@@ -427,6 +427,14 @@ enum : uint32_t {
     GAME_ROLE_CLIENT = 0x02,
     GAME_ROLE_LOCAL = 0x07,                         // single player: everything local
 };
+// The bit the role's client tests read (g_gameRole & GAME_ROLE_CLIENT_TEST). The server's original never tests the
+// client bit (none of its role reads does, against the client's 199; its server-bit and LOCAL tests stay), though it
+// still stores the bit (GAME_ROLE_LOCAL at its start, GAME_ROLE_CLIENT when it joins): its "client" was constant false.
+#ifdef HD2_DEDICATED
+constexpr uint32_t GAME_ROLE_CLIENT_TEST = 0;
+#else
+constexpr uint32_t GAME_ROLE_CLIENT_TEST = GAME_ROLE_CLIENT;
+#endif
 extern uint32_t g_gameRole;                         // 0x00982100
 
 // Global object at 0x008ca4c8 and its item list (purpose not identified yet).

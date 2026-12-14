@@ -1105,8 +1105,8 @@ void LightmapGroupsTest(S_LmapsResults &r)
     WmField<int>(lm["l4"], 0x210) = 13;
     // Again: the same (the old groups replaced).
     WM(r.lmLoad, load(bytes) && m.m_groups.size() == 4 && frames(0) == "l1,m1,d1,o1,");
-    // A container ending in a header cut short: its id is the last one's, so an empty frame name is
-    // read and the container left.
+    // A container ending in a header cut short: its id is the last one's, so a frame name is read from
+    // nothing (the last one's again, already there) and the container left.
     {
         std::vector<uint8_t> small;
         WmPutChunk(small, {0x1234, "", {{0x100, "g", {}}, {0x110, "f", {}}}});
@@ -1118,7 +1118,7 @@ void LightmapGroupsTest(S_LmapsResults &r)
         chunk.Open("wm_groups.bin", false);
         uint16_t id;
         chunk.Descend(id);
-        WM(r.lmLoad, m.LoadGroups(&chunk) && m.m_groups.size() == 1 && frames(0) == "f,," && chunk.RemainingSize() == 0);
+        WM(r.lmLoad, m.LoadGroups(&chunk) && m.m_groups.size() == 1 && frames(0) == "f," && chunk.RemainingSize() == 0);
     }
     // An empty container: no groups.
     {
@@ -1277,11 +1277,11 @@ void LightmapGroupsTest(S_LmapsResults &r)
         I3D_frame *unnamed = WmFrame(g_wmLmapVtable, "");
         g_wmScene[""] = unnamed;
         WM(r.lmLoadGame, loadChunk(3) && g_wmLog.empty() && loadChunk(1) && g_wmLog.empty());
-        // Cut in the last entry's length, or without its level: the name empty.
+        // Cut in the last entry's length, or without its level: the name empty (the level the last one's).
         WM(r.lmLoadGame, loadChunk(body.size() - 4) &&
                              WmLogIs({"select " + x + " 2", "update " + x, "select  6", "update "}));
         WM(r.lmLoadGame, loadChunk(body.size() - 3 - 2 - 4) &&
-                             WmLogIs({"select " + x + " 2", "update " + x, "select  0", "update "}));
+                             WmLogIs({"select " + x + " 2", "update " + x, "select  2", "update "}));
         g_wmScene.erase("");
         // (Cut in the level, its bytes are read as the length; the name then is what the buffer held:
         // not tested.)

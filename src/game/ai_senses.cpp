@@ -39,10 +39,12 @@ constexpr int SIGHT_SKIPPED = 500;
 // Move flags that skip the sight test: 0x800 (MOVE_DEAD) and MOVE_DEAF.
 constexpr uint32_t MOVE_NO_SIGHT = MOVE_DEAD | MOVE_DEAF;
 
-// Distance in the way the SDK computes a magnitude (exact 0 and 1).
+// Distance in the way the SDK computes a magnitude (exact 0 and 1), the squares summed as the original's inline code
+// does here: (z + y) + x.
 float Distance(const S_vector &a, const S_vector &b)
 {
-    return (a - b).Magnitude();
+    const S_vector d = a - b;
+    return MagnitudeBy((d.z * d.z + d.y * d.y) + d.x * d.x);
 }
 
 // A new event of the AI, its age 0 and 10 s to live.
@@ -80,7 +82,8 @@ void SightDirection(const C_Human *human, float &x, float &z)
         z = aim.z;
         return;
     }
-    const S_vector axis = S_vector(human->GetBodyFrame()->GetMatrix()(2)).Normalized();
+    S_vector axis(human->GetBodyFrame()->GetMatrix()(2));
+    NormalizeBy(axis, (axis.y * axis.y + axis.z * axis.z) + axis.x * axis.x);   // (the original's order)
     x = axis.x;
     z = axis.z;
 }
@@ -139,7 +142,7 @@ float TargetAwarenessScore(const C_Human *enemy, const C_Human *self, float dirX
     const C_HumanController *controller = enemy->GetController();
     if (controller->GetType() == HUMAN_CONTROLLER_PLAYER) {
         const S_vector &view = enemy->GetViewDir();
-        score += (-dirX * view.x + -dirY * view.y + -dirZ * view.z > 0.9f) ? 50.0f : 30.0f;
+        score += ((-dirZ * view.z + -dirY * view.y) + -dirX * view.x > 0.9f) ? 50.0f : 30.0f;   // (the original's order)
     } else if (FireTargetOf(controller) == self) {
         score += 50.0f;
     }
@@ -179,7 +182,7 @@ void C_AIController::TestSightOfMeleeTracker(C_Actor *meleeTracker, int *status,
     const I3D_frame *meleeTrackerFrame = static_cast<C_MeleeTracker *>(meleeTracker)->GetBodyFrame();
     const I3D_frame *eye = m_human->GetBodyFrame();
     const S_vector offset = eye->GetWorldPos() - meleeTrackerFrame->GetWorldPos();
-    if (range * range < offset.Square()) {
+    if (range * range < (offset.z * offset.z + offset.y * offset.y) + offset.x * offset.x) {   // (the original's order)
         *visibility = 0.0f;
         return;
     }
@@ -291,7 +294,7 @@ C_Human *C_AIController::PickTargetFromSeat()
         }
         const S_vector &enemyPos = enemy->GetFrame()->GetWorldPos();
         S_vector offset = enemyPos - frame->GetWorldPos();
-        const float square = offset.Square();
+        const float square = (offset.z * offset.z + offset.y * offset.y) + offset.x * offset.x;   // (the original's order)
         float distance;
         if (square < 1e-8f) {
             distance = 0.0f;
@@ -306,9 +309,9 @@ C_Human *C_AIController::PickTargetFromSeat()
         const C_HumanController *controller = enemy->GetController();
         bool watched;
         if (controller->GetType() == HUMAN_CONTROLLER_PLAYER) {
-            offset.Normalize();
+            NormalizeBy(offset, square);
             const S_vector &view = enemy->GetViewDir();
-            watched = 0.99f < -offset.x * view.x + -offset.y * view.y + -offset.z * view.z;
+            watched = 0.99f < (-offset.z * view.z + -offset.y * view.y) + -offset.x * view.x;   // (the original's order)
         } else {
             watched = FireTargetOf(controller) == m_human;
         }
@@ -355,7 +358,7 @@ C_Human *C_AIController::PickTarget(const S_vector *dir)
         if (!IsTargetable(enemy))
             continue;
         S_vector offset = enemy->GetFrame()->GetWorldPos() - frame->GetWorldPos();
-        const float square = offset.Square();
+        const float square = (offset.z * offset.z + offset.y * offset.y) + offset.x * offset.x;   // (the original's order)
         float distance;
         if (square < 1e-8f) {
             distance = 0.0f;
@@ -366,10 +369,12 @@ C_Human *C_AIController::PickTarget(const S_vector *dir)
         } else {
             distance = 1.0f;
         }
-        offset.Normalize();
-        if (dir && !(0.9f <= offset.Dot(*dir)))
+        NormalizeBy(offset, square);
+        // (The dot products summed z, y, x: the original's order.)
+        if (dir && !(0.9f <= (offset.z * dir->z + offset.y * dir->y) + offset.x * dir->x))
             continue;
-        const float viewDot = offset.Dot(GetViewDir());
+        const S_vector &view = GetViewDir();
+        const float viewDot = (offset.z * view.z + offset.y * view.y) + offset.x * view.x;
         float score = 100.0f - distance;
         score += TargetAwarenessScore(enemy, m_human, offset.x, offset.y, offset.z);
         uint32_t parts = 0;
@@ -437,14 +442,14 @@ S_vector4 C_AIController::GetAimDirTo(const C_Actor *target) const
         dir = static_cast<const C_Human *>(target)->GetAimPoint(m_human) - eye;
     else
         dir = target->GetFrame()->GetWorldPos() - eye;
-    dir.Normalize();
+    NormalizeBy(dir, (dir.y * dir.y + dir.z * dir.z) + dir.x * dir.x);   // (the original's order)
     return ToVector4(dir, 0.0f);                        // (w: a stale local in the original)
 }
 
 S_vector4 C_AIController::GetDirToFrame(const I3D_frame *frame) const
 {
     S_vector dir = frame->GetWorldPos() - m_human->GetBodyFrame()->GetWorldPos();
-    dir.Normalize();
+    NormalizeBy(dir, (dir.z * dir.z + dir.y * dir.y) + dir.x * dir.x);   // (the original's order)
     return ToVector4(dir, 0.0f);
 }
 
@@ -619,7 +624,7 @@ void C_AIController::OnHit(int type, int zone, int health, C_Actor *attacker, co
         // A hit on zone 11 knocks off the headgear, one in 20 on zone 3 the weapon in the hands
         // (a little upward, 2..3 m/s along the shot).
         const auto knockAway = [&](int uid) {
-            S_vector velocity = dir.Normalized();
+            S_vector velocity = dir.NormalizedGame();       // (y*y + z*z) + x*x, 0x00574723 and 0x00574917
             const float speed = RandFloat() + 2.0f;
             velocity.x *= speed;
             velocity.z *= speed;
@@ -680,7 +685,7 @@ float C_AIController::GetTargetDistance2() const
 float C_AIController::GetViewDotTo(const C_Actor *target) const
 {
     const S_vector4 dir = GetAimDirTo(target);
-    return dir.x * m_facingDir.x + dir.y * m_facingDir.y + dir.z * m_facingDir.z;
+    return (dir.z * m_facingDir.z + dir.y * m_facingDir.y) + dir.x * m_facingDir.x;   // (the original's order)
 }
 
 void C_AIController::GetWeaponPos(S_vector4 *pos) const
@@ -745,9 +750,10 @@ void C_AIController::GetNearestEnemy(float *distance, float *dot) const
         return;
     const S_vector &enemy = enemies[nearest]->GetFrame()->GetWorldPos();
     S_vector toEnemy(enemy.x - own.x, enemy.y - own.y, enemy.z - own.z);
-    toEnemy.Normalize();
+    NormalizeBy(toEnemy, (toEnemy.z * toEnemy.z + toEnemy.y * toEnemy.y) + toEnemy.x * toEnemy.x);
     const S_vector4 &waypoint = m_waypoints[0]->pos;
     S_vector toWaypoint(waypoint.x - own.x, waypoint.y - own.y, waypoint.z - own.z);
-    toWaypoint.Normalize();
-    *dot = toWaypoint.x * toEnemy.x + toWaypoint.y * toEnemy.y + toWaypoint.z * toEnemy.z;
+    NormalizeBy(toWaypoint, (toWaypoint.z * toWaypoint.z + toWaypoint.y * toWaypoint.y) + toWaypoint.x * toWaypoint.x);
+    // (The sums in the original's order: z, y, x.)
+    *dot = (toWaypoint.z * toEnemy.z + toWaypoint.y * toEnemy.y) + toWaypoint.x * toEnemy.x;
 }

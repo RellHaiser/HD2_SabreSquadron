@@ -73,11 +73,11 @@ void StampActivity(const C_Human *human)
 
 void ApplySoldierClass(C_Human *human, int soldierClass)
 {
-    int *playerStats = g_netGame.GetPlayerStats(human->GetNetId());
-    playerStats[5] = soldierClass;
-    // The soldier's skills at that class (the defaults when the profile has none).
+    g_netGame.GetPlayerStats(human->GetNetId())[5] = soldierClass;
+    // The soldier's skills at that class (the defaults when the profile has none; the stats
+    // asked for again, as the original).
     int skills[STAT_COUNT] = {HUMAN_FULL_HEALTH, 80, 80, 80, 80, 80, 50, 30, 20, 50, 0, 80};
-    g_gameProfile.m_humanStore->GetStats(skills, human->GetProfileIndex(), playerStats[5]);
+    g_gameProfile.m_humanStore->GetStats(skills, human->GetProfileIndex(), g_netGame.GetPlayerStats(human->GetNetId())[5]);
     human->SetSkills(skills);
     // (The class is stored already: the message tells of a rise even when it went down.)
     g_netGame.SetPlayerRank(soldierClass, human->GetNetId());
@@ -618,12 +618,14 @@ void C_PlayerController::SendSoldierClass(int soldierClass)
 
 bool C_PlayerController::OnCollisionEx(C_Actor *other, const S_vector * /*pos*/, int, int, int, int, int)
 {
+#ifndef HD2_DEDICATED   // the server has only the server's side
     // A client's human touching a ladder asks the server to use it.
     if (other->GetType() == ACTOR_LADDER && IsClient()) {
         S_MsgUseObject *message = new S_MsgUseObject;
         message->actor = other->GetNetId();
         SendToServer(message);
     }
+#endif
     return true;
 }
 

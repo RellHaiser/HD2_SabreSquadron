@@ -115,7 +115,7 @@ void C_HumanController::Attach(C_Human *human, C_HumanController *previous)
         m_unknownAC = false;
         m_quietTime = 10000000;
         const S_matrix &m = human->GetFrame()->GetMatrix();
-        const S_vector dir = m(2).Normalized();
+        const S_vector dir = m(2).NormalizedGame();   // (y² + z²) + x²: 0x005834e0
         m_viewDir = ToVector4(dir, m.m[2][3]);
         m_facingDir = m_viewDir;
     } else {
@@ -169,8 +169,8 @@ void C_HumanController::OnDeath()
             // The weapon falls out of the hands (grenades stay with the body).
             C_Item *item = HandsItemOf(m_human);
             if (item && BehaviourOf(item) != ITEM_BEHAVIOUR_THROWN) {
-                S_vector dir(m_viewDir.x, m_viewDir.y + 1.0f, m_viewDir.z);
-                dir.Normalize();
+                // (The square summed (z*z + y*y) + x*x, 0x00583785.)
+                const S_vector dir = S_vector(m_viewDir.x, m_viewDir.y + 1.0f, m_viewDir.z).NormalizedGame();
                 const float speed = RandFloat() + 2.0f;
                 m_human->DropItem(item->GetUid(), dir * speed);
             }
@@ -258,13 +258,15 @@ bool C_HumanController::Unknown5C(float * /*intensity*/, float * /*reference*/)
     return false;
 }
 
-void C_HumanController::SetSpectating(bool /*on*/)
+void C_HumanController::SetSpectating(bool on)
 {
+    m_spectating = on;
 }
 
 bool C_HumanController::IsSpectating()
 {
-    return false;
+    // (The original's constructor leaves the flag as the allocation had it; the port's starts false.)
+    return m_spectating;
 }
 
 bool C_HumanController::OnCollisionEx(C_Actor * /*other*/, const S_vector * /*pos*/, int, int, int, int, int)
@@ -350,9 +352,10 @@ bool C_HumanController::IsFacing(const C_Actor *actor)
 {
     S_vector toActor = actor->GetFrame()->GetWorldPos() - m_human->GetFrame()->GetWorldPos();
     S_vector view = GetViewDir();
-    toActor.Normalize();
-    view.Normalize();
-    return view.Dot(toActor) > FACING_COS;
+    // (The squares summed (z + x) + y and (z + y) + x, the dot (z + x) + y: 0x00584929..0x00584b1f.)
+    toActor = toActor.NormalizedBy((toActor.z * toActor.z + toActor.x * toActor.x) + toActor.y * toActor.y);
+    view = view.NormalizedBy((view.z * view.z + view.y * view.y) + view.x * view.x);
+    return (view.z * toActor.z + view.x * toActor.x) + view.y * toActor.y > FACING_COS;
 }
 
 // ------------------------------------------------------------------------- inventory
@@ -1510,7 +1513,7 @@ int C_HumanController::UseItem(C_Item *item, bool fire, uint32_t flags, S_vector
         if (y + 0.3f > 0.7f)
             dir->y = 0.7f;
         S_vector d(dir->x, dir->y, dir->z);
-        d.Normalize();
+        d = d.NormalizedBy((d.x * d.x + d.z * d.z) + d.y * d.y);   // 0x0058b93c
         dir->x = d.x;
         dir->y = d.y;
         dir->z = d.z;

@@ -1493,7 +1493,7 @@ void C_EquipmentMenu::Replenish(int soldierIndex, int round, int extra)
         ammo(soldier->longGun.typeId, maxAmmo);
     // (Quirk kept: the profile read unchecked.)
     const float firstAid = g_gameProfile.m_humanStore->Get(soldier->profileIndex)->stats[STAT_FIRST_AID];
-    upTo(KIT_TYPES, BEHAVIOUR_KITS, static_cast<int>(firstAid * 0.02f * static_cast<float>(round)));
+    upTo(KIT_TYPES, BEHAVIOUR_KITS, static_cast<int>(firstAid * 0.02f * static_cast<float>(round + 1)));
     upTo(GRENADE_TYPES, BEHAVIOUR_GRENADE, maxGrenades);
     if (stock->Get(SPECIAL_ITEM) > 0 && GetItemDef(SPECIAL_ITEM) && CountOwn(SPECIAL_ITEM, soldierIndex) < 1)
         DropStoreItem(SPECIAL_ITEM, 1, false);

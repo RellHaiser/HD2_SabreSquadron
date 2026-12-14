@@ -502,7 +502,9 @@ void TestOpen()
     g_connections.assign(1, Connection(FIREWALLED));
     g_connections[0].mappings.reserve(32);
     Net().ConfigureFirewall(-3, true);
-    CHECK(!Logged("app print Firewall settings have been modified!") && g_connections[0].mappings.size() == 4);
+    // (The server's original never tests the client bit, pending.h: its "client" prints the message too.)
+    CHECK(Logged("app print Firewall settings have been modified!") == (GAME_ROLE_CLIENT_TEST == 0) &&
+          g_connections[0].mappings.size() == 4);
     CHECK(Logged("add HD2 port -3 17 65533 65533 0 * 1") && Logged("add HD2 port 0 17 0 0 0 * 1"));
     // (Closing compares the sign-extended port: 65533 .. 65535 stay, as in the original.)
     g_log.clear();

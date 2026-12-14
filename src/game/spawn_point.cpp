@@ -27,7 +27,7 @@
 namespace {
 
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 bool IsLocalGame() { return (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL; }
 
 // ReadProperties' chunks: 0 the version (must be 3) first, then the others.
@@ -61,22 +61,25 @@ constexpr int DEFAULT_STATS[STAT_COUNT] = {800, 80, 80, 80, 80, 80, 50, 30, 20, 
 
 void C_SpawnPoint::RestartMission(bool)                 // 0x006117f0
 {
-    // (The original also works out the frame's normalised z axis and does nothing with it.)
     if (m_free || !m_spawned)
         return;
+    // (The original also works out the frame's normalised z axis and does nothing with it: the world matrix brought
+    // up to date. Its frame is not checked for null there.)
+    if (m_frame)
+        m_frame->GetMatrix();
     if (const S_FrameData *data = m_frame ? m_frame->GetData() : nullptr) {
         if (data->script)
             data->script->OnUse(0);
     }
 }
 
-void C_SpawnPoint::StartMission(bool server)            // 0x00611970
+void C_SpawnPoint::StartMission(bool server)            // 0x00611970 (DS 0x0063bb90)
 {
     Activate(server);
     m_free = true;
 }
 
-void C_SpawnPoint::StopMission(bool server)             // 0x00611990
+void C_SpawnPoint::StopMission(bool server)             // 0x00611990 (DS 0x0063bbc0)
 {
     Deactivate(server);
     m_free = true;
@@ -84,8 +87,13 @@ void C_SpawnPoint::StopMission(bool server)             // 0x00611990
 
 bool C_SpawnPoint::ReadProperties(C_chunk &chunk)       // 0x006119b0
 {
-    uint16_t id;
-    if (chunk.RemainingSize() <= 0 || !chunk.Descend(id) || id != PROPERTY_VERSION)
+    // (While bytes are left, the original goes on: past a chunk's end too, a negative count. A failed descent leaves
+    // the id as it was: first the remaining size's low word, the original's stack slot.)
+    if (!chunk.HasMore())
+        return false;
+    uint16_t id = static_cast<uint16_t>(chunk.RemainingSize());
+    chunk.Descend(id);
+    if (id != PROPERTY_VERSION)
         return false;
     // (The team is read into the version's value: a short team chunk gives 3.)
     int first = 0;                                      // (the original goes on with stack values)
@@ -94,8 +102,11 @@ bool C_SpawnPoint::ReadProperties(C_chunk &chunk)       // 0x006119b0
     if (first != PROPERTIES_VERSION)
         return false;
     int kind = 0, uniform = 0, unknown98 = 0, npc = 0;
-    // Quirk kept: a chunk of another id is entered and not left.
-    while (chunk.RemainingSize() > 0 && chunk.Descend(id)) {
+    // Quirks kept: a chunk of another id is entered and not left; a failed descent runs the last id's case again.
+    // (With no case for it the original loops for ever, the file at its end: stopped here.)
+    while (chunk.HasMore()) {
+        if (!chunk.Descend(id) && (id < PROPERTY_TEAM || id > PROPERTY_NPC))
+            break;
         switch (id) {
         case PROPERTY_TEAM:
             chunk.Read(first);
@@ -129,7 +140,7 @@ bool C_SpawnPoint::ReadProperties(C_chunk &chunk)       // 0x006119b0
     return true;
 }
 
-void C_SpawnPoint::Spawn(int slot, S_SoldierState *state, int *stats)   // 0x00611c90
+void C_SpawnPoint::Spawn(int slot, S_SoldierState *state, int *stats)   // 0x00611c90 (DS 0x0063bf90)
 {
     if (!IsServer())
         return;
@@ -178,8 +189,10 @@ void C_SpawnPoint::Spawn(int slot, S_SoldierState *state, int *stats)   // 0x006
     m_spawned = human;
     if (!human)
         return;
+#ifndef HD2_DEDICATED   // the server names no local player
     if (IsLocalGame())
         g_netGame.SetPlayer(slot, 0, "name");
+#endif
     if (!IsLocalGame() && slot == g_localPlayerSlot && GetGame()->GetRoundState() != ROUND_WARMUP)
         GetGame()->SetCameraMode(GAME_CAMERA_FOLLOW);
     human->StartMission(true);
@@ -321,7 +334,7 @@ void C_SpawnPoint::OnMessage(C_BitStream *stream)       // 0x006125a0
 }
 
 C_Human *C_SpawnPoint::CreateSoldier(int slot, int actorSlot, const S_vector4 &pos, const S_vector4 &dir,
-                                     S_SoldierState *state, const int *stats, int uniform, bool npc)   // 0x00612a60
+                                     S_SoldierState *state, const int *stats, int uniform, bool npc)   // 0x00612a60 (DS 0x0063ca70)
 {
     I3D_frame *frame = I3DGetDriver()->CreateFrame(FRAME_MODEL);
     if (!frame)

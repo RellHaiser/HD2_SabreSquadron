@@ -50,7 +50,7 @@ public:
     // (Inline in C_GameApp::StartStep; the destructor is the base's: 0x006c1bb0.)
     C_SquadMenu() = default;
 
-    int GetTypeId() const override { return GAME_STATE_TYPE_SQUAD_MENU; }   // 0x1C 0x006c1ba0
+    int GetTypeId() const override { return GAME_STATE_TYPE_SQUAD_MENU; }   // 0x1C 0x006c1ba0 (DS 0x00707600)
 
     // Escape: on the selection screen closed, else asked whether to go back to the campaign's previous
     // screen. SQUAD_MSG_CONTINUE: the selected slot's soldier swapped into the first (the player's),
@@ -62,7 +62,7 @@ public:
     // ("DESCRIPTION") made. True.
     bool BuildScreens() override;                       // 0x38 0x00691570
     // The description popup deleted.
-    void OnStop() override;                             // 0x3C 0x00693a50
+    void OnStop() override;                             // 0x3C 0x00693a50 (DS 0x006d32a0)
     // The roster loaded when empty (tables\HumanStore.def; failing: false). A campaign's kind 2 screen:
     // the operation's soldiers given the Defence Medal (the living without it), the squad's items back
     // to the stock. True.
@@ -136,22 +136,22 @@ protected:
     // from the roster's: to be assigned (the assign button's text); a copy of the picture above it (its own
     // visual, in the scene's primary sector), the picture hidden. True.
     static bool OnDragStart(void *menu, void *argument, C_Control *control, uint32_t notification,
-                            uint32_t value);            // 0x00693ae0
+                            uint32_t value);            // 0x00693ae0 (DS 0x006d32e0)
     // Moved (CONTROL_NOTIFY_08): the copy by the cursor's move (none selected: false).
     static bool OnDragMove(void *menu, void *argument, C_Control *control, uint32_t notification,
-                           uint32_t value);             // 0x00693e50
+                           uint32_t value);             // 0x00693e50 (DS 0x006d3710)
     // Dropped (CONTROL_NOTIFY_09): the copy released. On the slots' half: a roster soldier onto a removable
     // slot's soldier replaces him; a slot's soldier swaps places with the slot under the cursor (its
     // picture clicked; none, itself: shown again). Else assigned (a roster soldier; back on the roster's
     // half: shown again) or detached (a slot's soldier, unless he stays: shown again, false); the cursor's
     // notification 05. (None selected: false.)
     static bool OnDrop(void *menu, void *argument, C_Control *control, uint32_t notification,
-                       uint32_t value);                 // 0x00693f00
+                       uint32_t value);                 // 0x00693f00 (DS 0x006d37e0)
     // CONTROL_NOTIFY_13 (as the equipment screen's items' 13): assigned or detached by OnAssign, the
     // notification 05; a staying slot's soldier on the slots' half: shown again, false. (None selected:
     // false.)
     static bool OnSoldierNotify13(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                  uint32_t value);      // 0x006945c0
+                                  uint32_t value);      // 0x006945c0 (DS 0x006d3ff0)
 
     // The stats' panel "Panel02" (taking no input): the skills' rows (their names 0xA6E + the skill, bars
     // hlcpct00 .. 06, values). True.

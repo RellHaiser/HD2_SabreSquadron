@@ -104,7 +104,7 @@ struct S_ControlDesc {                                  // 0x40 bytes, vtable 0x
 };
 // A message added to a description's (after the others).
 void AddDescMessage(S_ControlDesc *desc, uint32_t target, uint32_t id, uint32_t value);   // 0x00614e80
-void AddDescMessage(S_ControlDesc *desc, uint32_t target, uint32_t id, uint32_t value, uintptr_t value2);   // 0x00614f10
+void AddDescMessage(S_ControlDesc *desc, uint32_t target, uint32_t id, uint32_t value, uintptr_t value2);   // 0x00614f10, 0x00625ed0 (DS 0x006551b0)
 void AddDescMessage(S_ControlDesc *desc, uint32_t target, uint32_t id, uint32_t value, uintptr_t value2,
                     uintptr_t value3);                  // 0x0061e100 (the callbacks')
 void AddDescMessage(S_ControlDesc *desc, uint32_t target, uint32_t id, uint32_t value, const C_str &text);   // 0x00614fa0
@@ -128,40 +128,40 @@ public:
     // Shown, not inactive and taking input.
     virtual bool TakesInput() const;                    // +0x08 0x0064dd10
     // The frame shown while the cursor is over the control (the text buttons'; the base: none).
-    virtual I3D_frame *GetHighlightFrame() const { return nullptr; }   // +0x0C 0x0064dd30
+    virtual I3D_frame *GetHighlightFrame() const { return nullptr; }   // +0x0C 0x0064dd30 (DS 0x00680ec0)
     // The frame on (or off) and the notification.
     virtual void Show();                                // +0x10 0x0065ca80
     virtual void Hide();                                // +0x14 0x0065cab0
     // The shown control's children refreshed (the base has nothing of its own).
     virtual void Refresh();                             // +0x18 0x00661c30
     virtual void Tick(int time) {}                      // +0x1C 0x0064dd40
-    virtual bool Unknown20(int) { return false; }       // +0x20 0x0064dd50
+    virtual bool Unknown20(int) { return false; }       // +0x20 0x0064dd50 (DS 0x00680f00)
     // A typed character (the edit controls': taken, true).
-    virtual bool OnChar(int) { return false; }          // +0x24 0x0064dd60
+    virtual bool OnChar(int) { return false; }          // +0x24 0x0064dd60 (DS 0x00680f20)
     // Being edited (the edit controls').
-    virtual bool IsEditing() { return false; }          // +0x28 0x0064dd70
+    virtual bool IsEditing() { return false; }          // +0x28 0x0064dd70 (DS 0x00680f40)
     // The frame taken (its data the control's id) and the description's children made under it
     // (`root`: the screen's frames, passed on).
     virtual bool Create(I3D_frame *frame, I3D_frame *root, const S_ControlDesc *desc);   // +0x2C 0x00661bc0
     // The cursor's input (the argument: the control's id): its notification, not handled.
-    virtual int OnEnter(int id);                        // +0x30 0x0064dd80
-    virtual int OnLeave(int id);                        // +0x34 0x0064dda0
-    virtual int OnClick(int id);                        // +0x38 0x0064ddc0
-    virtual int OnInput02(int id);                      // +0x3C 0x0064dde0
-    virtual int OnInput05(int id);                      // +0x40 0x0064de00
-    virtual int OnRelease(int id);                      // +0x44 0x0064de20
-    virtual int OnPress(int id);                        // +0x48 0x0064de40
+    virtual int OnEnter(int id);                        // +0x30 0x0064dd80 (DS 0x00680f60)
+    virtual int OnLeave(int id);                        // +0x34 0x0064dda0 (DS 0x00680f90)
+    virtual int OnClick(int id);                        // +0x38 0x0064ddc0 (DS 0x00680fc0)
+    virtual int OnInput02(int id);                      // +0x3C 0x0064dde0 (DS 0x00680ff0)
+    virtual int OnInput05(int id);                      // +0x40 0x0064de00 (DS 0x00681020)
+    virtual int OnRelease(int id);                      // +0x44 0x0064de20 (DS 0x00681050)
+    virtual int OnPress(int id);                        // +0x48 0x0064de40 (DS 0x00681080)
     // The mouse wheel's turn by `amount` (the base drops it).
     virtual int OnWheel(int id, int amount);            // +0x4C 0x0064de60
-    virtual int OnInput08(int id);                      // +0x50 0x0064de80
-    virtual int OnInput09(int id);                      // +0x54 0x0064dea0
-    virtual int OnInput0A(int id);                      // +0x58 0x0064dec0
+    virtual int OnInput08(int id);                      // +0x50 0x0064de80 (DS 0x006810e0)
+    virtual int OnInput09(int id);                      // +0x54 0x0064dea0 (DS 0x00681110)
+    virtual int OnInput0A(int id);                      // +0x58 0x0064dec0 (DS 0x00681140)
     // The key's click: its notification, then OnClick's.
-    virtual int OnKeyClick(int id);                     // +0x5C 0x0064dee0
-    virtual int OnInput13(int id);                      // +0x60 0x0064df00
-    virtual int OnInput0B(int id);                      // +0x64 0x0064df20
+    virtual int OnKeyClick(int id);                     // +0x5C 0x0064dee0 (DS 0x00681170)
+    virtual int OnInput13(int id);                      // +0x60 0x0064df00 (DS 0x006811a0)
+    virtual int OnInput0B(int id);                      // +0x64 0x0064df20 (DS 0x006811d0)
     // The editing started (the edit controls'; the screen's answer to CONTROL_MSG_START_EDITING).
-    virtual int BeginEdit(int) { return CONTROL_NOT_HANDLED; }   // +0x68 0x0064df40
+    virtual int BeginEdit(int) { return CONTROL_NOT_HANDLED; }   // +0x68 0x0064df40 (DS 0x00681200)
     // A message: a route kept; else its code handled (always true).
     virtual bool HandleMessage(S_ControlMessage *message);   // +0x6C 0x0065d060
     virtual bool HandleMessages(std::vector<S_ControlMessage> &messages);   // +0x70 0x0065d220

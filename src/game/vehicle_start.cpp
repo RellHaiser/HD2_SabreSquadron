@@ -60,7 +60,10 @@ float FarthestCorner(const S_vector &min, const S_vector &max)
     };
     float farthest = 0.0f;
     for (int i = 8; i-- > 0;) {
-        const float distance = corners[i].Magnitude();
+        // (S_vector::Magnitude inlined, its squares summed x, z, y.)
+        const S_vector &c = corners[i];
+        const float sq = (c.x * c.x + c.z * c.z) + c.y * c.y;
+        const float distance = sq < 1e-8f ? 0.0f : std::fabs(sq - 1.0f) < 1e-8f ? 1.0f : std::sqrt(sq);
         if (distance > farthest)
             farthest = distance;
     }
@@ -133,7 +136,7 @@ void C_Vehicle::ReadModelState()                                                
     m_speed = XYZ(m_velocity).Magnitude();
 }
 
-void C_Vehicle::Start()                                                         // 0x004ea780
+void C_Vehicle::Start()                                                         // 0x004ea780 (DS 0x004da0f0)
 {
     m_previousSpeed = 0.0f;
     m_unknown7C4 = 0.02f;
@@ -176,8 +179,12 @@ void C_Vehicle::Start()                                                         
             const float wheelbase = front->modelPos.z - back->modelPos.z;
             const float frontAngle = (front->flags & WHEEL_STEERED) ? m_unknown92C : HALF_PI;
             const float backAngle = (back->flags & WHEEL_STEERED) ? m_unknown92C : HALF_PI;
-            const float reach = std::sin(backAngle) * std::sin(frontAngle) * wheelbase /
-                                std::sin(PI - (backAngle + frontAngle));
+            // (The sines unrounded, as x87 FSIN leaves them: the float precision mode rounds only the
+            // product and the quotient.)
+            const float lever = static_cast<float>(static_cast<float>(std::sin(static_cast<double>(backAngle)) *
+                                                                      std::sin(static_cast<double>(frontAngle))) *
+                                                   wheelbase);
+            const float reach = static_cast<float>(lever / std::sin(static_cast<double>(PI - (backAngle + frontAngle))));
             m_unknown6EC = m_unknown6E8 = (track + reach) * 1.2f;
         }
     }
@@ -421,16 +428,21 @@ void C_Vehicle::Start()                                                         
                     failed = true;
                     break;
                 }
-                I3D_frame *frame0 = model0->GetChild(0);
-                I3D_frame *frame1 = model1->GetChild(0);
+                // Each model's child put in the scene, the first before the second is asked for.
                 // Fix: a model without a child is skipped (the original reads through it).
+                const auto place = [](I3D_frame *frame) {
+                    if (!frame)
+                        return;
+                    frame->AddRef();
+                    frame->LinkTo(g_carScene->GetPrimarySector(), 0);
+                    frame->SetOn(false);
+                    frame->Update();
+                };
+                I3D_frame *frame0 = model0->GetChild(0);
+                place(frame0);
+                I3D_frame *frame1 = model1->GetChild(0);
+                place(frame1);
                 if (frame0 && frame1) {
-                    for (I3D_frame *frame : {frame0, frame1}) {
-                        frame->AddRef();
-                        frame->LinkTo(g_carScene->GetPrimarySector(), 0);
-                        frame->SetOn(false);
-                        frame->Update();
-                    }
                     S_VehicleSkidMark mark = {};
                     mark.frame0 = frame0;
                     mark.frame1 = frame1;
@@ -447,8 +459,10 @@ void C_Vehicle::Start()                                                         
     SetSeatLoad(0, 0.0f);
     m_unknown228E = 0;
     m_unknownF68 = 0.0f;
+#ifndef HD2_DEDICATED   // no sounds on the server
     LoadSounds(m_params);
     AddSoundsToSectors();
+#endif
     ResetCondition();
     RepairParts(true);
     LoadGlassTextures(m_params.glassTexture, m_params.glassTextureAlpha);
@@ -578,7 +592,7 @@ void C_Vehicle::Stop()                                                          
     }
 }
 
-void C_Vehicle::Restart(float speed, bool repair)                               // 0x004e9db0
+void C_Vehicle::Restart(float speed, bool repair)                               // 0x004e9db0 (DS 0x004d95d0)
 {
     // The steered wheels' holders straight (Start's pose: their rest turn by a turn of 0 about the
     // holder's y axis), every holder back in place.
@@ -681,6 +695,7 @@ void C_Vehicle::Restart(float speed, bool repair)                               
     }
     m_unknown228E = 0;
 
+#ifndef HD2_DEDICATED   // no lamps or projectors on the server
     // The lamps' own and the projectors' objects back into the scene (Reset took them out), in the
     // model's parent.
     for (size_t i = m_lamps.size(); i-- > 0;) {
@@ -696,6 +711,7 @@ void C_Vehicle::Restart(float speed, bool repair)                               
         if (m_projectors[i].light)
             m_projectors[i].light->LinkTo(m_unknown544, 0);
     }
+#endif
 
     UpdateWheelSpin(1.0f);
     SetVolumesInWorld(true, true);
@@ -767,7 +783,9 @@ void C_Vehicle::RepairParts(bool healthOnly)                                    
                     if (m_modelFileName != original.modelFile || original.partName != part.name ||
                         !(part.state & VEHICLE_PART_DEFORMED))
                         continue;
-                    CopyPositions(original.mesh->GetLevel(0), part.mesh->GetLevel(0));
+                    // (The original's level asked for first.)
+                    I3D_mesh_level *from0 = original.mesh->GetLevel(0);
+                    CopyPositions(from0, part.mesh->GetLevel(0));
                     const bool twoLevels = original.mesh->NumLevels() > 1;
                     if (twoLevels) {
                         I3D_mesh_level *from = original.mesh->GetLevel(1);
@@ -794,6 +812,7 @@ void C_Vehicle::RepairParts(bool healthOnly)                                    
             }
             // A broken glass part shows its intact texture again (the cracked one kept).
             if (part.type == VEHICLE_PART_GLASS && (part.state & VEHICLE_PART_GLASS_BROKEN)) {
+#ifndef HD2_DEDICATED   // the server's glass has no texture to swap back: the state only
                 I3D_material *material = part.mesh->GetLevel(0)->GetFaceGroup(0)->material;
                 I3D_texture *shown = material->GetTexture();
                 if (shown && part.glassTexture) {
@@ -803,6 +822,7 @@ void C_Vehicle::RepairParts(bool healthOnly)                                    
                     part.glassTexture = shown;
                     part.frame->Update();
                 }
+#endif
                 part.state &= ~VEHICLE_PART_GLASS_BROKEN;
             }
             // The door whose part this is gets the part's main visual back.
@@ -832,7 +852,7 @@ void C_Vehicle::RepairParts(bool healthOnly)                                    
         callback(m_callbackContext);
 }
 
-void C_Vehicle::ResetCondition()                                                // 0x004feea0
+void C_Vehicle::ResetCondition()                                                // 0x004feea0 (DS 0x004f20b0)
 {
     m_unknown63C = m_unknown640;
     m_unknown610 = m_unknown614;
@@ -844,6 +864,7 @@ void C_Vehicle::ResetCondition()                                                
         wheel->bend = 0.0f;
         wheel->health = wheel->fullHealth;
     }
+#ifndef HD2_DEDICATED   // the server has no lamps or projectors
     for (size_t i = m_lamps.size(); i-- > 0;) {
         m_lamps[i].health = m_lampFullHealth;
         m_lamps[i].flags &= ~0x1u;
@@ -855,22 +876,27 @@ void C_Vehicle::ResetCondition()                                                
         if (projector.light)                            // Fix: the original crashes without a spot light
             projector.light->SetPower(2.0f);
     }
+#endif
 }
 
-bool C_Vehicle::LoadGlassTextures(const char *name, const char *alphaName)      // 0x004fe850
+bool C_Vehicle::LoadGlassTextures(const char *name, const char *alphaName)      // 0x004fe850 (DS 0x004f1a50)
 {
+#ifdef HD2_DEDICATED   // no textures in LS3DRF.dll: the server's only returns true
+    (void)name;
+    (void)alphaName;
+    return true;
+#else
     if (!name || !alphaName)
         return true;
     for (S_VehiclePart &part : m_parts) {
         if (part.type != VEHICLE_PART_GLASS || part.glassTexture || !*name)
             continue;
         IImage *image = nullptr;
-#ifndef HD2_DEDICATED   // no textures in LS3DRF.dll
         if (GetIGraph()->LoadTexture(name, alphaName, 4, &image) == 0)
             part.glassTexture = reinterpret_cast<I3D_texture *>(image);
-#endif
     }
     return true;
+#endif
 }
 
 // --- the lights ---------------------------------------------------------------------------------

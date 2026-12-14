@@ -32,7 +32,7 @@ struct S_VolumetricCone {
     S_VolumetricCone(const S_VolumetricCone &) = delete;
     S_VolumetricCone &operator=(const S_VolumetricCone &) = delete;
     // From its chunk of volumetrics.bin (subchunks 0x3F2..0x460); true.
-    bool Load(C_chunk &chunk);                          // 0x00481440
+    bool Load(C_chunk &chunk);                          // 0x00481440 (DS 0x0049fd00)
     // The vertices made for `base` (the shaft's z offset); `load`: the texture loaded again.
     void Build(bool load, float base);                  // 0x00480740
     // Drawn: a flat fan's texture scrolled by the time, a cone's turned by `phase`; `fade` (not
@@ -69,7 +69,7 @@ struct S_Volumetric {
     void DeleteCones();                                 // 0x004813d0
     // From its chunk of volumetrics.bin: the light's name (chunk 10, its frame), the distances,
     // the cones (chunk 0x28); true (a light not found ends it).
-    bool Load(C_chunk &chunk);                          // 0x00481810
+    bool Load(C_chunk &chunk);                          // 0x00481810 (DS 0x004a01d0)
     // Its distance from the origin; the cones built (`load`: their textures loaded, only those
     // with a name).
     void Refresh(bool load);                            // 0x00480fa0

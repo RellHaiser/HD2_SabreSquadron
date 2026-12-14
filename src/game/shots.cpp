@@ -35,8 +35,54 @@ C_HitZones g_hitZones;
 namespace {
 
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 bool IsLocalGame() { return (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL; }
+
+// The SDK's inline length (exact 0 and 1 for nearly zero and unit vectors) of a square the caller sums in its
+// copy's order: the bullets' and projectiles' copies add z² + y² + x² (0x0044b4b9, 0x0044bcd1, 0x0044c8fa,
+// 0x00449f55), the client bullets' y² + z² + x² (0x0044ccfc); S_vector::Magnitude adds x first. The near-zero
+// test is the copies' integer compare of the square's bits. (The copies' Normalize and Dot sums vary the same way:
+// NormalizeIn, DotZyx below.)
+float LengthOfSquare(float square)
+{
+    int32_t bits;
+    std::memcpy(&bits, &square, sizeof bits);
+    if (bits < 0x322bcc77)                                  // 1e-8f
+        return 0.0f;
+    if (std::fabs(square - 1.0f) < 1e-8f)
+        return 1.0f;
+    return std::sqrt(square);
+}
+// The order an inline copy sums a vector's squares or products in (x87: ((a + b) + c)); the SDK's own is XYZ.
+enum E_SumOrder { SUM_XYZ, SUM_ZYX, SUM_YZX, SUM_XZY };
+float SumIn(float x, float y, float z, E_SumOrder order)
+{
+    switch (order) {
+    case SUM_ZYX: return z + y + x;
+    case SUM_YZX: return y + z + x;
+    case SUM_XZY: return x + z + y;
+    default: return x + y + z;
+    }
+}
+float SquareIn(const S_vector &v, E_SumOrder order) { return SumIn(v.x * v.x, v.y * v.y, v.z * v.z, order); }
+float DotZyx(const S_vector &a, const S_vector &b) { return a.z * b.z + a.y * b.y + a.x * b.x; }
+float MagnitudeZyx(const S_vector &v) { return LengthOfSquare(SquareIn(v, SUM_ZYX)); }
+float MagnitudeYzx(const S_vector &v) { return LengthOfSquare(SquareIn(v, SUM_YZX)); }
+// S_vector::Normalize with the square summed in `order` (the same rules otherwise).
+void NormalizeIn(S_vector &v, E_SumOrder order)
+{
+    const float sq = SquareIn(v, order);
+    if (std::fabs(sq - 1.0f) < 1e-8f)
+        return;
+    if (!(sq < 1e-8f))
+        v *= 1.0f / std::sqrt(sq);
+    else if (v.x != 0.0f)
+        v.x = v.x >= 0.0f ? 1.0f : -1.0f;
+    else if (v.z != 0.0f)
+        v.z = v.z >= 0.0f ? 1.0f : -1.0f;
+    else
+        v.y = v.y >= 0.0f ? 1.0f : -1.0f;
+}
 
 constexpr float PI = 3.14159274f;
 constexpr float TWO_PI = 6.28318548f;
@@ -125,7 +171,7 @@ void DeflectVector(S_vector &dir, const S_vector &normal, float factor)   // 0x0
     dir.Normalize();
     const float d = (dir.y * normal.y + dir.z * normal.z + dir.x * normal.x) * factor;
     dir -= normal * d;
-    dir.Normalize();
+    NormalizeIn(dir, SUM_ZYX);                              // (the first: x² + y² + z², the SDK's)
     dir *= length;
 }
 
@@ -309,7 +355,7 @@ void C_BulletShot::Init(C_Actor *shooter, const S_vector &pos, const S_vector &d
     C_Shot::Init(shooter, pos, dir, weapon, nullptr, fake);
     m_velocity *= m_weapon->GetMuzzleVelocity();
     m_distance = 0.0f;
-    m_traceDistance = 0;
+    m_traceDistance = 0.0f;
     m_prevPos = pos;
     m_step.Zero();
     m_burnedOut = false;
@@ -348,16 +394,20 @@ void C_BulletShot::Init(C_Actor *shooter, const S_vector &pos, const S_vector &d
 void C_BulletShot::Recycle()
 {
     C_Shot::Recycle();
+#ifndef HD2_DEDICATED   // no particles on the server
     if (m_flareSparks != -1)
         g_particlesModule.Destroy(m_flareSparks);
+#endif
     m_flareSparks = -1;
 }
 
 void C_BulletShot::Release()
 {
     C_Shot::Release();
+#ifndef HD2_DEDICATED   // no particles on the server
     if (m_flareSparks != -1)
         g_particlesModule.Destroy(m_flareSparks);
+#endif
     m_flareSparks = -1;
 }
 
@@ -383,18 +433,19 @@ void C_BulletShot::CheckNearMiss(const S_vector &from, const S_vector &to)
     S_vector segment = to - from;
     S_vector fromListener = from - listener;
     S_vector toListener = to - listener;
-    toListener.Normalize();
-    fromListener.Normalize();
-    segment.Normalize();
+    // (Every sum here z first: 0x004486b0's copies.)
+    NormalizeIn(toListener, SUM_ZYX);
+    NormalizeIn(fromListener, SUM_ZYX);
+    NormalizeIn(segment, SUM_ZYX);
     // Only while the bullet passes the listener (comes from before, goes behind).
-    if (fromListener.Dot(segment) > 0.0f || toListener.Dot(segment) < 0.0f)
+    if (DotZyx(fromListener, segment) > 0.0f || DotZyx(toListener, segment) < 0.0f)
         return;
-    const float lengthSq = segment.Square();
+    const float lengthSq = SquareIn(segment, SUM_ZYX);
     if (lengthSq >= 1e-8f) {
         const S_vector rel = m_pos - listener;
-        const float along = rel.Dot(segment) / lengthSq;
+        const float along = DotZyx(rel, segment) / lengthSq;
         const S_vector closest = rel - segment * along;
-        if (closest.Square() >= 9.0f)
+        if (SquareIn(closest, SUM_ZYX) >= 9.0f)
             return;                                         // farther than 3 m
     }
     g_shotManager.PlayNearMissSound(listener);
@@ -409,9 +460,10 @@ void C_BulletShot::Update(int timeDelta)
         timeDelta = 100 - m_interpolation;
     m_interpolation += timeDelta;
     const S_vector shown = m_step * (static_cast<float>(m_interpolation) * 0.01f);
-    const float length = (m_step * (static_cast<float>(timeDelta) * 0.01f)).Magnitude();
-    const float traced = length + static_cast<float>(m_traceDistance);
-    m_traceDistance = static_cast<int>(traced);
+    const float length = MagnitudeZyx(m_step * (static_cast<float>(timeDelta) * 0.01f));
+    // (A float: the fractions add up; 0x0044b525 FADDs the field and stores the sum.)
+    const float traced = length + m_traceDistance;
+    m_traceDistance = traced;
 
     // The first 30 m are not shown.
     bool on = false;
@@ -461,7 +513,7 @@ void C_BulletShot::Update(int timeDelta)
         // The trace covers this frame's part of the step.
         m_visual->SetPos(m_prevPos + shown);
         S_vector dir = shown;
-        dir.Normalize();
+        NormalizeIn(dir, SUM_ZYX);
         m_visual->SetWorldDir(dir, 0.0f);
         m_visual->SetScale(S_vector(1.0f, 1.0f, length));
         on = true;
@@ -483,7 +535,7 @@ bool C_BulletShot::Tick(int timeDelta)
     const float dt = static_cast<float>(timeDelta);
     const S_vector step(dt * m_velocity.x * 0.001f, dt * m_velocity.y * 0.001f, dt * m_velocity.z * 0.001f);
     S_vector dir = m_velocity;
-    dir.Normalize();
+    NormalizeIn(dir, SUM_ZYX);
 
     S_CollisionQuery query;
     if (m_distance < 5.0f)
@@ -500,7 +552,7 @@ bool C_BulletShot::Tick(int timeDelta)
         S_CollisionHit &hit = query.hits[i];
         C_Actor *actor = nullptr;
         I3D_frame *hitFrame = nullptr;
-        const float power = GetDamageAt((hit.pos - m_pos).Magnitude() + m_distance, m_damage);
+        const float power = GetDamageAt(MagnitudeZyx(hit.pos - m_pos) + m_distance, m_damage);
         S_CollisionVolume *volume = hit.volume;
         int material;
 
@@ -626,7 +678,7 @@ bool C_BulletShot::Tick(int timeDelta)
         const S_MaterialDef &def = g_materials[material];
         if (power < static_cast<float>(def.absorption)) {
             // Too weak to go on: stops, or ricochets once unless it hits head-on.
-            if (m_ricocheted || dir.Dot(hit.normal) < -0.95f) {
+            if (m_ricocheted || DotZyx(dir, hit.normal) < -0.95f) {
                 m_finished = true;
             } else {
                 m_ricocheted = true;
@@ -648,7 +700,7 @@ bool C_BulletShot::Tick(int timeDelta)
 
     m_velocity.y -= dt * 0.001f * 9.8f;
     if (!m_finished) {
-        m_distance += (end - m_pos).Magnitude();
+        m_distance += MagnitudeZyx(end - m_pos);
         if (m_distance > 600.0f)
             m_finished = true;
         if (IsClient())
@@ -673,7 +725,7 @@ void C_BulletShot::InitClient(C_Actor *shooter, const S_vector &pos, const S_vec
     m_flare = false;
     m_burnedOut = false;
     m_distance = 0.0f;
-    m_traceDistance = 0;
+    m_traceDistance = 0.0f;
     m_prevPos = pos;
     m_step.Zero();
     if (traceModel) {
@@ -705,10 +757,10 @@ bool C_BulletShot::TickClient(int timeDelta)
 {
     S_vector move = m_target - m_pos;
     const float speed = m_weapon->GetMuzzleVelocity() * static_cast<float>(timeDelta) * 0.001f;
-    if (move.Magnitude() <= speed) {
+    if (MagnitudeYzx(move) <= speed) {
         m_finished = true;
     } else {
-        move.Normalize();
+        move = move.NormalizedGame();                      // (also y² + z² + x²)
         move *= speed;
     }
     m_pos += move;
@@ -743,11 +795,15 @@ void C_ProjectileShot::Init(C_Actor *shooter, const S_vector &pos, const S_vecto
         m_visual->SetPos(m_pos);
         m_visual->SetOn(true);
         m_visual->Update();
+#ifdef HD2_DEDICATED   // no particles on the server
+        (void)trailEffect;
+#else
         if (trailEffect >= 0)
             m_trail = g_particlesModule.CreateAt(trailEffect, m_pos, -dir, m_visual, true, true);
+#endif
     }
     m_distance = 0.0f;
-    m_traceDistance = 0;
+    m_traceDistance = 0.0f;
     m_prevPos = pos;
     m_step.Zero();
     m_unknown7C = 0;
@@ -758,6 +814,9 @@ void C_ProjectileShot::Init(C_Actor *shooter, const S_vector &pos, const S_vecto
     m_allowCameraFollow = cameraFollow;
 
     m_flySound = nullptr;
+#ifdef HD2_DEDICATED   // no sounds on the server
+    (void)flySound;
+#else
     if (!IsClient() || !flySound || !m_visual)
         return;
     // Whistle of an incoming shell, moving with the projectile.
@@ -777,6 +836,7 @@ void C_ProjectileShot::Init(C_Actor *shooter, const S_vector &pos, const S_vecto
     m_flySound->SetName("FollowBulletSound");
     m_flySound->LinkTo(m_visual, 0);
     m_flySound->SetPosInline(S_vector(0.0f, 0.0f, 0.0f));
+#endif
 }
 
 void C_ProjectileShot::Release()
@@ -786,8 +846,10 @@ void C_ProjectileShot::Release()
         m_flySound = nullptr;
     }
     if (m_visual) {
+#ifndef HD2_DEDICATED   // no particles on the server
         if (m_trail >= 0)
             g_particlesModule.Destroy(m_trail);
+#endif
         m_trail = -1;
         m_visual->Release();
     }
@@ -808,7 +870,7 @@ void C_ProjectileShot::Update(int timeDelta)
     const S_vector shown = m_step * (static_cast<float>(m_interpolation) * 0.01f);
     m_visual->SetPos(m_prevPos + shown);
     S_vector dir = shown;
-    dir.Normalize();
+    NormalizeIn(dir, SUM_ZYX);
     m_visual->SetWorldDir(dir, 0.0f);
     m_visual->SetOn(true);
     m_visual->Update();
@@ -841,7 +903,7 @@ bool C_ProjectileShot::Tick(int timeDelta)
     const float dt = static_cast<float>(timeDelta);
     const S_vector step(dt * m_velocity.x * 0.001f, dt * m_velocity.y * 0.001f, dt * m_velocity.z * 0.001f);
     S_vector dir = m_velocity;
-    dir.Normalize();
+    NormalizeIn(dir, SUM_XZY);
 
     S_CollisionQuery query;
     if (m_distance < 5.0f)
@@ -979,7 +1041,7 @@ bool C_ProjectileShot::Tick(int timeDelta)
 
     m_velocity.y -= dt * 0.001f * 9.8f;
     if (!m_exploded) {
-        m_distance += (end - m_pos).Magnitude();
+        m_distance += MagnitudeZyx(end - m_pos);
         if (m_distance > 600.0f) {
             m_exploded = true;
             m_removeDelay = 0;
@@ -1065,7 +1127,9 @@ bool C_ThrownShot::Tick(int timeDelta)
     // Clients simulate the flight every frame (Update), the server in its ticks.
     if (!IsClient())
         Simulate(timeDelta);
-    return m_state != STATE_FLYING;
+    // (0x0044d285 returns the state; the manager removes a shot that returns 1: an impact grenade (2) stays for the
+    // client's Update to explode it.)
+    return m_state == STATE_FINISHED;
 }
 
 void C_ThrownShot::Simulate(int timeDelta)
@@ -1722,7 +1786,9 @@ C_ShotManager::C_ShotManager(int id, const char *name)
     : C_Module(id, name), m_bulletPool(16), m_shellPool(16)
 {
     m_bulletPool.Grow();
+#ifndef HD2_DEDICATED   // no shells on the server
     m_shellPool.Grow();
+#endif
 }
 
 C_ShotManager::~C_ShotManager()
@@ -1740,6 +1806,7 @@ void C_ShotManager::StartMission(bool server)
     m_maxBloodDrops = 100;
     m_maxBloodPools = IsLocalGame() ? 50 : 20;
     m_maxDecals = 100;
+#ifndef HD2_DEDICATED   // no models, decals or textures on the server
     m_weaponOdds = nullptr;
     m_traceModel = nullptr;
     m_shell3rd = nullptr;
@@ -1754,6 +1821,7 @@ void C_ShotManager::StartMission(bool server)
     m_bloodDrops.reserve(m_maxBloodDrops);
     m_bloodPools.reserve(m_maxBloodPools);
     LoadTextures();
+#endif
     m_clientTickTime = 0;
 }
 
@@ -1761,7 +1829,9 @@ void C_ShotManager::StopMission(bool server)
 {
     if (server) {
         g_hitZones.Free();
-    } else {
+    }
+#ifndef HD2_DEDICATED   // no client effects on the server
+    else {
         RemoveEffects(false);
         m_shellPool.Clear();
         for (IImage *&texture : m_decalTextures) {
@@ -1779,13 +1849,16 @@ void C_ShotManager::StopMission(bool server)
         m_weaponOdds = nullptr;
         m_traceModel = nullptr;                             // (the shell models are not reset)
     }
+#endif
     RemoveShots();
     m_bulletPool.Clear();
 }
 
 void C_ShotManager::RestartMission(bool)
 {
+#ifndef HD2_DEDICATED   // no client effects on the server
     RemoveEffects(true);
+#endif
     RemoveShots();
 }
 
@@ -1906,6 +1979,7 @@ void C_ShotManager::Update(int timeDelta)
     }
     for (size_t i = 0; i < m_shots.size(); ++i)
         m_shots[i]->Update(timeDelta);
+#ifndef HD2_DEDICATED   // no shells, muzzle lights or blood on the server
     for (int i = 0; i < static_cast<int>(m_shells.size()); ++i) {
         C_Shell *shell = m_shells[i];
         if (!shell->Tick(timeDelta))
@@ -1927,11 +2001,13 @@ void C_ShotManager::Update(int timeDelta)
         pool->Tick(timeDelta);
     for (C_BloodDrop *drop : m_bloodDrops)
         drop->Tick(timeDelta);
+#endif
 }
 
 bool C_ShotManager::SaveGame(C_chunk &chunk)
 {
     // Only placeholders: an empty chunk per decal, blood drop, blood pool and shot.
+#ifndef HD2_DEDICATED   // no decals or blood on the server
     for (size_t i = 0; i < m_decals.size(); ++i) {
         chunk.Begin(CHUNK_DECAL);
         chunk.Ascend();
@@ -1944,6 +2020,7 @@ bool C_ShotManager::SaveGame(C_chunk &chunk)
         chunk.Begin(CHUNK_BLOOD_POOL);
         chunk.Ascend();
     }
+#endif
     for (size_t i = m_shots.size(); i-- > 0;) {
         chunk.Begin(CHUNK_SHOT);
         m_shots[i]->SaveGame(chunk);
@@ -1995,6 +2072,7 @@ void C_ShotManager::FireBullet(C_Actor *shooter, C_Item *weapon, const S_vector 
     auto *gun = static_cast<C_WeaponItem *>(weapon);
     I3D_frame *ejectDummy = nullptr;
     I3D_frame *muzzle = nullptr;
+#ifndef HD2_DEDICATED   // the server shows no shells or flashes
     if (IsClient()) {
         if (human->IsLocalPlayer() && GetGame()->IsFirstPersonView()) {
             // The first-person weapon of the HUD.
@@ -2005,6 +2083,7 @@ void C_ShotManager::FireBullet(C_Actor *shooter, C_Item *weapon, const S_vector 
             muzzle = gun->GetBlastDummy();
         }
     }
+#endif
     FireBulletFrom(human, gun, pos, dir, muzzle, ejectDummy, tracer, flags, shellSound);
 }
 
@@ -2019,7 +2098,11 @@ void C_ShotManager::FireBulletFrom(C_Human *shooter, C_WeaponItem *weapon, const
     I3D_scene *scene = GetScene();
     if (IsLocalGame() || IsServer() || shooter->IsLocalPlayer() || flare) {
         C_BulletShot *bullet = m_bulletPool.Get();
+#ifdef HD2_DEDICATED   // DS 0x0046b9e8 passes no flare: the server's signal flares fly at full speed
+        bullet->Init(shooter, pos, dir, firearm, trace, fake, false);
+#else
         bullet->Init(shooter, pos, dir, firearm, trace, fake, flare);
+#endif
         // Shots from vehicles, and own shots in a network game, take their first step at once.
         if (shooter->GetVehicle() || (!IsLocalGame() && shooter->IsLocalPlayer()))
             bullet->Tick(100);
@@ -2081,7 +2164,9 @@ void C_ShotManager::EjectShell(C_Human *shooter, I3D_frame *ejectDummy, int soun
     velocity.z = ((rz - 0.5f) * 0.5f + 1.5f) * velocity.z + shooter->GetVelocity().z;
     C_Shell *shell = m_shellPool.Get();
     I3D_frame *model = GetGame()->IsFirstPersonView() ? m_shellFpv : m_shell3rd;
-    shell->Init(shooter, model, ejectDummy->GetWorldPos(), ejectDummy->GetWorldDir(), velocity, soundGroup);
+    // (The dummy's z axis normalized as the original's copy of GetWorldDir sums it: y² + z² + x².)
+    shell->Init(shooter, model, ejectDummy->GetWorldPos(), ejectDummy->GetMatrix()(2).NormalizedGame(), velocity,
+                soundGroup);
     m_shells.push_back(shell);
 }
 
@@ -2124,11 +2209,15 @@ void C_ShotManager::PlayExplosion(const S_vector &pos, const S_vector &dir, int 
 
 void C_ShotManager::PlayExplosionEffects(int material, int effect, const S_vector &pos, const S_vector &dir)
 {
+#ifdef HD2_DEDICATED   // DS 0x0046c910: empty
+    (void)material; (void)effect; (void)pos; (void)dir;
+#else
     if (material >= 0)
         AddExplosionDecal(material, pos, -dir);
     g_particlesModule.CreateAt(effect, pos, dir, nullptr, true, false);
     if (material >= 0)
         g_particlesModule.CreateAt(g_materials[material].explosionEffect, pos, dir, nullptr, true, false);
+#endif
 }
 
 void C_ShotManager::PlayHitSound(C_Actor *source, int material, const S_vector &pos, bool alternate,
@@ -2153,7 +2242,11 @@ void C_ShotManager::OnBulletHit(C_Actor *, I3D_frame *frame, int material, const
 {
     if (material == MATERIAL_NONE)
         return;
+#ifndef HD2_DEDICATED   // no bullet decals on the server
     AddBulletDecal(material, pos, normal, frame);
+#else
+    (void)frame;
+#endif
     PlayHitEffect(material, pos, normal);
 }
 
@@ -2164,12 +2257,12 @@ void C_ShotManager::PlayHitEffect(int material, const S_vector &pos, const S_vec
     cameras->GetCameraDir(0, &cameraDir);
     cameras->GetCameraPos(0, &cameraPos);
     S_vector toHit = pos - S_vector(cameraPos.x, cameraPos.y, cameraPos.z);
-    toHit.Normalize();
+    NormalizeIn(toHit, SUM_ZYX);
 #ifdef HD2_DEDICATED   // the server's copy stops here: no particles
     (void)material;
     (void)normal;
 #else
-    if (toHit.Dot(S_vector(cameraDir.x, cameraDir.y, cameraDir.z)) > -0.05f)
+    if (DotZyx(toHit, S_vector(cameraDir.x, cameraDir.y, cameraDir.z)) > -0.05f)
         g_particlesModule.CreateAt(g_materials[material].hitEffect, pos, normal, nullptr, true, false);
 #endif
 }
@@ -2233,7 +2326,7 @@ void C_ShotManager::AddBulletDecal(int material, const S_vector &pos, const S_ve
     S_ShotDecal *decal = AllocDecal(true);
     I3D_projector_visual *visual = decal->visual;
     S_vector n = normal;
-    n.Normalize();
+    NormalizeIn(n, SUM_ZYX);
     visual->SetDir(-n, (RandFloat() - 0.5f) * PI);
     const float size = RandFloat() * 0.01f + 0.015f;
     visual->SetScale(S_vector(size, size, 0.03f));
@@ -2327,7 +2420,12 @@ void C_ShotManager::AddBloodPool(const S_vector &pos, const S_vector &normal, fl
 
 void C_ShotManager::SprayBlood(const S_vector &pos, const S_vector &dir)
 {
+#ifdef HD2_DEDICATED   // the server's copy is empty (DS 0x0046a750)
+    (void)pos;
+    (void)dir;
+#else
     AddBloodDrop(pos, dir, m_splatTextures[1 + 0]);
+#endif
 }
 
 void C_ShotManager::SprayBloodRandom(const S_vector &pos, const S_vector &dir)
@@ -2370,7 +2468,7 @@ void MeleeAttack(C_Actor *attacker, C_Item *weapon, bool backstab, const S_vecto
         if (!volume || !volume->actor || volume->actor->GetType() != ACTOR_HUMAN)
             return;
         auto *target = static_cast<C_Human *>(volume->actor);
-        if (target->GetFacingDir().Dot(dir) <= 0.8f)
+        if (DotZyx(target->GetFacingDir(), dir) <= 0.8f)
             return;
         GetGame()->Print("undercut him!!!");
         target->Hit(HIT_BACKSTAB, -1.0f, hitPos, reach, attacker, 0);

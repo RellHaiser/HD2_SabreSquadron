@@ -252,12 +252,16 @@ void C_MenuState::HandleMessage(S_ControlMessage *message)
             return;
         m_editing = nullptr;
         m_keyboardOff = false;
+#ifndef HD2_DEDICATED   // (the server has no keyboard: no SetKeyboardPolling, its HandleMessage, DS 0x006a53d0, calls none)
         SetKeyboardPolling(true);
+#endif
         m_cursor->SetClicksOff(m_keyboardOff);
         return;
     case MENU_MSG_KEYBOARD_OFF:
         m_keyboardOff = message->value != 0;
+#ifndef HD2_DEDICATED   // (as above)
         SetKeyboardPolling(!m_keyboardOff);
+#endif
         m_cursor->SetClicksOff(m_keyboardOff);
         return;
     default:
@@ -429,6 +433,7 @@ bool C_MenuState::Start(void *arg)
     m_scene->GetPrimarySector()->AddLight(light);
     light->Release();
 
+#ifndef HD2_DEDICATED   // no sounds on the server: no click sound
     auto *sound = static_cast<I3D_sound *>(I3DGetDriver()->CreateFrame(FRAME_SOUND));
     m_clickSound = sound;
     if (ISndGetDriver()->IsInitialized())
@@ -440,6 +445,7 @@ bool C_MenuState::Start(void *arg)
     m_scene->AddFrame(sound);
     m_scene->GetPrimarySector()->AddSound(sound);
     sound->Release();
+#endif
 
     if (m_mode != KIND_DEBRIEFING && m_mode != KIND_OPERATION_END && m_mode != MENU_MODE_GAME) {
         if (GetSoundModule()->GetBackgroundMusic() == -1)
@@ -490,6 +496,11 @@ bool C_MenuState::Stop()
 
 bool C_MenuState::HandleInput(float *held, float *pressed)
 {
+#ifdef HD2_DEDICATED   // no menus' input on the server
+    (void)held;
+    (void)pressed;
+    return true;
+#else
     if (m_keyboardOff)
         return true;
     OnInput(held, pressed);
@@ -564,6 +575,7 @@ bool C_MenuState::HandleInput(float *held, float *pressed)
     message.value = g_menuScreens.back()->GetId();
     PostControlMessage(message);
     return true;
+#endif
 }
 
 void C_MenuState::Update(int timeDelta)
@@ -645,6 +657,9 @@ void C_MenuState::DrawScreens()
 
 I3D_frame *C_MenuState::PickFrame()
 {
+#ifdef HD2_DEDICATED   // no cursor on the server: nothing picked
+    return nullptr;
+#else
     S_vector from;
     m_cursor->GetPosition(&from);
     from.z += 0.1f;
@@ -652,6 +667,7 @@ I3D_frame *C_MenuState::PickFrame()
     I3D_collision_info info;
     // (Quirk kept: the top read unchecked when the stack is empty.)
     return m_scene->IntersectFrame(from, dir, g_menuScreens.back()->GetScreenFrame(), &info, 0x140000, 0, 0, 0);
+#endif
 }
 
 I3D_frame *C_MenuState::CloneVisual(const C_str &name, I3D_frame *parent, I3D_frame *source)

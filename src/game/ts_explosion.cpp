@@ -61,17 +61,14 @@ bool C_TSExplosion::SetFrame(I3D_frame *frame)          // 0x0060eea0
     return C_Actor::SetFrame(frame);
 }
 
-void C_TSExplosion::StartMission(bool server)           // 0x0060eef0
+void C_TSExplosion::StartMission(bool server)           // 0x0060eef0 (DS 0x00638720)
 {
     m_clientTime = 0;
     m_serverTime = 0;
     m_flags = 0;
     m_texture = nullptr;
-#ifndef HD2_DEDICATED   // no textures in LS3DRF.dll
+#ifndef HD2_DEDICATED   // no textures in LS3DRF.dll (the server's copy activates either side)
     if (!server && GetIGraph()->LoadTexture("x_expl00.tga", nullptr, TEXTURE_MODE, &m_texture) != 0)
-        return;
-#else
-    if (!server)
         return;
 #endif
     Activate(server);
@@ -90,10 +87,12 @@ void C_TSExplosion::RemoveScorch()
 void C_TSExplosion::StopMission(bool server)            // 0x0060ef60
 {
     RemoveScorch();
+#ifndef HD2_DEDICATED   // no textures in LS3DRF.dll
     if (m_texture) {
         m_texture->Release();
         m_texture = nullptr;
     }
+#endif
     Deactivate(server);
 }
 
@@ -219,10 +218,15 @@ void C_TSExplosion::WriteState(C_BitStream *msg)        // 0x0060f9a0
 
 void C_TSExplosion::PlayParticles(int effect)
 {
+#ifdef HD2_DEDICATED   // no particles on the server: only the frame's world position is brought up to date
+    (void)effect;
+    m_frame->GetWorldPos();
+#else
     g_particlesModule.CreateAt(effect, m_frame->GetWorldPos(), S_vector(0.0f, 1.0f, 0.0f), nullptr, true, false);
+#endif
 }
 
-void C_TSExplosion::ReadState(C_BitStream *msg)         // 0x0060f9c0
+void C_TSExplosion::ReadState(C_BitStream *msg)         // 0x0060f9c0 (DS 0x00639470)
 {
     if (!msg->ReadBits(1))
         return;
@@ -258,7 +262,7 @@ void C_TSExplosion::Trigger(int)                        // 0x0060fb10
     ServerStep();
 }
 
-void C_TSExplosion::ClientStep()                        // 0x0060fb60
+void C_TSExplosion::ClientStep()                        // 0x0060fb60 (DS 0x006395f0)
 {
     if (m_clientTime == 0 && m_countdownSound != -1)
         PlaySound(m_frame, m_countdownSound);
@@ -314,7 +318,7 @@ void C_TSExplosion::MakeScorch()                        // 0x0060fe50 (DS 0x0063
 
 // --- creator --------------------------------------------------------------------------------------
 
-C_Actor *C_TSExplosionCreator::Create()                 // 0x0060edc0
+C_Actor *C_TSExplosionCreator::Create()                 // 0x0060edc0 (DS 0x00638560)
 {
     return new C_TSExplosion();                         // _aligned_malloc(0xd0, 16) in the original
 }

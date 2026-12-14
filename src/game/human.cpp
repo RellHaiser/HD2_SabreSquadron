@@ -56,9 +56,9 @@ enum : int {
     TEXT_SPAWN_PROTECTION = 0x4F59,
 };
 
-C_SpeechSets *g_speechSets = nullptr;                   // 0x008ac448
-
 }  // namespace
+
+C_SpeechSets *g_speechSets = nullptr;                   // 0x008ac448
 
 // ---------------------------------------------------------------------------------- creator
 
@@ -207,10 +207,12 @@ void C_Human::RestartSinglePlayer(bool server)
             break;
         }
     }
+#ifndef HD2_DEDICATED   // no first person view on the server
     if (IsLocalPlayer() && IsClient()) {
         GetGame()->ShowFirstPersonView(GetGame()->IsFirstPersonView());
         GetGame()->GetFirstPersonView()->Refresh();
     }
+#endif
     m_soundListener = GetSoundModule()->AddListener(m_frame, OnSoundHeard);
     m_sightId = g_sightModule.AddObserver(m_frame, SIGHT_ALL);
     m_sightTargetId = g_sightModule.AddTarget(m_frame, SIGHT_ALL);
@@ -284,10 +286,12 @@ void C_Human::RestartCoop()
             break;
         }
     }
+#ifndef HD2_DEDICATED   // no first person view on the server
     if (IsLocalPlayer() && IsClient()) {
         GetGame()->ShowFirstPersonView(GetGame()->IsFirstPersonView());
         GetGame()->GetFirstPersonView()->Refresh();
     }
+#endif
     if (m_role != HUMAN_ROLE_PLAYER) {
         if (IsServer()) {
             m_sightId = g_sightModule.AddObserver(m_frame, SIGHT_ALL);
@@ -336,10 +340,12 @@ void C_Human::RestartMultiplayer()
     m_sightTargetId = -1;
     m_soundListener = -1;
     AssignPlayerController(false);
+#ifndef HD2_DEDICATED   // no first person view on the server
     if (IsLocalPlayer() && IsClient()) {
         GetGame()->ShowFirstPersonView(GetGame()->IsFirstPersonView());
         GetGame()->GetFirstPersonView()->Refresh();
     }
+#endif
     const E_HumanController type = m_controller->GetType();
     if (type == HUMAN_CONTROLLER_PLAYER || type == HUMAN_CONTROLLER_REMOTE)
         m_controller->SetSpectating(false);
@@ -356,11 +362,13 @@ void C_Human::RestartMission(bool server)
         RestartMultiplayer();
     else
         RestartCoop();
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (server && IsClient()) {
         if (C_Item *uniform = GetContainer(ITEM_CONTAINER_UNIFORM)->GetItem())
             PutOnUniform(uniform->GetUid());
         UpdateDisguise(100.0f);
     }
+#endif
 }
 
 // The body leaves / rejoins the world: the movement stops and the model is hidden (inline
@@ -848,8 +856,9 @@ void C_Human::StartMission(bool server)
         m_carried = nullptr;
         m_body.Create(this, m_group);
 
-        // On co-op clients the server simulates the AI humans.
-        const bool simulated = IsLocalGame() || IsServer() || !g_gameProfile.IsCooperativeGame();
+        // On co-op clients the server simulates the AI humans (asked only for the enemies and the
+        // neutrals, as the original does).
+        const auto simulated = [] { return IsLocalGame() || IsServer() || !g_gameProfile.IsCooperativeGame(); };
         const S_FrameData *data = m_frame->GetData();
         if (data && data->script) {
             CreateController(HUMAN_CONTROLLER_AI);
@@ -859,12 +868,12 @@ void C_Human::StartMission(bool server)
                 AssignPlayerController(false);
                 break;
             case HUMAN_ROLE_ENEMY:
-                CreateController(simulated ? HUMAN_CONTROLLER_ENEMY : HUMAN_CONTROLLER_REMOTE);
+                CreateController(simulated() ? HUMAN_CONTROLLER_ENEMY : HUMAN_CONTROLLER_REMOTE);
                 break;
             case HUMAN_ROLE_NEUTRAL:
             case HUMAN_ROLE_NPC_TEAM:
             case HUMAN_ROLE_NPC_TEAM_5:
-                CreateController(simulated ? HUMAN_CONTROLLER_NEUTRAL : HUMAN_CONTROLLER_REMOTE);
+                CreateController(simulated() ? HUMAN_CONTROLLER_NEUTRAL : HUMAN_CONTROLLER_REMOTE);
                 break;
             default:
                 break;
@@ -1010,8 +1019,10 @@ void C_Human::Respawn(const S_vector4 &pos, const S_vector4 &dir, S_SoldierState
     if (IsLocalPlayer()) {
         g_teamManager.GetPlayerTeam()->AddMember(this);
         g_teamManager.GetPlayerTeam()->SelectMember(this);
+#ifndef HD2_DEDICATED   // no interface on the server
         GetGame()->GetInterface()->SetScreen(0);
         GetGame()->GetInterface()->ShowSquadMember(nullptr);
+#endif
         g_teamManager.GetPlayerTeam()->SetWatchedHuman(nullptr);
         GetCameraModule()->SetSpecialMode(2, true, nullptr);
         m_controller->SetSpectating(false);
@@ -1046,6 +1057,9 @@ void C_Human::Update(int frameTime)
     }
     if (!IsLocalGame()) {
         m_aliveTime += frameTime;
+#ifdef HD2_DEDICATED   // the server never asks for a respawn
+        m_deadTime = 0;
+#else
         if (m_stats[STAT_HEALTH] < 1 && IsClient()) {
             // Deathmatch with automatic respawn: the local player asks for it after the
             // respawn delay.
@@ -1058,6 +1072,7 @@ void C_Human::Update(int frameTime)
         } else {
             m_deadTime = 0;
         }
+#endif
     }
     if (!C_Actor::IsActive())
         return;
@@ -1092,7 +1107,9 @@ void C_Human::Tick(int timeDelta)
         m_body.SetViewDir(m_controller->GetViewDir());
     }
     m_body.Tick(timeDelta);
+#ifndef HD2_DEDICATED   // the server's takes the flags without the test
     if (!IsClient())
+#endif
         m_controller->OnBodyFlags(m_body.TakeFlags());
     if (m_stats[STAT_HEALTH] <= 0)
         return;

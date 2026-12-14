@@ -9,10 +9,14 @@
 #include <string>
 
 #include "game/crash_report.h"
+#include "game/game_texts.h"
 #include "game/pending.h"
 #include "ls3d/igraph.h"
 
 uint32_t g_gameRole;
+// The crash report dialog's text (CrashReportProc, not run here).
+C_GameTexts g_texts;
+C_str C_GameTexts::Get(int) const { return C_str(); }
 extern "C" uint32_t GetEngineVersion() { return 1234; }
 static std::string g_debugText;
 extern "C" void dbgPrintf2(const char *format, ...)
@@ -198,13 +202,22 @@ void TestRealCrash()
 {
     const std::string path = ReportFile();
     DeleteFileA(path.c_str());
+#ifdef HD2_DEDICATED   // (the server's filter ends the process itself: _exit(1), no filter after it)
+    constexpr DWORD crashed = 1, noHandler = 1, previous = 1;
+#else                  // (the filter passes it on: the process dies of it)
+    constexpr DWORD crashed = 0xC0000005, noHandler = 0xC0000005, previous = 0x5150;
+#endif
     const DWORD code = RunChild("crash");
-    CHECK(code == 0xC0000005);                          // (the filter passes it on: the process dies of it)
+    CHECK(code == crashed);
     const std::string text = ReadAll(path);
     CHECK(Has(text, "C_ExceptionHandler::UnhandledExceptionFilter() : exception raised"));
     CHECK(Has(text, "Loading all symbol files..."));
     CHECK(Has(text, "Using ImageHlp API version: "));
+#ifdef HD2_DEDICATED   // (the server's build)
+    CHECK(Has(text, "LS3DVer: 1234  BuildID: [Aug 18 2004 16:45:07]"));
+#else
     CHECK(Has(text, "LS3DVer: 1234  BuildID: [Aug 18 2004 16:38:15]"));
+#endif
     CHECK(Has(text, "Exception code: C0000005 ACCESS_VIOLATION"));
     CHECK(Has(text, "Fault address:  ") && Has(text, " 01:") && Has(text, ".exe"));
     CHECK(Has(text, "[EAX=") && Has(text, "[EDI=") && Has(text, "[CS:EIP=") && Has(text, "[SS:ESP=") && Has(text, "[EBP=") && Has(text, "[GS="));
@@ -248,11 +261,11 @@ void TestRealCrash()
     }
     // Without a handler nothing is written, and it still dies of it.
     DeleteFileA(path.c_str());
-    CHECK(RunChild("nohandler") == 0xC0000005);
+    CHECK(RunChild("nohandler") == noHandler);
     CHECK(ReadAll(path).empty());
     // The filter that stood before is called last, after the report.
     DeleteFileA(path.c_str());
-    CHECK(RunChild("previous") == 0x5150);
+    CHECK(RunChild("previous") == previous);
     CHECK(Has(ReadAll(path), "ACCESS_VIOLATION"));
     DeleteFileA(path.c_str());
 }

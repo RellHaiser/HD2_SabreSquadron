@@ -14,7 +14,9 @@ C_ShadowCache g_shadowCache;
 C_AnimationCache g_animationCache;
 C_SoundCache g_soundCache;
 C_ModelCache g_modelCache;
-C_ModelCache g_versionModelCache;
+// The versions module's: in the original a class of its own (vtable 0x008161e0), its members copies of
+// C_ModelCache's (Create and Duplicate: resource_cache.h).
+C_ModelCache g_versionModelCache;   // dtor 0x006d5d90 (DS 0x0071cf10), ctor 0x006d5f10 (DS 0x0071d0f0), deleting dtor 0x006d6070 (DS 0x0071d2c0)
 
 // Animation sets created by the animation cache (statistics only).
 int g_animationSetsCreated = 0;                          // 0x008aedec
@@ -74,7 +76,7 @@ C_str WithTrailingBackslash(const char *dir)
 }
 
 // I3D_frame::EnumFrames callback: detaches the game data copied along with a
-// duplicated hierarchy (0x006d5310, 0x006d5d00, 0x006d6040).
+// duplicated hierarchy (0x006d5310 (DS 0x0071c0d0), 0x006d5d00 (DS 0x0071ce10), 0x006d6040 (DS 0x0071d270)).
 uint32_t __stdcall ClearFrameData(I3D_frame *frame, void *)
 {
     frame->SetData(nullptr);
@@ -145,6 +147,7 @@ HRESULT C_ResourceCache<T>::OpenFromDirs(T *object, const char *fileName, uint32
 }
 
 template <class T>
+// sounds 0x0044a1c0 (DS 0x004b03c0)
 HRESULT C_ResourceCache<T>::OpenInto(T *object, const char *fileName, uint32_t flags, void *callback,
                                      void * /*context*/, int /*unused*/)
 {
@@ -184,6 +187,13 @@ HRESULT C_ResourceCache<T>::OpenInto(T *object, const char *fileName, uint32_t f
 template <class T>
 HRESULT C_ResourceCache<T>::Get(const char *fileName, T **out, T_CacheErrorProc onError, void *context)
 {
+    return GetWithFlags(fileName, out, 0, onError, context);
+}
+
+template <class T>
+HRESULT C_ResourceCache<T>::GetWithFlags(const char *fileName, T **out, uint32_t flags, T_CacheErrorProc onError,
+                                         void *context)
+{
     *out = nullptr;
     if (T *cached = Find(fileName)) {
         AddRefObject(cached);
@@ -195,9 +205,10 @@ HRESULT C_ResourceCache<T>::Get(const char *fileName, T **out, T_CacheErrorProc 
         m_spare = Create();
     if (!m_spare)
         return I3DERR_GENERIC;
-    const HRESULT result = OpenFromDirs(m_spare, fileName, onError ? CACHE_OPEN_REPORT : 0);
+    const HRESULT result = OpenFromDirs(m_spare, fileName, flags | (onError ? CACHE_OPEN_REPORT : 0u));
     if (result < 0) {
-        if (onError)
+        // (Those two end the search at once, unreported.)
+        if (onError && result != I3DERR_OUTOFMEM && result != I3DERR_CANCELED)
             onError(C_fstr("Failed to load file: %s", fileName), context);
         return result;
     }
@@ -230,18 +241,10 @@ void C_ResourceCache<T>::Clear()
 }
 
 template <class T>
-void C_ResourceCache<T>::Forget()
-{
-    m_entries.clear();
-    m_byName.clear();
-    if (m_spare)
-        m_spare->Release();
-    m_spare = nullptr;
-}
-
-template <class T>
 void C_ResourceCache<T>::AddDir(const char *dir)
 {
+    // models 0x006d78e0 (DS 0x0071f190), sounds 0x006d88a0 (DS 0x00720590), animations 0x006d9990 (DS 0x00721b10),
+    // shadows 0x006d6ed0 (DS 0x0071e4b0)
     RemoveDir(dir);
     m_dirs.push_back(WithTrailingBackslash(dir));
 }
@@ -360,7 +363,7 @@ void AddSearchDir(const char *dir, E_DataDirectory type)
 
 void AddSubdirectories(const char *dir, E_DataDirectory type);
 
-// One directory entry found below `dir` (0x006ed940).
+// One directory entry found below `dir` (0x006ed940, DS 0x00738d50).
 void AddDirectoryEntry(const char *dir, const char *name, uint32_t attributes, E_DataDirectory type)
 {
     char path[0x200];

@@ -54,17 +54,17 @@ public:
     C_CampaignNode(const C_CampaignNode &other);        // 0x006b9e80
     C_CampaignNode &operator=(const C_CampaignNode &) = delete;
     virtual ~C_CampaignNode();                          // 0x00 0x0066eff0 (0x0066f010)
-    virtual bool LoadDefinition(C_chunk &chunk) { return false; }   // 0x04 0x0066efc0
-    virtual bool Load(C_chunk &chunk) { return false; }             // 0x08 0x0066efd0
-    virtual bool Save(C_chunk &chunk) { return false; }             // 0x0C 0x0066efe0
-    virtual bool LoadProgress(C_chunk &chunk) { return false; }     // 0x10 0x0066eef0
-    virtual bool SaveProgress(C_chunk &chunk) { return false; }     // 0x14 0x0066ef00
+    virtual bool LoadDefinition(C_chunk &chunk) { return false; }   // 0x04 0x0066efc0 (DS 0x006a7ed0)
+    virtual bool Load(C_chunk &chunk) { return false; }             // 0x08 0x0066efd0 (DS 0x006a7ef0)
+    virtual bool Save(C_chunk &chunk) { return false; }             // 0x0C 0x0066efe0 (DS 0x006a7f10)
+    virtual bool LoadProgress(C_chunk &chunk) { return false; }     // 0x10 0x0066eef0 (DS 0x006a7d70)
+    virtual bool SaveProgress(C_chunk &chunk) { return false; }     // 0x14 0x0066ef00 (DS 0x006a7d90)
     // Moves the cursor one step on (false: there is nothing more inside this node).
-    virtual bool Next() { return false; }               // 0x18 0x0066ef10
+    virtual bool Next() { return false; }               // 0x18 0x0066ef10 (DS 0x006a7db0)
     // One step back (false: the cursor was at this node's first step).
-    virtual bool Prev() { return false; }               // 0x1C 0x0066ef20
+    virtual bool Prev() { return false; }               // 0x1C 0x0066ef20 (DS 0x006a7dd0)
     // The step the cursor is on (a leaf: itself).
-    virtual C_CampaignNode *GetCurrent() { return this; }   // 0x20 0x0066ef30
+    virtual C_CampaignNode *GetCurrent() { return this; }   // 0x20 0x0066ef30 (DS 0x006a7df0)
     // Puts the cursor before the first step.
     virtual void Reset() {}                             // 0x24 0x0066ef40
 
@@ -154,13 +154,13 @@ public:
     ~C_CampaignPlay() override;                         // 0x006b9fd0 (0x006b9ff0)
     bool LoadDefinition(C_chunk &) override { return true; }   // 0x006b9fa0
     bool Load(C_chunk &) override { return true; }             // 0x006b9fb0
-    bool Save(C_chunk &) override { return true; }             // 0x006b9fc0
+    bool Save(C_chunk &) override { return true; }             // 0x006b9fc0 (DS 0x006fdd70)
 };
 
 // An objective of a mission (vtable 0x00815a48, type 4; 0x18 bytes).
 struct S_MissionObjective : public C_CampaignNode {
     S_MissionObjective() : C_CampaignNode(CAMPAIGN_NODE_OBJECTIVE) {}   // 0x006b8c30
-    ~S_MissionObjective() override;                     // 0x006b55f0 (0x006b5610)
+    ~S_MissionObjective() override;                     // 0x006b55f0 (DS 0x006f8060) (0x006b5610 (DS 0x006f8090))
     // id (text) and status.
     bool LoadDefinition(C_chunk &chunk) override;       // 0x006bae20
     bool Load(C_chunk &chunk) override;                 // 0x006bd810
@@ -246,7 +246,7 @@ public:
     bool Load(C_chunk &chunk) override;                 // 0x006be6f0
     bool Save(C_chunk &chunk) override;                 // 0x006be590
     bool LoadProgress(C_chunk &chunk) override;         // 0x006bfc90
-    bool SaveProgress(C_chunk &chunk) override;         // 0x006bfb30
+    bool SaveProgress(C_chunk &chunk) override;         // 0x006bfb30 (DS 0x00705150)
 };
 
 // An operation (vtable 0x00815b94, type 2; 0x28 bytes): its missions, videos and screens.
@@ -258,7 +258,7 @@ public:
     bool Load(C_chunk &chunk) override;                 // 0x006be280
     bool Save(C_chunk &chunk) override;                 // 0x006be090
     bool LoadProgress(C_chunk &chunk) override;         // 0x006bf890
-    bool SaveProgress(C_chunk &chunk) override;         // 0x006bf730
+    bool SaveProgress(C_chunk &chunk) override;         // 0x006bf730 (DS 0x00704c40)
 
     const C_str &GetName() const { return m_name; }
 
@@ -298,6 +298,15 @@ public:
     S_MissionObjective *GetObjective(int index) const;
     // Every objective becomes OBJECTIVE_INACTIVE.
     void DeactivateObjectives();                        // 0x006b86e0
+    // Every objective is OBJECTIVE_INACTIVE (also when there are none).
+    bool AreObjectivesInactive() const                  // (DS 0x0047a4a0)
+    {
+        for (const S_MissionObjective *objective : m_objectives) {
+            if (objective->status != OBJECTIVE_INACTIVE)
+                return false;
+        }
+        return true;
+    }
     // Some objective is active and none is still open (the in-game menu's code: game/game_menu.cpp).
     bool AreObjectivesDecided() const;                  // 0x0067fda0
     // (+0x2C; the in-game menu shows its button 6 for it.)

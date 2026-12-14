@@ -21,7 +21,7 @@ namespace {
 
 bool IsLocalGame() { return (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL; }
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 
 I3D_scene *Scene() { return GetGame()->GetScene(); }
 
@@ -162,8 +162,9 @@ void BoxCorners(const I3D_bbox &box, const S_matrix &world, S_vector corners[8])
     for (int c = 0; c < 8; ++c)
         corners[c] = S_vector(c & 4 ? box.min.x : box.max.x, c & 2 ? box.min.y : box.max.y,
                               c & 1 ? box.max.z : box.min.z);
+    // Fix: operator*= (LS3DF's ??X), as the original's (the port used operator*).
     for (int c = 8; c-- > 0;)
-        corners[c] = corners[c] * world;
+        corners[c] *= world;
 }
 
 // Whether a dynamic volume touches the box's edges or its diagonals 1-6 and 2-5.
@@ -593,7 +594,7 @@ void C_Door::CopyFrom(const C_Actor *source)            // 0x005ff3e0
         m_sounds[i] = door->m_sounds[i];
 }
 
-void C_Door::StartMission(bool server)                  // 0x00600cc0
+void C_Door::StartMission(bool server)                  // 0x00600cc0 (DS 0x00626ae0)
 {
     Activate(server);
     if (!m_hasPortals)

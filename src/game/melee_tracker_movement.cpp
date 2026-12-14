@@ -98,17 +98,57 @@ void NormalizeDir(S_vector &v)
     const float sq = v.x * v.x + v.y * v.y + v.z * v.z;
     if (std::fabs(sq - 1.0f) < 1e-08f)
         return;
-    if (sq >= 1e-08f) {
+    if (!(sq < 1e-08f)) {                               // (a NaN normalised: NaN)
         const float inv = 1.0f / std::sqrt(sq);
         v.x *= inv;
         v.y *= inv;
         v.z *= inv;
     } else if (v.x != 0.0f) {
-        v.x = v.x >= 0.0f ? 1.0f : -1.0f;
+        v.x = v.x < 0.0f ? -1.0f : 1.0f;
     } else if (v.z == 0.0f) {
-        v.y = v.y >= 0.0f ? 1.0f : -1.0f;
+        v.y = v.y < 0.0f ? -1.0f : 1.0f;
     } else {
-        v.z = v.z >= 0.0f ? 1.0f : -1.0f;
+        v.z = v.z < 0.0f ? -1.0f : 1.0f;
+    }
+}
+
+// NormalizeDir with the square summed z, y, x (the original's other inlined copy).
+void NormalizeDirZYX(S_vector &v)
+{
+    const float sq = v.z * v.z + v.y * v.y + v.x * v.x;
+    if (std::fabs(sq - 1.0f) < 1e-08f)
+        return;
+    if (!(sq < 1e-08f)) {                               // (a NaN normalised: NaN)
+        const float inv = 1.0f / std::sqrt(sq);
+        v.x *= inv;
+        v.y *= inv;
+        v.z *= inv;
+    } else if (v.x != 0.0f) {
+        v.x = v.x < 0.0f ? -1.0f : 1.0f;
+    } else if (v.z == 0.0f) {
+        v.y = v.y < 0.0f ? -1.0f : 1.0f;
+    } else {
+        v.z = v.z < 0.0f ? -1.0f : 1.0f;
+    }
+}
+
+// NormalizeDir with the square summed x, z, y (AlignToSlope's copies).
+void NormalizeDirXZY(S_vector &v)
+{
+    const float sq = (v.x * v.x + v.z * v.z) + v.y * v.y;
+    if (std::fabs(sq - 1.0f) < 1e-08f)
+        return;
+    if (!(sq < 1e-08f)) {
+        const float inv = 1.0f / std::sqrt(sq);
+        v.x *= inv;
+        v.y *= inv;
+        v.z *= inv;
+    } else if (v.x != 0.0f) {
+        v.x = v.x < 0.0f ? -1.0f : 1.0f;
+    } else if (v.z == 0.0f) {
+        v.y = v.y < 0.0f ? -1.0f : 1.0f;
+    } else {
+        v.z = v.z < 0.0f ? -1.0f : 1.0f;
     }
 }
 
@@ -116,7 +156,10 @@ void NormalizeDir(S_vector &v)
 // original's inlined pattern).
 float SafeLength(float sq)
 {
-    if (sq < 1e-08f)
+    // (The original compares the float's bits as an int: negatives, -0 and a negative NaN are 0.)
+    int32_t bits;
+    std::memcpy(&bits, &sq, sizeof bits);
+    if (bits < 0x322BCC77)                              // 1e-8f
         return 0.0f;
     if (std::fabs(sq - 1.0f) < 1e-08f)
         return 1.0f;
@@ -150,7 +193,7 @@ const S_matrix &MeleeTrackerMatrix(I3D_frame *frame)
 
 void C_MeleeTrackerMovement::Init()
 {
-    m_airSteps = 0.0f;
+    m_airSteps = 0;
     // The collision sphere source frames ("col dummy1/2/.."): kept only when they are dummies.
     for (int i = 0; i < 3; ++i) {
         I3D_frame *frame = m_meleeTracker->GetFrame()->FindChildFrame(COL_FRAME_NAMES[i], FRAME_MASK_ANY);
@@ -203,15 +246,14 @@ void C_MeleeTrackerMovement::Init()
 
     // The meleeTracker's current world position seeds the networked position.
     const S_matrix &m = MeleeTrackerMatrix(m_meleeTracker->GetFrame());
-    const S_vector &worldPos = m(3);
-    m_netPos = {worldPos.x, worldPos.y, worldPos.z, 1.0f};
+    m_netPos = {m.m[3][0], m.m[3][1], m.m[3][2], m.m[3][3]};   // (the matrix's row 3 whole)
     m_prevNetPos = m_netPos;
     SetNetPosition(&m_netPos.x);
     m_meleeTracker->SetPosition4(m_netPos);
 
     m_speed = 1.0f;
     m_speedTarget = 1.0f;
-    m_240 = 0.0f;
+    m_240 = 0;
     m_250 = 0.0f;
     m_254 = 0.0f;
     m_258 = -10000.1f;                                  // 0xC61C4066, the "no ground height" sentinel
@@ -351,6 +393,7 @@ void C_MeleeTrackerMovement::SetMode(int mode, int priority)
         while (m_35c != -1)
             QueuePopFront();
         CheckGround();
+        // Fix: empty slots are skipped (the original removes and frees them unchecked: a second death removes null).
         for (int i = 0; i < 2; ++i)
             DeleteMeleeTrackerVolume(m_volumeA[i]);
         m_mode = 5;
@@ -458,35 +501,44 @@ void C_MeleeTrackerMovement::SetNetPosition(const float *pos)
     m_prevNetPos = {m_netPos.x, m_netPos.y, m_netPos.z, m_netPos.w};
 
     // How far the frame is from the last net position; a big jump snaps the reference instead of
-    // interpolating.
+    // interpolating. (The original sums this square and the two below z, y, x.)
     const S_vector fromFrame(m_netPos.x - m_prevFramePos.x, m_netPos.y - m_prevFramePos.y,
                              m_netPos.z - m_prevFramePos.z);
     const float frameDist =
-        SafeLength(fromFrame.x * fromFrame.x + fromFrame.y * fromFrame.y + fromFrame.z * fromFrame.z);
-    if (std::fabs(moved - frameDist) <= 2.0f) {
-        const S_vector &framePos = MeleeTrackerMatrix(m_meleeTracker->GetFrame())(3);
-        m_prevFramePos = {framePos.x, framePos.y, framePos.z, 1.0f};
+        SafeLength(fromFrame.z * fromFrame.z + fromFrame.y * fromFrame.y + fromFrame.x * fromFrame.x);
+    if (!(std::fabs(moved - frameDist) > 2.0f)) {
+        // (The frame's world matrix row 3 whole, its w too.)
+        const S_matrix &m = MeleeTrackerMatrix(m_meleeTracker->GetFrame());
+        m_prevFramePos = {m.m[3][0], m.m[3][1], m.m[3][2], m.m[3][3]};
     } else {
         m_prevFramePos = {m_netPos.x, m_netPos.y, m_netPos.z, m_netPos.w};
     }
 
     // The interpolation direction.
     S_vector dir(m_netPos.x - m_prevFramePos.x, m_netPos.y - m_prevFramePos.y, m_netPos.z - m_prevFramePos.z);
-    NormalizeDir(dir);
+    NormalizeDirZYX(dir);
 
     if (m_3e0 != 0) {
         const S_vector toPos(m_netPos.x - m_prevFramePos.x, m_netPos.y - m_prevFramePos.y,
                              m_netPos.z - m_prevFramePos.z);
-        const double distance = SafeLength(toPos.x * toPos.x + toPos.y * toPos.y + toPos.z * toPos.z);
-        m_38c = static_cast<int>((distance / 1e-05) * 100.0 + 1.0);
+        const float distance = SafeLength(toPos.z * toPos.z + toPos.y * toPos.y + toPos.x * toPos.x);
+        // The steps (of 10 ms) to cover it at the speed of the last net step (1e-5 when it did not move); each
+        // operation rounded to float, as the original's x87 code.
+        // (The original's 1e-5 is the float's value: 0x3EE4F8B580000000.)
+        const double divisor = static_cast<double>(moved != 0.0f ? moved : 1e-05f);
+        // (Quotients and products of two floats: rounded from double, the same as the x87 code's one rounding.)
+        const float steps = static_cast<float>(static_cast<double>(distance) / divisor);
+        const float scaled = static_cast<float>(static_cast<double>(steps) * 100.0);
+        // (__ftol: the 64-bit integer's low word beyond 2^31, a step tiny but not 0.)
+        m_38c = static_cast<int>(static_cast<int64_t>(scaled + 1.0f));
         if (m_38c > 0xA6) {
             m_38c = 0xA6;
             m_netVelocity = {m_netPos.x - m_prevFramePos.x, m_netPos.y - m_prevFramePos.y,
                              m_netPos.z - m_prevFramePos.z, m_netVelocity.w};
             return;
         }
-        const float speed = static_cast<float>(distance);
-        m_netVelocity = {dir.x * speed, dir.y * speed, dir.z * speed, m_netVelocity.w};
+        m_netVelocity = {static_cast<float>(dir.x * divisor), static_cast<float>(dir.y * divisor),
+                         static_cast<float>(dir.z * divisor), m_netVelocity.w};
         return;
     }
     m_38c = -1;
@@ -531,7 +583,7 @@ bool C_MeleeTrackerMovement::TurnToFacing(int timeDelta, int /*flag*/)
     const float facingXZ[2] = {m_facing.x, m_facing.z};
     const float forwardXZ[2] = {forward.x, forward.z};
     const float angle = AngleBetween2D(facingXZ, forwardXZ);
-    if (std::fabs(angle) < 0.0001f)
+    if (std::fabs(angle) < 0.0001)                      // (a double, as the original's)
         return true;
 
     float rate;
@@ -563,7 +615,7 @@ void C_MeleeTrackerMovement::TurnDir(float *dir)
     const float a[2] = {dir[0], dir[2]};                // {x, z} pairs
     const float b[2] = {current.x, current.z};
     const float angle = AngleBetween2D(a, b);
-    if (std::fabs(angle) < 0.0001f)
+    if (std::fabs(angle) < 0.0001)                      // (a double, as the original's)
         return;
 
     float rate;
@@ -658,9 +710,9 @@ void C_MeleeTrackerMovement::HandleAnimEvents()
                 const int footstep =
                     m_material >= 0 ? reinterpret_cast<const int *>(&g_materials[m_material])[9] : -1;
                 if (m_material >= 0 && footstep >= 0) {
-                    const S_vector &pos = MeleeTrackerMatrix(m_meleeTracker->GetFrame())(3);
-                    request.pos = pos;
-                    request.posW = 1.0f;  // (matrix row 3 w)
+                    const S_matrix &m = MeleeTrackerMatrix(m_meleeTracker->GetFrame());
+                    request.pos = m(3);
+                    request.posW = m.m[3][3];   // (the matrix's row 3 whole)
                     request.flags = 0;
                     request.attachTo = nullptr;
                     request.source = nullptr;
@@ -683,9 +735,10 @@ void C_MeleeTrackerMovement::HandleAnimEvents()
                         offset[1] = 14.0f;
                         offset[2] = dir.z * 0.8f;
                     } else {
-                        offset[0] = 0.0f;
+                        // (Times 0, as the original's: a negative direction gives -0.)
+                        offset[0] = dir.x * 0.0f;
                         offset[1] = 12.0f;
-                        offset[2] = 0.0f;
+                        offset[2] = dir.z * 0.0f;
                     }
                     offset[3] = dir.w;
                     m_mixer.SetSlide(offset, 1000);
@@ -763,7 +816,8 @@ void C_MeleeTrackerMovement::Bite()
     C_Actor *target = AiTarget(m_meleeTracker);
     if (!target || (m_364 != 5 && m_364 != 6))
         return;
-    if (AiTargetDistance(m_meleeTracker) >= 2.1f || m_airSteps != 0.0f)   // within 2.1 m of the target
+    // Within 2.1 m of the target (exactly 2.1 bites; a NaN does not) and on the ground.
+    if (!(AiTargetDistance(m_meleeTracker) <= 2.1f) || m_airSteps != 0)
         return;
     if (IsServer()) {
         // Dropped: the copy protection makes a cracked copy bite for ten times the damage
@@ -824,8 +878,8 @@ bool C_MeleeTrackerMovement::SaveGame(C_chunk &chunk)
     chunk.WriteChunk(0x24, static_cast<int>(m_36c));
     chunk.WriteChunk(0x25, m_374);
     chunk.WriteChunk(0x26, m_378);
-    chunk.WriteChunk(0x27, m_soundHandle[0]);
-    chunk.WriteChunk(0x28, m_soundHandle[1]);
+    chunk.WriteChunk(0x27, m_388);
+    chunk.WriteChunk(0x28, m_38c);
     chunk.WriteChunk(0x29, &m_prevNetPos, 3 * sizeof(float));
     chunk.WriteChunk(0x2A, &m_prevFramePos, 3 * sizeof(float));
     chunk.WriteChunk(0x2B, &m_netPos, 3 * sizeof(float));
@@ -843,8 +897,10 @@ bool C_MeleeTrackerMovement::LoadGame(C_chunk &chunk)
     uint16_t id;
     if (!chunk.IsOpen() || !chunk.Descend(id))
         return false;
-    if (id != 0x2F59)
+    if (id != 0x2F59) {
+        chunk.Ascend();
         return false;
+    }
     for (int i = 0; i < 2; ++i)
         if (m_volumeA[i])
             g_collisionWorld.RemoveVolume(m_volumeA[i]);
@@ -859,7 +915,10 @@ bool C_MeleeTrackerMovement::LoadGame(C_chunk &chunk)
         v.y = value.y;
         v.z = value.z;
     };
-    while (!chunk.AtEnd() && chunk.Descend(id)) {
+    // (Until the reader is exactly at the chunk's end, as the original: past it, it goes on reading. A failed
+    // header read keeps the last id.)
+    while (chunk.HasMore()) {
+        chunk.Descend(id);
         switch (id) {
         case 0: chunk.Read(m_168); break;
         case 1: readVec3(m_moveDir); break;
@@ -898,25 +957,27 @@ bool C_MeleeTrackerMovement::LoadGame(C_chunk &chunk)
         case 0x21: chunk.Read(m_360); break;
         case 0x22: chunk.Read(m_364); break;
         case 0x23: chunk.Read(m_368); break;
-        case 0x24: { int v = 0; chunk.Read(v); m_36c = static_cast<uint8_t>(v); break; }
+        case 0x24: { int v = 0; chunk.Read(v); m_36c = v != 0; break; }
         case 0x25: chunk.Read(m_374); break;
         case 0x26: chunk.Read(m_378); break;
-        case 0x27: chunk.Read(m_soundHandle[0]); break;
-        case 0x28: chunk.Read(m_soundHandle[1]); break;
+        case 0x27: chunk.Read(m_388); break;
+        case 0x28: chunk.Read(m_38c); break;
         case 0x29: readVec3(m_prevNetPos); break;
         case 0x2A: readVec3(m_prevFramePos); break;
         case 0x2B: readVec3(m_netPos); break;
-        case 0x2C: { int v = 0; chunk.Read(v); m_3c0 = static_cast<uint8_t>(v); break; }
+        case 0x2C: { int v = 0; chunk.Read(v); m_3c0 = v != 0; break; }
         case 0x2D: readVec3(m_netVelocity); break;
         case 0x2E: chunk.Read(m_3e0); break;
-        case 0x2F: { int v = 0; chunk.Read(v); m_3e4 = static_cast<uint8_t>(v); break; }
+        case 0x2F: { int v = 0; chunk.Read(v); m_3e4 = v != 0; break; }
         case 0x30: chunk.Read(m_airSteps); break;
         default: break;
         }
         chunk.Ascend();
     }
     chunk.Ascend();
-    m_meleeTracker->GetFrame()->SetOn(true);
+    // The mixer's chunk next (its result not read), then the volumes moved to the spheres. (The original moves
+    // them: the ones removed above stay out of the world; the frame's on-flag is not touched.)
+    m_mixer.LoadGame(chunk);
     UpdateSpheres();
     if (m_meleeTracker->IsAlive()) {
         for (int i = 0; i < 2; ++i) {
@@ -925,7 +986,7 @@ bool C_MeleeTrackerMovement::LoadGame(C_chunk &chunk)
             m_volumeA[i]->center = S_vector(m_spherePos[i].x, m_spherePos[i].y, m_spherePos[i].z);
             m_volumeA[i]->centerW = m_spherePos[i].w;
             m_volumeA[i]->radius = m_sphereRadius[i] * 1.65f;
-            g_collisionWorld.AddVolume(m_volumeA[i]);
+            g_collisionWorld.MoveVolume(m_volumeA[i]);
         }
     }
     for (int i = 0; i < 3; ++i) {
@@ -934,9 +995,9 @@ bool C_MeleeTrackerMovement::LoadGame(C_chunk &chunk)
         m_volumeB[i]->center = S_vector(m_spherePos[i].x, m_spherePos[i].y + 0.22f, m_spherePos[i].z);
         m_volumeB[i]->centerW = m_spherePos[i].w;
         m_volumeB[i]->radius = m_sphereRadius[i] * 2.5f;
-        g_collisionWorld.AddVolume(m_volumeB[i]);
+        g_collisionWorld.MoveVolume(m_volumeB[i]);
     }
-    return m_mixer.LoadGame(chunk);
+    return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -959,16 +1020,17 @@ void C_MeleeTrackerMovement::Update(int timeDelta)
     const S_vector4 framePos = m_meleeTracker->GetPosition4();
     ClearNetBit(&framePos.x);
 
-    // Deadly / damaging ground materials (server only).
+    // Deadly / damaging ground materials (server only; the time step read unsigned).
     if (IsServer() && m_material > 0x45) {
+        const double t = static_cast<double>(static_cast<uint32_t>(timeDelta));
         float amount = 0.0f;
         E_HitType type = HIT_ENVIRONMENT;
         bool hit = true;
         switch (m_material) {
-        case 0x46: amount = static_cast<float>(timeDelta) * 0.01f; break;
-        case 0x47: amount = static_cast<float>(timeDelta) * 0.03f; break;
-        case 0x5A: amount = static_cast<float>(timeDelta) * 0.02f; break;
-        case 0x48: amount = static_cast<float>(timeDelta) * 0.5f; break;
+        case 0x46: amount = static_cast<float>(t * 0.01f); break;
+        case 0x47: amount = static_cast<float>(t * 0.03f); break;
+        case 0x5A: amount = static_cast<float>(t * 0.02f); break;
+        case 0x48: amount = static_cast<float>(t * 0.5f); break;
         case 0x5D: amount = -1.0f; type = HIT_9; break;
         default: hit = false; break;
         }
@@ -978,21 +1040,27 @@ void C_MeleeTrackerMovement::Update(int timeDelta)
         }
     }
 
-    // Move the collision volumes to the new sphere positions and update the frame's sector.
+    // The spheres follow the simulated position: the frame is put there for UpdateSpheres (and
+    // its sector updated), then back where it was (the original's order: the frame's own
+    // position is the interpolated one, set elsewhere).
     I3D_frame *frame = m_meleeTracker->GetFrame();
-    const S_vector &framePosNow = MeleeTrackerMatrix(frame)(3);
+    const S_matrix &fm = MeleeTrackerMatrix(frame);
+    const S_vector4 frameWas{fm.m[3][0], fm.m[3][1], fm.m[3][2], fm.m[3][3]};
     const S_vector4 simPos = m_meleeTracker->GetPosition4();
-    if ((framePosNow.x - simPos.x) * (framePosNow.x - simPos.x) +
-            (framePosNow.y - simPos.y) * (framePosNow.y - simPos.y) +
-            (framePosNow.z - simPos.z) * (framePosNow.z - simPos.z) >
-        0.0001f) {
-        frame->SetPos(S_vector(simPos.x, simPos.y, simPos.z));
-        const S_vector sectorPos(simPos.x, simPos.y + 0.5f, simPos.z);
-        I3D_sector *oldSector = static_cast<I3D_sector *>(frame->GetParent());
+    const float dx = frameWas.x - simPos.x, dy = frameWas.y - simPos.y, dz = frameWas.z - simPos.z;
+    bool placed = false;
+    const auto place = [&](const S_vector4 &at) {
+        frame->SetPos(S_vector(at.x, at.y, at.z));
+        const S_vector sectorPos(at.x, at.y + 0.5f, at.z);
+        I3D_frame *oldSector = frame->GetParent();
         I3D_sector *newSector = GetGame()->GetScene()->GetSector(sectorPos);
         if (oldSector && oldSector->GetType() == FRAME_SECTOR && oldSector != newSector)
             frame->LinkTo(newSector, 0);
         frame->Update();
+    };
+    if ((dz * dz + dy * dy) + dx * dx > 0.0001f) {
+        place(simPos);
+        placed = true;
     }
 
     UpdateSpheres();
@@ -1010,10 +1078,12 @@ void C_MeleeTrackerMovement::Update(int timeDelta)
         if (!m_volumeB[i])
             continue;
         m_volumeB[i]->center = S_vector(m_spherePos[i].x, m_spherePos[i].y + 0.22f, m_spherePos[i].z);
-        m_volumeB[i]->centerW = m_spherePos[i].w;
+        m_volumeB[i]->centerW = simPos.w;                // (the original's: the position's w, left in its copy)
         m_volumeB[i]->radius = m_sphereRadius[i] * 2.5f;
         g_collisionWorld.MoveVolume(m_volumeB[i]);
     }
+    if (placed)
+        place(frameWas);
 }
 
 // ===========================================================================
@@ -1060,8 +1130,9 @@ int VolumeMaterial(const S_CollisionVolume *volume)
 bool IsGrounded(const S_MoveContacts &contacts)
 {
     bool grounded = true;
-    for (int i = 0; i < contacts.count; ++i) {
-        const bool floor = contacts.normals[i].y > 0.707f ||
+    // (The normal dotted with up as the original's: (x + z) * 0 + y; an infinite x or z is no floor.)
+    for (uint32_t i = 0; i < static_cast<uint32_t>(contacts.count); ++i) {
+        const bool floor = (contacts.normals[i].x + contacts.normals[i].z) * 0.0f + contacts.normals[i].y > 0.707f ||
                            ((contacts.volumes[i]->flags & 0x40) != 0 &&
                             (contacts.volumes[i]->type & 0x100) != 0);
         grounded = grounded && floor;
@@ -1085,25 +1156,27 @@ void MeleeTrackerSlideStep(int timeDelta, float *velocity, float *phase)
     *phase = static_cast<float>(t) + *phase;
 }
 
-// The fall distance over `timeDelta` ms from gravity `velocity` at `phase` (same 85 ms stepping; a
-// faithful transcription of the original's x87, dimensional quirks included). (0x005c62c0)
+// The fall distance over `timeDelta` ms from gravity `velocity` (m/s) at `phase`: the velocity
+// times the time up to each 85 ms step, the velocity gaining 9.81 / 3 at each (as SlideStep).
+// (0x005c62c0)
 float MeleeTrackerGravityDistance(int timeDelta, float velocity, float phase)
 {
     float dist = 0.0f;
-    if (timeDelta > 0) {
-        float vel = velocity;
-        int t = timeDelta;
-        while (phase + static_cast<float>(t) > 85.0f) {
-            dist = 9.81f * 0.33333334f + vel;
-            t = static_cast<int>(static_cast<float>(t) - (85.0f - phase));
-            phase = 0.0f;
-            vel = dist;
-            if (t < 1)
-                return dist;
-        }
-        dist = static_cast<float>(t) * 0.001f * vel + dist;
+    if (timeDelta <= 0)
+        return dist;
+    float vel = velocity;
+    int t = timeDelta;
+    while (phase + static_cast<float>(t) > 85.0f) {
+        const float left = 85.0f - phase;
+        dist = 0.001f * left * vel + dist;
+        vel = 9.81f * 0.33333334f + vel;
+        // (__ftol: the 64-bit integer's low word.)
+        t = static_cast<int>(static_cast<int64_t>(static_cast<float>(t) - left));
+        phase = 0.0f;
+        if (t < 1)
+            return dist;
     }
-    return dist;
+    return static_cast<float>(t) * 0.001f * vel + dist;
 }
 
 }  // namespace
@@ -1129,7 +1202,7 @@ void C_MeleeTrackerMovement::ContactResponse(S_CollisionVolume *hit, char ground
             if (ground) {
                 const S_vector4 sim = m_meleeTracker->GetPosition4();
                 drop = std::fabs(sim.y - hitPos.y) + 0.5f;
-                if (drop <= 1.0f)
+                if (!(drop > 1.0f))
                     doSphere = false;
             }
             if (doSphere && m_374 == 0) {
@@ -1156,7 +1229,7 @@ void C_MeleeTrackerMovement::ContactResponse(S_CollisionVolume *hit, char ground
             }
             g_collisionWorld.SetIgnoredVolume(nullptr, 0);
         }
-        if (move[0] * move[0] + move[1] * move[1] + move[2] * move[2] >= 1e-16f && hit == nullptr) {
+        if (!(move[0] * move[0] + move[1] * move[1] + move[2] * move[2] < 1e-16f) && hit == nullptr) {
             S_vector4 sim = m_meleeTracker->GetPosition4();
             sim.x += move[0] * 0.9f;
             sim.y += move[1] * 0.9f;
@@ -1170,7 +1243,7 @@ void C_MeleeTrackerMovement::ContactResponse(S_CollisionVolume *hit, char ground
             m_258 = -10000.1f;
     } else {
         MeleeTrackerSlideStep(timeDelta, &m_250, &m_254);
-        if (move[0] * move[0] + move[1] * move[1] + move[2] * move[2] >= 1e-16f) {
+        if (!(move[0] * move[0] + move[1] * move[1] + move[2] * move[2] < 1e-16f)) {
             S_vector4 sim = m_meleeTracker->GetPosition4();
             sim.x += move[0] * 0.9f;
             sim.y += move[1] * 0.9f;
@@ -1247,7 +1320,7 @@ void C_MeleeTrackerMovement::AlignToSlope(int timeDelta)
         const float a1 = AngleBetween2D(z1, slopeXZ);
         slope *= RotateYMatrix(-a1);
         S_vector4 s4{slope.x, slope.y, slope.z, 0.0f};
-        RotateAboutX(s4, slopeAngle < 1.5707964f ? -1.5707964f : 1.5707964f);
+        RotateAboutX(s4, !(slopeAngle >= 1.5707964f) ? -1.5707964f : 1.5707964f);   // (a NaN: down)
         slope = S_vector(s4.x, s4.y, s4.z);
         float facingXZ[3] = {dir.x, dir.z, 0.0f};
         float slopeXZ2[3] = {slope.x, slope.z, 0.0f};
@@ -1259,14 +1332,15 @@ void C_MeleeTrackerMovement::AlignToSlope(int timeDelta)
         slope.x = w * dir.x + slope.x * m_200;
         slope.y = w * 0.0f + slope.y * m_200;
         slope.z = w * dir.z + slope.z * m_200;
-        NormalizeDir(slope);
+        NormalizeDirXZY(slope);
 
         if (rate < std::fabs(slope.y - dir.y)) {
-            const float step = slope.y <= dir.y ? -rate : rate;
+            const float step = slope.y > dir.y ? rate : -rate;
             slope.y = step + dir.y;
             NormalizeDir(slope);
         }
-        m_meleeTracker->SetDirection4({slope.x, slope.y, slope.z, dir.w});
+        // (Its w the position's: the original's copy of the slope sits over it.)
+        m_meleeTracker->SetDirection4({slope.x, slope.y, slope.z, sim.w});
         m_turned = 1;
         return;
     }
@@ -1274,12 +1348,12 @@ void C_MeleeTrackerMovement::AlignToSlope(int timeDelta)
     // No ground: flatten the direction's pitch toward level.
     m_200 = 1.0f;
     float y = dir.y;
-    if (std::fabs(y) <= rate)
+    if (!(rate < std::fabs(y)))                         // (a NaN levelled)
         y = 0.0f;
     else
-        y += (y >= 0.0f) ? -rate : rate;
+        y += (y < 0.0f) ? rate : -rate;
     S_vector flat(dir.x, y, dir.z);
-    NormalizeDir(flat);
+    NormalizeDirXZY(flat);
     m_meleeTracker->SetDirection4({flat.x, flat.y, flat.z, dir.w});
     m_turned = 1;
 }
@@ -1292,46 +1366,47 @@ void C_MeleeTrackerMovement::SlopeSlide(S_MoveContacts *contacts, const float *n
 {
     float factor = 0.0f;
     if (hit != nullptr && moving && m_364 <= 4 &&
-        std::fabs(contacts->pos.y - contacts->spheres[0].y) <= 1.0f && m_250 <= 19.62f) {
-        const float ny = normal[1];
+        !(std::fabs(contacts->pos.y - contacts->spheres[0].y) > 1.0f) && !(9.81f + 9.81f < m_250)) {
+        // (The normal dotted with up as the original's: (z + x) * 0 + y.)
+        const float ny = (normal[2] + normal[0]) * 0.0f + normal[1];
         // The move direction (xz) and the surface normal (xz), normalised, dotted.
         S_vector moveDir(contacts->move.x, 0.0f, contacts->move.z);
         NormalizeDir(moveDir);
         S_vector nrm(normal[0], 0.0f, normal[2]);
         NormalizeDir(nrm);
-        float dotXZ = moveDir.x * nrm.x + moveDir.y * nrm.y + moveDir.z * nrm.z;
-        if (ny <= 0.5f && dotXZ <= 0.6f && dotXZ >= -0.6f) {
+        float dotXZ = (moveDir.z * nrm.z + moveDir.x * nrm.x) + moveDir.y * nrm.y;
+        if (!(ny > 0.5f) && !(dotXZ > 0.6f) && !(dotXZ < -0.6f)) {
             factor = m_1fc;
-        } else if (ny <= 0.95f) {
+        } else if (!(ny > 0.95f)) {
             float vertical = (1000.0f / static_cast<float>(timeDelta)) * (contacts->pos.y - groundPos[1]);
             float horizSq = move[0] * move[0] + move[2] * move[2];
             float horiz = SafeLength(horizSq);
             horiz = (horiz * 1000.0f) / static_cast<float>(timeDelta);
             if (horiz > 0.0f && horiz < 1.0f)
                 vertical = vertical / horiz;
-            if (ny <= 0.0f || vertical <= 0.2f || m_1f8 != -10000.1f) {
+            if (!(ny > 0.0f) || !(vertical > 0.2f) || m_1f8 != -10000.1f) {
                 factor = 0.0f;
             } else {
                 if (dotXZ < 0.0f)
                     dotXZ = -dotXZ;
                 factor = (1.0f - ny) * dotXZ * 2.1f;
-                if (factor > 1.0f || ny < 0.55f)
+                if (factor > 1.0f || ny <= 0.55f)
                     factor = 1.0f;
             }
         }
     }
 
-    // Ease m_1fc toward the target factor.
-    if (0.17f < std::fabs((m_1fc - factor) * 100.0f) / static_cast<float>(timeDelta)) {
+    // Ease m_1fc toward the target factor (by more than 0.17 per 100 ms: the double 0.17).
+    if (static_cast<double>(std::fabs((m_1fc - factor) * 100.0f) / static_cast<float>(timeDelta)) > 0.17) {
         const float d = static_cast<float>(timeDelta) * 0.17f * 0.01f;
-        factor = m_1fc <= factor ? m_1fc + d : m_1fc - d;
+        factor = factor < m_1fc ? m_1fc - d : m_1fc + d;
     }
     m_1fc = factor;
     float rate = 1.0f - factor * 0.5f;
     if (rate < 0.65f)
         rate = 0.65f;
     if (factor != 0.0f) {
-        if (factor < 0.9f) {
+        if (!(factor >= 0.9f)) {                       // (a NaN blends)
             contacts->pos.x -= (contacts->pos.x - groundPos[0]) * factor;
             contacts->pos.y -= (contacts->pos.y - groundPos[1]) * factor;
             contacts->pos.z -= (contacts->pos.z - groundPos[2]) * factor;
@@ -1365,14 +1440,15 @@ void C_MeleeTrackerMovement::Move(int timeDelta)
     if (m_240 > 0)
         --m_240;
 
-    const S_vector mv = m_mixer.GetMove();
+    const S_vector4 mv = m_mixer.GetMove4();
     float moveX = mv.x;
     float moveY = mv.y;
     float moveZ = mv.z;
-    const float moveW = 0.0f;                            // local_2c4 (the move's w, carried through)
+    const float moveW = mv.w;                            // local_2c4 (the mixer's scratch w, carried through)
 
     S_CollisionVolume *hit = nullptr;                   // local_314
-    if (moveX * moveX + moveY * moveY + moveZ * moveZ < 1e-16f) {
+    bool grounded = false;                              // the bundle's byte +0x10: every contact is ground
+    if ((moveZ * moveZ + moveX * moveX) + moveY * moveY < 1e-16f) {
         // The root motion is still: settle with a standing ray test under both spheres.
         m_1f8 = -10000.1f;
         if (static_cast<int>(m_1f4) >= 0x8C) {
@@ -1419,7 +1495,7 @@ void C_MeleeTrackerMovement::Move(int timeDelta)
         const S_vector4 sim = m_meleeTracker->GetPosition4();
         int sc = 0;
         for (int i = 0; i < 2; ++i) {
-            bool include = std::fabs(dir.y) >= 0.05f || animClass == 2 || m_240 != 0;
+            bool include = !(std::fabs(dir.y) < 0.05f) || animClass == 2 || m_240 != 0;
             if (!include) {
                 const bool skip = (animClass == 0) ? (i == 0) : (i == 1);
                 include = !skip;
@@ -1453,8 +1529,9 @@ void C_MeleeTrackerMovement::Move(int timeDelta)
                 moveY = -0.1f;
             }
         } else {
+            // Three contacts near the target (within 1.65 m), four farther (or a NaN distance).
             const float biteDist = AiTargetDistance(m_meleeTracker);
-            g_moveIterations = biteDist <= 1.65f ? 4.0f : 3.0f;
+            g_moveIterations = biteDist <= 1.65f ? 3.0f : 4.0f;
         }
         hit = g_collisionWorld.MoveSpheresStepping(contacts);
         g_collisionWorld.SetIgnoredVolume(nullptr, 0);
@@ -1463,8 +1540,8 @@ void C_MeleeTrackerMovement::Move(int timeDelta)
             const float dx = (delta.x + contacts.pos.x) - sim.x;
             const float dy = (contacts.pos.y + delta.y) - sim.y;
             const float dz = (delta.z + contacts.pos.z) - sim.z;
-            if (dy > 0.2f && contacts.move.y < 0.0f && dy - contacts.move.y > 0.3f) {
-                contacts.move = {0.0f, -dy, 0.0f, moveW};
+            if (dy > 0.2f && moveY < 0.0f && dy - moveY > 0.3f) {
+                contacts.move = {0.0f, -dy, 0.0f, sim.w};
                 for (unsigned s = 0; s < contacts.sphereCount; ++s) {
                     contacts.spheres[s].x += dx;
                     contacts.spheres[s].y += dy;
@@ -1478,7 +1555,8 @@ void C_MeleeTrackerMovement::Move(int timeDelta)
                 hit = g_collisionWorld.MoveSpheresStepping(contacts);
                 g_collisionWorld.SetIgnoredVolume(nullptr, 0);
                 if (!hit) {
-                    contacts.pos = {contacts.move.x + dx, dy + contacts.move.y, contacts.move.z + dz, moveW};
+                    // (Into the move: ContactResponse then slides the body by it.)
+                    contacts.move = {contacts.move.x + dx, dy + contacts.move.y, contacts.move.z + dz, sim.w};
                 }
             }
         }
@@ -1504,19 +1582,20 @@ void C_MeleeTrackerMovement::Move(int timeDelta)
             contacts.count = 1;
             contacts.sphere[0] = 0;
             contacts.normals[0] = {rayP.x, rayP.y, rayP.z, 0.0f};
-            contacts.pos = {rayN.x - delta.x, rayN.y - delta.y, rayN.z - delta.z, 0.0f};
+            // (Its w the position's; the original's, for animation class 0, a stack word.)
+            contacts.pos = {rayN.x - delta.x, rayN.y - delta.y, rayN.z - delta.z, sim.w};
             contacts.volumes[0] = hit;
         }
-        m_airSteps = 0.0f;
+        m_airSteps = 0;
     }
 
     {
         S_CollisionVolume *savedHit = hit;
-        const bool grounded = IsGrounded(contacts);
+        grounded = IsGrounded(contacts);
         if (!grounded)
-            m_airSteps = m_airSteps + 1.0f;
+            ++m_airSteps;
         else
-            m_airSteps = 0.0f;
+            m_airSteps = 0;
         // Fix: the original builds a "moving" flag and a surface normal from an uninitialised stack
         // vector here; the port zeroes them (deterministic: the slope-slide via that path stays off).
         const float normal[3] = {0.0f, 0.0f, 0.0f};
@@ -1533,12 +1612,13 @@ applyPosition:
         contacts.pos.z += delta.z;
         const S_vector4 sim = m_meleeTracker->GetPosition4();
         if (moveX == 0.0f && moveZ == 0.0f && static_cast<int>(m_1f4) >= 0) {
+            // Not moving sideways: stay put across (the contact's height kept).
             m_264 += timeDelta;
-            contacts.pos = {sim.x, sim.y, sim.z, sim.w};
+            contacts.pos.x = sim.x;
+            contacts.pos.z = sim.z;
         } else {
             m_264 = 0;
         }
-        const bool grounded = IsGrounded(contacts);
         if (!grounded) {
             m_240 = 5;
         } else {
@@ -1557,12 +1637,12 @@ applyPosition:
 
     // On a slope (the frame pitches), mark moved so the frame is refreshed.
     S_vector forward = MeleeTrackerMatrix(m_meleeTracker->GetFrame())(2);
-    const float sq = forward.x * forward.x + forward.y * forward.y + forward.z * forward.z;
-    if (std::fabs(sq - 1.0f) >= 1e-08f) {
-        if (sq >= 1e-08f)
+    const float sq = (forward.y * forward.y + forward.z * forward.z) + forward.x * forward.x;
+    if (!(std::fabs(sq - 1.0f) < 1e-08f)) {
+        if (!(sq < 1e-08f))
             forward.y *= 1.0f / std::sqrt(sq);
         else if (forward.x == 0.0f && forward.z == 0.0f)
-            forward.y = forward.y >= 0.0f ? 1.0f : -1.0f;
+            forward.y = forward.y < 0.0f ? -1.0f : 1.0f;
     }
     if (std::fabs(forward.y) > 0.01f)
         m_moved = 1;
@@ -1571,8 +1651,9 @@ applyPosition:
         AlignToSlope(timeDelta);
 
     // A debug trajectory line from the body to where it moved (rendered only in a debug build).
-    const S_vector &world = MeleeTrackerMatrix(m_meleeTracker->GetFrame())(3);
-    const float from[4] = {world.x, world.y, world.z, 1.0f};
+    const S_matrix &wm = MeleeTrackerMatrix(m_meleeTracker->GetFrame());
+    const S_vector world(wm.m[3][0], wm.m[3][1], wm.m[3][2]);
+    const float from[4] = {world.x, world.y, world.z, wm.m[3][3]};
     const float to[4] = {world.x + moveX, world.y + moveY, world.z + moveZ, 1.0f};
     DrawDebugLine(from, to, 0xFFFF00, 0);
 }
@@ -1627,10 +1708,12 @@ void C_MeleeTrackerMovement::StepAnimation(int /*unused*/)
             return;
         }
         id = seq.anims[seq.readIndex];
-    } else if (id == 6 &&
-               AiTargetDistance(m_meleeTracker) >= 1.8f) {
-        id = 5;
     }
+    // The near attack (6) turns into the far one beyond 1.8 m (a NaN distance too), the next id the advance read
+    // included, as the original's. (That id is not checked for 0x17 again: two in a row read one entry past the
+    // table, in both.)
+    if (id == 6 && !(AiTargetDistance(m_meleeTracker) < 1.8f))
+        id = 5;
 
     const S_MeleeTrackerAnim &entry = g_meleeTrackerAnims[id];
     int blendTime = entry.blendTime;
@@ -1952,7 +2035,8 @@ void C_MeleeTrackerMovement::PlayAnimSound(int animId)
         if (m_animFrame)
             ResetAnimFrame(m_animFrame);
         m_moveDir = {0.0f, 0.0f, 0.0f, m_moveDir.w};
-        m_soundHandle[1] = mouthSound(5, 5);
+        // (Kept in the third slot, as the original's.)
+        m_soundHandle[2] = mouthSound(5, 5);
         return;
     case 4:
         if (m_370 < 1) {

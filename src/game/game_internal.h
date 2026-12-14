@@ -10,7 +10,7 @@ namespace {
 
 // Which sides of the game this machine runs (g_gameRole).
 inline bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-inline bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+inline bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 // Single player: server and client in one.
 inline bool IsLocalGame() { return (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL; }
 

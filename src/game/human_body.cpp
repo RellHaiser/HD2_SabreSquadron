@@ -142,13 +142,19 @@ void S_HumanBody::Update(int frameTime)
 
 void S_HumanBody::Tick(int timeDelta)
 {
+#ifdef HD2_DEDICATED   // the server has only the server's side
+    {
+#else
     if (!IsClient()) {
+#endif
         movement->UpdateAnimation(timeDelta);
         equipment->Update(timeDelta);
         return;
     }
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (!owner->IsLocalPlayer())
         movement->UpdateAnimation(timeDelta);
+#endif
 }
 
 void S_HumanBody::SetFacingDir(const S_vector &dir)
@@ -220,7 +226,7 @@ void S_HumanBody::Execute(const S_BodyCommand &command)
         work->SetGait(crippled ? WORK_STANCE_CRIPPLED : command.arg0, true);
         break;
     case BODY_COMMAND_3:
-        work->SetStance(command.arg0, true);
+        SetWorkStance(command.arg0);
         break;
     case BODY_COMMAND_ACTION:
         DoAction(command.arg0, reinterpret_cast<I3D_frame *>(static_cast<intptr_t>(command.arg1)), command.arg2);
@@ -234,6 +240,11 @@ void S_HumanBody::Execute(const S_BodyCommand &command)
     default:
         break;
     }
+}
+
+void S_HumanBody::SetWorkStance(int stance)
+{
+    work->SetStance(stance, true);
 }
 
 void S_HumanBody::Play(int animation)
@@ -321,11 +332,14 @@ void S_HumanBody::Interact(C_Actor *target, uint32_t interaction, int arg)
 {
     if (IsLocalGame()) {
         work->Interact(target, interaction, arg, true);
+#ifndef HD2_DEDICATED   // the server has no camera to blend
         if ((work->GetUnknownC8() & WORK_REQUEST_INTERACT) == WORK_REQUEST_INTERACT)
             return;
+#endif
     } else {
         movement->Interact(target, interaction, arg);
     }
+#ifndef HD2_DEDICATED   // the server has no camera to blend
     switch (interaction & INTERACT_CODE_MASK) {
     case INTERACT_ENTER_CAR:
     case INTERACT_ENTER_SUBMARINE:
@@ -339,6 +353,7 @@ void S_HumanBody::Interact(C_Actor *target, uint32_t interaction, int arg)
     default:
         break;
     }
+#endif
 }
 
 void S_HumanBody::PlayAnimation(const char *name, int a, int b, int c)

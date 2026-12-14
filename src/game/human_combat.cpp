@@ -2,6 +2,7 @@
 // disguise, visibility and the bones shots aim at (original source 0x005a0220..0x005a2740,
 // 0x005a3ab0..0x005a3dd0 and smaller functions between 0x005a4600 and 0x005a8820).
 #include "game/human.h"
+#include "common/msvc_printf.h"
 
 #include <cstdarg>
 #include <cstdio>
@@ -131,7 +132,7 @@ void C_Human::PrintText(const C_Human * /*human*/, const S_vector &color, int te
     char text[1024];
     va_list args;
     va_start(args, textId);
-    std::vsprintf(text, format, args);
+    msvc6::VsnPrintf(text, sizeof text, format, args);   // (its CRT's floats)
     va_end(args);
     GetGame()->PrintMessage(color, text);
 }
@@ -143,7 +144,7 @@ void C_Human::PrintNamedText(const C_Human *human, const S_vector & /*color*/, i
     char text[1024];
     va_list args;
     va_start(args, textId);
-    std::vsprintf(text, format, args);
+    msvc6::VsnPrintf(text, sizeof text, format, args);   // (its CRT's floats)
     va_end(args);
     char named[1024];
     std::sprintf(named, "%s: %s", human->GetShortName(), text);
@@ -232,9 +233,11 @@ void C_Human::ShowHitMessage(int type, int zone, int killerId)
                       GetName()->c_str());
         return;
     }
+    // (The teams compared before the names are taken, as the original does.)
+    const bool teamKill = killerTeam == GetTeam(false) && teamGame;
     const char *victimName = GetName()->c_str();
     const char *killerName = killer->GetName()->c_str();
-    if (killerTeam == GetTeam(false) && teamGame)
+    if (teamKill)
         PrintText(this, COLOR_YELLOW, TEXT_TEAMKILL, killerName, victimName);
     else if (zone == HIT_ZONE_HEAD)
         PrintText(this, TeamColor(killerTeam, false), TEXT_KILL_HEADSHOT, killerName, victimName);
@@ -264,7 +267,7 @@ void C_Human::Hit(E_HitType hitType, float amount, const S_vector &pos, const S_
         m_body.ResetMovement();
         return;
     }
-    const S_vector hitDir = dir.Normalized();
+    const S_vector hitDir = dir.NormalizedBy((dir.x * dir.x + dir.z * dir.z) + dir.y * dir.y);   // 0x005a1d9d
     int reflectPercent = 0;
     if (!IsLocalGame()) {
         if (m_stats[STAT_HEALTH] > 0 && this != attacker && g_mpSettings->gameType != MP_GAME_DEATHMATCH && attacker &&
@@ -476,7 +479,7 @@ void C_Human::ApplyRemoteHit(int type, int zone, int health, int killerId, const
     if (type != HIT_THROWN_OBJECT) {
         flags |= HitTypeFlags(type);
         // (The body gets the position relative to the human, as it was sent.)
-        m_body.ApplyHit(flags, pos, dir.Normalized() * damage);
+        m_body.ApplyHit(flags, pos, dir.NormalizedGame() * damage);   // (z² + y²) + x²: 0x005a181b
     }
     if (m_stats[STAT_HEALTH] <= 0) {
         if (m_role == HUMAN_ROLE_PLAYER && !IsLocalGame())
@@ -484,8 +487,10 @@ void C_Human::ApplyRemoteHit(int type, int zone, int health, int killerId, const
         ShowDeath();
     }
     if (IsLocalPlayer()) {
+#ifndef HD2_DEDICATED   // no interface on the server
         if (GetGame()->IsFirstPersonView())
             GetGame()->GetInterface()->FlashDamage();
+#endif
         static_cast<C_PlayerController *>(m_controller)->OnDamaged(type, zone, dir);
     }
     if (type == HIT_BULLET) {
@@ -917,7 +922,8 @@ int C_Human::GetHealthPercent() const
         return 1;
     if (percent > 100.0f)
         return 100;
-    return static_cast<int>(percent);
+    // (Truncated through 64 bits as __ftol does: an initial health of 0 gives an infinity, whose low word is 0.)
+    return static_cast<int>(static_cast<int64_t>(percent));
 }
 
 void C_Human::SetHealthPercent(int percent)
@@ -935,7 +941,9 @@ int C_Human::GetStaminaPercent() const
 {
     if (m_stats[STAT_HEALTH] == 0 || m_stamina == 0.0f)
         return 0;
-    return static_cast<int>(m_stamina / (static_cast<float>(m_stats[STAT_ENDURANCE]) * 0.01f));
+    // (__ftol truncates through 64 bits: an endurance of 0 gives infinity, whose 64-bit "indefinite" value has a low
+    // word of 0, as the original returns; a 32-bit conversion would give INT_MIN.)
+    return static_cast<int>(static_cast<int64_t>(m_stamina / (static_cast<float>(m_stats[STAT_ENDURANCE]) * 0.01f)));
 }
 
 // -------------------------------------------------------------------------- visibility
@@ -1103,7 +1111,9 @@ void C_Human::FadeOut(int time)
     GetGEffects()->FadeHuman(this, time, false);
     m_fadedOut = true;
     m_body.SetModelVisible(false);
+#ifndef HD2_DEDICATED   // no surface marks on the server
     SurfaceMarks_SetHumanVisible(this, false);
+#endif
 }
 
 void C_Human::FadeIn(int time)
@@ -1113,5 +1123,7 @@ void C_Human::FadeIn(int time)
     GetGEffects()->FadeHuman(this, time, true);
     m_fadedOut = false;
     m_body.SetModelVisible(true);
+#ifndef HD2_DEDICATED   // no surface marks on the server
     SurfaceMarks_SetHumanVisible(this, true);
+#endif
 }

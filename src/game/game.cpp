@@ -4,6 +4,7 @@
 // the saved games in game_save.cpp.
 #include "game/first_person_view.h"
 #include "game/game.h"
+#include "common/msvc_printf.h"
 
 #include <cmath>
 #include <cstdarg>
@@ -109,7 +110,7 @@ C_game::C_game()                                    // 0x006987e0
     m_hasQuickSave = false;
 }
 
-C_game::~C_game()                                   // 0x00698b00
+C_game::~C_game()                                   // 0x00698b00 (DS 0x006d9810)
 {
     ClearCarSurfaces();
     FreeTyres();
@@ -126,7 +127,7 @@ C_game::~C_game()                                   // 0x00698b00
 // ---------------------------------------------------------------------------
 // The mission's start and end
 
-bool C_game::Start(void *arg)                       // 0x00698c80
+bool C_game::Start(void *arg)                       // 0x00698c80 (DS 0x006d99e0)
 {
     C_MissionDef *mission = static_cast<C_MissionDef *>(arg);
     if (m_state == GAME_STATE_STARTING)
@@ -171,18 +172,24 @@ bool C_game::Start(void *arg)                       // 0x00698c80
     g_netGame.Command(NET_COMMAND_SCAN_LEVEL, nullptr, 0);
     g_loaderScreen.SetProgress(LOADER_STAGE_MISSION_INIT, 0.1f);
     SwitchStaticLights(false);
+#ifndef HD2_DEDICATED   // no stains on the server
     if (IsLocalGame() && g_gameProfile.GetDetailSettings()->IsEnabled(DETAIL_STAINS))
         g_stainManager.Init(0);
+#endif
     if (IsServer())
         ModuleManager::BroadcastStartMission(true);
     g_loaderScreen.SetProgress(LOADER_STAGE_MISSION_INIT, 0.35f);
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (IsClient()) {
         m_interface->Init();
         ModuleManager::BroadcastStartMission(false);
     }
+#endif
     g_loaderScreen.SetProgress(LOADER_STAGE_MISSION_INIT, 0.5f);
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (IsClient())
         m_firstPersonView->Init();
+#endif
     g_loaderScreen.SetProgress(LOADER_STAGE_MISSION_INIT, 0.8f);
 
     m_state = GAME_STATE_STARTING;
@@ -200,8 +207,10 @@ bool C_game::Start(void *arg)                       // 0x00698c80
             static_cast<C_SpawnPoint *>(spawnPoint)->Spawn(0, squad[i], nullptr);
         }
     }
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (IsClient())
         ClearSpeechSlots();
+#endif
     m_paused = false;
     g_loaderScreen.SetProgress(LOADER_STAGE_MISSION_INIT, 0.9f);
     if (m_quickMessages)
@@ -213,6 +222,7 @@ bool C_game::Start(void *arg)                       // 0x00698c80
     m_vipSlot = -1;
     m_respawnRequest = 0;
     m_roundState = IsLocalGame() || !IsServer() ? ROUND_PLAYING : ROUND_WARMUP;
+    m_roundStateTime = 0;
     m_respawnWaveTime = 0;
     m_cameraMode = GAME_CAMERA_FOLLOW;
     m_spectatedSlot = -1;
@@ -239,7 +249,7 @@ bool C_game::Start(void *arg)                       // 0x00698c80
     return true;
 }
 
-bool C_game::Stop()                                 // 0x00699250
+bool C_game::Stop()                                 // 0x00699250 (DS 0x006d9f50)
 {
     if (IsLocalGame()) {
         // The squad's soldiers go back to the campaign's records (the players have the
@@ -263,17 +273,23 @@ bool C_game::Stop()                                 // 0x00699250
             squad.pop_back();
         }
     }
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (IsClient())
         m_firstPersonView->Done();
+#endif
     SwitchStaticLights(true);
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (IsClient()) {
         ModuleManager::BroadcastStopMission(false);
         FreeSpeechSlots();
     }
+#endif
     if (IsServer())
         ModuleManager::BroadcastStopMission(true);
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (IsClient())
         m_interface->Done();
+#endif
     g_collisionWorld.Unload(false);
     // The tables LoadMaterialTables() read.
     operator delete(g_materials);
@@ -289,7 +305,9 @@ bool C_game::Stop()                                 // 0x00699250
         m_quickMessages->Done();
     m_checkpoints->ResetState();
     FreeCarEffectEmitters();
+#ifndef HD2_DEDICATED   // no stains on the server
     g_stainManager.Done();
+#endif
     return true;
 }
 
@@ -302,7 +320,7 @@ void C_game::ReleaseScene()                         // 0x00699540
     m_scene = nullptr;
 }
 
-void C_game::FreeMission()                          // 0x0069a6a0
+void C_game::FreeMission()                          // 0x0069a6a0 (DS 0x006db660)
 {
     if (m_state == GAME_STATE_RUNNING)
         Stop();
@@ -379,7 +397,7 @@ void C_game::Render()                               // 0x0069bb40
 #endif
 }
 
-bool C_game::HandleInput(float *held, float *pressed)   // 0x0069a830
+bool C_game::HandleInput(float *held, float *pressed)   // 0x0069a830 (DS 0x006db860)
 {
     if (m_fadeTime > 0 || m_inputDelay != 0)
         return true;
@@ -407,7 +425,11 @@ bool C_game::HandleInput(float *held, float *pressed)   // 0x0069a830
             }
         }
     }
+#ifdef HD2_DEDICATED   // the server has no respawn screen to test
+    if (!IsLocalGame())
+#else
     if (!IsLocalGame() && !m_interface->IsRespawnScreenShown())
+#endif
         UpdateSpectatorCamera(held, pressed);
 
     if (!m_playerInputEnabled || !held || !pressed) {
@@ -426,8 +448,10 @@ bool C_game::HandleInput(float *held, float *pressed)   // 0x0069a830
         if (m_state == GAME_STATE_RUNNING) {
             // Once the objectives are decided the soldier takes no more orders.
             if (!AreObjectivesDecided()) {
+#ifndef HD2_DEDICATED   // no interface on the server
                 if (held && pressed)
                     m_interface->HandleInput(held, pressed);
+#endif
                 C_Human *player = g_teamManager.GetPlayerTeam()->GetSelectedMember();
                 if (!player || m_paused) {
                     if (!pressed)
@@ -438,7 +462,11 @@ bool C_game::HandleInput(float *held, float *pressed)   // 0x0069a830
                     }
                 } else {
                     float *playerPressed = pressed;
+#ifdef HD2_DEDICATED   // no interface capturing the input on the server
+                    if (m_roundState != ROUND_PLAYING) {
+#else
                     if (m_interface->IsCapturingInput() || m_roundState != ROUND_PLAYING) {
+#endif
                         held = nullptr;
                         playerPressed = nullptr;
                     }
@@ -540,11 +568,15 @@ void C_game::ShowBinocularsView(bool show)                // 0x0069a7a0
     m_firstPersonView->ShowBinoculars(show);
 }
 
-bool C_game::IsBinocularsView() const                // 0x0069a7b0
+bool C_game::IsBinocularsView() const                // 0x0069a7b0 (DS 0x006db7c0)
 {
+#ifdef HD2_DEDICATED   // the server has no view
+    return false;
+#else
     if (!IsClient())
         return false;
     return m_firstPersonView->IsBinocularsShown();
+#endif
 }
 
 void C_game::Print(const char *, ...)               // 0x0069c2b0
@@ -557,12 +589,12 @@ void C_game::PrintColored(const S_vector &, const char *, ...)   // 0x0069c2a0
     // Empty in the release build.
 }
 
-void C_game::PrintMessage(const S_vector &color, const char *format, ...)   // 0x0069c240
+void C_game::PrintMessage(const S_vector &color, const char *format, ...)   // 0x0069c240 (DS 0x006dcfd0)
 {
     char line[512];
     va_list args;
     va_start(args, format);
-    std::vsprintf(line, format, args);
+    msvc6::VsnPrintf(line, sizeof line, format, args);   // (its CRT's floats)
     va_end(args);
     if (IsClient()) {
         m_interface->AddMessage(color, line);
@@ -638,9 +670,9 @@ float C_game::GetLightIntensity(const S_vector &pos, I3D_sector *sector, bool oc
         const uint32_t mode = light->GetMode();
         if (!(mode & 1) || !(mode & 0x40))
             continue;
-        // Luminance of the light's color.
+        // Luminance of the light's color (the sums here in the original's order).
         const S_vector &color = light->GetEffectiveColor();
-        float value = (color.x + color.x) * 0.3f + (color.y + color.y) * 0.6f + (color.z + color.z) * 0.1f;
+        float value = (color.z + color.z) * 0.1f + (color.y + color.y) * 0.6f + (color.x + color.x) * 0.3f;
         const int type = light->GetLightType();
         if (type == I3DLIGHT_AMBIENT) {
             ambient += value;
@@ -651,10 +683,10 @@ float C_game::GetLightIntensity(const S_vector &pos, I3D_sector *sector, bool oc
         if (type == I3DLIGHT_SPOT || type == I3DLIGHT_POINT) {
             const S_vector &lightPos = light->GetLightPos();
             if (type == I3DLIGHT_SPOT) {
-                S_vector dir = {pos.x - lightPos.x, pos.y - lightPos.y, pos.z - lightPos.z};
-                dir.Normalize();
+                const S_vector dir =
+                    S_vector(pos.x - lightPos.x, pos.y - lightPos.y, pos.z - lightPos.z).NormalizedGame();
                 const S_vector &axis = light->GetLightDir();
-                const float cosine = dir.x * axis.x + dir.y * axis.y + dir.z * axis.z;
+                const float cosine = dir.z * axis.z + dir.y * axis.y + dir.x * axis.x;
                 if (cosine <= light->GetConeOuterCos())
                     continue;
                 if (cosine <= light->GetConeInnerCos())
@@ -663,7 +695,7 @@ float C_game::GetLightIntensity(const S_vector &pos, I3D_sector *sector, bool oc
             const float dx = pos.x - lightPos.x;
             const float dy = pos.y - lightPos.y;
             const float dz = pos.z - lightPos.z;
-            const float distSq = dx * dx + dy * dy + dz * dz;
+            const float distSq = dz * dz + dy * dy + dx * dx;
             float dist;
             if (distSq < 1e-8f)
                 dist = 0.0f;

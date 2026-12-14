@@ -427,10 +427,12 @@ C_ItemDef::~C_ItemDef()
     m_secondaryComponent = nullptr;
     delete[] m_fpvModelName;
     m_fpvModelName = nullptr;
+#ifndef HD2_DEDICATED   // the server makes no item images
     if (m_image) {
         m_image->Release();
         m_image = nullptr;
     }
+#endif
     delete[] m_imageName;
     m_imageName = nullptr;
     if (m_modelFrame) {
@@ -547,6 +549,9 @@ I3D_frame *C_ItemDef::GetFpvModel()
 
 IImage *C_ItemDef::GetImage()
 {
+#ifdef HD2_DEDICATED   // no images on the server
+    return nullptr;
+#else
     if (m_image || !m_imageName)
         return m_image;
     I3D_driver *driver = I3DGetDriver();
@@ -557,15 +562,12 @@ IImage *C_ItemDef::GetImage()
     char path[128];
     std::strcpy(path, m_imageName);
     std::strcat(path, ".bmp");
-#ifndef HD2_DEDICATED   // no textures in LS3DRF.dll
     if (GetIGraph()->LoadTexture(path, 0, 0, &m_image) != 0)
         m_image = nullptr;
-#else
-    m_image = nullptr;
-#endif
     driver->SetState(DRIVER_STATE_15, state15);
     driver->SetState(DRIVER_STATE_19, state19);
     return m_image;
+#endif
 }
 
 I3D_frame **C_ItemDef::GetDivingGear()

@@ -457,8 +457,9 @@ void TestHost()
           Logged("address 1 sp tcpip") && Logged("address 1 device 07060504"));
     char line[128];
     std::snprintf(line, sizeof line, "address 1 add port %d 4", TestPort(70));
+    // (Flags 0x41: client-server and, the port's fix (38a422a7), DPNSESSION_NODPNSVR; the original's were 1.)
     CHECK(Logged(line) && Logged("server caps 20 0 2000 -1 4000 0") && Logged("app print Creating H&D2 Server v1.02") &&
-          Logged("server host 72 1 game Srv 1 1 0 0 0 0") && Logged("address 1 release"));
+          Logged("server host 72 65 game Srv 1 1 0 0 0 0") && Logged("address 1 release"));
     std::snprintf(line, sizeof line, "firewall %d 1", TestPort(70));
     CHECK(Logged(line) && net.m_string501C == "pw" && g_localPlayerSlot == 0 &&
           std::strcmp(net.m_players[0].name, "Hoster") == 0 && net.m_players[0].left && net.m_joinStatus == NET_JOIN_CONNECTED);
@@ -515,8 +516,13 @@ void TestHost()
     g_options.voiceChat = true;
     g_log.clear();
     g_addresses = 0;
+#ifdef HD2_DEDICATED   // (no window or mouse to hide; the music stopped first)
+    CHECK(net.Host(desc, false) == 0 && g_gameRole == GAME_ROLE_SERVER && g_localPlayerSlot == -1 &&
+          !Logged("graph dc 0") && Logged("music -1 0") && !Logged(line) && Logged("voice server init 00001234 1 0 0 0") == false);
+#else
     CHECK(net.Host(desc, false) == 0 && g_gameRole == GAME_ROLE_SERVER && g_localPlayerSlot == -1 &&
           Logged("graph dc 0") && !Logged(line) && Logged("voice server init 00001234 1 0 0 0") == false);
+#endif
     CHECK(net.m_voiceServer != nullptr && net.m_voiceClient == nullptr && Logged("voice server session 36 0 3 codec2 0 0 0"));
     g_options.voiceChat = false;
     net.Close(true);
@@ -1059,6 +1065,17 @@ void TestVoice()
     net.StartVoiceServer();
     CHECK(net.m_voiceServer == nullptr && g_log.empty());
     g_log.clear();
+#ifdef HD2_DEDICATED
+    // The server has no voice client (DS 0x0077bcc0: StartVoiceClient is empty); the rest is the client's.
+    net.StartVoiceClient(true);
+    net.StartVoiceClient(false);
+    CHECK(net.m_voiceClient == nullptr && g_log.empty());
+    net.m_server = nullptr;
+    net.m_client = nullptr;
+    g_gameRole = GAME_ROLE_LOCAL;
+    g_game = nullptr;
+    return;
+#endif
     net.StartVoiceClient(true);
     CHECK(Logged("voice client connect 64 0 1 1 00001234 32 40 1 -2 1"));
     std::snprintf(line, sizeof line, "voice client init %p 1 00001234 0 0", static_cast<void *>(static_cast<IUnknown *>(session)));

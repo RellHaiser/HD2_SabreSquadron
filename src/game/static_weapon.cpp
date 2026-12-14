@@ -28,7 +28,7 @@ namespace {
 
 bool IsLocalGame() { return (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL; }
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 
 // The actor messages: the kind (2 bits: log(2) / log(2) + 1 in the original), then the store or
 // the state (2 bits).
@@ -390,7 +390,7 @@ void C_StaticWeapon::Update(int frameTime)              // 0x006034d0
     }
 }
 
-void C_StaticWeapon::Tick(int timeDelta)                // 0x00603070
+void C_StaticWeapon::Tick(int timeDelta)                // 0x00603070 (DS 0x00629770)
 {
     if (!IsClient())
         ReadMessages();
@@ -428,7 +428,7 @@ void C_StaticWeapon::Tick(int timeDelta)                // 0x00603070
 
 // --- the network ----------------------------------------------------------------------------------
 
-void C_StaticWeapon::ReadMessages()                     // 0x00603290
+void C_StaticWeapon::ReadMessages()                     // 0x00603290 (DS 0x00629a10)
 {
     // A client's player sitting at `seat` (its own shots and reloads come back to it).
     const auto ownSeat = [this](int seat) {
@@ -629,7 +629,7 @@ int C_StaticWeapon::FindSeat(const C_Actor *occupant)   // 0x006045e0
     return -1;
 }
 
-C_Actor *C_StaticWeapon::LeaveSeat(int seat)            // 0x00604630
+C_Actor *C_StaticWeapon::LeaveSeat(int seat)            // 0x00604630 (DS 0x0062b270)
 {
     if (!IsSeat(seat))
         return nullptr;
@@ -770,7 +770,9 @@ void C_StaticWeapon::GetBoxCorners(S_vector4 corners[8])   // 0x00605e50
     }
     const S_matrix world = m_frame->GetMatrix();
     for (int k = 0; k < 8; ++k) {
-        const S_vector v = S_vector(corners[k].x, corners[k].y, corners[k].z) * world;
+        // (*=, as the original: LS3DF's operator* can round the last bit otherwise.)
+        S_vector v(corners[k].x, corners[k].y, corners[k].z);
+        v *= world;
         corners[k].x = v.x;
         corners[k].y = v.y;
         corners[k].z = v.z;

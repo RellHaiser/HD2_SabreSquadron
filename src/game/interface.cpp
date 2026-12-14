@@ -508,8 +508,9 @@ void C_Interface::ShowSquadMember(C_Human *human)
         m_members[0].GetFrame()->SetOn(true);
         return;
     }
-    if (C_Human *selected = PlayerTeam()->GetSelectedMember()) {
-        m_members[0].SetHuman(selected);
+    // (The selected member asked again for the panel, as the original does.)
+    if (PlayerTeam()->GetSelectedMember()) {
+        m_members[0].SetHuman(PlayerTeam()->GetSelectedMember());
         m_members[0].GetFrame()->SetOn(true);
         PlaceExplosiveTimer(m_explosiveTimer, TIMER_POS);
         return;
@@ -520,23 +521,24 @@ void C_Interface::ShowSquadMember(C_Human *human)
 void C_Interface::HighlightMembers(C_Human *human, int group)
 {
     C_Team *team = PlayerTeam();
-    // Fix: the original went through all the members, past the six panels with a squad of more
-    // (the command map calls this every frame).
-    const int count = team->GetMemberCount() < MEMBER_PANELS ? team->GetMemberCount() : MEMBER_PANELS;
+    // (The member count asked again for each member, as the original does.) Fix: the original went
+    // through all the members, past the six panels with a squad of more (the command map calls
+    // this every frame).
+    auto more = [team](int i) { return i < team->GetMemberCount() && i < MEMBER_PANELS; };
     if (group == HIGHLIGHT_COMMANDED) {
         C_Human *commanded = team->GetCommandedMember();
-        for (int i = 0; i < count; ++i)
+        for (int i = 0; more(i); ++i)
             m_members[i].SetSelected(team->GetMember(i) == commanded);
         return;
     }
     if (group == HIGHLIGHT_NONE) {
-        for (int i = 0; i < count; ++i)
+        for (int i = 0; more(i); ++i)
             m_members[i].SetSelected(false);
         return;
     }
     std::vector<C_Human *> members;
     GetSquadCommander()->CollectGroup(members, group);
-    for (int i = 0; i < count; ++i) {
+    for (int i = 0; more(i); ++i) {
         C_Human *member = team->GetMember(i);
         bool inGroup = false;
         for (std::size_t j = members.size(); j-- > 0;) {
@@ -1566,7 +1568,9 @@ void C_Interface::SetScreen(int screen)
         m_map.Show(false, false);
         m_cursor.SetMode(-1);
         m_scoreTable.GetFrame()->SetOn(false);
-        // (The original switches the objectives off twice.)
+        // (The objectives switched off twice, as the original does.)
+        if (I3D_frame *objectives = m_objectives.GetFrame())
+            objectives->SetOn(false);
         if (I3D_frame *objectives = m_objectives.GetFrame())
             objectives->SetOn(false);
     } else if (screen == 1) {
@@ -1652,12 +1656,13 @@ bool C_Interface::SaveGame(C_chunk &chunk)
 
 bool C_Interface::LoadGame(C_chunk &chunk)
 {
+    // (Zeroed once, as the original's: a later interface chunk too short keeps the value read before.)
+    int value = 0;
     while (chunk.RemainingSize() > 0) {
         uint16_t id;
         chunk.Descend(id);
         switch (id) {
         case CHUNK_INTERFACE: {
-            int value = 0;
             chunk.Read(value);
             if (value >= 0)
                 PlayerTeam()->SetCommandedIndex(value);

@@ -161,6 +161,7 @@ uintptr_t FloatValue(float value)
 
 // The network games' controls (UpdateLoadButton, UpdateNetStatus).
 constexpr uint32_t LOAD_BUTTON = 0x0CA00000;
+constexpr uint32_t SIDE_CHANGE_OFF = 0x0CB00000;        // deactivated when the side changes
 constexpr uint32_t COOP_PLAYERS = 0x0D300000;           // a list: a row per player
 constexpr uint32_t ALLIES_COUNT = 0x0C104000;
 constexpr uint32_t AXIS_COUNT = 0x0C105000;
@@ -239,17 +240,14 @@ bool IsLocalGame()
 
 bool C_MissionDef::AreObjectivesDecided() const
 {
+    if (AreObjectivesInactive())
+        return false;
+    // Some objective active: none of them open.
     for (const S_MissionObjective *objective : m_objectives) {
-        if (objective->status == OBJECTIVE_INACTIVE)
-            continue;
-        // Some objective active: none of them open.
-        for (const S_MissionObjective *other : m_objectives) {
-            if (other->status == OBJECTIVE_OPEN)
-                return false;
-        }
-        return true;
+        if (objective->status == OBJECTIVE_OPEN)
+            return false;
     }
-    return false;
+    return true;
 }
 
 // ---- the menu
@@ -274,11 +272,13 @@ bool C_GameMenu::OnStart(void *)
     GetSoundModule()->SetMasterVolume(0.0f);
     if (!IsLocalGame()) {
         m_infoScreen = new C_InfoScreen();
+#ifndef HD2_DEDICATED   // the server's info screen is not initialised (nor done in OnStop)
         // Fix: dropped when it could not be made (the original crashed in Init).
         if (!m_infoScreen->Init(m_scene)) {
             delete m_infoScreen;
             m_infoScreen = nullptr;
         }
+#endif
     }
     return true;
 }
@@ -293,7 +293,9 @@ void C_GameMenu::OnStop()
         m_popup = nullptr;
     }
     if (!IsLocalGame() && m_infoScreen) {
+#ifndef HD2_DEDICATED   // the server's info screen is not done first
         m_infoScreen->Done();
+#endif
         delete m_infoScreen;
         m_infoScreen = nullptr;
     }
@@ -322,8 +324,10 @@ void C_GameMenu::OnUpdate(int timeDelta)
         UpdateLoadButton();
         UpdateNetStatus();
     }
-    if ((g_gameRole & GAME_ROLE_CLIENT) && m_game)
+#ifndef HD2_DEDICATED   // the server has only the server's side
+    if ((g_gameRole & GAME_ROLE_CLIENT_TEST) && m_game)
         m_game->Update(timeDelta);
+#endif
 }
 
 void C_GameMenu::OnTick(int timeDelta)
@@ -390,7 +394,9 @@ void C_GameMenu::OnMessage(S_ControlMessage *message)
     switch (message->id & CONTROL_MSG_MASK) {
     case MENU_MSG_ESCAPE: {
         if (m_infoScreen && m_infoScreen->IsShown()) {
+#ifndef HD2_DEDICATED   // the server has only the server's side
             m_infoScreen->Show(false);
+#endif
             return;
         }
         C_Screen *top = g_menuScreens.empty() ? nullptr : g_menuScreens.back();
@@ -633,7 +639,11 @@ bool C_GameMenu::OnPlayerScreenHidden(void *, void *, C_Control *, uint32_t, uin
 
 bool C_GameMenu::OnGameInfo(void *menu, void *, C_Control *, uint32_t, uint32_t)
 {
+#ifndef HD2_DEDICATED   // the server shows no info screen
     static_cast<C_GameMenu *>(menu)->m_infoScreen->Show(true);
+#else
+    (void)menu;
+#endif
     return true;
 }
 
@@ -1050,7 +1060,7 @@ void C_GameMenu::SetTeam(int team)
         m_storeList.SetActive(true);
         Post(static_cast<uint32_t>(m_soldierTypes), CONTROL_MSG_ACTIVATE, 0);
     } else {
-        Post(LOAD_BUTTON, CONTROL_MSG_DEACTIVATE, 0);
+        Post(SIDE_CHANGE_OFF, CONTROL_MSG_DEACTIVATE, 0);
         m_panel.ReturnItems(m_storeList.GetStock());
     }
     m_storeList.ClearPages();
@@ -1649,6 +1659,9 @@ bool C_GameMenu::OnSide(void *menu, void *, C_Control *control, uint32_t, uint32
 
 bool C_GameMenu::OnRender()
 {
+#ifdef HD2_DEDICATED   // nothing drawn on the server
+    return false;
+#else
     C_Screen *top = g_menuScreens.empty() ? nullptr : g_menuScreens.back();
     if (top) {
         const uint32_t index = top->GetId() >> SCREEN_INDEX_SHIFT;
@@ -1667,6 +1680,7 @@ bool C_GameMenu::OnRender()
         return true;
     }
     return false;
+#endif
 }
 
 bool C_GameMenu::RenderGame()
@@ -1738,8 +1752,10 @@ bool C_GameMenu::RenderEquipment()
 
 bool C_GameMenu::OnDrawScreens()
 {
+#ifndef HD2_DEDICATED   // nothing drawn on the server
     if (m_infoScreen && m_infoScreen->IsShown())
         m_infoScreen->Render();
+#endif
     return false;
 }
 

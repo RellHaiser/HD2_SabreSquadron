@@ -182,8 +182,10 @@ private:
     // The first character of the chat line to show so that its end fits.
     int GetInputScroll();                               // 0x00495190
     void AddVertex(float x, float y, float u, float v, uint32_t color);   // 0x004952c0
-    // Glyph quads of one character from `x`; the advance.
+    // Glyph quads of one character from `x` (a blank only advances); the advance.
     int AddGlyph(const S_Glyph &glyph, int x, int y, int height, uint32_t color);
+    // The glyph's quads whatever its width (the caret's: no blank test); the advance.
+    int AddGlyphQuads(const S_Glyph &glyph, int x, int y, int height, uint32_t color);
     void DrawInput(int x, int y, int height, int right);   // 0x00495360
     void DrawLines();                                   // 0x00495a00
     void Flush(C_Font *font);
@@ -253,8 +255,8 @@ private:
     void AddDeathmatchPlayers();                        // 0x004977e0
     // The two teams side by side: the allies left, the axis right.
     void AddTeamPlayers();                              // 0x00497e60
-    // A player of the left (0: allies; null: an empty row; a line break follows) or right (1:
-    // axis) column (the original's 0x00498430 and 0x00498730, one per column).
+    // A player of the left (0: allies; null: an empty row, a blank line in its place) or right
+    // (1: axis) column (the original's 0x00498430 and 0x00498730, one per column).
     void AddTeamPlayer(S_NetPlayerState *player, bool local, int column);
     void AddServer();                                   // 0x004996b0
     void AddMissionName();                              // 0x00499770

@@ -15,7 +15,7 @@
 namespace {
 
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 bool IsLocalGame() { return (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL; }
 
 // ReadProperties' / WriteProperties' chunks.
@@ -176,8 +176,9 @@ void C_ExplosivePlace::StartMission(bool server)        // 0x0060c3b0
     m_started = true;
     m_timeLeft = 0;
     float boxRadius;
-    MakeFrameBoxVolume(m_volume, m_invMatrix, m_frame, COLLISION_TYPE_LIGHT_OBJECT, this, &boxRadius);
-    // (A stale local in the original: the box's own radius.)
+    // Fix: the box is the game's ComputeHierarchyBox's, as the original's (the port asked the engine).
+    MakeBoxVolume(m_volume, m_invMatrix, m_frame, ComputeHierarchyBox(m_frame), COLLISION_TYPE_LIGHT_OBJECT, this, &boxRadius);
+    // (The original copies a stack word nothing writes; the port the box's own radius. Not read.)
     m_volume.centerW = boxRadius;
     m_onFrame = m_frame->FindChildFrame("explosive_on", FRAME_MASK_ANY);
     m_offFrame = m_frame->FindChildFrame("explosive_off", FRAME_MASK_ANY);
@@ -193,16 +194,20 @@ void C_ExplosivePlace::StopMission(bool server)         // 0x0060c6b0
     Deactivate(server);
 }
 
-void C_ExplosivePlace::RestartMission(bool)             // 0x0060cf20
+void C_ExplosivePlace::RestartMission(bool)             // 0x0060cf20 (DS 0x00635e40)
 {
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (IsClient())
         StopMission(false);
+#endif
     if (IsServer()) {
         StopMission(true);
         StartMission(true);
     }
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (IsClient())
         StartMission(false);
+#endif
 }
 
 bool C_ExplosivePlace::SaveGame(C_chunk &chunk)         // 0x0060cf70
@@ -374,10 +379,10 @@ void C_ExplosivePlace::ExplodeHarmless()                // 0x0060d810
     SendActorMessage(msg);
 }
 
-void C_ExplosivePlace::Explode(int planterId)           // 0x0060d870
+void C_ExplosivePlace::Explode(int planterId)           // 0x0060d870 (DS 0x006369e0)
 {
     // (Copy protection dropped: in single player missions after the 11th the original returned
-    // here when its table check failed.)
+    // here when its table check failed. The server's copy has no table check either.)
     if (planterId < 0) {
         ExplodeHarmless();
         return;

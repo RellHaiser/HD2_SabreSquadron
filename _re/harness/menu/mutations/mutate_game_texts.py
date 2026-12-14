@@ -1,0 +1,83 @@
+"""Mutations of game/game_texts.cpp against the original (menu/video_diff.cpp): 68, 8 not building, 46 of 60 killed.
+
+The ones left:
+- the global object: 12 del;
+- files of one or two bytes, not given: 26, 34, 35 num, 35 cmp;
+- the file's closing, not compared: 39 del, 46 cmp, num; not opened, it fails later anyway: 24 num;
+- ids already there are refused: 77 cmp; the end's byte: 85, 87 cmp; an id not read: 106, 109 num.
+"""
+import os
+
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..\\..\\..\\..'))
+T = os.path.join(ROOT, 'src/game/game_texts.cpp')
+
+MUTATIONS = [
+    (T, 'T 12 del', 'C_GameTexts g_texts;\r\n', ';\r\n'),
+    (T, 'T 16 del', '    m_texts.clear();\r\n', '    ;\r\n'),
+    (T, 'T 21 bool', '    const int file = dtaOpen(fileName, false);\r\n', '    const int file = dtaOpen(fileName, true);\r\n'),
+    (T, 'T 22 del', '    std::vector<char> data;\r\n', '    ;\r\n'),
+    (T, 'T 23 bool', '    bool read = false;\r\n', '    bool read = true;\r\n'),
+    (T, 'T 24 cmp', '    if (file != -1) {\r\n', '    if (file == -1) {\r\n'),
+    (T, 'T 24 num', '    if (file != -1) {\r\n', '    if (file != -2) {\r\n'),
+    (T, 'T 25 num', '        const int size = dtaSeek(file, 0, 2);\r\n', '        const int size = dtaSeek(file, 1, 2);\r\n'),
+    (T, 'T 26 cmp', '        if (size > 0) {\r\n', '        if (size >= 0) {\r\n'),
+    (T, 'T 26 num', '        if (size > 0) {\r\n', '        if (size > 1) {\r\n'),
+    (T, 'T 27 del', '            data.resize(static_cast<size_t>(size));\r\n', '            ;\r\n'),
+    (T, 'T 28 del', '            read = dtaSeek(file, 0, 0) == 0 && dtaRead(file, data.data(), size) == size;\r\n', '            ;\r\n'),
+    (T, 'T 28 cmp', '            read = dtaSeek(file, 0, 0) == 0 && dtaRead(file, data.data(), size) == size;\r\n', '            read = dtaSeek(file, 0, 0) != 0 && dtaRead(file, data.data(), size) == size;\r\n'),
+    (T, 'T 28 num', '            read = dtaSeek(file, 0, 0) == 0 && dtaRead(file, data.data(), size) == size;\r\n', '            read = dtaSeek(file, 1, 0) == 0 && dtaRead(file, data.data(), size) == size;\r\n'),
+    (T, 'T 34 cmp', '        if (data.size() < 2 || byte(0) != 0xFF || byte(1) != 0xFE) {\r\n', '        if (data.size() < 2 || byte(0) == 0xFF || byte(1) != 0xFE) {\r\n'),
+    (T, 'T 34 num', '        if (data.size() < 2 || byte(0) != 0xFF || byte(1) != 0xFE) {\r\n', '        if (data.size() < 3 || byte(0) != 0xFF || byte(1) != 0xFE) {\r\n'),
+    (T, 'T 35 cmp', '            const bool mark = data.size() >= 3 && byte(0) == 0xEF && byte(1) == 0xBB && byte(2) == 0xBF;\r\n', '            const bool mark = data.size() > 3 && byte(0) == 0xEF && byte(1) == 0xBB && byte(2) == 0xBF;\r\n'),
+    (T, 'T 35 num', '            const bool mark = data.size() >= 3 && byte(0) == 0xEF && byte(1) == 0xBB && byte(2) == 0xBF;\r\n', '            const bool mark = data.size() >= 4 && byte(0) == 0xEF && byte(1) == 0xBB && byte(2) == 0xBF;\r\n'),
+    (T, 'T 36 del', '            const char *text = data.data() + (mark ? 3 : 0);\r\n', '            ;\r\n'),
+    (T, 'T 36 num', '            const char *text = data.data() + (mark ? 3 : 0);\r\n', '            const char *text = data.data() + (mark ? 4 : 0);\r\n'),
+    (T, 'T 36 arith', '            const char *text = data.data() + (mark ? 3 : 0);\r\n', '            const char *text = data.data() - (mark ? 3 : 0);\r\n'),
+    (T, 'T 37 del', '            Parse(text, static_cast<int>(data.data() + data.size() - text));\r\n', '            ;\r\n'),
+    (T, 'T 37 arith', '            Parse(text, static_cast<int>(data.data() + data.size() - text));\r\n', '            Parse(text, static_cast<int>(data.data() - data.size() - text));\r\n'),
+    (T, 'T 39 del', '            dtaClose(file);\r\n', '            ;\r\n'),
+    (T, 'T 40 bool', '            return true;\r\n', '            return false;\r\n'),
+    (T, 'T 43 del', '                    "For your information ...", 0);\r\n', '                    ;\r\n'),
+    (T, 'T 43 num', '                    "For your information ...", 0);\r\n', '                    "For your information ...", 1);\r\n'),
+    (T, 'T 45 del', '    ShowMessage(C_fstr("Trying add file <%s>; FAILED", fileName).c_str(), "Warning ...", 0);\r\n', '    ;\r\n'),
+    (T, 'T 45 num', '    ShowMessage(C_fstr("Trying add file <%s>; FAILED", fileName).c_str(), "Warning ...", 0);\r\n', '    ShowMessage(C_fstr("Trying add file <%s>; FAILED", fileName).c_str(), "Warning ...", 1);\r\n'),
+    (T, 'T 46 cmp', '    if (file != -1)\r\n', '    if (file == -1)\r\n'),
+    (T, 'T 46 num', '    if (file != -1)\r\n', '    if (file != -2)\r\n'),
+    (T, 'T 53 cmp', '    for (size_t i = m_texts.size(); i-- > 0;)\r\n', '    for (size_t i = m_texts.size(); i-- >= 0;)\r\n'),
+    (T, 'T 53 num', '    for (size_t i = m_texts.size(); i-- > 0;)\r\n', '    for (size_t i = m_texts.size(); i-- > 1;)\r\n'),
+    (T, 'T 54 cmp', '        if (m_texts[i].id == id)\r\n', '        if (m_texts[i].id != id)\r\n'),
+    (T, 'T 56 num', '    return -1;\r\n', '    return -2;\r\n'),
+    (T, 'T 62 cmp', '    if (index == -1)\r\n', '    if (index != -1)\r\n'),
+    (T, 'T 62 num', '    if (index == -1)\r\n', '    if (index == -2)\r\n'),
+    (T, 'T 69 cmp', '    if (id == -1 || Has(id))\r\n', '    if (id != -1 || Has(id))\r\n'),
+    (T, 'T 69 num', '    if (id == -1 || Has(id))\r\n', '    if (id == -2 || Has(id))\r\n'),
+    (T, 'T 70 bool', '        return false;\r\n', '        return true;\r\n'),
+    (T, 'T 71 del', '    S_GameText entry;\r\n', '    ;\r\n'),
+    (T, 'T 72 del', '    entry.text = text;\r\n', '    ;\r\n'),
+    (T, 'T 73 del', '    entry.id = id;\r\n', '    ;\r\n'),
+    (T, 'T 74 del', '    entry.unknown8 = unknown8;\r\n', '    ;\r\n'),
+    (T, 'T 77 del', '                                     [](int key, const S_GameText &t) { return key < t.id; });\r\n', '                                     ;\r\n'),
+    (T, 'T 77 cmp', '                                     [](int key, const S_GameText &t) { return key < t.id; });\r\n', '                                     [](int key, const S_GameText &t) { return key <= t.id; });\r\n'),
+    (T, 'T 78 del', '    m_texts.insert(at, entry);\r\n', '    ;\r\n'),
+    (T, 'T 84 arith', '    const char *const end = data + size;\r\n', '    const char *const end = data - size;\r\n'),
+    (T, 'T 85 cmp', '    while (data < end) {\r\n', '    while (data <= end) {\r\n'),
+    (T, 'T 86 cmp', "        while (*data == '\\n' || *data == '\\r') {\r\n", "        while (*data != '\\n' || *data == '\\r') {\r\n"),
+    (T, 'T 87 cmp', '            if (++data >= end)\r\n', '            if (++data > end)\r\n'),
+    (T, 'T 90 del', '        const char *stop = data;\r\n', '        ;\r\n'),
+    (T, 'T 91 cmp', "        while (stop < end && *stop != '\\n' && *stop != '\\r')\r\n", "        while (stop < end && *stop == '\\n' && *stop != '\\r')\r\n"),
+    (T, 'T 92 del', '            ++stop;\r\n', '            ;\r\n'),
+    (T, 'T 93 cmp', '        if (stop == data)\r\n', '        if (stop != data)\r\n'),
+    (T, 'T 95 del', '        ParseLine(std::string(data, stop).c_str());\r\n', '        ;\r\n'),
+    (T, 'T 96 del', '        data = stop;\r\n', '        ;\r\n'),
+    (T, 'T 102 del', '    const char *first = std::strchr(line, \'"\');\r\n', '    ;\r\n'),
+    (T, 'T 103 del', '    const char *last = std::strrchr(line, \'"\');\r\n', '    ;\r\n'),
+    (T, 'T 104 cmp', '    if (!first || !last || first == last)\r\n', '    if (!first || !last || first != last)\r\n'),
+    (T, 'T 104 neg', '    if (!first || !last || first == last)\r\n', '    if (first || !last || first == last)\r\n'),
+    (T, 'T 106 num', '    int id = -1;\r\n', '    int id = -2;\r\n'),
+    (T, 'T 108 num', '    const std::string text(first + 1, last);\r\n', '    const std::string text(first + 2, last);\r\n'),
+    (T, 'T 108 arith', '    const std::string text(first + 1, last);\r\n', '    const std::string text(first - 1, last);\r\n'),
+    (T, 'T 109 cmp', '    if (read != -1 && read != 0)\r\n', '    if (read == -1 && read != 0)\r\n'),
+    (T, 'T 109 num', '    if (read != -1 && read != 0)\r\n', '    if (read != -2 && read != 0)\r\n'),
+    (T, 'T 110 del', '        Add(id, text.c_str(), false);\r\n', '        ;\r\n'),
+    (T, 'T 110 bool', '        Add(id, text.c_str(), false);\r\n', '        Add(id, text.c_str(), true);\r\n'),
+]

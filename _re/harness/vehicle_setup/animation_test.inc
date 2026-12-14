@@ -247,10 +247,10 @@ void AnimationTest()
     S_MaterialDef *const oldMaterials = g_materials;
     static S_MaterialDef materials[16];                 // (the default material, 11, included)
     for (S_MaterialDef &m : materials)
-        m.penetrationCost = 100;
-    materials[1].penetrationCost = 506;
-    materials[2].penetrationCost = 1501;
-    materials[3].penetrationCost = 505;
+        m.absorption = 100;
+    materials[1].absorption = 506;
+    materials[2].absorption = 1501;
+    materials[3].absorption = 505;
     g_materials = materials;
     const uint8_t oldRole = g_gameRole;
     g_gameRole = GAME_ROLE_SERVER;
@@ -1180,19 +1180,19 @@ void AnimationTest()
         const int kinds[] = {ANIMATION_ARMOUR_NONE, ANIMATION_ARMOUR_NONE, ANIMATION_ARMOUR_LIGHT, ANIMATION_ARMOUR_LIGHT,
                              ANIMATION_ARMOUR_HEAVY};
         for (int i = 0; i < 5; ++i) {
-            materials[0].penetrationCost = costs[i];
+            materials[0].absorption = costs[i];
             g_frameMaterials[f] = 0;
             a->m_armour = ANIMATION_ARMOUR_NONE;
             const uint32_t result = C_AnimationActor::ArmourProc(f, a);
             AN(r.armour, a->m_armour == kinds[i] && result == (kinds[i] == ANIMATION_ARMOUR_NONE ? 0u : 2u));
         }
-        materials[0].penetrationCost = 100;
+        materials[0].absorption = 100;
         g_frameMaterials.erase(f);
         // Without a material: the actor's default, 11.
-        materials[11].penetrationCost = 1501;
+        materials[11].absorption = 1501;
         a->m_armour = ANIMATION_ARMOUR_NONE;
         AN(r.armour, C_AnimationActor::ArmourProc(f, a) == 2 && a->m_armour == ANIMATION_ARMOUR_HEAVY);
-        materials[11].penetrationCost = 100;
+        materials[11].absorption = 100;
         done(a);
     }
 

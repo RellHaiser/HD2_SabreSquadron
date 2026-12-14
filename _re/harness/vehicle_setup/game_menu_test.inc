@@ -1979,10 +1979,10 @@ void GameMenuTest(I3D_scene *scene)
         g_epRemoved = {1};
         okc &= clicked(head, 0) && MrHas("remove 1 -1 0 1");
         okc &= !clicked(0x0E201000, 7) && GfLogIs({"stock take 7 1"});
-        // From the store: not there, false; there: taken, dropped (no item type: given back).
+        // From the store: not there, false; there: taken, dropped (no item type: false, not given back).
         okc &= !clicked(store, 7) && GfLogIs({"stock take 7 1"});
         g_slCounts[7] = 1;
-        okc &= clicked(store, 7) && GmInOrder(Join(g_gfLog), {"stock take 7 1", "stock add 7 1"});
+        okc &= !clicked(store, 7) && GfLogIs({"stock take 7 1"});
         // (A type the soldier takes: on the head when free, not forced; what it displaced back; its
         // own type: the item back.)
         C_SlDef d7(ITEM_STATIC, 0, -1, -1);
@@ -2014,7 +2014,7 @@ void GameMenuTest(I3D_scene *scene)
         okc &= clicked(store, 8) && g_gfLog.empty();
         // (Not large: taken, the large one there or not.)
         g_slCounts[9] = 1;
-        okc &= clicked(store, 9) && MrHas("stock take 9 1");
+        okc &= !clicked(store, 9) && MrHas("stock take 9 1");
         sq.hands = EpMake(-1, -1, 0);
         WM(r.gmClicked, okc);
 
@@ -2379,13 +2379,13 @@ void GameMenuTest(I3D_scene *scene)
         bool oki = !m.AddPresetItem(ITEM_FITS_HEAD, -1, 1);
         g_slCounts = {{0, 1}};
         g_gfLog.clear();
-        oki &= m.AddPresetItem(ITEM_FITS_HEAD, 0, 1) && MrHas("stock take 0 1");
+        oki &= !m.AddPresetItem(ITEM_FITS_HEAD, 0, 1) && MrHas("stock take 0 1");
         g_slCounts = {{3, 0}};
         g_gfLog.clear();
         oki &= !m.AddPresetItem(ITEM_FITS_HEAD, 3, 1) && GfLogIs({"stock take 3 1"});
-        // (No item type: nothing left.)
+        // (No item type: false.)
         g_slCounts = {{3, 2}};
-        oki &= m.AddPresetItem(ITEM_FITS_HEAD, 3, 2);
+        oki &= !m.AddPresetItem(ITEM_FITS_HEAD, 3, 2);
         C_SlDef d3(ITEM_STATIC, 0, -1, -1);
         g_gfItemDefs = {{3, &d3}};
         g_epAllowed[&d3] = 1;
@@ -2984,7 +2984,7 @@ void GameMenuTest(I3D_scene *scene)
         okt &= GmInOrder(q, {"c104000 100006d 1 0 ; ", "c105000 100006d 0 0 ; ", "1000002 0 0 ; ", "c200000 1000002 0 0 ; ",
                              "c101000 100000b c102000 0 ; ", "c102000 1000003 0 0 ; ", "c103000 1000004 0 0 ; ",
                              "c102000 20000aa 5 0 ; ", "c200000 2000018 0 0 ; "}) &&
-               q.find("ca00000") == std::string::npos;
+               q.find("cb00000") == std::string::npos;
         okt &= GmInOrder(Join(g_gfLog), {"get stats 5 0", "set profile 5 0", "update load"}) && logHas("return items") == 0;
         g_pickedSoldierA = 0;
         // (No soldier for the rest: returning the items would reset its models.)
@@ -2998,7 +2998,7 @@ void GameMenuTest(I3D_scene *scene)
         m.SetTeam(TEAM_AXIS);
         q = GmQueue();
         okt &= m.m_team == TEAM_AXIS && first.team == TEAM_AXIS && m.m_storeList.GetStock() == m.m_stock1E8 &&
-               GmInOrder(q, {"c105000 100006d 1 0 ; ", "c104000 100006d 0 0 ; ", "ca00000 1000001 0 0 ; ",
+               GmInOrder(q, {"c105000 100006d 1 0 ; ", "c104000 100006d 0 0 ; ", "cb00000 1000001 0 0 ; ",
                              "c101000 100000b c103000 0 ; ", "c102000 1000004 0 0 ; ", "c103000 1000003 0 0 ; ",
                              "c103000 20000aa 4 0 ; ", "c200000 2000018 0 0 ; "}) &&
                q.find("c200000 1000002") == std::string::npos &&
@@ -3022,7 +3022,7 @@ void GameMenuTest(I3D_scene *scene)
         g_coop = true;
         m.SetTeam(TEAM_ALLIES);
         q = GmQueue();
-        okt &= m.m_team == TEAM_ALLIES && q.find("100006d") == std::string::npos && q.find("ca00000 1000001") != std::string::npos;
+        okt &= m.m_team == TEAM_ALLIES && q.find("100006d") == std::string::npos && q.find("cb00000 1000001") != std::string::npos;
         g_gfLog.clear();
         m.SetTeam(3);
         okt &= m.m_team == 3 && first.team == 3 && m.m_storeList.GetStock() == m.m_stock1E4 &&
@@ -3048,6 +3048,12 @@ void GameMenuTest(I3D_scene *scene)
         g_slCounts = {{3, 1}, {5, 1}, {6, 2}, {7, 1}, {10, 1}};
         m.m_panel.m_squadSoldier = &sq;
         m.m_storeList.SetStock(m.m_stock1E4);
+        // (A type without a definition counts as not taken.)
+        C_SlDef taken(ITEM_STATIC, 0, -1, -1);
+        const std::map<int, C_ItemDef *> untakenDefs = g_gfItemDefs;
+        for (int t : {3, 5, 6, 7, 9, 10, 12})
+            g_gfItemDefs[t] = &taken;
+        m.m_storeList.m_entries.resize(500);
         g_epRemoved.clear();
         g_gfLog.clear();
         m.TakeSoldierItems();
@@ -3067,6 +3073,7 @@ void GameMenuTest(I3D_scene *scene)
         m.TakeSoldierItems();
         oki &= MsLogIs({"stock take 9 1", "stock take 11 1", "remove 40 8 11 1", "stock take 10 1", "update load"}, g_gfLog) &&
                sq.backpack.typeId == 9 && sq.backpackContents.size() == 2;
+        g_gfItemDefs = untakenDefs;
         WM(r.gmTakeItems, oki);
         m.m_panel.m_squadSoldier = &first;
 

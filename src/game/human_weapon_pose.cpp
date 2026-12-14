@@ -107,16 +107,18 @@ C_HumanWeaponPose::C_HumanWeaponPose()
     m_owner = nullptr;
     m_movement = nullptr;
     m_weapon = nullptr;
-    m_proneHits = static_cast<uint8_t *>(operator new(PRONE_SPHERE_COUNT));
+    // (The global new and delete, as the original's: the class has its own aligned ones, which an unqualified
+    // operator new in a member would find.)
+    m_proneHits = static_cast<uint8_t *>(::operator new(PRONE_SPHERE_COUNT));
     m_proneGround = static_cast<S_vector4 *>(_aligned_malloc(PRONE_SPHERE_COUNT * sizeof(S_vector4), 16));
     m_proneNormals = static_cast<S_vector4 *>(_aligned_malloc(PRONE_SPHERE_COUNT * sizeof(S_vector4), 16));
     m_proneFrom = static_cast<S_vector4 *>(_aligned_malloc(PRONE_SPHERE_COUNT * sizeof(S_vector4), 16));
     m_proneTo = static_cast<S_vector4 *>(_aligned_malloc(PRONE_SPHERE_COUNT * sizeof(S_vector4), 16));
     m_proneNow = static_cast<S_vector4 *>(_aligned_malloc(PRONE_SPHERE_COUNT * sizeof(S_vector4), 16));
     m_proneSpheres = static_cast<S_vector4 *>(_aligned_malloc(PRONE_SPHERE_COUNT * sizeof(S_vector4), 16));
-    m_proneBlendTime = static_cast<int *>(operator new(PRONE_SPHERE_COUNT * sizeof(int)));
-    m_gunnerRot = static_cast<S_quat **>(operator new(GUNNER_POSE_COUNT * sizeof(S_quat *)));
-    m_gunnerPos = static_cast<S_vector4 **>(operator new(GUNNER_POSE_COUNT * sizeof(S_vector4 *)));
+    m_proneBlendTime = static_cast<int *>(::operator new(PRONE_SPHERE_COUNT * sizeof(int)));
+    m_gunnerRot = static_cast<S_quat **>(::operator new(GUNNER_POSE_COUNT * sizeof(S_quat *)));
+    m_gunnerPos = static_cast<S_vector4 **>(::operator new(GUNNER_POSE_COUNT * sizeof(S_vector4 *)));
     for (int i = 0; i < GUNNER_POSE_COUNT; ++i) {
         m_gunnerRot[i] = static_cast<S_quat *>(_aligned_malloc(POSE_BONE_COUNT * sizeof(S_quat), 16));
         m_gunnerPos[i] = static_cast<S_vector4 *>(_aligned_malloc(POSE_BONE_COUNT * sizeof(S_vector4), 16));
@@ -144,23 +146,23 @@ C_HumanWeaponPose::C_HumanWeaponPose()
 C_HumanWeaponPose::~C_HumanWeaponPose()
 {
     if (m_proneHits)
-        operator delete(m_proneHits);
+        ::operator delete(m_proneHits);
     for (S_vector4 *buffer : {m_proneGround, m_proneNormals, m_proneFrom, m_proneTo, m_proneNow, m_proneSpheres})
         if (buffer)
             _aligned_free(buffer);
     if (m_proneBlendTime)
-        operator delete(m_proneBlendTime);
+        ::operator delete(m_proneBlendTime);
     if (m_gunnerRot) {
         for (int i = 0; i < GUNNER_POSE_COUNT; ++i)
             if (m_gunnerRot[i])
                 _aligned_free(m_gunnerRot[i]);
-        operator delete(m_gunnerRot);
+        ::operator delete(m_gunnerRot);
     }
     if (m_gunnerPos) {
         for (int i = 0; i < GUNNER_POSE_COUNT; ++i)
             if (m_gunnerPos[i])
                 _aligned_free(m_gunnerPos[i]);
-        operator delete(m_gunnerPos);
+        ::operator delete(m_gunnerPos);
     }
     if (m_contactFrames)
         ReleaseRagdollContacts();
@@ -455,7 +457,8 @@ void C_HumanWeaponPose::BindSkeleton(int mode)
                     continue;
                 I3D_frame *child = bone.child[i]->frame;
                 bone.childPos[i] = PoseRow4(child->GetLocalMatrix(), 3);
-                bone.childLength[i] = PoseMagnitude(PoseXYZ(bone.childPos[i]).Square());
+                const S_vector4 &c = bone.childPos[i];
+                bone.childLength[i] = PoseMagnitude((c.x * c.x + c.z * c.z) + c.y * c.y);   // 0x0079ce42
                 bone.childMatrix[i].Identity();
                 PoseAimZ(bone.childMatrix[i], PoseXYZ(bone.childPos[i]));
             }
@@ -1116,8 +1119,9 @@ void C_HumanWeaponPose::UpdateDead(int time)
     if (m_deathAnim) {
         UpdateDeathAnim();
         const S_vector spine = m_bones[POSE_BONE_SPINE].frame->GetWorldPos();
-        const float moved = (PoseXYZ(m_bodyPos) - spine).Square();
-        if (1e-6f < moved)
+        const S_vector d = PoseXYZ(m_bodyPos) - spine;
+        const float moved = (d.x * d.x + d.z * d.z) + d.y * d.y;   // (0x007a7b0d)
+        if (1e-6 < moved)   // (a double: 0x007a7b1b)
             GetGame()->GetScene()->MarkTrackedModel(m_model);
         if (1.0f < moved) {
             m_bodyPos = PoseWorldPos4(m_bones[POSE_BONE_SPINE].frame);
@@ -1149,7 +1153,8 @@ void C_HumanWeaponPose::UpdateDead(int time)
         BlendRagdollToRest(m_rootBody, 1.0f - static_cast<float>(m_unknown68E8) * 0.01f);
         const S_vector4 before = PoseWorldPos4(m_model);
         PoseFromRagdoll(m_rootBody, 1.0f);
-        if (1e-6f < (PoseXYZ(before) - m_model->GetWorldPos()).Square())
+        const S_vector d = PoseXYZ(before) - m_model->GetWorldPos();
+        if (1e-6 < (d.x * d.x + d.z * d.z) + d.y * d.y)   // (0x007a7d5a, a double)
             GetGame()->GetScene()->MarkTrackedModel(m_model);
         // The first person camera follows the head.
         if (m_owner->IsLocalPlayer()) {

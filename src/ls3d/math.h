@@ -7,6 +7,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 
 #ifndef LS3D_API
 #define LS3D_API __declspec(dllimport)
@@ -50,9 +51,12 @@ struct S_vector {                                       // (its copy: 0x006fb7a0
         return S_vector(y * v.z - z * v.y, z * v.x - x * v.z, x * v.y - y * v.x);
     }
     float Square() const { return Dot(*this); }
+    // The dot product summed z first ((z + y) + x), as many of the game's inline copies compile.
+    float DotZyx(const S_vector &v) const { return (z * v.z + y * v.y) + x * v.x; }
     // SDK inline: exact 0 and 1 for (nearly) zero and unit vectors.
-    float Magnitude() const {
-        const float sq = Square();
+    float Magnitude() const { return MagnitudeBy(Square()); }
+    // The same with the square as the caller's inline copy sums it (UpdateDetail: (z² + y²) + x²).
+    static float MagnitudeBy(float sq) {
         if (sq < 1e-8f)
             return 0.0f;
         if (std::fabs(sq - 1.0f) < 1e-8f)
@@ -60,12 +64,13 @@ struct S_vector {                                       // (its copy: 0x006fb7a0
         return std::sqrt(sq);
     }
     // SDK inline: a (nearly) zero vector becomes a unit vector along its first
-    // non-zero axis (x, then z, then y).
+    // non-zero axis (x, then z, then y). (Tested as !(sq < 1e-8): a NaN vector is scaled and stays
+    // NaN, as the game's copies (vehicle Solve, 0x00510b45).)
     void Normalize() {
         const float sq = Square();
         if (std::fabs(sq - 1.0f) < 1e-8f)
             return;
-        if (sq >= 1e-8f) {
+        if (!(sq < 1e-8f)) {
             *this *= 1.0f / std::sqrt(sq);
         } else if (x != 0.0f) {
             x = x >= 0.0f ? 1.0f : -1.0f;
@@ -78,11 +83,12 @@ struct S_vector {                                       // (its copy: 0x006fb7a0
     S_vector Normalized() const { S_vector v(*this); v.Normalize(); return v; }
     // Normalized() as the game's inline copies of it compile (the mine, the spawn point, ...): the
     // square summed (y² + z²) + x², the same rules otherwise.
-    S_vector NormalizedGame() const {
-        const float sq = (y * y + z * z) + x * x;
+    S_vector NormalizedGame() const { return NormalizedBy((y * y + z * z) + x * x); }
+    // The same with the square as the caller's inline copy sums it (UpdateCollisionVolumes: (x² + z²) + y²).
+    S_vector NormalizedBy(float sq) const {
         if (std::fabs(sq - 1.0f) < 1e-8f)
             return *this;
-        if (sq >= 1e-8f) {
+        if (!(sq < 1e-8f)) {
             const float k = 1.0f / std::sqrt(sq);
             return S_vector(x * k, y * k, z * k);
         }
@@ -102,6 +108,40 @@ struct S_vector {                                       // (its copy: 0x006fb7a0
     LS3D_API S_vector __stdcall operator*(const S_matrix &m) const;
     LS3D_API S_vector &__stdcall operator*=(const S_matrix &m);
 };
+
+// AngleTo's answer as the FPU holds it: its acos is FPATAN's, which the engine's single precision does
+// not round, so code that computes on with it before storing it (the camera's turn ratios divide by
+// it) sees more than a float's bits. The same LS3DF function, its ST0 read as a double.
+inline double AngleToUnrounded(const S_vector &a, const S_vector &b)
+{
+    using T_Float = float (__stdcall S_vector::*)(const S_vector &) const;
+    using T_Double = double (__stdcall S_vector::*)(const S_vector &) const;
+    const T_Float f = &S_vector::AngleTo;
+    static_assert(sizeof(T_Float) == sizeof(T_Double), "member pointers alike");
+    T_Double d;
+    std::memcpy(&d, &f, sizeof d);                      // (no cast: -Wcast-function-type)
+    return (a.*d)(b);
+}
+
+// The game's asin of a float, as its CRT's (_CIasin, 0x007e66c0) works it out in the engine's single precision:
+// atan2(x, sqrt((1 + x)(1 - x))) with the sum, difference, product and root each rounded to float (PC_24 rounds
+// them), FPATAN not; the result rounded to float as stored. (Net part 2: the direction tracks' pitch.)
+inline double GameAsinUnrounded(float x)
+{
+    const float a = 1.0f + x;
+    const float b = 1.0f - x;
+    const float root = std::sqrt(a * b);
+    return std::atan2(static_cast<double>(x), static_cast<double>(root));
+}
+inline float GameAsin(float x) { return static_cast<float>(GameAsinUnrounded(x)); }
+
+// The game's acos of a float (the CRT's _CIacos 0x007e6c30): atan2(sqrt((1 + c)(1 - c)), c), the sum, difference,
+// product and root rounded to float, FPATAN's result unrounded (as interface_compass.cpp's AngleToNorth).
+inline double GameAcos(float c)
+{
+    const float root = std::sqrt((1.0f + c) * (1.0f - c));
+    return std::atan2(static_cast<double>(root), static_cast<double>(c));
+}
 
 inline S_vector operator*(float s, const S_vector &v) { return v * s; }
 

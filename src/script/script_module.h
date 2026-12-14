@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <vector>
+#include <malloc.h>                                     // _aligned_malloc, _aligned_free
 
 #include "common/c_str.h"
 #include "game/module.h"
@@ -74,6 +75,14 @@ struct S_RememberedFrame {                                     // 0x50 bytes, 16
     bool on = false;                    // +0x40
 
     void Restore();                     // 0x00423bf0
+
+    // Its own 16-byte aligned blocks (the original's new inlines _aligned_malloc; an exception in the
+    // constructor frees with this delete).
+    static void *operator new(size_t size) { return _aligned_malloc(size, 16); }
+    static void operator delete(void *p)                // 0x00423970 (DS 0x004460b0)
+    {
+        _aligned_free(p);
+    }
 };
 
 // FRM_RotateX/Y/Z in progress.
@@ -85,9 +94,17 @@ struct S_FrameRotation {                                       // 0x20 bytes, 16
     float speed = 0.0f;                 // +0x1C radians per second
 
     S_FrameRotation(I3D_frame *frame, int axis, int angleDeg, int speedDeg);   // 0x00428cc0
-    ~S_FrameRotation();                 // 0x00428d00
+    ~S_FrameRotation();                 // 0x00428d00 (DS 0x0044c960)
     // Rotates for `timeDelta` ms; false once the angle is reached.
     bool Update(int timeDelta);         // 0x00427200
+
+    // Its own 16-byte aligned blocks (the original's new inlines _aligned_malloc; an exception in the
+    // constructor frees with this delete).
+    static void *operator new(size_t size) { return _aligned_malloc(size, 16); }
+    static void operator delete(void *p)                // 0x004276f0 (DS 0x0044ad30)
+    {
+        _aligned_free(p);
+    }
 };
 
 class C_ScriptModule : public C_Module {                       // "Script", vtable 0x0080f750
@@ -96,15 +113,15 @@ public:
     ~C_ScriptModule() override;                                // 0x00424770
 
     void Tick(int timeDelta) override;                         // 0x00428490
-    void Update(int timeDelta) override;                       // 0x00428b30
+    void Update(int timeDelta) override;                       // 0x00428b30 (DS 0x0044c700)
     void FreeMissionData(bool server) override;                // 0x004285d0
-    void StartMission(bool server) override;                   // 0x004270d0
+    void StartMission(bool server) override;                   // 0x004270d0 (DS 0x0044a580)
     void StopMission(bool server) override;                    // 0x00427b80
-    void RestartMission(bool server) override;                 // 0x00424900
+    void RestartMission(bool server) override;                 // 0x00424900 (DS 0x004473e0)
     bool OnMessage(C_BitStream *msg) override;                 // 0x00424590
     bool SaveGame(C_chunk &chunk) override;                    // 0x00424970
     bool LoadGame(C_chunk &chunk) override;                    // 0x004257b0 (DS 0x00448610)
-    void WriteState(C_BitStream *msg) override;                // 0x0042aff0
+    void WriteState(C_BitStream *msg) override;                // 0x0042aff0 (DS 0x0044f740)
     void ReadState(C_BitStream *msg) override;                 // 0x0042b330
 
     // Runs `scriptName` on `frame`. With an empty name, or when the frame already
@@ -128,7 +145,7 @@ public:
     void SetPauseSoundsPaused(bool paused);                        // 0x00428f00
     void BroadcastGlobalAlarm();                                   // 0x00428b00
 
-    bool IsCutsceneRunning() const { return m_cutsceneRunning; }   // 0x0041d5d0
+    bool IsCutsceneRunning() const { return m_cutsceneRunning; }   // 0x0041d5d0 (DS 0x0043dfd0)
     // The cutscene running (RunCutscene's; -1: the scripts' own camera).
     int GetCutscene() const { return m_cutscene; }
     void SetFakeCutscene(bool on) { m_fakeCutscene = on; }         // 0x0041d5c0
@@ -149,7 +166,8 @@ private:
     void BackupSaveGameValues();                                   // 0x00428c80
     void RestoreSaveGameValues();                                  // 0x00428ca0
     void RestoreAnimatedModel(I3D_model *model);
-    void SetLetterboxViewport();
+    // The 16:9 band of a width x height screen (Update: the screen's; RunCutscene: the scene's viewport's).
+    void SetLetterboxViewport(int width, int height);
     bool LoadRotation(C_chunk &chunk);                             // (from LoadGame)
     void LoadRememberedFrames(C_chunk &chunk);
     bool LoadScript(C_chunk &chunk);

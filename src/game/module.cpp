@@ -94,11 +94,12 @@ bool LoadGame(C_chunk &chunk)
         return false;
     }
 
-    while (chunk.RemainingSize() > 0) {
-        uint16_t moduleId;
-        if (!chunk.Descend(moduleId))
-            break;
-        g_modules[moduleId]->LoadGame(chunk);
+    // A cut-off header keeps the last id, as the original. Fix: no such module is skipped (the original crashes).
+    uint16_t moduleId = id;
+    while (chunk.HasMore()) {
+        chunk.Descend(moduleId);
+        if (moduleId < MODULE_COUNT && g_modules[moduleId])
+            g_modules[moduleId]->LoadGame(chunk);
         chunk.Ascend();
     }
     chunk.Ascend();

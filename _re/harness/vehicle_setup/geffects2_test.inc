@@ -836,7 +836,7 @@ void GEffects2Test()
         std::srand(5);
         g_gfLog.clear();
         m.ShatterGlass(glass, 0.01f);
-        WM(r.gfGlass, GfLogIs({"lockverts 0", "lockfaces gg 0", "visual 5f4a424f", "mesh", "level", "allocverts 6", "unlockverts",
+        WM(r.gfGlass, GfLogIs({"lockverts 0", "lockfaces gg 0", "visual 5f4a424f", "mesh", "level", "allocverts 6", "lockverts 0", "unlockverts",
                                "group", "setmat group gm", "allocfaces group 2", "addgroup group", "bounds", "setlevel mesh 0",
                                "setmesh shard0 mesh 0", "link shard0 primary 0", "setpos shard0 5.000 6.000 7.000",
                                "refresh shard0", "update shard0", "release level", "release mesh", "release shard0"}));
@@ -930,7 +930,8 @@ void GEffects2Test()
         WM(r.gfShardSplit, g_gfLevels.size() == 2 && shardVerts(0)[0].pos.z == 0.05f && shardVerts(0)[0].u == 0.5f &&
                                shardVerts(0)[1].pos.y == 0.1f && shardVerts(0)[2].pos.x == 0.1f && shardVerts(1)[0].pos.x == 0.0f &&
                                std::count(g_gfLog.begin(), g_gfLog.end(), "lockfaces gg 0") == 2 &&
-                               std::count(g_gfLog.begin(), g_gfLog.end(), "lockverts 0") == 1);
+                               // (the glass's vertices once, then each shard's after AllocVertices)
+                               std::count(g_gfLog.begin(), g_gfLog.end(), "lockverts 0") == 3);
         // A big face split at its longest edge's middle until each part is at most the area.
         auto pos = [&](size_t shard, size_t i) { return shardVerts(shard).at(i).pos; };
         auto uv = [&](size_t shard, size_t i) { return std::make_pair(shardVerts(shard).at(i).u, shardVerts(shard).at(i).v); };

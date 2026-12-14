@@ -7,6 +7,7 @@
 
 #include "common/chunk.h"
 #include "common/color.h"
+#include "common/radix_sort.h"
 #include "game/game.h"
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"
@@ -73,10 +74,22 @@ float Vary(float base, float variance)
     return spread + spread + base;
 }
 
-// Milliseconds between particles at `rate` per second (0 when not emitting).
+// A float to int as the original's __ftol: truncated through 64 bits, the low word (a NaN 0).
+int Ftol(float v)
+{
+    return static_cast<int>(static_cast<int64_t>(v));
+}
+
+// Milliseconds between particles at `rate` per second (0 when not emitting). (__ftol: a rate faded to a
+// tiny value gives the low word of a huge interval, which may well be positive.)
 int EmissionInterval(float rate)
 {
-    return rate == 0.0f ? 0 : static_cast<int>(1.0f / rate * 1000.0f);
+    return rate == 0.0f ? 0 : Ftol(1.0f / rate * 1000.0f);
+}
+// The same from the kind's int rate (a repeated cycle: the original divides by the int itself, FILD).
+int EmissionInterval(int rate)
+{
+    return rate == 0 ? 0 : Ftol(static_cast<float>(1.0 / rate) * 1000.0f);
 }
 
 S_EmitterState InitialState(const S_ParticleDef &def)
@@ -96,14 +109,16 @@ struct S_SortKey {
     int depth;
     int index;
 };
+static_assert(sizeof(S_SortKey) == sizeof(S_RadixPair), "S_SortKey is sorted as S_RadixPair");
 std::vector<S_SortKey> g_particleSortKeys;                  // 0x008999ec (count 0x008999f4)
 
 // Rotation by `angle` around z.
 S_matrix ZRotation(float angle)
 {
     S_matrix m = IdentityMatrix();
-    const float c = std::cos(angle);
-    const float s = std::sin(angle);
+    // (The x87's FCOS and FSIN, rounded once when stored: in double.)
+    const float c = static_cast<float>(std::cos(static_cast<double>(angle)));
+    const float s = static_cast<float>(std::sin(static_cast<double>(angle)));
     m.m[0][0] = c;
     m.m[0][1] = s;
     m.m[1][0] = -s;
@@ -165,7 +180,7 @@ void RandomizeDirection(S_vector &dir, const S_vector &variance)
     const float along = (RandFloat() - 0.5f) * 2.0f;
     const float side = (RandFloat() - 0.5f) * 2.0f;
     dir += around * side + variance * along;
-    dir.Normalize();
+    dir = dir.NormalizedGame();             // (its square summed z, y, x)
 }
 
 // ---------------------------------------------------------------------------
@@ -213,25 +228,28 @@ bool S_Particle::StartPhase(const S_matrix &emitterMatrix)
         return false;
     const S_ParticlePhase &phase = *m_def->m_phases[m_phase];
 
+    // (The direction's square summed z, y, x; the variance's x, y, z.)
     S_vector dir = phase.m_dir;
-    if (dir.Square() < 1e-16f)
+    if ((dir.z * dir.z + dir.y * dir.y) + dir.x * dir.x < 1e-16f)
         dir = S_vector(0.0f, 0.0f, 1.0f);
     if (phase.m_dirVariance.Square() >= 1e-16f) {
         dir.x = Vary(dir.x, phase.m_dirVariance.x);
         dir.y = Vary(dir.y, phase.m_dirVariance.y);
         dir.z = Vary(dir.z, phase.m_dirVariance.z);
-        dir.Normalize();
+        dir = dir.NormalizedGame();
     }
     if (!(m_flags & PARTICLE_WORLD_SPACE))
         dir = dir.RotateByMatrix(emitterMatrix);
     m_matrix.SetDir3(dir);
 
     m_gravity = phase.m_gravity * 0.001f;
-    m_lifetime = static_cast<int>((RandFloat() - 0.5f) * 2.0f * static_cast<float>(phase.m_durationVariance) +
-                                  static_cast<float>(phase.m_duration));
+    // (The ints loaded exactly (FILD, FIADD), each result rounded to float; __ftol.)
+    const float spread = (RandFloat() - 0.5f) * 2.0f;
+    const float varied = static_cast<float>(static_cast<double>(phase.m_durationVariance) * static_cast<double>(spread));
+    m_lifetime = Ftol(static_cast<float>(static_cast<double>(varied) + static_cast<double>(phase.m_duration)));
     if (m_lifetime < 1)
         m_lifetime = 1;
-    const float seconds = static_cast<float>(m_lifetime) * 0.001f;
+    const float seconds = static_cast<float>(static_cast<double>(m_lifetime) * static_cast<double>(0.001f));
 
     const float endSize = Vary(phase.m_endSize, phase.m_endSizeVariance);
     m_sizeSpeed = (endSize - m_size) / seconds * 0.001f;
@@ -659,8 +677,9 @@ void C_ParticleEmitter::EmitBursts()
         S_ParticleDef *def = m_def->m_particles[i].get();
         if (def->m_burstMin == 0 && def->m_burstMax == 0)
             continue;
-        const int count = static_cast<int>(RandFloat() * static_cast<float>(def->m_burstMax) +
-                                           static_cast<float>(def->m_burstMin));
+        // (FIMUL and FIADD: the ints loaded exactly, each result rounded once; __ftol.)
+        const float scaled = static_cast<float>(static_cast<double>(RandFloat()) * def->m_burstMax);
+        const int count = Ftol(static_cast<float>(static_cast<double>(scaled) + def->m_burstMin));
         // (`> 0`: the original counts down to exactly 0.)
         for (int n = count; n > 0; --n) {
             UpdateMatrix();
@@ -687,7 +706,9 @@ void C_ParticleEmitter::EmitContinuous(int time)
         state.age += time;
         S_ParticleDef *def = m_def->m_particles[i].get();
         if (def->m_fadeRate != 0 && state.age > def->m_fadeStart) {
-            state.rate -= static_cast<float>(def->m_fadeRate * time) * 0.001f;
+            // (The product loaded exactly, FILD, then scaled: rounded once.)
+            const int fade = def->m_fadeRate * time;
+            state.rate -= static_cast<float>(static_cast<double>(fade) * static_cast<double>(0.001f));
             state.interval = EmissionInterval(state.rate);
         }
 
@@ -699,7 +720,7 @@ void C_ParticleEmitter::EmitContinuous(int time)
                 continue;
             state.delay = def->m_delay;
             state.rate = static_cast<float>(def->m_rate);
-            state.interval = EmissionInterval(state.rate);
+            state.interval = EmissionInterval(def->m_rate);
             state.age = 0;
             state.timer = 0;
         } else {
@@ -774,7 +795,7 @@ void C_ParticleEmitter::Sort(bool collect)
         const float depth = pos.x * view.m[0][2] + pos.z * view.m[2][2] + pos.y * view.m[1][2] + view.m[3][2];
         m_depth += depth;
         if (collect)
-            g_particleSortKeys.push_back({static_cast<int>(depth * 1000.0f), i});
+            g_particleSortKeys.push_back({Ftol(depth * 1000.0f), i});   // (__ftol: far ones wrap)
 
         // Bounds in the visual's space: the corners of the particle's quad stay
         // within sqrt(3)/2 of its size around the center.
@@ -788,18 +809,15 @@ void C_ParticleEmitter::Sort(bool collect)
         bound.bbox.max.z = std::max(bound.bbox.max.z, pos.z + extent);
     }
     if (collect) {
-        // Nearest first (a radix sort on the keys as unsigned numbers in the original).
-        std::stable_sort(g_particleSortKeys.begin(), g_particleSortKeys.end(),
-                         [](const S_SortKey &a, const S_SortKey &b) {
-                             return static_cast<uint32_t>(a.depth) < static_cast<uint32_t>(b.depth);
-                         });
+        // Nearest first (the keys as unsigned numbers).
+        RadixSortPairs(reinterpret_cast<S_RadixPair *>(g_particleSortKeys.data()), static_cast<int>(g_particleSortKeys.size()));
     }
     m_depth /= static_cast<float>(count);
 
     if (bound.bbox.min.x <= bound.bbox.max.x) {
         const S_vector half = (bound.bbox.max - bound.bbox.min) * 0.5f;
         bound.center = half + bound.bbox.min;
-        bound.radius = std::sqrt(half.Square());
+        bound.radius = std::sqrt((half.z * half.z + half.y * half.y) + half.x * half.x);   // (summed z, y, x)
     } else {
         bound.radius = 0.0f;
     }
@@ -1024,7 +1042,9 @@ C_ParticlesModule::~C_ParticlesModule()
 {
     // Emitters left at exit are not deleted (their visuals belong to the engine,
     // which is gone by then).
+#ifndef HD2_DEDICATED   // the server has no particles: its destructor is the base's
     FreeEffects();
+#endif
 }
 
 void C_ParticlesModule::DeleteFreeEmitters()
@@ -1040,6 +1060,9 @@ void C_ParticlesModule::DeleteFreeEmitters()
 
 void C_ParticlesModule::StartMission(bool server)
 {
+#ifdef HD2_DEDICATED   // empty in the server (DS 0x004641b0)
+    return;
+#endif
     if (m_started)
         return;
     m_lastHandle = -1;
@@ -1050,6 +1073,9 @@ void C_ParticlesModule::StartMission(bool server)
 
 void C_ParticlesModule::StopMission(bool server)
 {
+#ifdef HD2_DEDICATED   // empty in the server (DS 0x004641d0)
+    return;
+#endif
     if (!m_started)
         return;
     DestroyAll();
@@ -1064,11 +1090,17 @@ void C_ParticlesModule::StopMission(bool server)
 
 void C_ParticlesModule::LoadMissionData(bool server)
 {
+#ifdef HD2_DEDICATED   // empty in the server (DS 0x004641f0)
+    return;
+#endif
     m_scene = GetGame()->GetScene();
 }
 
 void C_ParticlesModule::RestartMission(bool server)
 {
+#ifdef HD2_DEDICATED   // empty in the server (DS 0x00464230)
+    return;
+#endif
     for (auto it = m_active.rbegin(); it != m_active.rend(); ++it)
         delete it->emitter;
     m_active.clear();
@@ -1156,6 +1188,9 @@ int C_ParticlesModule::CreateAt(int effect, const S_vector &pos, const S_vector 
 
 void C_ParticlesModule::Update(int timeDelta)
 {
+#ifdef HD2_DEDICATED   // empty in the server (DS 0x004642b0)
+    return;
+#endif
     if (!m_scene)
         return;
 
@@ -1192,12 +1227,35 @@ void C_ParticlesModule::Update(int timeDelta)
 
 S_ActiveEmitter *C_ParticlesModule::FindActive(int handle, int *outIndex)
 {
-    auto it = std::lower_bound(m_active.begin(), m_active.end(), handle,
-                               [](const S_ActiveEmitter &entry, int h) { return entry.handle < h; });
-    if (it == m_active.end() || it->handle != handle)
-        return nullptr;
-    *outIndex = static_cast<int>(it - m_active.begin());
-    return &*it;
+    // The original's halving search (not std::lower_bound: handles can repeat, the mission started again while
+    // effects were left, and the two find different ones of them).
+    int count = static_cast<int>(m_active.size());
+    int low = 0;
+    int high = count - 1;
+    while (low <= high) {
+        int half = count / 2;
+        if (half == 0) {
+            if (count == 0 || m_active[low].handle != handle)
+                return nullptr;
+            *outIndex = low;
+            return &m_active[low];
+        }
+        const int mid = low + ((count & 1) ? half : half - 1);
+        S_ActiveEmitter &entry = m_active[mid];
+        if (entry.handle == handle) {
+            *outIndex = mid;
+            return &entry;
+        }
+        if (handle < entry.handle) {
+            high = mid - 1;
+            if (!(count & 1))
+                --half;
+        } else {
+            low = mid + 1;
+        }
+        count = half;
+    }
+    return nullptr;
 }
 
 void C_ParticlesModule::Destroy(int handle)
@@ -1305,6 +1363,9 @@ void C_ParticlesModule::LoadStaticEmitterList(C_chunk &chunk, bool relativeToPar
 
 bool C_ParticlesModule::SaveGame(C_chunk &chunk)
 {
+#ifdef HD2_DEDICATED    // the server has no particles: nothing is saved
+    return true;
+#endif
     chunk.WriteChunk(CHUNK_SAVE_LAST_HANDLE, m_lastHandle);
     // Both lists are written last to first.
     for (auto it = m_active.rbegin(); it != m_active.rend(); ++it) {
@@ -1327,6 +1388,9 @@ bool C_ParticlesModule::SaveGame(C_chunk &chunk)
 
 bool C_ParticlesModule::LoadGame(C_chunk &chunk)
 {
+#ifdef HD2_DEDICATED    // the server has no particles: nothing is read
+    return true;
+#endif
     uint16_t id;
     while (chunk.RemainingSize() > 0 && chunk.Descend(id)) {
         if (id == CHUNK_SAVE_EFFECT || id == CHUNK_SAVE_STATIC) {
@@ -1351,7 +1415,8 @@ bool C_ParticlesModule::LoadGame(C_chunk &chunk)
     // Bug fix: the effects were saved last to first, but FindActive() searches the
     // list by ascending handle; without re-sorting, handles of loaded effects were
     // mostly not found (Destroy/Finish had no effect on them).
-    std::sort(m_active.begin(), m_active.end(),
-              [](const S_ActiveEmitter &a, const S_ActiveEmitter &b) { return a.handle < b.handle; });
+    // (Stable: handles can repeat; those keep their saved order.)
+    std::stable_sort(m_active.begin(), m_active.end(),
+                     [](const S_ActiveEmitter &a, const S_ActiveEmitter &b) { return a.handle < b.handle; });
     return true;
 }

@@ -21,8 +21,8 @@ enum : uint32_t {
 
 class alignas(16) C_TSExplosion : public C_Actor {      // "Explosion [TS]", vtable 0x008136d0
 public:
-    C_TSExplosion() : C_Actor(ACTOR_TS_EXPLOSION) {}    // 0x0060ee50
-    ~C_TSExplosion() override = default;                // 0x0060ee90 (scalar deleting 0x0060ee70)
+    C_TSExplosion() : C_Actor(ACTOR_TS_EXPLOSION) {}    // 0x0060ee50 (DS 0x00638630)
+    ~C_TSExplosion() override = default;                // 0x0060ee90 (DS 0x00638690) (scalar deleting 0x0060ee70, DS 0x00638660)
 
     // The script's start (the clients told; `unused`: the script VM passes 1).
     void Trigger(int unused);                           // 0x0060fb10
@@ -46,7 +46,7 @@ public:
     // The countdowns from 0; the client side loads the decal's texture (and is not activated
     // when that fails).
     void StartMission(bool server) override;            // 0x3C 0x0060eef0
-    void StopMission(bool server) override;             // 0x40 0x0060ef60
+    void StopMission(bool server) override;             // 0x40 0x0060ef60 (DS 0x00638760)
     void RestartMission(bool server) override;          // 0x44 0x0060f3c0
     // Chunk 0xBE: chunk 0 the state, 1 a client's time, 2 the server's.
     bool SaveGame(C_chunk &chunk) override;             // 0x48 0x0060f420
@@ -88,6 +88,6 @@ private:
 class C_TSExplosionCreator : public C_ActorCreator {
 public:
     C_Actor *Create() override;                         // 0x0060edc0
-    const char *GetName() override { return "Explosion [TS]"; }   // 0x0060ee20
-    void Destroy(C_Actor *actor) override;              // 0x0060ee30
+    const char *GetName() override { return "Explosion [TS]"; }   // 0x0060ee20 (DS 0x006385e0)
+    void Destroy(C_Actor *actor) override;              // 0x0060ee30 (DS 0x00638600)
 };

@@ -143,8 +143,9 @@ void PlaceWagon(I3D_frame *frame, I3D_frame *body, const S_vector &pos, const S_
     // Fix: a wagon without its body is placed by its frame (the original turns the body through
     // null).
     if (body) {
+        // (The FPU's sine times the sway, rounded once.)
         const float angle = static_cast<float>(static_cast<double>(time) * 0.0025f) + phase;
-        body->SetDir(dir, static_cast<float>(std::sin(static_cast<double>(angle))) * sway);
+        body->SetDir(dir, static_cast<float>(std::sin(static_cast<double>(angle)) * sway));
     }
     frame->Update();
     const S_vector framePos = frame->GetWorldPos();
@@ -192,10 +193,16 @@ void UpdateWagonVolume(S_FrameVolume *wagon)            // 0x005c0a30
     const S_vector center((box.min.x + box.max.x) * 0.5f, (box.min.y + box.max.y) * 0.5f,
                           (box.max.z + box.min.z) * 0.5f);
     // (The centre's w: a stale stack value in the original.)
-    volume.center = frame->GetType() == FRAME_DUMMY ? center * frame->GetMatrix() : center;
+    // (The original's products are LS3DF's operator*=, whose last bits can differ from operator*'s.)
+    S_vector worldCenter = center;
+    if (frame->GetType() == FRAME_DUMMY)
+        worldCenter *= frame->GetMatrix();
+    volume.center = worldCenter;
     g_collisionWorld.MoveVolume(&volume);
-    const S_vector front = S_vector(center.x, center.y, box.min.z) * frame->GetMatrix();
-    const S_vector back = S_vector(center.x, center.y, box.max.z) * frame->GetMatrix();
+    S_vector front(center.x, center.y, box.min.z);
+    front *= frame->GetMatrix();
+    S_vector back(center.x, center.y, box.max.z);
+    back *= frame->GetMatrix();
     const S_vector &scale = frame->GetScale();
     const float size = (std::fabs(box.max.x - box.min.x) + std::fabs(box.max.y - box.min.y)) * 0.25f;
     HitHuman(front, back, size * ((scale.y + scale.x) * 0.5f));
@@ -385,7 +392,7 @@ void C_Train::StopMission(bool server)                  // 0x005be1b0
     ClearPath();
 }
 
-void C_Train::RestartMission(bool)                      // 0x005befe0
+void C_Train::RestartMission(bool)                      // 0x005befe0 (DS 0x005d3650)
 {
     StopMission(true);
     StartMission(true);
@@ -458,7 +465,7 @@ bool C_Train::LoadGame(C_chunk &chunk)                  // 0x005bf250
 
 // --- the sounds ---------------------------------------------------------------------------------
 
-void C_Train::SetSounds(bool load)                      // 0x005bca90
+void C_Train::SetSounds(bool load)                      // 0x005bca90 (DS 0x005d0a90)
 {
     if (!load) {
         for (size_t i = m_wagons.size(); i-- > 0;)
@@ -478,6 +485,7 @@ void C_Train::SetSounds(bool load)                      // 0x005bca90
     }
     const S_vector origin(0.0f, 0.0f, 0.0f);
     for (size_t i = m_wagons.size(); i-- > 0;) {
+#ifndef HD2_DEDICATED   // no sounds on the server (the loops and the names are still made)
         S_Wagon *wagon = m_wagons[i];
         if (wagon->wheelSound)
             continue;
@@ -491,7 +499,9 @@ void C_Train::SetSounds(bool load)                      // 0x005bca90
             wagon->wheelSoundFrame->baseVolume = 0.0f;
             wagon->wheelSoundFrame->SetSectorFactor(wagon->wheelSoundFrame->sectorFactor);
         }
+#endif
     }
+#ifndef HD2_DEDICATED   // no sounds on the server
     const S_vector top(0.0f, 3.0f, 0.0f);
     const S_vector bottom(0.0f, -1.0f, 0.0f);
     m_steam = LoadSound("l_steam.wav", m_frame, origin, true, true, 4.0f, 20.0f, &m_steamFrame);
@@ -500,6 +510,7 @@ void C_Train::SetSounds(bool load)                      // 0x005bca90
     m_brakeLoop = LoadSound("l_braklp.wav", m_frame, bottom, true, false, 48.0f, 64.0f, &m_brakeLoopFrame);
     m_brake = LoadSound("l_brake.wav", m_frame, bottom, false, false, 32.0f, 48.0f, &m_brakeFrame);
     m_jar = LoadSound("l_jar.wav", m_frame, bottom, false, false, 48.0f, 64.0f, &m_jarFrame);
+#endif
     for (int set = CHUFF_SETS; set-- > 0;) {
         S_ChuffSet &chuffs = m_chuffSets[set];
         int count = 0;
@@ -507,7 +518,9 @@ void C_Train::SetSounds(bool load)                      // 0x005bca90
             chuffs.sounds[i] = nullptr;
             char name[268];
             std::snprintf(name, sizeof name, "l_sts%d%c.wav", set + 1, 'a' + i);
+#ifndef HD2_DEDICATED   // no sounds on the server
             chuffs.sounds[i] = LoadSound(name, m_frame, origin, false, false, 5.0f, 50.0f, &chuffs.frames[i]);
+#endif
             if (chuffs.sounds[i])
                 ++count;
         }

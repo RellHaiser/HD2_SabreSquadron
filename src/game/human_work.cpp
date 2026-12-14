@@ -695,8 +695,10 @@ void C_HumanWork::SetUnknown5C(bool value, bool on)
     if (m_request.unknown5C == static_cast<int>(value))
         return;
     m_request.unknown5C = value;
+#ifndef HD2_DEDICATED   // the server has no first-person view
     if (IsClient() && g_teamManager.GetPlayerTeam()->GetActivePlayer() == *m_owner)
         GetGame()->GetFirstPersonView()->SetPose(value ? FPV_POSE_RAISED : FPV_POSE_LOWERED);
+#endif
     if (on)
         m_request.changed |= WORK_REQUEST_UNKNOWN5C;
 }
@@ -731,7 +733,9 @@ void C_HumanWork::SetViewDir(const S_vector &dir)
         m_refused |= WORK_REQUEST_VIEW_DIR;
         return;
     }
+#ifndef HD2_DEDICATED   // the server has no weapon pose to turn
     m_movement->m_weaponPose->SetViewDir(dir);
+#endif
     // Fix: w is left (the original copies the 4 bytes after `dir`).
     S_vector4 &view = m_movementBase->m_unknown940;
     view.x = dir.x;
@@ -772,28 +776,36 @@ void C_HumanWork::ApplyHit(uint32_t flags, const S_vector &pos, const S_vector &
         m_refused |= WORK_REQUEST_HIT;
         return;
     }
+#ifndef HD2_DEDICATED   // the server's pose takes no hits
     C_HumanWeaponPose *pose = m_movementBase->m_weaponPose2;
+#endif
     if (m_movementBase->m_animState.anim.anim == 0x62) {
+#ifndef HD2_DEDICATED   // the server's pose takes no hits
         pose->OnHit(flags, pos, force);
+#endif
         return;
     }
     // The side the hit came from.
     m_request.hitFlags = flags;
-    const S_vector from = (-force).Normalized();
+    // (Both normalizes sum the square (z*z + y*y) + x*x and both dots z first, 0x0077fc8e..0x0077ff48; the limits
+    // are doubles.)
+    const S_vector from = (-force).NormalizedGame();
     const S_matrix &m = (*m_owner)->GetFrame()->GetMatrix();
-    const float ahead = S_vector(m.m[2][0], m.m[2][1], m.m[2][2]).Normalized().Dot(from);
-    if (ahead > 0.707f)
+    const float ahead = S_vector(m.m[2][0], m.m[2][1], m.m[2][2]).NormalizedGame().DotZyx(from);
+    if (ahead > 0.707)
         m_request.hitFlags |= WORK_HIT_FROM_FRONT;
-    else if (ahead < -0.707f)
+    else if (ahead < -0.707)
         m_request.hitFlags |= WORK_HIT_FROM_BEHIND;
-    else if (from.Dot(S_vector(m.m[0][0], m.m[0][1], m.m[0][2])) <= 0.0f)
+    else if (from.DotZyx(S_vector(m.m[0][0], m.m[0][1], m.m[0][2])) <= 0.0f)
         m_request.hitFlags |= WORK_HIT_FROM_LEFT;
     else
         m_request.hitFlags |= WORK_HIT_FROM_RIGHT;
     // Fix: the pads after the vectors are left (the original copies the 4 bytes after them).
     m_request.hitPos = pos;
     m_request.hitForce = force;
+#ifndef HD2_DEDICATED   // the server's pose takes no hits
     pose->OnHit(m_request.hitFlags & WORK_HIT_ZONES, m_request.hitPos, m_request.hitForce);
+#endif
 }
 
 void C_HumanWork::Interact(C_Actor *target, uint32_t interaction, int arg, bool on)
@@ -819,7 +831,12 @@ void C_HumanWork::SetLook(uint32_t flags, const S_vector4 *at)
         m_refused |= WORK_REQUEST_LOOK;
         return;
     }
+#ifndef HD2_DEDICATED   // the server has no weapon pose to turn
     m_movementBase->m_weaponPose2->SetLook(flags, at);
+#else
+    (void)flags;
+    (void)at;
+#endif
 }
 
 // ------------------------------------------------------------------ save games

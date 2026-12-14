@@ -11,6 +11,7 @@
 // actors when the mission starts.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <vector>
@@ -27,9 +28,11 @@ class I3D_frame;
 // A mission item placed in the scene (copies kept for respawning pick-ups).
 struct alignas(16) S_ItemPlacement {                    // 0x30 bytes
     C_Item *item;
-    S_vector4 pos;                                      // +0x10
+    alignas(16) S_vector4 pos;                          // +0x10 (S_vector4 is not aligned itself: +4 without this)
     S_quat rot;                                         // +0x20
 };
+static_assert(offsetof(S_ItemPlacement, pos) == 0x10 && offsetof(S_ItemPlacement, rot) == 0x20 &&
+              sizeof(S_ItemPlacement) == 0x30, "S_ItemPlacement layout");
 
 // Inventory results beyond ITEM_RESULT_* (items.h).
 enum : int {
@@ -59,20 +62,20 @@ public:
     ~C_ItemsModule() override;                          // 0x007dcfd0
 
     void Init() override;                               // 0x007dd180
-    void Done() override;                               // 0x007dd260
+    void Done() override;                               // 0x007dd260 (DS 0x00818270)
     void Tick(int timeDelta) override;                  // 0x007dd7f0
-    void Update(int timeDelta) override;                // 0x007dd810
+    void Update(int timeDelta) override;                // 0x007dd810 (DS 0x008189b0)
     void LoadMissionData(bool server) override;         // 0x007dd300
     void FreeMissionData(bool server) override;         // 0x007dd410
     void StartMission(bool server) override;            // 0x007dd470
     void StopMission(bool server) override;             // 0x007dd6a0
     void RestartMission(bool server) override;          // 0x007ddbb0
-    bool SaveGame(C_chunk &chunk) override;             // 0x007ddef0
-    bool LoadGame(C_chunk &chunk) override;             // 0x007de110
+    bool SaveGame(C_chunk &chunk) override;             // 0x007ddef0 (DS 0x00819270)
+    bool LoadGame(C_chunk &chunk) override;             // 0x007de110 (DS 0x00819510)
 
     // --- definitions --------------------------------------------------------------
     // Loads Tables\items.sav on first use.
-    void EnsureItemsLoaded();                           // 0x007dc940
+    void EnsureItemsLoaded();                           // 0x007dc940 (DS 0x008176c0)
     C_ItemDef *GetItemDef(int typeId) const;            // 0x007df190
 
     // --- instances ----------------------------------------------------------------
@@ -100,7 +103,7 @@ public:
     // Returns ITEM_RESULT_OK or an error (ITEM_RESULT_*).
     int MoveItem(C_Item *item, C_Item **replaced, C_Actor *from, int fromContainer, C_Actor *to,
                  int toContainer, int index, C_Actor *carrier, bool notify, bool ignoreLocks,
-                 bool keepWeights, bool testOnly);      // 0x007d8fa0
+                 bool keepWeights, bool testOnly);      // 0x007d8fa0 (DS 0x008132f0)
     // Puts a free item into the container of `actor` its kind suggests (*container
     // receives it, ITEM_CONTAINER_DROPPED if none).
     int PutItem(C_Item *item, C_Actor *actor, int *container, bool notify);   // 0x007d9fa0
@@ -110,7 +113,7 @@ public:
     // goes back to the source (its old container, any free one, or dropped:
     // *replacedContainer). Updates the equipment models and the HUD itself.
     int TransferItem(C_Item *item, C_Actor *from, int fromContainer, C_Actor *to, int toContainer,
-                     C_Item **replaced, int *toContainerOut, int *replacedContainer);   // 0x007da240
+                     C_Item **replaced, int *toContainerOut, int *replacedContainer);   // 0x007da240 (DS 0x008148e0)
     // TransferItem into the container of `to` the item's kind suggests.
     int TransferItemAuto(C_Item *item, C_Actor *from, int fromContainer, C_Actor *to,
                          int *toContainer);             // 0x007da850
@@ -118,9 +121,9 @@ public:
     int CanAddItemToInventory(C_Actor *actor, int itemId);  // 0x007db5d0
     int CanPutItemInSlot(C_Actor *actor, int container, int itemId);   // 0x007db780
     // Takes `item` out of `container` of `owner` and drops its model in front of him.
-    void DropItem(C_Item *item, C_Actor *owner, int container);   // 0x007dc1e0
+    void DropItem(C_Item *item, C_Actor *owner, int container);   // 0x007dc1e0 (DS 0x00816e10)
     // Takes `item` out of `container` of `owner` (owner and weight updated).
-    void RemoveFromContainer(C_Item *item, C_Actor *owner, int container);   // 0x007dc700
+    void RemoveFromContainer(C_Item *item, C_Actor *owner, int container);   // 0x007dc700 (DS 0x00817440)
 
     // --- saved games / mission files ------------------------------------------------
     // One item (chunk 0xAD2C) with three caller-defined numbers, and the contents of

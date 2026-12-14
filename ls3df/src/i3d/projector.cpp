@@ -555,8 +555,11 @@ void I3D_projector::BuildGeometry()
     }
 
     const int n = proj::NumVertices();
-    if (!n)
+    // Nothing projected: no vertices, and the buffers and face counts left as they were (0x1004460c).
+    if (!n) {
         numVertices = 0;
+        return;
+    }
     S_projectedVertex *dst = nullptr;
     if (!buffered) {
         if (vb.buffer) {

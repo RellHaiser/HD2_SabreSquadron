@@ -92,6 +92,16 @@ S_ControlMessage Route(uint32_t target, uint32_t id)
     return message;
 }
 
+// The scroll bar's step, 100 / (count - 1), rounded once as the original's (the count loaded exactly, FILD, then
+// divided in single precision): the float division while the count converts exactly, else in double.
+float ScrollStep(int count)
+{
+    const int divisor = count - 1;
+    if (divisor < (1 << 24))
+        return 100.0f / static_cast<float>(divisor);
+    return static_cast<float>(100.0 / static_cast<double>(divisor));
+}
+
 // A float in a message's value2 (its bits).
 uintptr_t FloatValue(float value)
 {
@@ -293,6 +303,10 @@ bool C_PictureControl::Create(I3D_frame *frame, I3D_frame *root, const S_Control
 
 bool C_PictureControl::HandleMessage(S_ControlMessage *message)
 {
+#ifdef HD2_DEDICATED   // the server's copy only returns true
+    (void)message;
+    return true;
+#endif
     if (message->id & CONTROL_NOTIFY_MASK)
         return C_TextControl::HandleMessage(message);
     switch (message->id & CONTROL_MSG_MASK) {
@@ -376,6 +390,10 @@ bool C_ControlGroup::Create(I3D_frame *frame, I3D_frame *root, const S_ControlDe
 
 int C_ControlGroup::OnEnter(int id)
 {
+#ifdef HD2_DEDICATED   // no mouse in LS3DRF.dll: the server's copy returns 0
+    (void)id;
+    return 0;
+#endif
     if (id == GROUP_ENTER_UNKNOWN)
         return Unknown20(GROUP_ENTER_UNKNOWN) ? CONTROL_NOT_HANDLED : 0;
     const int index = FindChild(static_cast<uint32_t>(id));
@@ -973,10 +991,18 @@ int C_Slider::OnInput08(int)
 
 bool C_Slider::Drag()
 {
+#ifdef HD2_DEDICATED
+    // (DS 0x0069d4d0) The server's cursor writes nothing (cursor.h): its compiler gave the unwritten move and cursor
+    // position the world position's own stack slots, so the frame's world position stands in for both (a slider off
+    // its axis's zero moves by its normal frame's offset).
+    S_vector position = m_frame->GetWorldPos();
+    S_vector move = position, cursor = position;
+#else
     S_vector move;
     m_cursor->GetMove(&move);
     S_vector position = m_frame->GetWorldPos();
     S_vector cursor;
+#endif
     if (m_vertical && move.y != 0.0f) {
         m_cursor->GetPosition(&cursor);
         position.y = cursor.y - m_normalFrame->GetPos().z;
@@ -1216,7 +1242,7 @@ bool C_ScrollBar::HandleMessage(S_ControlMessage *message)
             SetInactive(false);
         }
         m_count = count;
-        m_step = 100.0f / static_cast<float>(count - 1);
+        m_step = ScrollStep(count);
         if (m_count <= m_position)
             m_position = m_count - 1;
         Update();
@@ -1314,6 +1340,13 @@ void C_ScrollBar::StepToCursor()
     if (m_frame->GetType() != FRAME_VISUAL)
         return;
     const I3D_bbox &bound = static_cast<I3D_visual *>(m_frame)->GetWorldBound();
+#ifdef HD2_DEDICATED
+    // (DS 0x0069e580) The server's cursor writes nothing (cursor.h). Its compiler gave the unwritten position.y the
+    // bound's min.y slot (a tall bar: 100 always); position.x is a stack slot nothing writes (a wide bar: whatever is
+    // there), here min.x (0).
+    position.x = bound.min.x;
+    position.y = bound.min.y;
+#endif
     const float height = bound.max.y - bound.min.y;
     const float width = bound.max.x - bound.min.x;
     float value;
@@ -2624,7 +2657,15 @@ int C_SelectList::OnInput05(int)
     if (m_takesInput && !m_editing) {
         Notify(CONTROL_NOTIFY_05, 0);
         float x, y;
+#ifdef HD2_DEDICATED
+        // (DS 0x00692ad0) The server's cursor writes nothing (cursor.h). Its compiler read both from the one stack
+        // slot its entry's PUSH ECX made, which holds this: the control's address as a float, at both places.
+        const uint32_t self = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(this));
+        std::memcpy(&x, &self, sizeof x);
+        y = x;
+#else
         m_cursor->GetScreenPosition(&x, &y, nullptr);
+#endif
         m_box->HoverAt(static_cast<int>(x), static_cast<int>(y));
     }
     return CONTROL_HANDLED;
@@ -3298,7 +3339,7 @@ bool C_ChatInput::LineEntered(void *object, void *, C_Control *control, uint32_t
     }
     S_ControlMessage prompt = ValueMessage(CONTROL_MSG_SET_TEXT_ID, CHAT_PROMPT_STYLE);
     prompt.value2 = CHAT_PROMPT_TEXT;
-    control->HandleMessageCopy(prompt);
+    control->HandleMessage(&prompt);
     S_ControlMessage edit = Message(CONTROL_MSG_EDIT);
     edit.target = control->GetId();
     PostControlMessage(edit);
@@ -3323,8 +3364,10 @@ bool C_ChatInput::HandleMessage(S_ControlMessage *message)
             // The oldest line removed past 8.
             S_ControlMessage runs = Message(CONTROL_MSG_GET_RUNS);
             m_label->HandleMessage(&runs);
-            if (runs.value > CHAT_LINES)
-                m_label->HandleMessageCopy(Message(CONTROL_MSG_REMOVE_RUN));
+            if (runs.value > CHAT_LINES) {
+                S_ControlMessage remove = Message(CONTROL_MSG_REMOVE_RUN);
+                m_label->HandleMessage(&remove);
+            }
             return true;
         }
         case CONTROL_MSG_TEAM_TOGGLED: {
@@ -3380,6 +3423,10 @@ void C_SkillControl::Refresh()
 
 bool C_SkillControl::Unknown20(int key)
 {
+#ifdef HD2_DEDICATED   // no keyboard in LS3DRF.dll: the server's copy returns true
+    (void)key;
+    return true;
+#endif
     switch (static_cast<uint8_t>(key)) {
     case KEY_MINUS:
     case KEY_PAD_MINUS:
@@ -3779,8 +3826,8 @@ constexpr int SCROLL_NONE = 0, SCROLL_BACK = 1, SCROLL_ON = 2;
 // The enter / leave id the list's focus moves use; the item's unpick id.
 constexpr int FOCUS_MOVE_ID = 0xF;
 constexpr int UNPICK_ID = 1;
-// The selector just in front of its item (a double: the original's).
-constexpr double SELECTOR_DEPTH = 0.1;
+// The selector just in front of its item (a float: the original's FSUB of 0x0080f550).
+constexpr float SELECTOR_DEPTH = 0.1f;
 
 } // namespace
 
@@ -3887,7 +3934,7 @@ void C_ListGroup::Select(int index)
         Scroll(SCROLL_ON);
     if (m_selector) {
         const S_vector place = m_children[index]->GetFrame()->GetPos();
-        m_selector->SetPosInline(S_vector(place.x, place.y, static_cast<float>(place.z - SELECTOR_DEPTH)));
+        m_selector->SetPosInline(S_vector(place.x, place.y, place.z - SELECTOR_DEPTH));
         m_selector->SetOn(true);
     }
     PostToValue(CONTROL_MSG_SET_POSITION, static_cast<uint32_t>(m_first));
@@ -3927,6 +3974,10 @@ bool C_ListGroup::FocusNext()
 
 bool C_ListGroup::Unknown20(int key)
 {
+#ifdef HD2_DEDICATED   // no keyboard in LS3DRF.dll: the server's copy returns false
+    (void)key;
+    return false;
+#endif
     if (C_Control *focus = Focus()) {
         if (focus->TakesInput() && focus->Unknown20(key))
             return true;
@@ -4011,7 +4062,8 @@ void C_ListGroup::Sort()
     const int count = ItemCount();
     for (int i = 0; i < count - 1; ++i)
         for (int j = i + 1; j < count; ++j)
-            if (m_children[j]->GetId() < m_children[i]->GetId())
+            // (Signed, the original's: ids with the top bit set first.)
+            if (static_cast<int32_t>(m_children[j]->GetId()) < static_cast<int32_t>(m_children[i]->GetId()))
                 std::swap(m_children[i], m_children[j]);
 }
 
@@ -4053,7 +4105,8 @@ bool C_ListGroup::HandleMessage(S_ControlMessage *message)
             m_picked = nullptr;
         delete item;
         m_children.erase(m_children.begin() + index);
-        while (m_first != 0 && ItemCount() - m_first < m_visible)
+        // (Unsigned, the original's: a first shown past the items scrolls no back.)
+        while (m_first != 0 && static_cast<uint32_t>(ItemCount() - m_first) < static_cast<uint32_t>(m_visible))
             Scroll(SCROLL_BACK);
         HandleMessageCopy(refresh);
         return true;
@@ -4125,9 +4178,10 @@ bool C_ListGroup::HandleMessage(S_ControlMessage *message)
         message->value = static_cast<uint32_t>(m_first);
         return true;
     case CONTROL_MSG_SET_POSITION: {
-        const int position = static_cast<int>(message->value);
-        while (position != m_first) {
-            if (!(position > m_first ? Scroll(SCROLL_ON) : Scroll(SCROLL_BACK)))
+        // (Unsigned, the original's: a negative position is past the end, scrolled on to.)
+        const uint32_t position = message->value;
+        while (position != static_cast<uint32_t>(m_first)) {
+            if (!(position > static_cast<uint32_t>(m_first) ? Scroll(SCROLL_ON) : Scroll(SCROLL_BACK)))
                 break;
         }
         return true;
@@ -4544,7 +4598,7 @@ enum : uint32_t { SORT_NAME = 1, SORT_MAP = 2, SORT_TYPE = 3, SORT_PING = 4, SOR
 // The comparisons (0x006675a0 .. 0x006676f0, fastcall); ties by the ping.
 bool ServerPingLess(const S_ServerEntry *a, const S_ServerEntry *b) { return a->ping < b->ping; }
 bool ServerPingGreater(const S_ServerEntry *a, const S_ServerEntry *b) { return b->ping < a->ping; }
-bool ServerNameLess(const S_ServerEntry *a, const S_ServerEntry *b) { return _stricmp(a->name, b->name) < 0; }
+bool ServerNameLess(const S_ServerEntry *a, const S_ServerEntry *b) { return _stricmp(a->name, b->name) < 0; }   // 0x006675c0 (DS 0x006a0a30)
 bool ServerNameGreater(const S_ServerEntry *a, const S_ServerEntry *b) { return _stricmp(a->name, b->name) > 0; }
 // (Descending maps tied ascending by ping: the original's.)
 bool ServerMapLess(const S_ServerEntry *a, const S_ServerEntry *b)
@@ -4815,7 +4869,7 @@ bool C_ServerList::HandleMessage(S_ControlMessage *message)
             m_lastEntry = static_cast<int>(entries) - 1;
             m_firstEntry = m_lastEntry - m_visible + 1;
         } else {
-            m_lastEntry = m_firstEntry + m_visible - 1;
+            m_lastEntry = static_cast<int>(static_cast<uint32_t>(m_firstEntry) + visible - 1);
         }
         HandleMessageCopy(Message(CONTROL_MSG_REFRESH));
         return true;
@@ -4828,7 +4882,7 @@ bool C_ServerList::HandleMessage(S_ControlMessage *message)
     case CONTROL_MSG_SET_POSITION:
         if (count > visible) {
             m_firstEntry = static_cast<int>(message->value);
-            m_lastEntry = m_visible + m_firstEntry - 1;
+            m_lastEntry = static_cast<int>(visible + message->value - 1);
         }
         HandleMessageCopy(Message(CONTROL_MSG_REFRESH));
         return true;
@@ -4922,6 +4976,9 @@ bool C_HotKeyControl::Create(I3D_frame *frame, I3D_frame *root, const S_ControlD
 
 void C_HotKeyControl::Tick(int time)
 {
+#ifdef HD2_DEDICATED   // (DS 0x00681dd0: an empty ret 4) no keys on the server: never armed, nothing bound
+    (void)time;
+#else
     if (!m_edit->IsEditing())
         return;
     m_edit->Tick(time);
@@ -4950,15 +5007,20 @@ void C_HotKeyControl::Tick(int time)
         cursor->SetDelay(HOT_KEY_CURSOR_DELAY);
         cursor->Release();
     }
+#endif
 }
 
 bool C_HotKeyControl::Unknown20(int key)
 {
+#ifdef HD2_DEDICATED   // no keys on the server: the server's copy only returns true
+    (void)key;
+#else
     if (!m_edit->IsEditing())
         return false;
     // (Its low byte: the original's.)
     if (static_cast<uint8_t>(key) == SCAN_ESCAPE)
         m_edit->OnInput02(0);
+#endif
     return true;
 }
 
@@ -5410,19 +5472,22 @@ void C_MovieControl::CloseStream()
 
 bool C_MovieControl::Create(I3D_frame *frame, I3D_frame *root, const S_ControlDesc *desc)
 {
+#ifdef HD2_DEDICATED   // no streams in LS3DRF.dll: the server's copy returns false
+    (void)frame;
+    (void)root;
+    (void)desc;
+    return false;
+#else
     m_stream = nullptr;
     if (!C_Control::Create(frame, root, desc))
         return false;
     m_frame->SetOn(false);
-#ifndef HD2_DEDICATED   // no streams in LS3DRF.dll
     m_stream = GetIGraph()->CreateStream();
-#else
-    m_stream = nullptr;
-#endif
     if (!m_stream)
         return false;
     FindArea();
     return true;
+#endif
 }
 
 bool C_MovieControl::FindArea()
@@ -5448,24 +5513,30 @@ void C_MovieControl::FitRect()
     const auto videoWidth = static_cast<float>(size.width);
     const auto videoHeight = static_cast<float>(size.height);
     S_showRect rect = {};
+    // (Truncated through 64 bits as __ftol does: a video of no size gives an infinity or a NaN,
+    // whose 64-bit "indefinite" value has a low word of 0; a 32-bit conversion gives INT_MIN.)
+    const auto ftol = [](float f) { return static_cast<int>(static_cast<int64_t>(f)); };
     // The area at least as tall as the video's shape: its width; else its height (a NaN: the
-    // height). (Truncated, as __ftol.)
+    // height).
     if (m_height / m_width >= videoHeight / videoWidth) {
-        rect.x = static_cast<int>(m_left);
-        rect.width = static_cast<int>(m_width);
-        rect.height = static_cast<int>(m_width / videoWidth * videoHeight);
-        rect.y = static_cast<int>(m_top);
+        rect.x = ftol(m_left);
+        rect.width = ftol(m_width);
+        rect.height = ftol(m_width / videoWidth * videoHeight);
+        rect.y = ftol(m_top);
     } else {
-        rect.y = static_cast<int>(m_top);
-        rect.height = static_cast<int>(m_height);
-        rect.width = static_cast<int>(m_height / videoHeight * videoWidth);
-        rect.x = static_cast<int>((m_width - static_cast<float>(rect.width)) * 0.5f + m_left);
+        rect.y = ftol(m_top);
+        rect.height = ftol(m_height);
+        rect.width = ftol(m_height / videoHeight * videoWidth);
+        rect.x = ftol((m_width - static_cast<float>(rect.width)) * 0.5f + m_left);
     }
     m_stream->SetRect(&rect);
 }
 
 void C_MovieControl::Refresh()
 {
+#ifdef HD2_DEDICATED   // DS 0x006a1770: empty (the server's Create makes no stream)
+    return;
+#endif
     if (!m_stream->IsPlaying())
         return;
     m_stream->UpdateVideo(0);
@@ -5490,6 +5561,10 @@ void C_MovieControl::Refresh()
 
 bool C_MovieControl::HandleMessage(S_ControlMessage *message)
 {
+#ifdef HD2_DEDICATED   // no streams in LS3DRF.dll: the server's copy returns true
+    (void)message;
+    return true;
+#endif
     if (message->id & CONTROL_NOTIFY_MASK)
         return C_Control::HandleMessage(message);
     switch (message->id & CONTROL_MSG_MASK) {

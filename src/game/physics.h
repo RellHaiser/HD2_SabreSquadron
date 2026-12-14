@@ -63,9 +63,18 @@ enum E_PhysicsHitKind {
     PHYS_HIT_BREAK = 3,             // breakable fences break
 };
 
-// Called with the object's context when it bounces, when it comes to rest (a
-// result of 1 then deletes the object), when it is woken up and when it is deleted.
-using T_PhysicsCallback = int(__cdecl *)(void *context);
+// Called with what happened (E_PhysicsCallbackKind), the object's handle and its context:
+// when it is made, when it bounces, when it is pushed awake, when it comes to rest (a
+// result of 1 then deletes the object) and when it is deleted. (No game code sets one.)
+enum E_PhysicsCallbackKind {
+    PHYS_CALLBACK_CREATED = 0,      // 0x0041008c (the handle in EDX)
+    PHYS_CALLBACK_BOUNCED = 1,      // 0x0040b5bb
+    PHYS_CALLBACK_PUSHED = 2,       // 0x0041051c
+    PHYS_CALLBACK_DELETED = 3,      // 0x0040b816
+    PHYS_CALLBACK_RESTING = 5,      // 0x00410968
+};
+struct S_PhysicsHandle;
+using T_PhysicsCallback = int(__fastcall *)(int kind, S_PhysicsHandle *handle, void *context);
 
 // Door part of S_PhysicsObjectDesc.
 struct S_DoorParams {                                       // 0x0C bytes
@@ -109,7 +118,7 @@ public:
     C_PhysObject &operator=(const C_PhysObject &) = delete;
 
     // Moves the object by `dt` seconds; false once it has come to rest.
-    virtual bool Tick(float dt) { return true; }            // 0x0040b890
+    virtual bool Tick(float dt) { return true; }            // 0x0040b890 (DS 0x00427720)
     // Adds a push of `impulse` (direction and strength) at the world position
     // `point`; `factor` scales the effect.
     virtual void ApplyImpulse(const S_vector &impulse, const S_vector &point, float factor);   // 0x0040b030
@@ -117,7 +126,7 @@ public:
     // Turns the object by its angular velocity (which dies down over a second).
     virtual void Rotate(float dt);                          // 0x0040ade0
     // E_PhysicsHitKind; false if the object ignores it.
-    virtual bool Hit(int kind, const S_vector *dir, void *extra) { return false; }   // 0x0040b790
+    virtual bool Hit(int kind, const S_vector *dir, void *extra) { return false; }   // 0x0040b790 (DS 0x004275c0)
 
     // Writes the position and rotation into the frame and moves the collision volume.
     void SyncFrame();                                       // 0x0040ab80
@@ -131,7 +140,7 @@ public:
         m_collideWithBoxes = collideWithBoxes;
     }
     void SetCallbackContext(void *context) { m_callbackContext = context; }
-    int CallCallback() const { return m_callback ? m_callback(m_callbackContext) : 0; }
+    int CallCallback(int kind) const { return m_callback ? m_callback(kind, m_handle, m_callbackContext) : 0; }
 
     I3D_frame *GetFrame() const { return m_frame; }
     S_PhysicsHandle *GetHandle() const { return m_handle; }
@@ -187,7 +196,7 @@ public:
     C_PhysSphere(I3D_frame *frame, float radius, S_PhysicsHandle *handle);   // 0x0040f6a0 (DS 0x0042c620)
     bool Tick(float dt) override;                           // 0x0040edd0
     // Seventh virtual slot (only in this class).
-    virtual bool Unknown18() { return true; }               // 0x0040fa10
+    virtual bool Unknown18() { return true; }               // 0x0040fa10 (DS 0x0042ca70)
 
 private:
     float m_radius = 0.0f;                                  // +0x170
@@ -200,7 +209,7 @@ public:
     bool Tick(float dt) override;                           // 0x0040e3b0
     // Kicks the can (fixed strength) and spins it.
     void ApplyImpulse(const S_vector &impulse, const S_vector &point, float factor) override;   // 0x0040eb10
-    bool Hit(int kind, const S_vector *dir, void *extra) override { return true; }   // 0x0040eb00
+    bool Hit(int kind, const S_vector *dir, void *extra) override { return true; }   // 0x0040eb00 (DS 0x0042b760)
 
 private:
     float m_radius = 0.0f;                                  // +0x170
@@ -218,8 +227,8 @@ class C_PhysBox : public C_PhysObject {                     // vtable 0x0080f5d8
 public:
     C_PhysBox(I3D_frame *frame, S_PhysicsHandle *handle);   // 0x0040daa0 (DS 0x0042a270)
     bool Tick(float dt) override;                           // 0x0040bee0
-    void ApplyGravity(float dt) override;                   // 0x0040bea0
-    void Rotate(float dt) override;                         // 0x0040bec0
+    void ApplyGravity(float dt) override;                   // 0x0040bea0 (DS 0x00427f30)
+    void Rotate(float dt) override;                         // 0x0040bec0 (DS 0x00427f60)
 
 private:
     bool TickFlying(float dt);                              // 0x0040bf20
@@ -245,7 +254,7 @@ private:
 };
 
 // Type 4: falling debris (0x180 bytes).
-class C_PhysFallingObject : public C_PhysObject {           // vtable 0x0080f5b0
+class C_PhysFallingObject : public C_PhysObject {           // vtable 0x0080f5b0; deleting dtor and dtor: 0x0040be40 (DS 0x00427e90), 0x0040be60 (DS 0x00427ec0)
 public:
     C_PhysFallingObject(I3D_frame *frame, S_PhysicsHandle *handle);   // 0x0040bd70
     bool Tick(float dt) override;                           // 0x0040b910
@@ -329,7 +338,7 @@ public:
 
     bool Tick(float dt) override;                           // 0x00405ca0
     // Any push makes it swing.
-    void ApplyImpulse(const S_vector &impulse, const S_vector &point, float factor) override   // 0x004066a0
+    void ApplyImpulse(const S_vector &impulse, const S_vector &point, float factor) override   // 0x004066a0 (DS 0x00420ea0)
     {
         Hit(PHYS_HIT_PUSH, &impulse, nullptr);
     }
@@ -371,14 +380,14 @@ public:
     ~C_PhysicsModule() override;                            // 0x00410740
 
     // Server: everything but debris, doors (when also a client) and swinging objects.
-    void Tick(int timeDelta) override;                      // 0x00410100
+    void Tick(int timeDelta) override;                      // 0x00410100 (DS 0x0042d3a0)
     // Client: doors, debris and swinging objects.
     void Update(int timeDelta) override;                    // 0x004101a0
     void StartMission(bool server) override;                // 0x00410a40
-    void StopMission(bool server) override;                 // 0x00410a70
-    void RestartMission(bool server) override;              // 0x00410a90
-    bool SaveGame(C_chunk &chunk) override { return true; } // 0x00410700
-    bool LoadGame(C_chunk &chunk) override { return true; } // 0x00410710
+    void StopMission(bool server) override;                 // 0x00410a70 (DS 0x0042df60)
+    void RestartMission(bool server) override;              // 0x00410a90 (DS 0x0042df90)
+    bool SaveGame(C_chunk &chunk) override { return true; } // 0x00410700 (DS 0x0042dad0)
+    bool LoadGame(C_chunk &chunk) override { return true; } // 0x00410710 (DS 0x0042daf0)
     // Opening doors (sent to joining clients as hits).
     void WriteState(C_BitStream *msg) override;             // 0x00410ef0
     void ReadState(C_BitStream *msg) override;              // 0x00410f70

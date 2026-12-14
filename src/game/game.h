@@ -87,7 +87,7 @@ class C_game : public C_GameState {                 // vtable 0x008159ac, 0xEC b
     friend class C_GameApp;                             // the game commands (net/net_commands.cpp)
 public:
     C_game();                                       // 0x006987e0
-    ~C_game() override;                             // 0x00698b00 (0x00698ae0 deleting)
+    ~C_game() override;                             // 0x00698b00 (0x00698ae0 deleting, DS 0x006d97e0)
     C_game(const C_game &) = delete;
     C_game &operator=(const C_game &) = delete;
 
@@ -100,7 +100,7 @@ public:
     void Tick(int timeDelta) override;              // 0x0069b1e0
     void Update(int timeDelta) override;            // 0x0069b500
     void Render() override;                         // 0x0069bb40
-    int GetTypeId() const override { return GAME_STATE_TYPE_GAME; }   // 0x00698ab0
+    int GetTypeId() const override { return GAME_STATE_TYPE_GAME; }   // 0x00698ab0 (DS 0x006d97a0)
 
     // States in which a mission is loaded and running.
     bool IsMissionRunning() const
@@ -350,6 +350,8 @@ struct S_QuickDialog {
     int line = -1;                                      // +0x00 the line shown
     int id = -1;                                        // +0x04
     std::vector<S_Line> lines;                          // +0x08
+
+    ~S_QuickDialog() = default;                         // 0x0048efc0 (DS 0x004a5630)
 };
 
 // Quick chat messages (C_game +0x60, 0x28 bytes).

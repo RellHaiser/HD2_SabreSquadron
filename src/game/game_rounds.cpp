@@ -207,18 +207,6 @@ void FaceTargetZone(S_vector4 *dir, const S_vector4 &pos, int team)   // 0x0069e
     dir->z *= scale;
 }
 
-namespace {
-
-// Shows a message in the in-game menu when it is open.
-void ShowGameMenuMessage(int textId)                // 0x0069e9b0
-{
-    C_GameState *state = GetGameApp()->m_state;
-    if (textId >= 0 && state && state->GetTypeId() == GAME_STATE_TYPE_GAME_MENU)
-        static_cast<C_GameMenu *>(state)->ShowMessage(textId, -1);
-}
-
-} // namespace
-
 // Sends message `type` to each connected player but the local one.
 void C_game::SendToPlayers(int type)                // 0x00699560
 {
@@ -234,7 +222,7 @@ void C_game::SendToPlayers(int type)                // 0x00699560
 // ---------------------------------------------------------------------------
 // Ticks and frames
 
-void C_game::Tick(int timeDelta)                    // 0x0069b1e0
+void C_game::Tick(int timeDelta)                    // 0x0069b1e0 (DS 0x006dc050)
 {
     if (IsClient()) {
         m_interface->FilterInput(nullptr, nullptr);
@@ -311,10 +299,12 @@ void C_game::Tick(int timeDelta)                    // 0x0069b1e0
     }
 }
 
-void C_game::Update(int timeDelta)                  // 0x0069b500
+void C_game::Update(int timeDelta)                  // 0x0069b500 (DS 0x006dc3b0)
 {
+#ifndef HD2_DEDICATED   // no interface on the server
     if (IsClient())
         m_interface->FilterInput(nullptr, nullptr);
+#endif
     if (m_inputDelay > 0) {
         m_inputDelay -= timeDelta;
         if (m_inputDelay < 0)
@@ -345,18 +335,25 @@ void C_game::Update(int timeDelta)                  // 0x0069b500
     } else {
         CheckPlayerAreas(timeDelta);
         if (m_roundState == ROUND_WARMUP) {
+#ifndef HD2_DEDICATED   // no interface on the server
             int left = g_mpSettings->warmup * 1000 - static_cast<int>(m_missionTime);
             if (left < 0)
                 left = 0;
             m_interface->ShowCountdown(TEXT_WARMUP, left);
+#endif
         } else {
             if (g_mpSettings->gameType != MP_GAME_DEATHMATCH &&
                 (g_mpSettings->respawnTime + 1) * 1000 < m_respawnWaveTime && g_mpSettings->allowRespawn) {
                 m_respawnWaveTime = m_roundTime % 1000;
                 GetGameApp()->SendGameMessage(GAME_MSG_RESPAWN_WAVE, 0, 0, 0, false);
             }
+#ifdef HD2_DEDICATED   // no interface on the server (the state is still read)
+            if (!IsServer())
+                g_netGame.GetConnectionState();
+#else
             if (!IsServer() && g_netGame.GetConnectionState() == NET_CONNECTION_LOST)
                 GetGame()->GetInterface()->ShowTimer(TEXT_CONNECTION_PROBLEM, 1000);
+#endif
         }
         if (m_roundState == ROUND_CLOSING && m_roundStateTime + 4000 < m_missionTime) {
             m_roundState = ROUND_PLAYING;
@@ -366,10 +363,12 @@ void C_game::Update(int timeDelta)                  // 0x0069b500
         if (m_roundState == ROUND_OVER && m_roundStateTime + 4000 < m_missionTime) {
             m_roundStateTime = m_missionTime;
             m_roundState = ROUND_INTERMISSION;
+#ifndef HD2_DEDICATED   // no interface on the server
             if (IsClient()) {
                 m_interface->ShowScores(true);
                 m_interface->ShowMessage(-1);
             }
+#endif
         }
         g_netGame.UpdateVote(timeDelta);
         if (m_respawnRequest != 0) {
@@ -392,7 +391,11 @@ void C_game::Update(int timeDelta)                  // 0x0069b500
     }
 
     g_collisionWorld.ReleaseEmptyCells();
+#ifdef HD2_DEDICATED   // the server has only the server's side
+    {
+#else
     if (!IsClient()) {
+#endif
         if (m_state == GAME_STATE_STARTING)
             m_state = GAME_STATE_RUNNING;
         for (int id = 0; id < g_actorsModule.GetActorCount(); ++id) {
@@ -402,6 +405,7 @@ void C_game::Update(int timeDelta)                  // 0x0069b500
         }
         return;
     }
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (GetGameApp()->m_state == this) {
         if (!m_interface->IsActive()) {
             // The selected soldier looks where the camera does.
@@ -464,6 +468,7 @@ void C_game::Update(int timeDelta)                  // 0x0069b500
     if (m_quickMessages)
         m_quickMessages->Update(timeDelta);
     UpdateCarEffectEmitters(timeDelta);
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -480,7 +485,7 @@ int C_game::GetAttackingTeam() const
     return GetMpObjective(m_mission, 0)->team;
 }
 
-void C_game::SetObjectiveStatus(int objective, int status)   // 0x0069bd30
+void C_game::SetObjectiveStatus(int objective, int status)   // 0x0069bd30 (DS 0x006dcaa0)
 {
     if (!IsLocalGame()) {
         S_MpObjective *target = GetMpObjective(m_mission, objective - 1);
@@ -514,7 +519,7 @@ void C_game::SetObjectiveStatus(int objective, int status)   // 0x0069bd30
     ApplyObjectiveStatus(objective, status);
 }
 
-void C_game::ApplyObjectiveStatus(int objective, int status)   // 0x0069bf10
+void C_game::ApplyObjectiveStatus(int objective, int status)   // 0x0069bf10 (DS 0x006dcc80)
 {
     if (m_mission) {
         S_MissionObjective *target = m_mission->GetObjective(objective - 1);
@@ -535,8 +540,10 @@ void C_game::ApplyObjectiveStatus(int objective, int status)   // 0x0069bf10
         // All decided: the mission ends. (The message follows this objective's status.)
         m_roundState = ROUND_OVER;
         m_roundStateTime = m_missionTime;
+#ifndef HD2_DEDICATED   // the server shows no message
         const bool completed = status == OBJECTIVE_COMPLETED && !m_missionFailed;
         m_interface->ShowMessage(completed ? TEXT_MISSION_COMPLETED : TEXT_MISSION_FAILED);
+#endif
         return;
     }
     if (!IsClient())
@@ -551,12 +558,16 @@ void C_game::ApplyObjectiveStatus(int objective, int status)   // 0x0069bf10
         m_interface->SetObjectiveIcon(objective - 1, OtherTeam(target->team));
 }
 
-void C_game::FailMission(bool deadlyArea)           // 0x0069c1a0
+void C_game::FailMission(bool deadlyArea)           // 0x0069c1a0 (DS 0x006dcf30)
 {
     m_missionFailed = true;
     m_roundState = ROUND_OVER;
     m_roundStateTime = m_missionTime;
+#ifdef HD2_DEDICATED   // the server shows no message
+    (void)deadlyArea;
+#else
     m_interface->ShowMessage(deadlyArea ? TEXT_DEADLY_AREA : TEXT_MISSION_FAILED);
+#endif
     // Fix: the original reads the objectives of a missing mission.
     if (!m_mission)
         return;
@@ -734,7 +745,7 @@ void C_game::CheckRoundEnd(int timeDelta)           // 0x00699e20
         g_roundCheckTimer = 0;
 }
 
-void C_game::AnnounceRoundEnd(int winner)           // 0x00699630
+void C_game::AnnounceRoundEnd(int winner)           // 0x00699630 (DS 0x006da370)
 {
     if (!IsClient()) {
         // The dedicated server's console.
@@ -797,7 +808,7 @@ void C_game::StartNextRound()                       // 0x00699a80
     g_netGame.ResetReplication(true);
 }
 
-void C_game::CheckPlayerAreas(int timeDelta)        // 0x0069f1a0
+void C_game::CheckPlayerAreas(int timeDelta)        // 0x0069f1a0 (DS 0x006e0700)
 {
     g_areaCheckTimer += timeDelta;
     if (g_areaCheckTimer < 500 || m_roundState == ROUND_OVER || m_roundState == ROUND_INTERMISSION ||
@@ -821,6 +832,7 @@ void C_game::CheckPlayerAreas(int timeDelta)        // 0x0069f1a0
         }
         g_netGame.UnlockPlayers();
     }
+#ifndef HD2_DEDICATED   // no interface on the server
     if (IsClient()) {
         // The local player is told about restricted areas.
         C_Human *human = g_netGame.GetLocalHuman();
@@ -835,6 +847,7 @@ void C_game::CheckPlayerAreas(int timeDelta)        // 0x0069f1a0
             }
         }
     }
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -1142,24 +1155,32 @@ void C_game::OnPlayerJoined(int slot, S_SoldierState *state, int *stats)   // 0x
         m_interface->ShowRespawnScreen(false);
 }
 
-void C_game::OnPlayerSpawned(int slot, C_Human *human)   // 0x0069e560
+void C_game::OnPlayerSpawned(int slot, C_Human *human)   // 0x0069e560 (DS 0x006df940)
 {
     if (slot != g_localPlayerSlot)
         return;
     if (m_roundState == ROUND_WARMUP) {
         human->GetController()->SetSpectating(true);
         SetCameraMode(GAME_CAMERA_FREE);
-    } else {
+    }
+#ifndef HD2_DEDICATED   // no interface on the server
+    else {
         GetGame()->GetInterface()->SetScreen(0);
         GetGame()->GetInterface()->ShowSquadMember(nullptr);
     }
+#endif
     m_respawnRequest = 0;
+#ifndef HD2_DEDICATED   // no interface on the server
     m_interface->ShowRespawnScreen(false);
-    if (g_mpSettings->gameType == MP_GAME_OBJECTIVES && human->IsSpectating())
+#endif
+    if (g_mpSettings->gameType == MP_GAME_OBJECTIVES && human->IsSpectating()) {
+#ifndef HD2_DEDICATED   // no interface on the server (the test is still made)
         GetGame()->GetInterface()->ShowTimer(TEXT_SPECTATING, 5000);
+#endif
+    }
 }
 
-void C_game::OnPlayerLeft(int connection)           // 0x0069e9f0
+void C_game::OnPlayerLeft(int connection)           // 0x0069e9f0 (DS 0x006dfe70)
 {
     S_NetPlayerState *players = g_netGame.LockPlayers();
     int slot = -1;
@@ -1176,6 +1197,7 @@ void C_game::OnPlayerLeft(int connection)           // 0x0069e9f0
         player.left = true;
         if (m_vipSlot == slot)
             m_vipSlot = -1;
+#ifndef HD2_DEDICATED   // the server has only the server's side
         if (!IsLocalGame() && IsClient()) {
             if (m_interface->GetShownSquadMember() == player.human)
                 m_interface->ShowSquadMember(nullptr);
@@ -1184,6 +1206,7 @@ void C_game::OnPlayerLeft(int connection)           // 0x0069e9f0
             if (g_netGame.GetLocalHuman() && g_netGame.GetLocalHuman()->GetController() && m_spectatedSlot == slot)
                 m_spectatedSlot = -1;
         }
+#endif
         if (IsServer() && g_gameProfile.IsCooperativeGame())
             g_teamManager.GetCoopTeam()->RemoveMember(player.human);
         g_temporaryActors.DestroyMinesOf(player.human);
@@ -1197,21 +1220,25 @@ void C_game::OnPlayerLeft(int connection)           // 0x0069e9f0
 // ---------------------------------------------------------------------------
 // Spectator camera
 
-void C_game::SetCameraMode(int mode)                // 0x0069ad20
+void C_game::SetCameraMode(int mode)                // 0x0069ad20 (DS 0x006dbd80)
 {
     m_cameraMode = mode;
     if (mode < 0)
         return;
     if (mode < GAME_CAMERA_FREE) {
+#ifndef HD2_DEDICATED   // no interface on the server
         GetGame()->GetInterface()->SetScreen(1);
+#endif
         m_spectatedSlot = -1;
     } else if (mode == GAME_CAMERA_FREE) {
+#ifndef HD2_DEDICATED   // no interface on the server
         GetGame()->GetInterface()->SetScreen(mode);
+#endif
         ::GetCameraModule()->SetSpecialMode(2, true, 1);
     }
 }
 
-void C_game::UpdateSpectatorCamera(float *, float *pressed)   // 0x0069ad80
+void C_game::UpdateSpectatorCamera(float *, float *pressed)   // 0x0069ad80 (DS 0x006dbdd0)
 {
     C_Human *local = g_netGame.GetLocalHuman();
     C_HumanController *controller = local ? local->GetController() : nullptr;
@@ -1230,7 +1257,7 @@ void C_game::UpdateSpectatorCamera(float *, float *pressed)   // 0x0069ad80
                     C_Human *candidate = static_cast<C_Human *>(g_actorsModule.GetActorById(next & 31));
                     if (candidate && candidate != g_netGame.GetLocalHuman() &&
                         candidate->IsAlive() && !g_netGame.IsPlayerSpectating(candidate->GetNetId()) &&
-                        candidate->IsInPlay() && IsTeamGame() &&
+                        candidate->IsInPlay() && IsTeamGame() && g_mpSettings->gameType <= MP_GAME_COOPERATIVE &&
                         (g_netGame.GetLocalHuman()->GetTeam(false) == candidate->GetTeam(false) ||
                          g_netGame.GetLocalHuman()->GetTeam(false) == TEAM_NONE)) {
                         g_teamManager.GetPlayerTeam()->SetWatchedHuman(candidate);

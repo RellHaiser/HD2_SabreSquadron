@@ -1294,7 +1294,7 @@ void SimpleActorsTest()
             shortOne.Head(0x777, 14).Head(100, 8).Val(static_cast<uint16_t>(5));
             S_SaReader rd2(shortOne);
             SA(r.photoSave, a->ReadProperties(rd2.c) && a->m_textId == 42);
-            // The saved game: chunk 3000, the flag as a byte (any nonzero byte read as set).
+            // The saved game: chunk 3000, the flag as a byte (a loaded byte kept as it was: GetState returns it).
             a->m_photographed = true;
             S_SaBytes sv;
             sv.Head(0x777, 13).Head(3000, 7).Val(static_cast<uint8_t>(1));
@@ -1306,7 +1306,7 @@ void SimpleActorsTest()
                 l.Head(0x777, 19).Head(4, 13).Head(3000, 7).Val(v);
                 S_SaReader rl(l);
                 a->m_photographed = v == 0;
-                SA(r.photoSave, a->LoadGame(rl.c) && a->GetState() == (v != 0) && rl.c.m_depth == 2);
+                SA(r.photoSave, a->LoadGame(rl.c) && a->GetState() == v && rl.c.m_depth == 2);
             }
             S_SaBytes empty;
             empty.Head(0x777, 12).Head(3000, 6);

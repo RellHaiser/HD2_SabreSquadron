@@ -130,16 +130,17 @@ int HashString(const char *text, int buckets)           // 0x0073a9d0
         hash = static_cast<uint32_t>(tolower(*text)) + hash * 0x9CCF9319u;
     return static_cast<int>(hash % static_cast<uint32_t>(buckets));
 }
-// (Both tables' hash and compare, 0x0073a290 and 0x0073aac0, 0x0073a2a0 and 0x0073aad0: by the first field, a string.)
+// (Both tables' hash, 0x0073a290 (DS 0x00797700) and 0x0073aac0 (DS 0x00798270): by the first field, a string.)
 int HashFirstField(const void *element, int buckets)
 {
     return HashString(*static_cast<char *const *>(element), buckets);
 }
+// (Both tables' compare, 0x0073a2a0 (DS 0x00797720) and 0x0073aad0 (DS 0x00798290).)
 int CompareFirstField(const void *a, const void *b)
 {
     return _stricmp(*static_cast<char *const *>(a), *static_cast<char *const *>(b));
 }
-void FreeSharedString(void *element)                    // 0x0073a2c0
+void FreeSharedString(void *element)                    // 0x0073a2c0 (DS 0x00797750)
 {
     std::free(static_cast<S_SharedString *>(element)->text);
 }
@@ -509,6 +510,7 @@ void ReceiveReplies(S_SbQueryEngine *engine)            // 0x00739ee0
                     HandleReply(engine, server, reply, size);
                 else
                     HandleOldReply(engine, server, reply);
+                break;   // (the first server at that address only)
             }
         }
     }
@@ -793,6 +795,7 @@ void ListInit(S_SbServerList *list, const char *queryForGame, const char *queryF
     list->expected = -1;
     list->popularCount = 0;
     list->errorMessage = "";
+    list->sortKey = "";
     list->sourceIp = 0;
     list->queryFromVersion = queryFromVersion;
     std::srand(GetTickCount());
@@ -1380,6 +1383,13 @@ int ListThink(S_SbServerList *list)                     // 0x0073bed0
 
 // ---- the browser -------------------------------------------------------------------------------------------------------
 
+// The trigger update's server heard from: the wait ends.
+void ClearTrigger(S_ServerBrowser *browser, const S_SbServer *server)
+{
+    if (server && server->publicIp == browser->triggerIp && server->publicPort == browser->triggerPort)
+        browser->triggerIp = 0;
+}
+
 void OnListEvent(S_SbServerList *list, int reason, S_SbServer *server, void *instance)   // 0x0073abf0
 {
     auto *browser = static_cast<S_ServerBrowser *>(instance);
@@ -1417,6 +1427,7 @@ void OnListEvent(S_SbServerList *list, int reason, S_SbServer *server, void *ins
     default:
         break;
     }
+    ClearTrigger(browser, server);
 }
 
 void OnQueryEvent(S_SbQueryEngine *, int reason, S_SbServer *server, void *instance)   // 0x0073ad50
@@ -1428,13 +1439,15 @@ void OnQueryEvent(S_SbQueryEngine *, int reason, S_SbServer *server, void *insta
         browser->callback(browser, BROWSER_UPDATE_FAILED, server, browser->instance);
     else if (reason == QUERY_ENGINE_IDLE)
         browser->callback(browser, BROWSER_UPDATES_DONE, server, browser->instance);
+    ClearTrigger(browser, server);
 }
 
 }  // namespace
 
 const char *g_sbMasterOverride;                         // 0x00982de4 (never set in the game)
 
-// (The browser's "trigger" address of the original, for the dead ServerBrowserAuxUpdateServer, is left out.)
+// (The original leaves the trigger address and disconnectOnComplete as the heap gave them: the port clears them. Only the
+// dead ServerBrowserAuxUpdateServer sets a trigger address.)
 S_ServerBrowser *ServerBrowserNew(const char *queryForGame, const char *queryFromGame, const char *queryFromKey,
                                   int queryFromVersion, int maxUpdates, int queryVersion,
                                   ServerBrowserCallback callback, void *instance)
@@ -1446,6 +1459,7 @@ S_ServerBrowser *ServerBrowserNew(const char *queryForGame, const char *queryFro
     browser->instance = instance;
     browser->dontUpdate = 0;
     browser->triggerIp = 0;
+    browser->triggerPort = 0;
     browser->disconnectOnComplete = 0;
     ListInit(&browser->list, queryForGame, queryFromGame, queryFromKey, queryFromVersion, OnListEvent, browser);
     EngineInit(&browser->engine, maxUpdates, queryVersion, OnQueryEvent, browser);
@@ -1533,6 +1547,88 @@ double SBServerGetFloatValue(S_SbServer *server, const char *key, double fallbac
     const char *value = SBServerGetStringValue(server, key, nullptr);
     return value ? atof(value) : fallback;
 }
+
+#ifdef HD2_DEDICATED   // the server's SDK keeps the list's sort and count (the game calls neither)
+namespace {
+
+S_SbServerList *g_sortList;                             // (DS 0x009dd974) the list being sorted
+
+// The comparisons by the sort key's value: an int, a float, a string with case, one without; descending when not ascending.
+int CompareIntKey(const void *a, const void *b)         // (DS 0x0079acf0)
+{
+    const int difference = SBServerGetIntValue(*static_cast<S_SbServer *const *>(a), g_sortList->sortKey, 0) -
+                           SBServerGetIntValue(*static_cast<S_SbServer *const *>(b), g_sortList->sortKey, 0);
+    return g_sortList->sortAscending ? difference : -difference;
+}
+
+int CompareFloatKey(const void *a, const void *b)       // (DS 0x0079ad60)
+{
+    double difference = SBServerGetFloatValue(*static_cast<S_SbServer *const *>(a), g_sortList->sortKey, 0.0) -
+                        SBServerGetFloatValue(*static_cast<S_SbServer *const *>(b), g_sortList->sortKey, 0.0);
+    if (!g_sortList->sortAscending)
+        difference = -difference;
+    if (difference > 0.0)
+        return 1;
+    if (difference < 0.0)
+        return -1;
+    return 0;
+}
+
+int CompareStringKey(const void *a, const void *b)      // (DS 0x0079ae20)
+{
+    const int order = std::strcmp(SBServerGetStringValue(*static_cast<S_SbServer *const *>(a), g_sortList->sortKey, ""),
+                                  SBServerGetStringValue(*static_cast<S_SbServer *const *>(b), g_sortList->sortKey, ""));
+    return g_sortList->sortAscending ? order : -order;
+}
+
+int CompareStringKeyNoCase(const void *a, const void *b)   // (DS 0x0079aee0)
+{
+    const int order = _stricmp(SBServerGetStringValue(*static_cast<S_SbServer *const *>(a), g_sortList->sortKey, ""),
+                               SBServerGetStringValue(*static_cast<S_SbServer *const *>(b), g_sortList->sortKey, ""));
+    return g_sortList->sortAscending ? order : -order;
+}
+
+}  // namespace
+
+// type 0: int, 1: float, 2: string, any other: string without case.
+void SBServerListSort(S_SbServerList *list, int ascending, const char *key, int type)   // (DS 0x0079ac70)
+{
+    ArrayCompareFn compare;
+    switch (type) {
+    case 0:
+        compare = CompareIntKey;
+        break;
+    case 1:
+        compare = CompareFloatKey;
+        break;
+    case 2:
+        compare = CompareStringKey;
+        break;
+    default:
+        compare = CompareStringKeyNoCase;
+        break;
+    }
+    list->sortKey = key;
+    list->sortAscending = ascending;
+    g_sortList = list;
+    ArraySort(list->servers, compare);
+}
+
+int SBServerListCount(const S_SbServerList *list)       // (DS 0x0079b0f0)
+{
+    return ArrayLength(list->servers);
+}
+
+void ServerBrowserSort(S_ServerBrowser *browser, int ascending, const char *key, int type)   // (DS 0x00798e60)
+{
+    SBServerListSort(&browser->list, ascending, key, type);
+}
+
+int ServerBrowserCount(const S_ServerBrowser *browser)  // (DS 0x00798e40)
+{
+    return SBServerListCount(&browser->list);
+}
+#endif
 
 // Sends to the master server, reconnecting once.
 int ListSendData(S_SbServerList *list, const char *data, int size)  // 0x0073bc60 (DS 0x00799a30)

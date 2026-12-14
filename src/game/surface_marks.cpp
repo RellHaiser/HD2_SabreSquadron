@@ -57,8 +57,8 @@ const char RIGHT_SUFFIX[] = "r.tga";                    // 0x0084f6c0
 
 // Limits (saved with the marks): footprints of one human, their lifetime in s, and a value
 // that is only saved (0x0084f6bc).
-int g_maxFootprintsPerHuman = 30;                       // 0x0084f6b4 (40 once initialised)
-int g_footprintLifetime = 30;                           // 0x0084f6b8 (40 once initialised)
+int g_maxFootprintsPerHuman = 30;                       // 0x0084f6b4 (40 in the data; 0x007859c0 sets 30)
+int g_footprintLifetime = 30;                           // 0x0084f6b8 (40 in the data; 0x007859c0 sets 30)
 int g_unknown84f6bc = 500;                              // 0x0084f6bc
 
 constexpr int FADE_TIME = 3000;                         // ms
@@ -68,7 +68,7 @@ constexpr int DETAIL_CHECK_TIME = 1400;                 // ms between looks at t
 const S_vector FOOTPRINT_SCALE(0.12f, 0.12f, 0.7f);
 const S_vector LOADED_FOOTPRINT_SCALE(0.12f, 0.12f, 0.6f);
 constexpr float FOOTPRINT_RANGE = 22.0f;
-constexpr float PI_4 = 0.785398f;
+constexpr float PI_4 = 0.78539819f;                     // (0x008130d8: pi / 4 as a float)
 // The blood pools near a step (half the box).
 constexpr float BLOOD_REACH_XZ = 0.42f;
 constexpr float BLOOD_REACH_Y = 0.2f;
@@ -180,12 +180,13 @@ void SaveMark(C_chunk &chunk, const S_SurfaceMark *mark)
     chunk.WriteChunk(CHUNK_MARK_COLOR, &visual->GetBaseColor(), 0x0C);
 }
 
-// Loads the marks of a list section into `list`.
-void LoadMarks(C_chunk &chunk, std::list<S_SurfaceMark *> &list)
+// Loads the marks of a list section into `list`. `id` and `mark` are the load's own (the original's one
+// local each for both lists and its own loop).
+void LoadMarks(C_chunk &chunk, std::list<S_SurfaceMark *> &list, uint16_t &id, S_SurfaceMark *&mark)
 {
-    S_SurfaceMark *mark = nullptr;
-    uint16_t id;
-    while (!chunk.AtEnd() && chunk.Descend(id)) {
+    while (chunk.HasMore()) {
+        // (Kept: a failed Descend leaves the last id, handled again.)
+        chunk.Descend(id);
         switch (id) {
         case CHUNK_MARK_TIME:
             mark = SurfaceMarks_NewMark(1);
@@ -264,7 +265,9 @@ void SurfaceMarks_Free()
 {
     if (!IsClient())
         return;
-    for (S_SurfaceMark *mark : g_freeMarks) {
+    // (The next one to be taken first, as the original's list.)
+    for (auto it = g_freeMarks.rbegin(); it != g_freeMarks.rend(); ++it) {
+        S_SurfaceMark *mark = *it;
         if (mark->visual)
             mark->visual->Release();
         delete mark;
@@ -522,7 +525,10 @@ bool SurfaceMarks_Load(C_chunk &chunk)
         chunk.Ascend();
         return false;
     }
-    while (!chunk.AtEnd() && chunk.Descend(id)) {
+    S_SurfaceMark *mark = nullptr;
+    while (chunk.HasMore()) {
+        // (Kept: a failed Descend leaves the last id, handled again; the lists' and the blood's loops share it.)
+        chunk.Descend(id);
         int value = 0;
         switch (id) {
         case CHUNK_MARKS_ENABLED:
@@ -540,15 +546,16 @@ bool SurfaceMarks_Load(C_chunk &chunk)
             break;
         case CHUNK_MARKS_FOOTPRINTS:
             // (The loaded footprints are not counted for their humans, as in the original.)
-            LoadMarks(chunk, g_footprints);
+            LoadMarks(chunk, g_footprints, id, mark);
             break;
         case CHUNK_MARKS_FADING:
-            LoadMarks(chunk, g_fadingMarks);
+            LoadMarks(chunk, g_fadingMarks, id, mark);
             break;
         case CHUNK_MARKS_BLOOD: {
-            uint16_t bloodId;
-            while (!chunk.AtEnd() && chunk.Descend(bloodId)) {
-                S_vector pos;
+            // (A failed Descend still reads a place and adds it, as the original: there its stack's.)
+            S_vector pos;
+            while (chunk.HasMore()) {
+                chunk.Descend(id);
                 chunk.Read(&pos, 0x0C);
                 chunk.Ascend();
                 g_bloodPositions.push_back({pos.x, pos.y, pos.z, 0.0f});

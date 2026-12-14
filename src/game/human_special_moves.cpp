@@ -134,7 +134,10 @@ void C_HumanSpecialMoves::AdjustLean(S_HumanAnimState *next)
     const S_vector head = movement->m_joints[HUMAN_JOINT_F1].frame->GetWorldPos();
     const S_vector from(head.x, head.y + 0.05f, head.z);
     const S_vector4 &facing = m_owner->GetDirection4();
-    S_vector reach = S_vector(facing.x, -0.2f, facing.z).Normalized() * 1.4f;
+    // (The squares here: (z*z + x*x) + y*y for the reach and its length, 0x0074a7df and 0x0074a9e3, (z*z + y*y) + x*x
+    // for the free part, 0x0074aa5b.)
+    const S_vector level(facing.x, -0.2f, facing.z);
+    S_vector reach = level.NormalizedBy((level.z * level.z + level.x * level.x) + level.y * level.y) * 1.4f;
     RotateAboutY(reach, asked.anim == 0xA2 || asked.anim == 0xA4 ? HALF_PI : -HALF_PI);
     if (asked.stance == HUMAN_STANCE_STAND)
         reach *= 0.5f;
@@ -149,8 +152,9 @@ void C_HumanSpecialMoves::AdjustLean(S_HumanAnimState *next)
     if (!hit)
         return;
     // A wall in the way: the lean holds where the head touches it.
-    const float length = reach.Magnitude();
-    const float free = (from - hitPos).Magnitude();
+    const float length = S_vector::MagnitudeBy((reach.z * reach.z + reach.x * reach.x) + reach.y * reach.y);
+    const S_vector gap = from - hitPos;
+    const float free = S_vector::MagnitudeBy((gap.z * gap.z + gap.y * gap.y) + gap.x * gap.x);
     if (length != 0.0f) {
         m_animPlayer->m_unknownA0 = free / (length + length);
         return;
@@ -408,7 +412,7 @@ bool C_HumanSpecialMoves::EnterLadderFromTop(const S_vector4 &ladderDir)
         return false;
     }
     const S_vector onTop(lowest.x + over.x, over.y + lowest.y, lowest.z + over.z);
-    const S_vector climb = down.Normalized() * 1.8f;
+    const S_vector climb = down.NormalizedGame() * 1.8f;  // ((z*z + y*y) + x*x, 0x0074c346)
     if (CollisionSphereTest(onTop, climb, radius, &hitPos, &normal, 0x8C002, 0xFFFFFFFF)) {
         movement->RestoreCollision(false);
         return false;
@@ -434,7 +438,8 @@ bool C_HumanSpecialMoves::CanEnterLadderFromBottom(const S_vector4 &ladderDir)
     C_HumanMovement *movement = m_movement;
     const C_Actor *ladder = movement->m_useObject;
     const S_vector bottom = XYZ(GetLadderBottom(ladder));
-    const S_vector up = (XYZ(GetLadderTop(ladder)) - bottom).Normalized() * 1.8f;
+    const S_vector rise = XYZ(GetLadderTop(ladder)) - bottom;
+    const S_vector up = rise.NormalizedBy((rise.z * rise.z + rise.x * rise.x) + rise.y * rise.y) * 1.8f;   // (0x0074c6da)
     // Nothing between the foot of the ladder (a little before it) and 1.8 m up.
     const S_vector from(up.x + -ladderDir.x * 0.25f + bottom.x, bottom.y + -ladderDir.y * 0.25f + up.y,
                         bottom.z + -ladderDir.z * 0.25f + up.z);
@@ -504,7 +509,7 @@ bool C_HumanSpecialMoves::TryClimbOver(S_HumanAnimState *next)
                 if (actor && actor->GetType() == ACTOR_STATIC_WEAPON)
                     break;
             }
-            if (normal.AngleTo(S_vector(0.0f, 1.0f, 0.0f)) < 0.5235988f)
+            if (AngleToUnrounded(normal, S_vector(0.0f, 1.0f, 0.0f)) < 0.5235988f)   // (unrounded: 0x0074ad9b)
                 ground = hitPos.y;
             if (foot + 2.5f < ground)
                 break;
@@ -711,7 +716,7 @@ bool C_HumanSpecialMoves::HasRoomToFall(const S_vector4 &dir, int side)
             bool test = true;
             if (hit) {
                 angle = normal.AngleTo(up);
-                test = angle < 0.7853982f;
+                test = AngleToUnrounded(normal, up) < 0.7853982f;   // (the FPU's, stored as well: 0x0074d1e6)
             }
             if (test)
                 sideHit = CollisionSphereTest(center, way * 1.4f, movement->m_stanceSpheres[1].w, &sidePos, &sideNormal,
@@ -725,7 +730,7 @@ bool C_HumanSpecialMoves::HasRoomToFall(const S_vector4 &dir, int side)
                 blocked = i;
                 continue;
             }
-            if (sideHit && !(sideNormal.AngleTo(up) < 0.7853982f))
+            if (sideHit && !(AngleToUnrounded(sideNormal, up) < 0.7853982f))   // (unrounded: 0x0074d362, 0x0074d521)
                 blocked = i;
             continue;
         }
@@ -746,7 +751,7 @@ bool C_HumanSpecialMoves::HasRoomToFall(const S_vector4 &dir, int side)
                 movement->m_unknown1AC = 3;
                 movement->m_unknown18C = true;
             }
-            if (sideHit && !(sideNormal.AngleTo(up) < 0.7853982f))
+            if (sideHit && !(AngleToUnrounded(sideNormal, up) < 0.7853982f))   // (unrounded: 0x0074d362, 0x0074d521)
                 blocked = i;
         }
     }
@@ -867,7 +872,8 @@ bool C_HumanSpecialMoves::Die(S_HumanAnimState *next)
         const S_vector4 &pos = m_owner->GetPosition4();
         const C_Actor *killer = work->m_request.killer;
         const S_vector4 killerPos = killer ? killer->GetPosition4() : pos;
-        const S_vector away = (XYZ(pos) - XYZ(killerPos)).Normalized();
+        const S_vector back = XYZ(pos) - XYZ(killerPos);
+        const S_vector away = back.NormalizedBy((back.x * back.x + back.z * back.z) + back.y * back.y);   // (0x0074dcd8)
         work->SetFacingDir(away, true);
         movement->m_stanceVolumeScale = 0.45f;
         movement->m_mixer.MoveTo({away.x * 0.18f + killerPos.x, away.y * 0.18f + killerPos.y, away.z * 0.18f + killerPos.z, pos.w},
@@ -1162,7 +1168,7 @@ bool C_HumanSpecialMoves::Die(S_HumanAnimState *next)
                              *reinterpret_cast<const float *>(work->m_request.unknown7C)};
     movement->m_weaponPose2->StartDeath(work->m_request.hitFlags, &force.x, deathAnim, reaction, nullptr);
 #else
-    movement->m_weaponPose2->DropMovement();   // the server's: no death pose
+    movement->m_weaponPose2->SettleAtOnce();   // the server's: no death pose
 #endif
     return true;
 }
@@ -1368,7 +1374,7 @@ bool C_HumanSpecialMoves::HasRoomForStance(int mode)
             S_CollisionVolume *hitFeet = CollisionSphereTest(XYZ(s3) - dir * k, feet, s3.w * 1.1f, &hitPos, &normalFeet, 0xC9002, TEST_FLAGS);
             S_CollisionVolume *hitHead = CollisionSphereTest(XYZ(s0) - dir * k, head, s0.w * 1.1f, &hitPos, &normalHead, 0xC9002, TEST_FLAGS);
             movement->RestoreCollision(false);
-            if (hitFeet && !(normalFeet.AngleTo(up) < 1.0471976f)) {
+            if (hitFeet && !(AngleToUnrounded(normalFeet, up) < 1.0471976f)) {   // (unrounded: 0x00750484)
                 if (i == 0)
                     state = 1;
                 else
@@ -1376,7 +1382,7 @@ bool C_HumanSpecialMoves::HasRoomForStance(int mode)
             } else if (state == 1) {
                 state = 0;
             }
-            if (hitHead && !(normalHead.AngleTo(up) < 1.0471976f)) {
+            if (hitHead && !(AngleToUnrounded(normalHead, up) < 1.0471976f)) {   // (unrounded: 0x007504fe)
                 if (state == 0 && i == 0) {
                     dir = -dir;
                     state = 2;

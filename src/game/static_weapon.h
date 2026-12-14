@@ -32,7 +32,7 @@ public:
     // The exit point; without one, a metre behind the weapon (`w` left alone).
     void GetExitPosUnused(S_vector4 *out) const;        // 0x006056d0 (DS 0x0062c810)
 
-    int GetHitPoints() override { return 100; }         // 0x10 0x00602f60
+    int GetHitPoints() override { return 100; }         // 0x10 0x00602f60 (DS 0x006295f0)
     // The messages (network games), the seat weapon; manned, the model's animation and the box.
     void Update(int frameTime) override;                // 0x14 0x006034d0
     // The messages (not a pure client), the seat weapon; network games: the store sent when it
@@ -42,9 +42,9 @@ public:
     void OnMessage(C_BitStream *msg) override;          // 0x1C 0x00605030
     void Unknown20(C_BitStream *) override {}           // 0x20 0x006050a0
     // A frame only (null: false), then the base's.
-    bool SetFrame(I3D_frame *frame) override { return frame && C_Actor::SetFrame(frame); }   // 0x2C 0x00603040
-    bool WriteProperties(C_chunk &) override { return true; }   // 0x30 0x00604cd0
-    bool ReadProperties(C_chunk &) override { return true; }    // 0x34 0x00604ce0
+    bool SetFrame(I3D_frame *frame) override { return frame && C_Actor::SetFrame(frame); }   // 0x2C 0x00603040 (DS 0x00629720)
+    bool WriteProperties(C_chunk &) override { return true; }   // 0x30 0x00604cd0 (DS 0x0062bad0)
+    bool ReadProperties(C_chunk &) override { return true; }    // 0x34 0x00604ce0 (DS 0x0062baf0)
     void CopyFrom(const C_Actor *source) override { C_Actor::CopyFrom(source); }   // 0x38 0x00603060
     // Once until StopMission: the net object, the seats, the seat weapon (its text becomes the
     // actor's name), the box, the way out, the model of the destroyed state; usable.
@@ -81,20 +81,20 @@ public:
     int GetSeatText(int seat) override;                 // 0x94 0x00604b10
     bool HasSeatWeapon(int seat) override { return seat == 0; }   // 0x98 0x00604d20
     // (The rest ask the seat weapon whatever the seat.)
-    int GetSeatWeaponRounds(int) override { return m_weapon.GetRounds(); }   // 0x9C 0x00604d30
+    int GetSeatWeaponRounds(int) override { return m_weapon.GetRounds(); }   // 0x9C 0x00604d30 (DS 0x0062bb70)
     S_vector GetSeatWeaponAim(int) override { return m_weapon.GetAim(); }     // 0xA4 0x00604d70
     S_vector GetSeatWeaponOrigin(int) override { return m_weapon.GetOrigin(); }   // 0xA8 0x00604d40
-    float UnknownAC(int) override { return m_weapon.UnknownAC(); }            // 0xAC 0x00604d60
-    int GetSeatWeaponText(int) override { return m_weapon.GetItemText(); }    // 0xB0 0x00604d90
-    C_ItemDef *GetSeatWeaponDef(int) override { return m_weapon.GetItemDef(); }   // 0xB4 0x00604da0
+    float UnknownAC(int) override { return m_weapon.UnknownAC(); }            // 0xAC 0x00604d60 (DS 0x0062bbc0)
+    int GetSeatWeaponText(int) override { return m_weapon.GetItemText(); }    // 0xB0 0x00604d90 (DS 0x0062bc10)
+    C_ItemDef *GetSeatWeaponDef(int) override { return m_weapon.GetItemDef(); }   // 0xB4 0x00604da0 (DS 0x0062bc30)
     void GetSeatWeaponLimits(int, float *up, float *down, float *left, float *right) override   // 0xB8 0x00604dd0 (DS 0x0062bc80)
     {
         m_weapon.GetLimits(up, down, left, right);
     }
-    bool CanSeatWeaponAim(int, float *pos) override { return m_weapon.CanAim(pos); }   // 0xBC 0x006055a0
+    bool CanSeatWeaponAim(int, float *pos) override { return m_weapon.CanAim(pos); }   // 0xBC 0x006055a0 (DS 0x0062c680)
     // Manned seat: the seat weapon's controls.
     void ApplySeatControls(int seat, float *axes, float *buttons) override;   // 0xC0 0x00604cf0
-    void ShowSeatView(int, bool on) override { m_weapon.ShowView(on); }       // 0xC4 0x00604db0
+    void ShowSeatView(int, bool on) override { m_weapon.ShowView(on); }       // 0xC4 0x00604db0 (DS 0x0062bc50)
     bool UnknownC8(int, int *a, int *b, int *c) override { return m_weapon.UnknownC8(a, b, c); }   // 0xC8 0x00604e10
     // "NO3RD" in the dummy's user properties.
     bool IsSeatFirstPersonOnly(int seat) override;      // 0xCC 0x00604e30
@@ -123,7 +123,7 @@ private:
     // occupants unlinked meanwhile).
     void ShowDestroyed();                               // 0x00605bb0
     void ShowIntact();                                  // 0x00605c80
-    static uint32_t __stdcall CopyPart(I3D_frame *frame, void *model);   // 0x00605d80
+    static uint32_t __stdcall CopyPart(I3D_frame *frame, void *model);   // 0x00605d80 (DS 0x0062d090)
     // The box moved with the frame (while in the world).
     void UpdateVolume();                                // 0x00604e90 (__fastcall)
     // The way out: the walking point at the weapon, else half a metre behind it.
@@ -156,6 +156,6 @@ enum : int {
 class C_StaticWeaponCreator : public C_ActorCreator {
 public:
     C_Actor *Create() override;                         // 0x00602a70
-    const char *GetName() override { return "StaticWeapon"; }   // 0x00602ad0
-    void Destroy(C_Actor *actor) override;              // 0x00602ae0
+    const char *GetName() override { return "StaticWeapon"; }   // 0x00602ad0 (DS 0x00629000)
+    void Destroy(C_Actor *actor) override;              // 0x00602ae0 (DS 0x00629020)
 };

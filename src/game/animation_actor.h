@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <vector>
+#include <malloc.h>                                     // _aligned_malloc, _aligned_free
 
 #include "common/c_str.h"
 #include "game/actor.h"
@@ -18,7 +19,7 @@ class I3D_model;
 
 // What the animation actor's hardest material resists (GetArmour; the squad picks its weapons by it).
 enum : int {
-    ANIMATION_ARMOUR_HEAVY = 1,                         // a material of penetration cost over 1500
+    ANIMATION_ARMOUR_HEAVY = 1,                         // a material of absorption over 1500
     ANIMATION_ARMOUR_LIGHT = 2,                         // over 505: armoured
     ANIMATION_ARMOUR_NONE = 3,
 };
@@ -82,7 +83,7 @@ private:
     // A wing of "#mchescape" (0x20 bytes, 16-byte aligned): its bound's sphere swept along its moves.
     struct alignas(16) S_Wing {
         explicit S_Wing(I3D_frame *frame);              // 0x005b5f40
-        ~S_Wing();                                      // 0x005b5f60
+        ~S_Wing();                                      // 0x005b5f60 (DS 0x005c8210)
         void Reset();                                   // 0x005b5f70
         // Moved over 0.2 m: the sphere swept from the last place, a car met (or a human in one)
         // destroyed; true when that was a car.
@@ -90,6 +91,14 @@ private:
 
         S_vector4 lastPos;                              // +0x00 the bound's centre (w: its radius)
         I3D_frame *frame;                               // +0x10 (holds a reference)
+
+        // Its own 16-byte aligned blocks (the original's new inlines _aligned_malloc; an exception in the
+        // constructor frees with this delete).
+        static void *operator new(size_t size) { return _aligned_malloc(size, 16); }
+        static void operator delete(void *p)            // 0x005b45a0 (DS 0x005c6280)
+        {
+            _aligned_free(p);
+        }
     };
 
     // The animation, the collision boxes and the wings (Update; Tick on servers).
@@ -136,8 +145,8 @@ private:
 class C_AnimationActorCreator : public C_ActorCreator {
 public:
     C_Actor *Create() override;                         // 0x005b3130
-    const char *GetName() override { return "Animation"; }   // 0x005b3190
-    void Destroy(C_Actor *actor) override;              // 0x005b31a0
+    const char *GetName() override { return "Animation"; }   // 0x005b3190 (DS 0x005c4970)
+    void Destroy(C_Actor *actor) override;              // 0x005b31a0 (DS 0x005c4990)
 };
 
 // The mission editor's description of the actor's properties (ReadProperties' chunks): filled by

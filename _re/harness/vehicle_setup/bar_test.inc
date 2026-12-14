@@ -2,6 +2,8 @@
 // list), in the text build, run by ControlsTest after ListTest (its fonts, its screen; ScMessages,
 // ScFloat, CbRuns, C_CsBox, C_LsItem). Prints "bar:" with 1 per check met.
 
+#include "game/mp_game_setup.h"
+
 namespace {
 
 struct S_BarResults {
@@ -209,11 +211,12 @@ void BarTest(I3D_scene *scene)
         WM(r.ubText, CbRuns(u->m_text) == "1.0 /43 pts/43 ");
         handled &= BrSet(u, CONTROL_MSG_SET_BAR_VALUE, 0.75f, 0);
         handled &= BrSet(u, CONTROL_MSG_SET_BAR_VALUE, 0.5f, 1);
-        WM(r.ubText, CbRuns(u->m_text) == "0.8 /43 + 0.2/44 pts/43 " && upgrade->GetScale() == S_vector(1.0f, 1.0f, 1.0f));
+        // (0.25 shown "0.3": the original's CRT rounds the decimal digits half up.)
+        WM(r.ubText, CbRuns(u->m_text) == "0.8 /43 + 0.3/44 pts/43 " && upgrade->GetScale() == S_vector(1.0f, 1.0f, 1.0f));
         // Exactly the maximum: divided.
         handled &= BrSet(u, CONTROL_MSG_SET_BAR_VALUE, 0.25f, 1);
         WM(r.ubScale, upgrade->GetScale() == S_vector(1.0f, 1.0f, 1.0f) && value->GetScale() == S_vector(0.75f, 1.0f, 1.0f));
-        WM(r.ubText, CbRuns(u->m_text) == "0.8 /43 + 0.2/44 pts/43 ");
+        WM(r.ubText, CbRuns(u->m_text) == "0.8 /43 + 0.3/44 pts/43 ");
         handled &= BrSet(u, CONTROL_MSG_SET_BAR_MAX, 2.0f);
         handled &= BrSet(u, CONTROL_MSG_SET_BAR_VALUE, 2.0f, 0);
         WM(r.ubScale, value->GetScale() == S_vector(1.0f, 1.0f, 1.0f));
@@ -449,8 +452,9 @@ void BarTest(I3D_scene *scene)
         S_ControlMessage m = CsMessage(CONTROL_MSG_ADD_ENTRY, 5);
         WM(r.plAdd, !l->HandleMessage(&m) && l->m_children.empty());
         C_str name("Bridge");
-        alignas(8) unsigned char entry[16] = {};
-        std::memcpy(entry + 1, &name, sizeof name);
+        // (value2: a C_MpMap of the picked maps' list; the port reads its name field.)
+        const C_MpMap map(name, C_str());
+        const void *entry = &map;
         // An entry: the first hidden named (style 0xd), indexed, shown.
         g_gfLog.clear();
         m = CsMessage(CONTROL_MSG_ADD_ENTRY, 5, reinterpret_cast<uintptr_t>(entry));

@@ -16,8 +16,8 @@ struct S_ScreenDesc;
 
 class C_HeroStatsMenu : public C_MenuState {
 public:
-    // (Inline in C_GameApp::StartStep; the destructor is the base's: 0x006c22d0, deleting 0x006c22b0.)
-    C_HeroStatsMenu() = default;
+    C_HeroStatsMenu() = default;                        // (inline in C_GameApp::StartStep)
+    ~C_HeroStatsMenu() override = default;              // 0x006c22b0 (DS 0x00708080), 0x006c22d0 (DS 0x007080b0): the base's body only
 
     int GetTypeId() const override { return GAME_STATE_TYPE_HERO_STATS_MENU; }   // 0x1C 0x006c22a0
 
@@ -46,5 +46,5 @@ protected:
     bool DescribeSkills(S_ScreenDesc *desc, I3D_frame *model);   // 0x00697d20
     // A skill's row: "skill01" copied (named after the skill, `index` steps down) into GRSkills (neither
     // found: nothing); its control in the list (its text, the total's control).
-    void AddSkillRow(S_ControlDesc *list, I3D_frame *model, C_str name, int index, float step);   // 0x00698230
+    void AddSkillRow(S_ControlDesc *list, I3D_frame *model, C_str name, int index, float step);   // 0x00698230 (DS 0x006d8ca0)
 };

@@ -7,6 +7,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 
 #include "common/chunk.h"
 #include "common/object_pool.h"
@@ -314,7 +315,7 @@ C_MeleeTrackerController::C_MeleeTrackerController(int mode)
     m_068 = 0;
 }
 
-C_MeleeTrackerController::~C_MeleeTrackerController() = default;   // 0x005cb360
+C_MeleeTrackerController::~C_MeleeTrackerController() = default;   // 0x005cb360 (DS 0x005e2db0)
 
 bool C_MeleeTrackerController::SetMeleeTracker(C_MeleeTracker *meleeTracker)   // 0x005ce630
 {
@@ -340,7 +341,7 @@ void C_MeleeTrackerController::Reset()                  // 0x005ce5d0
     m_actionB = nullptr;
 }
 
-bool C_MeleeTrackerController::Detach()                 // 0x005cb230
+bool C_MeleeTrackerController::Detach()                 // 0x005cb230 (DS 0x005e2b60)
 {
     m_meleeTracker = nullptr;
     return true;
@@ -415,7 +416,7 @@ C_MeleeTrackerScriptedAI::C_MeleeTrackerScriptedAI()    // (SetController's case
     m_script = nullptr;
 }
 
-C_MeleeTrackerScriptedAI::~C_MeleeTrackerScriptedAI() = default;   // 0x005d5bd0 (DS 0x005f0640)
+C_MeleeTrackerScriptedAI::~C_MeleeTrackerScriptedAI() = default;   // 0x005d5bd0 (DS 0x005f0640), its dtor 0x005d5bf0 (DS 0x005f0670)
 
 bool C_MeleeTrackerScriptedAI::Attach(C_MeleeTracker *meleeTracker)   // 0x005cf6c0
 {
@@ -431,7 +432,7 @@ void C_MeleeTrackerScriptedAI::Reset()                  // 0x005d5b80
     m_barkTimer = -1;                                   // no idle barks
 }
 
-bool C_MeleeTrackerScriptedAI::Detach()                 // 0x005d5bb0
+bool C_MeleeTrackerScriptedAI::Detach()                 // 0x005d5bb0 (DS 0x005f0600)
 {
     m_meleeTracker = nullptr;
     ResetPath();
@@ -476,7 +477,7 @@ C_MeleeTrackerAutoAI::C_MeleeTrackerAutoAI()            // (SetController's case
 
 C_MeleeTrackerAutoAI::~C_MeleeTrackerAutoAI() = default;   // 0x005d5b30
 
-bool C_MeleeTrackerAutoAI::Attach(C_MeleeTracker *meleeTracker)   // 0x005cf0a0
+bool C_MeleeTrackerAutoAI::Attach(C_MeleeTracker *meleeTracker)   // 0x005cf0a0 (DS 0x005e7c10)
 {
     SetMeleeTracker(meleeTracker);
     return true;
@@ -487,7 +488,7 @@ void C_MeleeTrackerAutoAI::Reset()                      // 0x005d5b00
     C_MeleeTrackerController::Reset();
 }
 
-bool C_MeleeTrackerAutoAI::Detach()                     // 0x005d5b20
+bool C_MeleeTrackerAutoAI::Detach()                     // 0x005d5b20 (DS 0x005f0520)
 {
     m_meleeTracker = nullptr;
     ResetPath();
@@ -615,10 +616,10 @@ namespace {
 // alone (the AI's inlined normalise pattern).
 void NormalizeXYZ(float &x, float &y, float &z)
 {
-    const float sq = x * x + y * y + z * z;
+    const float sq = (y * y + z * z) + x * x;           // (the original's order)
     if (std::fabs(sq - 1.0f) < 1e-08f)
         return;
-    if (sq >= 1e-08f) {
+    if (!(sq < 1e-08f)) {                               // (a NaN square divides too, as the original's x87 test sends it)
         const float inv = 1.0f / std::sqrt(sq);
         x *= inv;
         y *= inv;
@@ -668,6 +669,7 @@ void C_MeleeTrackerAI::OnSeenHuman(int /*type*/, C_Actor *actor)   // 0x005cdf30
         m_flags &= ~0x80000u;
         m_0b4 = 200 - std::rand() % 0x5DC;
     }
+    // (Fix: the original reads a missing actor's type here; the scripted variant's checks.)
     if ((m_flags & 0x200) != 0 && actor && actor->GetType() == ACTOR_HUMAN) {
         m_orderedTarget = actor;
         m_flags |= 0x400;
@@ -682,12 +684,16 @@ void C_MeleeTrackerAI::OnSeenHuman(int /*type*/, C_Actor *actor)   // 0x005cdf30
 namespace {
 
 // Length of a vector from its squared magnitude, clamped the way the AI's inlined helper does:
-// 0 below ~1e-8, exactly 1 for a near-unit square, the square root otherwise.
+// 0 below ~1e-8, exactly 1 for a near-unit square, the square root otherwise. (The original tests
+// the float's bits as an int against 1e-8's: a NaN with its sign set, as 0 / 0 makes, counts as 0;
+// another NaN takes the root.)
 float SafeLength(float sq)
 {
-    if (sq < 1e-08f)
+    int32_t bits;
+    std::memcpy(&bits, &sq, sizeof bits);
+    if (bits < 0x322bcc77)
         return 0.0f;
-    if (std::fabs(sq - 1.0f) >= 1e-08f)
+    if (!(std::fabs(sq - 1.0f) < 1e-08f))
         return std::sqrt(sq);
     return 1.0f;
 }
@@ -765,8 +771,9 @@ void C_MeleeTrackerAI::SmoothPath(const float *from, const float *to)
         const float npX = next[0] - prevX;
         const float npY = next[1] - prevY;
         const float npZ = next[2] - prevZ;
-        const float t = ((nodeZ - prevZ) * npZ + (nodeY - prevY) * npY + (nodeX - prevX) * npX) /
-                        (npX * npX + npY * npY + npZ * npZ);
+        // (The original's orders: the numerator x, y, z; the denominator z, y, x.)
+        const float t = (((nodeX - prevX) * npX + (nodeY - prevY) * npY) + (nodeZ - prevZ) * npZ) /
+                        ((npZ * npZ + npY * npY) + npX * npX);
         const float projX = npX * t + prevX;
         const float projY = npY * t + prevY;
         const float projZ = npZ * t + prevZ;
@@ -774,7 +781,7 @@ void C_MeleeTrackerAI::SmoothPath(const float *from, const float *to)
         float dx = projX - nodeX;
         float dy = projY - nodeY;
         float dz = projZ - nodeZ;
-        if (SafeLength(dx * dx + dy * dy + dz * dz) <= node->radius) {
+        if (SafeLength((dz * dz + dy * dy) + dx * dx) <= node->radius) {   // (the original's order)
             // Within the point's radius: move the walk point straight onto the line.
             node->pos.x = projX;
             node->pos.y = projY;
@@ -794,7 +801,7 @@ void C_MeleeTrackerAI::SmoothPath(const float *from, const float *to)
     }
 }
 
-bool C_MeleeTrackerAI::RunPathSearch(uint16_t startCheckpoint, uint16_t goalCheckpoint,
+bool C_MeleeTrackerAI::RunPathSearch(int startCheckpoint, int goalCheckpoint,
                             const float *from, const float *to)
 {
     if (!m_checkpoints)
@@ -844,7 +851,7 @@ bool C_MeleeTrackerAI::RunPathSearch(uint16_t startCheckpoint, uint16_t goalChec
         const float dx = first->pos.x - worldPos.x;
         const float dz = first->pos.z - worldPos.z;
         if (dx * dx + dz * dz <= first->radius * first->radius ||
-            bX * aX + bY * aY + bZ * aZ < 0.0f) {
+            (bZ * aZ + bY * aY) + bX * aX < 0.0f) {   // (the original's order)
             if (first)
                 ReleaseMeleeTrackerWaypoint(first);
             for (S_AIWaypoint **p = m_pathBegin; p + 1 != m_pathEnd; ++p)
@@ -871,8 +878,7 @@ bool C_MeleeTrackerAI::FindPath(const float *from, const float *to)
         m_checkpoints->FindNearest(S_vector(start[0], start[1], start[2]), 5.0f, -1.0f);
     const int goalCheckpoint =
         m_checkpoints->FindNearest(S_vector(to[0], to[1], to[2]), 5.0f, -1.0f);
-    return RunPathSearch(static_cast<uint16_t>(startCheckpoint),
-                         static_cast<uint16_t>(goalCheckpoint), start, to);
+    return RunPathSearch(startCheckpoint, goalCheckpoint, start, to);
 }
 
 // ===========================================================================
@@ -901,7 +907,7 @@ float C_MeleeTrackerAI::DistanceToTarget()
     const float dx = targetPos.x - meleeTrackerPos.x;
     const float dy = targetPos.y - meleeTrackerPos.y;
     const float dz = targetPos.z - meleeTrackerPos.z;
-    return SafeLength(dx * dx + dy * dy + dz * dz);   // 0 on top of it, else the distance
+    return SafeLength((dz * dz + dy * dy) + dx * dx);   // 0 on top of it, else the distance (the original's order)
 }
 
 void C_MeleeTrackerAI::CullSightings(int /*timeDelta*/)          // 0x005cdff0 (the frame time is pushed but unread)
@@ -1101,7 +1107,7 @@ void C_MeleeTrackerAI::FacePoint(int /*unused*/, const float *point)   // 0x005c
 {
     if ((m_flags & 0xC) != 0 || (m_flags & MELEE_TRACKER_ORDER_ACTIVE) != 0)
         return;
-    if (point[2] * point[2] + point[1] * point[1] + point[0] * point[0] < 1e-16f)
+    if ((point[0] * point[0] + point[1] * point[1]) + point[2] * point[2] < 1e-16f)   // (the original's order)
         return;
     const S_vector4 &own = m_meleeTracker->GetPosition4();
     const float from[4] = {own.x, own.y, own.z, own.w};
@@ -1123,7 +1129,7 @@ bool C_MeleeTrackerAI::CheckHeel(int /*unused*/)        // 0x005ccec0
             const float ex = m_0a0.x - spot[0];
             const float ey = m_0a0.y - spot[1];
             const float ez = m_0a0.z - spot[2];
-            if (SafeLength(ex * ex + ey * ey + ez * ez) > 0.5f) {
+            if (SafeLength((ez * ez + ey * ey) + ex * ex) > 0.5f) {   // (the original's order)
                 m_0a0 = {spot[0], spot[1], spot[2], spot[3]};
                 const S_vector4 &own = m_meleeTracker->GetPosition4();
                 const float from[4] = {own.x, own.y, own.z, own.w};
@@ -1207,7 +1213,7 @@ void C_MeleeTrackerAI::FollowPath(int /*timeDelta*/)    // 0x005cbf00
         const float limit = turning ? a * 0.1f + 0.2f : (a + 0.5f) * 1.0471976f;
         const S_vector4 &dir4 = m_meleeTracker->GetDirection4();
         const S_vector dir(dir4.x, dir4.y, dir4.z);
-        if (toNext.AngleTo(dir) < limit)
+        if (AngleToUnrounded(toNext, dir) < limit)   // (compared unrounded: 0x005cc0bc)
             m_flags = (m_flags & ~0x20000008u) | 0x4;
         else
             m_flags |= 0x20000000;
@@ -1342,7 +1348,7 @@ void C_MeleeTrackerAI::ScoreTarget(C_Actor *candidate, float *bestScore, C_Actor
     const float dx = theirs.x - own.x;
     const float dy = theirs.y - own.y;
     const float dz = theirs.z - own.z;
-    float distance = SafeLength(dx * dx + dy * dy + dz * dz);
+    float distance = SafeLength((dz * dz + dy * dy) + dx * dx);   // (the original's order)
     if (distance > 1e+06f)
         distance = 1e+06f;
     // Quirk kept: meant to fall with the distance, the score (1e6 - d) + d is ~1e6 for everyone
@@ -1455,7 +1461,7 @@ void C_MeleeTrackerScriptedAI::OnHeardSound(S_MeleeTrackerSighting *sighting)   
     SetAlarm(sighting->type != 0 ? 1 : 4);
 }
 
-void C_MeleeTrackerScriptedAI::OnSpottedEnemy(C_Actor * /*target*/)   // 0x005cfba0 (the target is unread)
+void C_MeleeTrackerScriptedAI::OnSpottedEnemy(C_Actor * /*target*/)   // 0x005cfba0 (DS 0x005e8b50) (the target is unread)
 {
     SetAlarm(0x20);
 }
@@ -1537,18 +1543,105 @@ bool C_MeleeTrackerScriptedAI::LoadGame(C_chunk &chunk) // 0x005d2fc0
 {
     if (!C_MeleeTrackerController::LoadGame(chunk))
         return false;
+    // The bark timer's chunk next: false without it (another chunk is skipped), as the original.
     uint16_t id;
-    if (chunk.Descend(id)) {
-        if (id == 0x2054) {
-            uint16_t sub;
-            while (chunk.RemainingSize() > 0 && chunk.Descend(sub)) {
-                if (sub == 0)
-                    chunk.Read(m_barkTimer);
+    if (!chunk.Descend(id))
+        return false;
+    if (id != 0x2054) {
+        chunk.Ascend();
+        return false;
+    }
+    uint16_t sub;
+    while (chunk.RemainingSize() > 0 && chunk.Descend(sub)) {
+        if (sub == 0)
+            chunk.Read(m_barkTimer);
+        chunk.Ascend();
+    }
+    chunk.Ascend();
+    return true;
+}
+
+// --- the full AI's own save / load (its vtable's; the variants override both) ----------------------
+
+bool C_MeleeTrackerAI::SaveGame(C_chunk &chunk)         // 0x005d25b0
+{
+    if (!chunk.IsOpen() || !chunk.Begin(0x2249))
+        return false;
+    chunk.WriteChunk(0, m_084);
+    const int targetId = m_target ? m_target->GetNetId() : -1;
+    chunk.WriteChunk(1, targetId);
+    const int orderedId = m_orderedTarget ? m_orderedTarget->GetNetId() : -1;
+    chunk.WriteChunk(2, orderedId);
+    chunk.WriteChunk(3, &m_090, 0xc);                   // xyz only
+    chunk.WriteChunk(4, &m_0a0, 0xc);
+    chunk.WriteChunk(5, m_0b0);
+    chunk.WriteChunk(6, m_0b4);
+    chunk.WriteChunk(7, static_cast<uint32_t>(m_changed));
+    chunk.WriteChunk(8, m_0bc);
+    // The path: one sub-chunk per waypoint (its index), holding the checkpoint.
+    chunk.Begin(9);
+    for (uint32_t i = 0; m_pathBegin != nullptr && i < static_cast<uint32_t>(m_pathEnd - m_pathBegin); ++i)
+        chunk.WriteChunk(static_cast<uint16_t>(i), m_pathBegin[i]->checkpoint);
+    chunk.Ascend();
+    chunk.Ascend();
+    return true;
+}
+
+bool C_MeleeTrackerAI::LoadGame(C_chunk &chunk)         // 0x005d28b0
+{
+    FreeAllWaypoints(this);
+    if (!chunk.IsOpen())
+        return false;
+    uint16_t id;
+    if (!chunk.Descend(id))
+        return false;
+    if (id != 0x2249) {
+        chunk.Ascend();
+        return false;
+    }
+    uint16_t sub;
+    while (chunk.RemainingSize() > 0 && chunk.Descend(sub)) {
+        switch (sub) {
+        case 0: chunk.Read(m_084); break;
+        case 1:
+        case 2: {
+            int actorId;
+            chunk.Read(actorId);
+            C_Actor *actor = actorId == -1 ? nullptr : g_actorsModule.GetActor(actorId);
+            (sub == 1 ? m_target : m_orderedTarget) = actor;
+            break;
+        }
+        // Fix: read xyz only (the original read 0xc but stored a 4th uninitialised word).
+        case 3: chunk.Read(&m_090, 0xc); break;
+        case 4: chunk.Read(&m_0a0, 0xc); break;
+        case 5: chunk.Read(m_0b0); break;
+        case 6: chunk.Read(m_0b4); break;
+        case 7: {
+            int changed;
+            chunk.Read(changed);
+            m_changed = changed != 0;
+            break;
+        }
+        case 8: chunk.Read(m_0bc); break;
+        case 9: {
+            uint16_t index;
+            while (chunk.RemainingSize() > 0 && chunk.Descend(index)) {
+                int cp;
+                chunk.Read(cp);
                 chunk.Ascend();
+                S_Checkpoint *point = m_checkpoints->Get(cp);
+                // Fix: w is 1 (the original left it uninitialised), as in the path builder.
+                const S_vector4 pos = {point->pos.x, point->pos.y, point->pos.z, 1.0f};
+                PathPushBack(this,
+                             AllocMeleeTrackerWaypoint(cp, pos, point->flags & 0xfb40, point->type, point->radius));
             }
+            break;
+        }
+        default: break;
         }
         chunk.Ascend();
     }
+    chunk.Ascend();
     return true;
 }
 
@@ -1571,9 +1664,9 @@ C_MeleeTrackerRemote::C_MeleeTrackerRemote()            // (SetController's case
 {
 }
 
-C_MeleeTrackerRemote::~C_MeleeTrackerRemote() = default;   // 0x005d5c40 (DS 0x005f06f0)
+C_MeleeTrackerRemote::~C_MeleeTrackerRemote() = default;   // 0x005d5c40 (DS 0x005f06f0), its dtor 0x005d5c60 (DS 0x005f0720)
 
-bool C_MeleeTrackerRemote::Attach(C_MeleeTracker *meleeTracker)   // 0x005cfc10
+bool C_MeleeTrackerRemote::Attach(C_MeleeTracker *meleeTracker)   // 0x005cfc10 (DS 0x005e8c00)
 {
     SetMeleeTracker(meleeTracker);
     return true;
@@ -1584,7 +1677,7 @@ void C_MeleeTrackerRemote::Reset()                      // 0x005d5c20
     C_MeleeTrackerController::Reset();
 }
 
-bool C_MeleeTrackerRemote::Detach()                     // 0x005d5c30
+bool C_MeleeTrackerRemote::Detach()                     // 0x005d5c30 (DS 0x005f06d0)
 {
     m_meleeTracker = nullptr;
     return true;
@@ -1645,7 +1738,7 @@ bool C_MeleeTrackerPlayerControl::Attach(C_MeleeTracker *meleeTracker)   // 0x00
     return true;
 }
 
-bool C_MeleeTrackerPlayerControl::Detach()              // 0x005d5ac0
+bool C_MeleeTrackerPlayerControl::Detach()              // 0x005d5ac0 (DS 0x005f0470)
 {
     m_meleeTracker = nullptr;
     return true;
@@ -1687,9 +1780,13 @@ void C_MeleeTrackerPlayerControl::FrameUpdate(int /*frameTime*/)   // 0x005cf320
     SendActorMessage(stream);
 }
 
-void C_MeleeTrackerPlayerControl::Tick(int /*timeDelta*/)   // 0x005cf570
+void C_MeleeTrackerPlayerControl::Tick(int /*timeDelta*/)   // 0x005cf570 (DS 0x005e8290)
 {
+#ifdef HD2_DEDICATED   // the server has only the server's side
+    if ((m_flags & 0x800) == 0)
+#else
     if ((m_flags & 0x800) == 0 && !IsClient())          // (a dedicated server counts the ticks)
+#endif
         ++m_068;
 }
 
@@ -1726,12 +1823,15 @@ void C_MeleeTrackerPlayerControl::MouseLook(int dx, int dy)   // 0x005cf1b0
     if (dx == 0 && dy == 0)
         return;
     constexpr float RADIANS_PER_COUNT = 0.0062831854f;  // 2 pi per 1000 mouse counts
-    float length = std::sqrt(m_facing.x * m_facing.x + m_facing.z * m_facing.z);   // flat
-    float yaw = std::atan2(-m_facing.x, m_facing.z);
+    // (As the original's x87 code: the arctangents, sines and cosines wide, each stored result rounded once.)
+    const float flat = std::sqrt(m_facing.x * m_facing.x + m_facing.z * m_facing.z);
+    double length = flat;
+    float yaw = static_cast<float>(std::atan2(static_cast<double>(-m_facing.x), static_cast<double>(m_facing.z)));
     if (dx != 0)
         yaw -= static_cast<float>(dx) * RADIANS_PER_COUNT;
     if (dy != 0) {
-        float pitch = std::atan2(m_facing.y, length) - static_cast<float>(dy) * RADIANS_PER_COUNT;
+        float pitch = static_cast<float>(std::atan2(static_cast<double>(m_facing.y), static_cast<double>(flat)) -
+                                         static_cast<double>(static_cast<float>(dy) * RADIANS_PER_COUNT));
         if (pitch > 1.0471976f)
             pitch = 1.0471976f;
         else if (pitch < -1.0471976f)
@@ -1741,10 +1841,10 @@ void C_MeleeTrackerPlayerControl::MouseLook(int dx, int dy)   // 0x005cf1b0
             pitch = 1.5676548f;
         if (pitch < -1.5676548f)
             pitch = -1.5676548f;
-        m_facing.y = std::sin(pitch);
-        length = std::cos(pitch);
+        m_facing.y = static_cast<float>(std::sin(static_cast<double>(pitch)));
+        length = std::cos(static_cast<double>(pitch));
     }
-    m_facing.x = -(std::sin(yaw) * length);
-    m_facing.z = std::cos(yaw) * length;
+    m_facing.x = static_cast<float>(-(std::sin(static_cast<double>(yaw)) * length));
+    m_facing.z = static_cast<float>(std::cos(static_cast<double>(yaw)) * length);
     MeleeTrackerMovement(m_meleeTracker)->SetFacing(&m_facing.x);
 }

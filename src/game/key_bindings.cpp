@@ -71,6 +71,7 @@ const S_KeyTag KEY_TAGS[] = {                       // 0x00842580
 };
 
 // The default layouts (built one insert at a time in the original; all changed).
+// Group -1: not in the options' lists, and never unbound by another binding of the key.
 // {action, device, key, direction, mode, group, textId, changed}
 const S_KeyBinding DEFAULTS_ARROWS[] = {            // 0x006a8eb0
     {0, BINDING_DEVICE_KEYBOARD, 0xC8, 0, 2, 0, 0xAF1, true},
@@ -119,22 +120,22 @@ const S_KeyBinding DEFAULTS_ARROWS[] = {            // 0x006a8eb0
     {43, BINDING_DEVICE_KEYBOARD, 0x4B, 0, 2, 3, 0xB36, true},
     {44, BINDING_DEVICE_KEYBOARD, 0x4C, 0, 2, 3, 0xB37, true},
     {45, BINDING_DEVICE_KEYBOARD, 0x4D, 0, 2, 3, 0xB38, true},
-    {47, BINDING_DEVICE_KEYBOARD, 0x3E, 0, 1, 0, 0x0, true},
-    {48, BINDING_DEVICE_KEYBOARD, 0x42, 0, 1, 0, 0x0, true},
-    {46, BINDING_DEVICE_KEYBOARD, 0x1, 0, 1, 0, 0x0, true},
-    {50, BINDING_DEVICE_KEYBOARD, 0x1D, 0, 1, 0, 0x0, true},
-    {49, BINDING_DEVICE_KEYBOARD, 0x36, 0, 1, 0, 0x0, true},
-    {51, BINDING_DEVICE_KEYBOARD, 0x38, 0, 1, 0, 0x0, true},
-    {52, BINDING_DEVICE_MOUSE, 0x100, 0, 1, 0, 0x0, true},
-    {53, BINDING_DEVICE_MOUSE, 0x200, 0, 1, 0, 0x0, true},
-    {54, BINDING_DEVICE_MOUSE, 0x300, 0, 1, 0, 0x0, true},
-    {55, BINDING_DEVICE_MOUSE, 0x1, 0, 1, 0, 0x0, true},
-    {56, BINDING_DEVICE_MOUSE, 0x2, 0, 1, 0, 0x0, true},
-    {57, BINDING_DEVICE_MOUSE, 0x4, 0, 1, 0, 0x0, true},
-    {58, BINDING_DEVICE_KEYBOARD, 0x3B, 0, 1, 0, 0x0, true},
-    {59, BINDING_DEVICE_KEYBOARD, 0xD2, 0, 1, 0, 0x0, true},
-    {60, BINDING_DEVICE_KEYBOARD, 0xC9, 0, 1, 0, 0x0, true},
-    {61, BINDING_DEVICE_KEYBOARD, 0x1D, 0, 1, 0, 0x0, true},
+    {47, BINDING_DEVICE_KEYBOARD, 0x3E, 0, 1, -1, -1, true},
+    {48, BINDING_DEVICE_KEYBOARD, 0x42, 0, 1, -1, -1, true},
+    {46, BINDING_DEVICE_KEYBOARD, 0x1, 0, 1, -1, -1, true},
+    {50, BINDING_DEVICE_KEYBOARD, 0x1D, 0, 1, -1, -1, true},
+    {49, BINDING_DEVICE_KEYBOARD, 0x36, 0, 1, -1, -1, true},
+    {51, BINDING_DEVICE_KEYBOARD, 0x38, 0, 1, -1, -1, true},
+    {52, BINDING_DEVICE_MOUSE, 0x100, 0, 1, -1, -1, true},
+    {53, BINDING_DEVICE_MOUSE, 0x200, 0, 1, -1, -1, true},
+    {54, BINDING_DEVICE_MOUSE, 0x300, 0, 1, -1, -1, true},
+    {55, BINDING_DEVICE_MOUSE, 0x1, 0, 1, -1, -1, true},
+    {56, BINDING_DEVICE_MOUSE, 0x2, 0, 1, -1, -1, true},
+    {57, BINDING_DEVICE_MOUSE, 0x4, 0, 1, -1, -1, true},
+    {58, BINDING_DEVICE_KEYBOARD, 0x3B, 0, 1, -1, -1, true},
+    {59, BINDING_DEVICE_KEYBOARD, 0xD2, 0, 1, -1, -1, true},
+    {60, BINDING_DEVICE_KEYBOARD, 0xC9, 0, 1, -1, -1, true},
+    {61, BINDING_DEVICE_KEYBOARD, 0x1D, 0, 1, -1, -1, true},
     {0, BINDING_DEVICE_KEYBOARD, 0x22, 0, 3, 4, 0x1CFC, true},
     {1, BINDING_DEVICE_KEYBOARD, 0x23, 0, 3, 4, 0x1CFD, true},
     {2, BINDING_DEVICE_KEYBOARD, 0x24, 0, 3, 4, 0x1CFE, true},
@@ -213,22 +214,22 @@ const S_KeyBinding DEFAULTS_WASD[] = {              // 0x006aa340
     {43, BINDING_DEVICE_KEYBOARD, 0x4B, 0, 2, 3, 0xB36, true},
     {44, BINDING_DEVICE_KEYBOARD, 0x4C, 0, 2, 3, 0xB37, true},
     {45, BINDING_DEVICE_KEYBOARD, 0x4D, 0, 2, 3, 0xB38, true},
-    {47, BINDING_DEVICE_KEYBOARD, 0x3E, 0, 1, 0, 0x0, true},
-    {48, BINDING_DEVICE_KEYBOARD, 0x42, 0, 1, 0, 0x0, true},
-    {46, BINDING_DEVICE_KEYBOARD, 0x1, 0, 1, 0, 0x0, true},
-    {50, BINDING_DEVICE_KEYBOARD, 0x1D, 0, 1, 0, 0x0, true},
-    {49, BINDING_DEVICE_KEYBOARD, 0x36, 0, 1, 0, 0x0, true},
-    {51, BINDING_DEVICE_KEYBOARD, 0x38, 0, 1, 0, 0x0, true},
-    {52, BINDING_DEVICE_MOUSE, 0x100, 0, 1, 0, 0x0, true},
-    {53, BINDING_DEVICE_MOUSE, 0x200, 0, 1, 0, 0x0, true},
-    {54, BINDING_DEVICE_MOUSE, 0x300, 0, 1, 0, 0x0, true},
-    {55, BINDING_DEVICE_MOUSE, 0x1, 0, 1, 0, 0x0, true},
-    {56, BINDING_DEVICE_MOUSE, 0x2, 0, 1, 0, 0x0, true},
-    {57, BINDING_DEVICE_MOUSE, 0x4, 0, 1, 0, 0x0, true},
-    {58, BINDING_DEVICE_KEYBOARD, 0x3B, 0, 1, 0, 0x0, true},
-    {59, BINDING_DEVICE_KEYBOARD, 0xD2, 0, 1, 0, 0x0, true},
-    {60, BINDING_DEVICE_KEYBOARD, 0xC9, 0, 1, 0, 0x0, true},
-    {61, BINDING_DEVICE_KEYBOARD, 0x9D, 0, 1, 0, 0x0, true},
+    {47, BINDING_DEVICE_KEYBOARD, 0x3E, 0, 1, -1, -1, true},
+    {48, BINDING_DEVICE_KEYBOARD, 0x42, 0, 1, -1, -1, true},
+    {46, BINDING_DEVICE_KEYBOARD, 0x1, 0, 1, -1, -1, true},
+    {50, BINDING_DEVICE_KEYBOARD, 0x1D, 0, 1, -1, -1, true},
+    {49, BINDING_DEVICE_KEYBOARD, 0x36, 0, 1, -1, -1, true},
+    {51, BINDING_DEVICE_KEYBOARD, 0x38, 0, 1, -1, -1, true},
+    {52, BINDING_DEVICE_MOUSE, 0x100, 0, 1, -1, -1, true},
+    {53, BINDING_DEVICE_MOUSE, 0x200, 0, 1, -1, -1, true},
+    {54, BINDING_DEVICE_MOUSE, 0x300, 0, 1, -1, -1, true},
+    {55, BINDING_DEVICE_MOUSE, 0x1, 0, 1, -1, -1, true},
+    {56, BINDING_DEVICE_MOUSE, 0x2, 0, 1, -1, -1, true},
+    {57, BINDING_DEVICE_MOUSE, 0x4, 0, 1, -1, -1, true},
+    {58, BINDING_DEVICE_KEYBOARD, 0x3B, 0, 1, -1, -1, true},
+    {59, BINDING_DEVICE_KEYBOARD, 0xD2, 0, 1, -1, -1, true},
+    {60, BINDING_DEVICE_KEYBOARD, 0xC9, 0, 1, -1, -1, true},
+    {61, BINDING_DEVICE_KEYBOARD, 0x9D, 0, 1, -1, -1, true},
     {0, BINDING_DEVICE_KEYBOARD, 0x22, 0, 3, 4, 0x1CFC, true},
     {1, BINDING_DEVICE_KEYBOARD, 0x2F, 0, 3, 4, 0x1CFD, true},
     {2, BINDING_DEVICE_KEYBOARD, 0x30, 0, 3, 4, 0x1CFE, true},
@@ -290,6 +291,10 @@ C_str GetKeyName(uint8_t key)                       // 0x006ab7d0
 
 bool C_KeyBindings::IsReservedKey(uint8_t key)      // 0x006a84e0
 {
+#ifdef HD2_DEDICATED   // (the server's list is empty: 0x008eb954)
+    (void)key;
+    return false;
+#endif
     for (const uint8_t *k = RESERVED_KEYS; *k; ++k) {
         if (*k == key)
             return true;
@@ -384,8 +389,12 @@ int C_KeyBindings::FindUnbound() const              // 0x006a8860
 
 void C_KeyBindings::Apply(S_KeyBinding &binding)    // 0x006a88b0
 {
+#ifndef HD2_DEDICATED   // no input on the server: ApplyMode (DS 0x006ec250) and ApplyChanged apply nothing
     g_controls.Bind(binding.action, binding.device, binding.key, 0, binding.direction);
     binding.changed = false;
+#else
+    (void)binding;
+#endif
 }
 
 void C_KeyBindings::ApplyMode(int mode)             // 0x006a88e0
@@ -404,16 +413,18 @@ void C_KeyBindings::SetMode(int mode)               // 0x006a8940
     }
 }
 
-void C_KeyBindings::ApplyChanged()                  // 0x006a8970
+void C_KeyBindings::ApplyChanged()                  // 0x006a8970 (DS 0x006ec2a0)
 {
     if (m_mode != BINDING_MODE_GAME && m_mode != BINDING_MODE_COMMAND_MAP)
         return;
+#ifndef HD2_DEDICATED   // no input in LS3DRF.dll: nothing applied
     for (int i = GetCount() - 1; i >= 0; --i) {
         S_KeyBinding &binding = m_bindings[i];
         if (binding.changed && (binding.mode != BINDING_MODE_GAME || m_mode == BINDING_MODE_GAME) &&
             (binding.mode != BINDING_MODE_COMMAND_MAP || m_mode == BINDING_MODE_COMMAND_MAP))
             Apply(binding);
     }
+#endif
 }
 
 bool C_KeyBindings::Save(C_chunk &chunk) const      // 0x006a8a20
@@ -475,7 +486,12 @@ void C_KeyBindings::SetDefaults(int layout)         // 0x006a8e90
 void C_KeyBindings::AddBindings(const S_KeyBinding *bindings, int count)
 {
     m_bindings.clear();
+#ifdef HD2_DEDICATED   // (both default sets only empty the list: DS 0x006ec2d0)
+    (void)bindings;
+    (void)count;
+#else
     m_bindings.assign(bindings, bindings + count);
+#endif
     ApplyChanged();
 }
 
@@ -489,8 +505,11 @@ void C_KeyBindings::SetDefaultsWasd()               // 0x006aa340
     AddBindings(DEFAULTS_WASD, static_cast<int>(sizeof(DEFAULTS_WASD) / sizeof(DEFAULTS_WASD[0])));
 }
 
-C_str C_KeyBindings::GetBindingName(int index) const    // 0x006ab840
+C_str C_KeyBindings::GetBindingName(int index) const    // 0x006ab840 (DS 0x006ec990)
 {
+#ifdef HD2_DEDICATED   // the server names no keys
+    return C_str();
+#endif
     if (index < 0 || index >= GetCount())
         return C_str();
     const S_KeyBinding &binding = m_bindings[index];

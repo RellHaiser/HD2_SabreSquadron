@@ -61,13 +61,25 @@ int GetSavedMissionNumber()
     return mission;
 }
 
+// What the original's number variable holds before the saved mission's number is read over it (a
+// file cut off there leaves it, or a part of it): the first four bytes of the number's chunk
+// header, the id and the size's low half.
+int GetHeaderStart(const C_chunk &chunk, uint16_t id)
+{
+    return static_cast<int>(id | static_cast<uint32_t>(chunk.RemainingSize() + 6) << 16);
+}
+
 // Enters chunk 0x4E8C and its mission chunk (2998 or 2999).
-bool EnterSavedMission(C_chunk &chunk)
+bool EnterSavedMission(C_chunk &chunk, uint16_t *missionId = nullptr)
 {
     uint16_t id = 0xFFFF;
     if (!chunk.Descend(id) || id != CHUNK_SAVED_GAME || chunk.RemainingSize() <= 0)
         return false;
-    return chunk.Descend(id) && (id == CHUNK_SAVED_MISSION_OLD || id == CHUNK_SAVED_MISSION);
+    if (!chunk.Descend(id) || (id != CHUNK_SAVED_MISSION_OLD && id != CHUNK_SAVED_MISSION))
+        return false;
+    if (missionId)
+        *missionId = id;
+    return true;
 }
 
 // Three cleared frames before a load or a restart.
@@ -122,7 +134,7 @@ bool C_GameApp::Init(bool resume)                       // 0x006c0b40
     if (IsStateActive())
         return false;
 #ifndef HD2_DEDICATED   // no input in LS3DRF.dll
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         GetIGraph()->InitMouse(1);
 #endif
     if (!m_resume) {
@@ -138,7 +150,7 @@ bool C_GameApp::Init(bool resume)                       // 0x006c0b40
     return true;
 }
 
-bool C_GameApp::StartFromCommandLine()                  // 0x006c0e10
+bool C_GameApp::StartFromCommandLine()                  // 0x006c0e10 (DS 0x00706990)
 {
     static const char CMD_SWITCH[] = " -cmd ";
     static const char SCRIPT_SWITCH[] = " -c";
@@ -185,13 +197,15 @@ bool C_GameApp::StartFromCommandLine()                  // 0x006c0e10
     return true;
 }
 
-bool C_GameApp::StartIntro()                            // 0x006c0fc0
+bool C_GameApp::StartIntro()                            // 0x006c0fc0 (DS 0x00706bb0)
 {
     if (StartFromCommandLine())
         return false;
+#ifndef HD2_DEDICATED   // DS 0x00706bb0: no movie
     auto *movie = new C_MovieState();
     m_state = movie;
     movie->Play("Logo1.bik", 1);
+#endif
     return true;
 }
 
@@ -218,7 +232,7 @@ bool C_GameApp::Close()                                 // 0x006c0c40
         m_state = nullptr;
     }
 #ifndef HD2_DEDICATED   // no input in LS3DRF.dll
-    if (g_gameRole & GAME_ROLE_CLIENT)
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST)
         GetIGraph()->CloseMouse();
 #endif
     return true;
@@ -227,7 +241,7 @@ bool C_GameApp::Close()                                 // 0x006c0c40
 // ---------------------------------------------------------------------------
 // The states
 
-bool C_GameApp::StartStep(C_CampaignNode *step, int /*unused*/)   // 0x006c1210
+bool C_GameApp::StartStep(C_CampaignNode *step, int /*unused*/)   // 0x006c1210 (DS 0x00706bd0)
 {
     if (!step) {
         if (m_state) {
@@ -343,16 +357,19 @@ bool C_GameApp::EndServerUpdate(bool result)            // 0x006c33e0
     return result;
 }
 
-bool C_GameApp::EndClientUpdate(bool result)            // 0x006c23e0
+bool C_GameApp::EndClientUpdate(bool result)            // 0x006c23e0 (DS 0x00708210)
 {
-    if ((g_gameRole & GAME_ROLE_CLIENT) && !IsLocalGame())
+#ifndef HD2_DEDICATED   // DS 0x00708210: no command
+    if ((g_gameRole & GAME_ROLE_CLIENT_TEST) && !IsLocalGame())
         PostCommand(0, 0, 0, true);
+#endif
     m_updatePhase = 0;
     return result;
 }
 
 void C_GameApp::HandleInput()                           // 0x006c34f0
 {
+#ifndef HD2_DEDICATED   // no input on the server (DS 0x00709430: empty)
     float *held = nullptr;
     float *pressed = nullptr;
     const int heldCount = g_controls.GetValues(&held, false);
@@ -360,6 +377,7 @@ void C_GameApp::HandleInput()                           // 0x006c34f0
     diag::Mark(diag::EV_INPUT_CONSUMED, 0, pressedCount >= 0 && heldCount >= 0 ? 1 : 0);
     if (pressedCount >= 0 && heldCount >= 0)
         m_state->HandleInput(held, pressed);
+#endif
 }
 
 void C_GameApp::RenderState()                           // 0x006c34b0
@@ -368,7 +386,7 @@ void C_GameApp::RenderState()                           // 0x006c34b0
         m_state->Render();
 }
 
-bool C_GameApp::UpdateClient(int timeDelta)             // 0x006c2410
+bool C_GameApp::UpdateClient(int timeDelta)             // 0x006c2410 (DS 0x00708230)
 {
     m_updatePhase = 1;
     if (m_volumeDelay > 0) {
@@ -682,7 +700,7 @@ bool C_GameApp::SaveGame(const C_str &fileName, bool inGame)   // 0x006c3d20
     return ok;
 }
 
-bool C_GameApp::LoadGame(const C_str &fileName, bool inGame)   // 0x006c3660
+bool C_GameApp::LoadGame(const C_str &fileName, bool inGame)   // 0x006c3660 (DS 0x007095b0)
 {
     // Dropped: the copy protection's bookkeeping at the start.
     if (!inGame) {
@@ -703,7 +721,7 @@ bool C_GameApp::LoadGame(const C_str &fileName, bool inGame)   // 0x006c3660
     if (!chunk.Open(fileName, false) || !EnterSavedMission(chunk))
         return false;
     const int expected = GetSavedMissionNumber();
-    int saved = 0;
+    int saved = inGame;     // (the original reads the number over its argument)
     chunk.Read(saved);
     chunk.Ascend();
     // Only a saved game of the mission played.
@@ -766,9 +784,10 @@ bool C_GameApp::HasQuickSave()                          // 0x006c4f10
     if (!m_state || m_state->GetTypeId() != GAME_STATE_TYPE_GAME)
         return false;
     C_chunk chunk;
-    if (!chunk.Open(g_gameProfile.GetQuickSaveFileName(), false) || !EnterSavedMission(chunk))
+    uint16_t id;
+    if (!chunk.Open(g_gameProfile.GetQuickSaveFileName(), false) || !EnterSavedMission(chunk, &id))
         return false;
-    int saved = 0;
+    int saved = GetHeaderStart(chunk, id);
     chunk.Read(saved);
     chunk.Ascend();
     return saved == GetSavedMissionNumber();
@@ -789,12 +808,14 @@ bool C_GameApp::GetQuickSaveMission(const C_str &fileName, int *mission)   // 0x
         return false;
     // (Any chunk id above 0x4E8B passes.)
     bool ok = id >= CHUNK_SAVED_GAME;
-    chunk.Descend(id);
+    // (Refused, the caller still looks for the mission's save: without a chunk it is 0xFFFF, no
+    // real mission's number.)
+    int saved = 0xFFFF;
+    if (chunk.Descend(id))
+        saved = GetHeaderStart(chunk, id);
     if (id != CHUNK_SAVED_MISSION_OLD && id != CHUNK_SAVED_MISSION)
         ok = false;
-    // (The original counts the first campaign's missions and does not use the count; a short
-    // read left part of the chunk header in `*mission`.)
-    int saved = 0;
+    // (The original counts the first campaign's missions and does not use the count.)
     chunk.Read(saved);
     chunk.Ascend();
     if (mission)

@@ -47,8 +47,16 @@ enum : uint16_t {
     CHUNK_PLAYER_COMMAND = 0x841,                       // a spoken command not carried out yet
 };
 // The pending command as saved: the original's object with its vtable pointer (0x40 bytes).
+#ifdef HD2_DEDICATED
+constexpr uint32_t ACTION_COMMAND_VTABLE = 0x0084F964;
+#else
 constexpr uint32_t ACTION_COMMAND_VTABLE = 0x00810528;
+#endif
 constexpr int ACTION_COMMAND_SAVED_SIZE = 0x40;
+// Its fields, from category (+4) to member (+0x30); the vtable pointer is written as the
+// original's and never read back.
+constexpr size_t ACTION_COMMAND_FIELDS_SIZE = sizeof(S_ActionCommand) - sizeof(void *);
+static_assert(sizeof(S_ActionCommand) == 0x34, "S_ActionCommand: the original's offsets");
 
 // The controls HandleInput reads (E_ControlAxis / E_ControlButton indexes).
 enum : int {
@@ -277,6 +285,7 @@ void C_PlayerController::Attach(C_Human *human, C_HumanController *previous)
     m_latchFire2 = 0;
     m_latchFire = 0;
     m_latchThrow = 0;
+    m_whispering = false;                               // (a squad member's taken over below)
     m_throwDelay = 0;
     m_squadCombatOrder = SQUAD_ORDER_MODE0;
     C_CameraModule *camera = GetGame()->GetCameraModule();
@@ -381,21 +390,26 @@ void C_PlayerController::OnKilled()
     SetViewMode(VIEW_NORMAL);
     if (IsLocalGame() || m_human->GetNetId() != g_localPlayerSlot)
         return;
-    // The player's own human: the co-op lives left.
+    // The player's own human: the co-op lives left. (The server, DS 0x0052fd20, reads them for nothing: no interface.)
+#ifndef HD2_DEDICATED
     C_Interface *ui = GetGame()->GetInterface();
+    const auto showText = [ui](int textId) { ui->ShowTimer(textId, KILLED_MESSAGE_TIME); };
+#else
+    const auto showText = [](int) {};
+#endif
     if (!g_gameProfile.IsCooperativeGame()) {
-        ui->ShowTimer(TEXT_KILLED, KILLED_MESSAGE_TIME);
+        showText(TEXT_KILLED);
         return;
     }
     if (g_mpSettings->teamLives == 0) {
         S_NetPlayerState *players = g_netGame.LockPlayers();
         if (g_mpSettings->coopLives <= players[g_localPlayerSlot].livesUsed)
-            ui->ShowTimer(TEXT_NO_LIVES_LEFT, KILLED_MESSAGE_TIME);
+            showText(TEXT_NO_LIVES_LEFT);
         g_netGame.UnlockPlayers();
         return;
     }
     if (g_mpSettings->coopLives <= GetGame()->GetTeamLivesUsed())
-        ui->ShowTimer(TEXT_NO_LIVES_LEFT, KILLED_MESSAGE_TIME);
+        showText(TEXT_NO_LIVES_LEFT);
 }
 
 void C_PlayerController::Update(int frameTime)
@@ -411,6 +425,7 @@ void C_PlayerController::Update(int frameTime)
         movement->OnFrozen(detached);
         m_human->GetFrame()->SetOn(!detached);
     }
+#ifndef HD2_DEDICATED   // the server has only the server's side
     // This machine's spectator looks along the view of the player it follows.
     if (m_spectating && IsClient() && g_localPlayerSlot == m_human->GetNetId()) {
         C_game *game = GetGame();
@@ -420,6 +435,7 @@ void C_PlayerController::Update(int frameTime)
                 game->GetCameraModule()->SetViewDir(Dir4(watched->GetViewDir()));
         }
     }
+#endif
     if ((m_moveFlags & MOVE_DEAD) || m_spectating)
         return;
     if (m_throwDelay != 0) {
@@ -437,8 +453,10 @@ void C_PlayerController::Update(int frameTime)
     }
     if (!IsServer())
         UpdateInteraction(frameTime);
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (IsClient())
         TickLocal(frameTime);
+#endif
     if (IsServer())
         UpdateRemote(frameTime);
 }
@@ -534,11 +552,12 @@ void C_PlayerController::HandleInput(float *held, float *pressed)
             m_viewDir = FrameAxisZ(m_human->GetFrame());
         }
         if (flags & SEAT_FLAG_WEAPON) {
-            // The seat's weapon takes the mouse (inverted as the player wants).
-            if (invertMouse)
+            // The seat's weapon takes the mouse (inverted as the player wants; the setting asked again before and
+            // after, as the original).
+            if (g_gameProfile.GetDetailSettings()->invertMouse)
                 held[AXIS_MOUSE_Y] = -held[AXIS_MOUSE_Y];
             vehicle->ApplySeatControls(seat, held, pressed);
-            if (invertMouse)
+            if (g_gameProfile.GetDetailSettings()->invertMouse)
                 held[AXIS_MOUSE_Y] = -held[AXIS_MOUSE_Y];
             mouseLook = false;
         } else if (flags & SEAT_FLAG_HIDDEN) {
@@ -564,7 +583,9 @@ void C_PlayerController::HandleInput(float *held, float *pressed)
                 yaw += TWO_PI;
             else if (yaw > TWO_PI)
                 yaw -= TWO_PI;
-            if (InArmedCarSeat(m_human) || m_human->m_body.GetClimbState() != 0)
+            // (Both asked, the seat first, as the original.)
+            const bool armed = InArmedCarSeat(m_human);
+            if (m_human->m_body.GetClimbState() != 0 || armed)
                 yaw = ClampYawToFrame(m_human, yaw);
         }
         if (tilt != 0.0f) {
@@ -936,8 +957,10 @@ void C_PlayerController::OnSoundHeard(S_RememberedSound *sound)
     const S_vector &pos = m_human->GetFrame()->GetWorldPos();
     S_vector dir(sound->pos.x - pos.x, 0.0f, sound->pos.z - pos.z);
     NormalizeBy(dir, dir.x * dir.x + dir.z * dir.z);
+#ifndef HD2_DEDICATED   // the server has only the server's side (no HUD)
     if (IsClient())
         GetGame()->GetInterface()->ShowSoundDirection(dir, sound->chapter);
+#endif
 }
 
 // ------------------------------------------------------------------------- hits
@@ -982,8 +1005,10 @@ void C_PlayerController::OnHit(int type, int zone, int health, C_Actor *attacker
         }
     }
     if (m_human->IsLocalPlayer()) {
+#ifndef HD2_DEDICATED   // no interface on the server
         if (GetGame()->IsFirstPersonView())
             GetGame()->GetInterface()->FlashDamage();
+#endif
         if (type == HIT_BULLET || type == HIT_MELEE || type == HIT_EXPLOSION)
             OnDamaged(type, zone, dir);
     }
@@ -1038,7 +1063,7 @@ void C_PlayerController::SaveGame(C_chunk &chunk)
         uint8_t image[ACTION_COMMAND_SAVED_SIZE] = {};
         const uint32_t vtable = ACTION_COMMAND_VTABLE;
         std::memcpy(image, &vtable, sizeof(vtable));
-        std::memcpy(image + sizeof(vtable), &m_pendingCommand, sizeof(S_ActionCommand));
+        std::memcpy(image + sizeof(vtable), &m_pendingCommand.category, ACTION_COMMAND_FIELDS_SIZE);
         chunk.Write(image, ACTION_COMMAND_SAVED_SIZE);
         chunk.Write(m_commandDelay);
         chunk.Ascend();
@@ -1068,7 +1093,7 @@ void C_PlayerController::LoadGame(C_chunk &chunk)
         case CHUNK_PLAYER_COMMAND: {
             uint8_t image[ACTION_COMMAND_SAVED_SIZE];
             chunk.Read(image, ACTION_COMMAND_SAVED_SIZE);
-            std::memcpy(&m_pendingCommand, image + sizeof(uint32_t), sizeof(S_ActionCommand));
+            std::memcpy(&m_pendingCommand.category, image + sizeof(uint32_t), ACTION_COMMAND_FIELDS_SIZE);
             chunk.Read(m_commandDelay);
             break;
         }

@@ -96,12 +96,12 @@ public:
     // Animation events of the body (take / put away models at the right frame).
     void OnAnimationEvent(int event);                   // 0x00791830 (DS 0x007ffa20)
     // Links the model of `place` where it belongs / takes it off.
-    void AttachModel(int place);                        // 0x0078e3c0
-    void DetachModel(int place);                        // 0x00790980
+    void AttachModel(int place);                        // 0x0078e3c0 (DS 0x007fb8d0)
+    void DetachModel(int place);                        // 0x00790980 (DS 0x007fe7d0)
     void SetModel(I3D_frame *model, int place, int uid, int time, int typeId);   // 0x007916f0
     I3D_frame *GetModel(int place) const;               // 0x007917d0
     // Puts the hands item away for an action (true) / takes it back.
-    void PutAwayHandsItem(bool putAway);                // 0x007920c0
+    void PutAwayHandsItem(bool putAway);                // 0x007920c0 (DS 0x008004f0)
     bool ShowHandsItem(bool show, int unused, bool toggle);   // 0x00791f20
     // C_Item::GetProjectileKind() of the hands item, 0 without one.
     int GetHandsProjectileKind();                       // 0x00792070
@@ -111,7 +111,7 @@ public:
     void SetFlashlight(bool on);                        // 0x00793610
     // The special objects go to the first hand dummy (the second one otherwise; m_unknown2c).
     void SetSpecialHandDummy1(bool on) { m_unknown2c = on; }
-    void UpdateLensFlare(bool on);                      // 0x00793830 (on in DI)
+    void UpdateLensFlare(bool on);                      // 0x00793830
     void Unknown792310();                               // 0x00792310
     // Where a dropped item is put down (EQUIPMENT_PLACE_*; others: the hand).
     S_vector GetDropPosition(int place);                // 0x00792350

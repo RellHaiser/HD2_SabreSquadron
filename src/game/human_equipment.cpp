@@ -509,8 +509,12 @@ void C_HumanEquipment::AttachModel(int place)
         m_headModel->Update();
         // Light head gear (caps) does not change the weapon pose.
         const C_Item *item = m_headUid >= 0 ? m_owner->FindItemByUid(m_headUid) : nullptr;
+#ifndef HD2_DEDICATED   // the server looks the item up but has no stains to show
         if (!item || item->GetDef()->GetWeight() > 0.1f)
             movement->GetWeaponPose()->SetStainsVisible(true);
+#else
+        (void)item;
+#endif
         SetLightLevel(m_headModel);
         UpdateModelNames();
         return;
@@ -774,7 +778,8 @@ void C_HumanEquipment::AttachModel(int place)
             }
         } else {
             S_vector p = m_handsModel->GetPos();
-            RotateAboutYxX(m_handsModel, m_longGunModel ? -1.4280f : -1.9634955f);
+            // (-1.4279966f is the original's 0xbfb6c898; -1.428f would be another float.)
+            RotateAboutYxX(m_handsModel, m_longGunModel ? -1.4279966f : -1.9634955f);
             m_handsModel->SetPosInline(S_vector(p.x - 0.01f, p.y, p.z - 0.08f));
             m_handsModel->Update();
             if (!m_longGunModel) {
@@ -804,7 +809,9 @@ void C_HumanEquipment::DetachModel(int place)
             return;
         m_headModel->LinkTo(nullptr, 0);
         m_headModel = nullptr;
+#ifndef HD2_DEDICATED   // no stains on the server
         movement->GetWeaponPose()->SetStainsVisible(false);
+#endif
         UpdateModelNames();
         return;
     case EQUIPMENT_PLACE_BACKPACK:
@@ -908,7 +915,7 @@ void C_HumanEquipment::DetachModel(int place)
         model->SetAnimation(g_humanAnimTable->GetUnknownDAC(), 6, 1.0f, 2);
         m_specialModel->Tick(1000);
         I3D_frame *ownerFrame = m_owner->GetFrame();
-        S_vector dir = ownerFrame->GetWorldDir();
+        S_vector dir = ownerFrame->GetWorldDirXyz();
         const S_vector p = ownerFrame->GetWorldPos();
         const S_vector target(p.x + dir.x * THROW_DISTANCE, p.y + 0.5f, p.z + dir.z * THROW_DISTANCE);
         movement->RemoveCollision(false);
@@ -922,7 +929,7 @@ void C_HumanEquipment::DetachModel(int place)
                 pos = from;
             } else {
                 const float back = 0.5f - distance;
-                dir = ownerFrame->GetWorldDir();
+                dir = ownerFrame->GetWorldDirXyz();
                 pos = S_vector(p.x - dir.x * back, p.y + 0.5f - back * dir.y, p.z - back * dir.z);
             }
         }
@@ -1151,7 +1158,11 @@ void C_HumanEquipment::PutAwayHandsItem(bool putAway)
 {
     C_HumanMovement *movement = m_owner->GetMovement();
     C_HumanWork *work = m_owner->GetWork();
+#ifdef HD2_DEDICATED   // no first-person view on the server
+    const bool hudForThis = false;
+#else
     const bool hudForThis = IsClient() && g_teamManager.GetPlayerTeam()->GetActivePlayer() == m_owner;
+#endif
     if (!putAway) {
         if (!(m_flags & EQUIPMENT_HANDS_PUT_AWAY))
             return;

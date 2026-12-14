@@ -22,7 +22,7 @@ enum : int {
 class alignas(16) C_Pike : public C_Actor {             // "Pike", vtable 0x00811c90
 public:
     C_Pike();                                           // 0x005b8d00
-    ~C_Pike() override = default;                       // 0x005b8df0 (scalar deleting 0x005b8dd0)
+    ~C_Pike() override = default;                       // 0x005b8df0 (DS 0x005cbf60) (scalar deleting 0x005b8dd0 (DS 0x005cbf30))
 
     // The script: the frame's script told, then 2 raises it, 3 lowers it (the clients told);
     // others only go to the script.
@@ -88,6 +88,6 @@ private:
 class C_PikeCreator : public C_ActorCreator {
 public:
     C_Actor *Create() override;                         // 0x005b88f0
-    const char *GetName() override { return "Pike"; }   // 0x005b8950
-    void Destroy(C_Actor *actor) override;              // 0x005b8960
+    const char *GetName() override { return "Pike"; }   // 0x005b8950 (DS 0x005cb950)
+    void Destroy(C_Actor *actor) override;              // 0x005b8960 (DS 0x005cb970)
 };

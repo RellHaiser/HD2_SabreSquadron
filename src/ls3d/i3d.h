@@ -208,8 +208,12 @@ public:
         return m_worldMatrix;
     }
     const S_vector &GetWorldPos() const { return GetMatrix()(3); }     // 0x0041d160 (DS 0x0043d960)
-    // Normalized world z axis.
-    S_vector GetWorldDir() const { return GetMatrix()(2).Normalized(); }
+    // Normalized world z axis, as the game's own copy sums it (0x0041d200, DS 0x0043da40): (y² + z²) + x².
+    // Many callers inline it with that order; those whose inline copy sums x first use GetWorldDirXyz.
+    S_vector GetWorldDir() const { return GetMatrix()(2).NormalizedGame(); }
+    // The inline copies that sum the square x first ((x² + y²) + z²): the animation actor's Step, the car's
+    // ThrowOff, the seat weapon's TurnToView and Fire, ...
+    S_vector GetWorldDirXyz() const { return GetMatrix()(2).Normalized(); }
     const S_vector &GetPos() const { return m_localMatrix(3); }
     // Inline position setter (the virtual SetPos also notifies the scene).
     void SetPosInline(const S_vector &pos)                  // 0x0041d110 (DS 0x0043d8f0)
@@ -279,7 +283,7 @@ public:
     const char *GetName() const { return m_name ? m_name : ""; }
     // Name without the model prefix ("model.frame" -> "frame").
     const char *GetShortName() const { return m_name ? m_name + m_nameOffset : ""; }
-    I3D_frame *GetParent() const { return m_parent; }
+    I3D_frame *const &GetParent() const { return m_parent; }   // 0x0041d4b0 (DS 0x0043ddc0)
     I3D_CALLBACK *GetCallback() const { return m_callback; }
     // Children as a linked list (the engine's own iteration; NumChildren/GetChild are virtual).
     I3D_frame *GetFirstChild() const { return m_firstChild; }
@@ -1084,10 +1088,14 @@ public:
     // File of the sound source (inline 0x0051c0d0), "" without a source.
     const char *GetFileName() const
     {
+#ifdef HD2_DEDICATED   // LS3DRF.dll's sound has no source (+0x140 stays null)
+        return "";
+#else
         const uint8_t *source = Field<const uint8_t *>(0x140);
         // The source keeps its name as a C_str (pointer to { refCount, length, chars }).
         const uint8_t *name = source ? *reinterpret_cast<const uint8_t *const *>(source + 0xC) : nullptr;
         return name ? reinterpret_cast<const char *>(name + 8) : "";
+#endif
     }
     // Flags the sound was opened with.
     uint32_t GetOpenFlags() const { return Field<uint32_t>(0x178); }
@@ -1420,8 +1428,8 @@ public:
     // The dedicated server's LS3DRF.dll scene (0x420 bytes): no render fields before these, so
     // each is 0x20 lower than LS3DF's; no sound listener.
     const int *GetViewportRect() const { return &Field<int>(0x224); }
-    I3D_camera *GetActiveCamera() const { return Field<I3D_camera *>(0x13C); }
-    I3D_sector *GetPrimarySector() const { return Field<I3D_sector *>(0x1D8); }
+    I3D_camera *GetActiveCamera() const { return Field<I3D_camera *>(0x13C); }   // 0x0041d550 (DS 0x0043de70)
+    I3D_sector *GetPrimarySector() const { return Field<I3D_sector *>(0x1D8); }  // 0x0041d560 (DS 0x0043de90)
     I3D_sector *GetBackdropSector() const { return Field<I3D_sector *>(0x1DC); }
     I3D_sector *GetOmniSector() const { return Field<I3D_sector *>(0x1E0); }
     I3D_frame *GetDynamicRoot() const { return Field<I3D_frame *>(0x1E0); }
@@ -1430,9 +1438,9 @@ public:
 #else
     // The viewport set with SetViewport (left, top, right, bottom; +0x244).
     const int *GetViewportRect() const { return &Field<int>(0x244); }
-    I3D_camera *GetActiveCamera() const { return Field<I3D_camera *>(0x15C); }
+    I3D_camera *GetActiveCamera() const { return Field<I3D_camera *>(0x15C); }   // 0x0041d550
     // The outdoor sector everything else is inside of.
-    I3D_sector *GetPrimarySector() const { return Field<I3D_sector *>(0x1F8); }
+    I3D_sector *GetPrimarySector() const { return Field<I3D_sector *>(0x1F8); }  // 0x0041d560
     // The sector drawn behind everything with its own projection (the sky's).
     I3D_sector *GetBackdropSector() const { return Field<I3D_sector *>(0x1FC); }
     // The "Omni sector" (the frame GetDynamicRoot() returns).

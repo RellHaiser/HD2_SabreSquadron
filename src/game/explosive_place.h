@@ -24,7 +24,7 @@ enum : int {
 class alignas(16) C_ExplosivePlace : public C_Actor {   // "Explosive place", vtable 0x008134f0
 public:
     C_ExplosivePlace();                                 // 0x0060c230
-    ~C_ExplosivePlace() override = default;             // 0x0060c2e0 (scalar deleting 0x0060c2c0)
+    ~C_ExplosivePlace() override = default;             // 0x0060c2e0 (DS 0x00634eb0) (scalar deleting 0x0060c2c0, DS 0x00634e80)
 
     // The script's state (EXPLOSIVE_*), the clients told unless the game is local.
     void SetState(int state);                           // 0x0060d300
@@ -65,7 +65,7 @@ public:
     void ReadState(C_BitStream *msg) override;          // 0x54 0x0060cea0
     void Hit(E_HitType, float, const S_vector &, const S_vector &, C_Actor *, int) override {}   // 0xD4 0x0060da70
     // The part's material, else the frame's, else 11.
-    int GetMaterialId(I3D_frame *part) override;        // 0xD8 0x0060cee0
+    int GetMaterialId(I3D_frame *part) override;        // 0xD8 0x0060cee0 (DS 0x00635df0)
 
 private:
     // The state's frames, volume and name (only the state stored without the two frames; nothing
@@ -106,6 +106,6 @@ private:
 class C_ExplosivePlaceCreator : public C_ActorCreator {
 public:
     C_Actor *Create() override;                         // 0x0060c1a0
-    const char *GetName() override { return "Explosive place"; }   // 0x0060c200
-    void Destroy(C_Actor *actor) override;              // 0x0060c210
+    const char *GetName() override { return "Explosive place"; }   // 0x0060c200 (DS 0x00634d70)
+    void Destroy(C_Actor *actor) override;              // 0x0060c210 (DS 0x00634d90)
 };

@@ -120,7 +120,7 @@ class alignas(16) C_Shot {
 public:
     C_Shot(const C_Shot &) = delete;
     C_Shot &operator=(const C_Shot &) = delete;
-    virtual ~C_Shot() { Release(); }                        // 0x00 0x0044dba0 (scalar deleting 0x0044dbd0)
+    virtual ~C_Shot() { Release(); }                        // 0x00 0x0044dba0 (DS 0x0046a2f0) (scalar deleting 0x0044dbd0); its copy 0x00450540 (DS 0x0046aea0)
 
     // Releases the visual.
     virtual void Release();                                 // 0x04 0x00448360
@@ -150,7 +150,7 @@ protected:
     S_vector m_prevPos = {0, 0, 0};                         // +0x30 position before the last tick
     S_vector m_step = {0, 0, 0};                            // +0x40 movement of the last tick
     int m_interpolation = 0;                                // +0x50 % of m_step shown (Update)
-    int m_traceDistance = 0;                                // +0x54 bullets: metres the trace has been shown
+    float m_traceDistance = 0.0f;                           // +0x54 bullets: metres the trace has been shown
     float m_damage = 0.0f;                                  // +0x58 power left
     E_ShotType m_type;                                      // +0x5C
     C_Actor *m_shooter = nullptr;                           // +0x60
@@ -164,7 +164,7 @@ protected:
 };
 
 // A bullet (vtable 0x0080fa60, 0xC0 bytes). Pooled by the manager.
-class C_BulletShot : public C_Shot {
+class C_BulletShot : public C_Shot {   // scalar deleting dtor 0x0044db80 (DS 0x0046a2c0)
 public:
     C_BulletShot() : C_Shot(SHOT_BULLET) {}                 // 0x0044db40
 
@@ -179,10 +179,10 @@ public:
     // Moves a client bullet towards its end (every frame); true when it arrived.
     bool TickClient(int timeDelta);                         // 0x0044ccb0
 
-    void Release() override;                                // 0x0044b380
+    void Release() override;                                // 0x0044b380 (DS 0x00467340)
     bool Tick(int timeDelta) override;                      // 0x0044b910 (DS 0x00467a20)
     void Update(int timeDelta) override;                    // 0x0044b400 (DS 0x004673e0)
-    void Recycle() override;                                // 0x0044b350
+    void Recycle() override;                                // 0x0044b350 (DS 0x00467310)
     void SaveGame(C_chunk &) override {}                    // 0x0044db60
     void LoadGame(C_chunk &) override {}                    // 0x0044db70
 
@@ -213,13 +213,13 @@ public:
     // trail particle effect (-1 none); `flySound`: whistle of an incoming shell;
     // `cameraFollow`: the camera may ride along when the local player fired it.
     void Init(C_Actor *shooter, const S_vector &pos, const S_vector &dir, C_ProjectileWeaponComp *weapon,
-              I3D_frame *model, int trailEffect, bool flySound, bool cameraFollow, bool fake);   // 0x00448ce0
+              I3D_frame *model, int trailEffect, bool flySound, bool cameraFollow, bool fake);   // 0x00448ce0 (DS 0x004650b0)
 
-    void Release() override;                                // 0x00448fc0
+    void Release() override;                                // 0x00448fc0 (DS 0x00465220)
     bool Tick(int timeDelta) override;                      // 0x00449290 (DS 0x004655a0)
     void Update(int timeDelta) override;                    // 0x00449030
     void Recycle() override {}                              // 0x00451870
-    virtual bool Unknown1C(int) { return true; }            // 0x1C 0x00451860 (not called)
+    virtual bool Unknown1C(int) { return true; }            // 0x1C 0x00451860 (not called) (DS 0x0046c4c0)
 
 private:
     int m_trail = -1;                                       // +0x70 particle effect handle
@@ -249,7 +249,7 @@ public:
     void Recycle() override {}                              // 0x00450560
     void SaveGame(C_chunk &) override {}                    // 0x00450570
     void LoadGame(C_chunk &) override {}                    // 0x00450580
-    virtual bool Unknown1C(int) { return true; }            // 0x1C 0x00450550 (not called)
+    virtual bool Unknown1C(int) { return true; }            // 0x1C 0x00450550 (not called) (DS 0x0046aec0)
 
 private:
     enum E_State {
@@ -331,18 +331,19 @@ struct S_ShotDecal;
 
 class C_ShotManager : public C_Module {                     // "ShotMgr", vtable 0x0080fa18, 0x154 bytes
 public:
-    C_ShotManager(int id, const char *name);               // 0x0044d920
-    ~C_ShotManager() override;                              // 0x0044dc30
+    C_ShotManager(int id, const char *name);               // 0x0044d920 (DS 0x0046a040)
+    ~C_ShotManager() override;                              // 0x0044dc30 (DS 0x0046a360) (scalar deleting 0x0044dc10 (DS 0x0046a330))
 
     // Runs the shots (server, and clients through Update).
-    void Tick(int timeDelta) override;                      // 0x00451ec0
+    void Tick(int timeDelta) override;                      // 0x00451ec0 (DS 0x0046c950)
     // Clients: 100 ms ticks of their own, client bullets, interpolation and the effects.
-    void Update(int timeDelta) override;                    // 0x00451fb0
-    void StartMission(bool server) override;                // 0x0044dde0
-    void StopMission(bool server) override;                 // 0x0044e110
+    void Update(int timeDelta) override;                    // 0x00451fb0 (DS 0x0046ca70)
+    void StartMission(bool server) override;                // 0x0044dde0 (DS 0x0046a500)
+    void StopMission(bool server) override;                 // 0x0044e110 (DS 0x0046a5a0)
     bool OnMessage(C_BitStream *msg) override;              // 0x00452bd0
-    void RestartMission(bool server) override;              // 0x00452280
-    bool SaveGame(C_chunk &chunk) override;                 // 0x004524c0
+    bool Unknown28(C_BitStream *) override { return false; }   // 0x0044dc00 (DS 0x0046a310)
+    void RestartMission(bool server) override;              // 0x00452280 (DS 0x0046cbe0)
+    bool SaveGame(C_chunk &chunk) override;                 // 0x004524c0 (DS 0x0046cca0)
     bool LoadGame(C_chunk &chunk) override;                 // 0x004527e0
 
     // --- firing ------------------------------------------------------------------------
@@ -351,7 +352,7 @@ public:
     // first-person view, those of the HUD weapon). `shellSound`: sound group of the shell
     // bouncing on the ground. Bits 0-7 of `flags` set: a fake shot (C_Shot::m_fake).
     void FireBullet(C_Actor *shooter, C_Item *weapon, const S_vector &pos, const S_vector &dir, bool tracer,
-                    uint32_t flags, int shellSound);        // 0x00451100
+                    uint32_t flags, int shellSound);        // 0x00451100 (DS 0x0046bc80)
     // The same with explicit muzzle and shell dummies (vehicle guns call it directly).
     void FireBulletFrom(C_Human *shooter, C_WeaponItem *weapon, const S_vector &pos, const S_vector &dir,
                         I3D_frame *muzzle, I3D_frame *ejectDummy, bool tracer, uint32_t flags,
@@ -378,7 +379,7 @@ public:
                       bool silentToAI);                     // 0x00451b00
     // Bullet hole and hit effect of a bullet stopping on `frame` (null: level geometry).
     void OnBulletHit(C_Actor *shooter, I3D_frame *frame, int material, const S_vector &pos,
-                     const S_vector &normal);               // 0x00451bc0
+                     const S_vector &normal);               // 0x00451bc0 (DS 0x0046c840)
     // Particle effect of a hit, if it is in front of the camera.
     void PlayHitEffect(int material, const S_vector &pos, const S_vector &normal);   // 0x00451c00 (DS 0x0046c870)
     // Whiz of a bullet passing the local player.
@@ -387,7 +388,7 @@ public:
     void AddBloodPool(const S_vector &pos, const S_vector &normal, float maxSize);   // 0x0044f2b0
     // A drop of blood flying from `pos` (3 m/s along `dir`, randomised) that leaves a
     // stain where it lands.
-    void SprayBlood(const S_vector &pos, const S_vector &dir);   // 0x0044f4d0
+    void SprayBlood(const S_vector &pos, const S_vector &dir);   // 0x0044f4d0 (DS 0x0046a750)
     void SprayBloodRandom(const S_vector &pos, const S_vector &dir);   // 0x0044f4f0 (DS 0x0046a770)
     // A blood stain on the wall 3 m from `pos` along the horizontal part of `dir`. Not called.
     void AddBloodSplat(const S_vector &pos, const S_vector &dir);   // 0x0044f740

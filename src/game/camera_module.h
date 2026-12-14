@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <vector>
+#include <malloc.h>                                     // _aligned_malloc, _aligned_free
 
 #include "game/module.h"
 #include "ls3d/math.h"
@@ -165,7 +166,7 @@ public:
     // A client stops and starts again, then SelectView(0) unless the active soldier is in the
     // Junkers.
     void RestartMission(bool server) override;          // 0x00464e10
-    bool SaveGame(C_chunk &chunk) override;             // 0x00464e60
+    bool SaveGame(C_chunk &chunk) override;             // 0x00464e60 (DS 0x00481dc0)
     // SelectView(0) and an update of 100 ms.
     bool LoadGame(C_chunk &chunk) override;             // 0x00464e70
 
@@ -173,11 +174,11 @@ public:
     // 10 the Junkers gunner's in third person, 7 / 9 a passenger's, 1 / 2 an armed seat's), else
     // his "camera3RD*" (1 outdoors, 3 indoors, 4 close indoors, 5 / 6 under water) or "cameraFPV*"
     // (2). A new dummy is held and the camera starts from it. (The argument is not used.)
-    void SelectView(int unused);                        // +0x40 0x0046c370
+    void SelectView(int unused);                        // +0x40 0x0046c370 (DS 0x00487500)
     // Special camera mode `mode` (CAMERA_MODE_*): `on` sets it to whether the third argument is
     // non-zero, else toggles it (CAMERA_MODE_DEBUG, _SPECTATOR, _MOUSE_LOOK); CAMERA_MODE_AIM,
     // _UNDERWATER and _PROJECTILE take `on` itself (the projectile's frame, the water's surface).
-    void SetSpecialMode(int mode, bool on, I3D_frame *target);   // +0x44 0x0046cb20
+    void SetSpecialMode(int mode, bool on, I3D_frame *target);   // +0x44 0x0046cb20 (DS 0x00487e00)
     void SetSpecialMode(int mode, bool on, int value);
     void SetSpecialMode(int mode, bool on, float height);
     // The same slot with a vector: CAMERA_MODE_EXPLOSION's place (`value` metres: the shake
@@ -192,18 +193,18 @@ public:
     bool SetFov(float fov);                             // +0x50 0x00465e50
     float GetFov();                                     // +0x54 0x00465e80
     // The view distance of the scene's active camera (its far range; the AI's sight range limit).
-    float GetViewDistance();                            // +0x58 0x00465de0
+    float GetViewDistance();                            // +0x58 0x00465de0 (DS 0x004831b0)
     bool SetNearSectorFov(float fov);                   // +0x5C 0x00465e00
     float GetNearSectorFov();                           // +0x60 0x00465e30
     // Position and view direction of camera `index` (0: the scene's camera, 1: the game camera;
     // false without one; 2 and 3: the module's, CAMERA_POS_*). They write a whole S_vector4.
-    bool GetCameraPos(int index, S_vector4 *pos);       // +0x64 0x00465a10
+    bool GetCameraPos(int index, S_vector4 *pos);       // +0x64 0x00465a10 (DS 0x00482d20)
     bool GetCameraDir(int index, S_vector4 *dir);       // +0x68 0x00465b40
     // The camera frame in use (a human's "camera3RD" / "cameraFPV" dummy when it follows one).
     I3D_frame *GetCamera();                             // +0x6C 0x004650b0
     // The game camera eases into its next position over `time` ms (ignored on a client whose
     // active soldier is in a vehicle).
-    void SetBlendTime(int time);                        // +0x70 0x00465ad0
+    void SetBlendTime(int time);                        // +0x70 0x00465ad0 (DS 0x00482e10)
     // Makes the game camera watch `frame`; speed -1 = cut, else degrees per second.
     void SetTarget(I3D_frame *frame, int speed);        // +0x74 0x00465b20
     // The debug camera is on (+0x26D; the player-driven meleeTracker ignores the mouse
@@ -216,12 +217,13 @@ public:
     bool HasScriptedView();                             // +0x80 0x00465080
     // A spectator's camera is on (+0x26E).
     bool GetUnknown84();                                // +0x84 0x00465090
-    C_CameraHumanEffects *GetHumanEffects();            // +0x88 0x004650a0
+    C_CameraHumanEffects *GetHumanEffects();            // +0x88 0x004650a0 (DS 0x00482110)
     // Sector the camera (the sound listener) is in.
     I3D_sector *GetListenerSector();                    // +0x8C 0x004650c0
 
 private:
     friend C_CameraHumanEffects *&CameraHumanEffectsRef();
+    friend class C_CameraFrameKeeper;                   // (its Update sets m_turnSpeed)
     // Reads tables\gamecam.set into the views' settings (as many whole records as the chunk
     // holds, up to the 11); +0x2AC from view 1's distance.
     void LoadSettings();                                // 0x004656d0
@@ -282,7 +284,10 @@ private:
     I3D_sector *m_listenerSector = nullptr;             // +0x24C
     int m_listenerTime = 0;                             // +0x250 ms to the listener sector's next look
     float m_distance = 0.0f;                            // +0x254 the camera's distance now (eases)
-    float m_turnSpeed = 0.0f;                           // +0x258 the turn's (16; 6 in view 7 after a frame)
+    // +0x258 the turn's (16; 6 in view 7 after a frame). The active soldier's vehicle's keeper sets
+    // it every frame (its Update: 3; a car: (its speed + 2.5) * 0.3, a submarine: its speed / 40, at
+    // least 0.03; 1000 after a Restore): what the passenger's view (7) turns at.
+    float m_turnSpeed = 0.0f;
     S_CollisionVolume *m_hit = nullptr;                 // +0x25C what the camera is held off by
     int m_view = 1;                                     // +0x260 its settings' index
     S_CameraSettings *m_viewSettings = &m_settings[1];  // +0x264
@@ -321,6 +326,7 @@ enum : int {
 };
 
 extern C_CameraModule g_cameraModule;                   // 0x0089afb0 (static init 0x00464dc0)
+extern float g_cameraAimSway;                           // 0x00839268 (MoveCamera's aiming sway)
 C_CameraModule *GetCameraModule();                      // 0x00464e90 (&g_cameraModule)
 // The module's human effects (its +0xC, 0x0089afbc: the effects module reads it directly).
 extern C_CameraHumanEffects *&g_cameraHumanEffects;
@@ -345,6 +351,14 @@ enum : int {
 // below) and turns it to look down along the vehicle's motion.
 class alignas(16) C_CameraFrameKeeper {
 public:
+    // Its own 16-byte aligned blocks (the original's new inlines _aligned_malloc; an exception in the
+    // constructor frees with this delete).
+    static void *operator new(size_t size) { return _aligned_malloc(size, 16); }
+    static void operator delete(void *p)                // 0x004d25a0 (DS 0x004bf680)
+    {
+        _aligned_free(p);
+    }
+
     C_CameraFrameKeeper(C_Actor *owner, I3D_frame *frame);   // 0x00465f00
     // Restore (0x00466000, a JMP to it; its two callers, the car's StopMission and 0x005dfca0,
     // _aligned_free the keeper after it).
@@ -362,9 +376,6 @@ private:
     S_vector4 m_worldPos;                           // +0x30 its own
     I3D_frame *m_frame;                             // +0x40
     C_Actor *m_owner;                               // +0x44
-    bool m_cut = false;                             // +0x48 the next Update's blend speed 1000
+    bool m_cut = false;                             // +0x48 the next Update's turn speed 1000
     uint8_t m_unknown49[7];                         // +0x49
 };
-// The game camera's blend speed the active soldier's vehicle's keeper sets (3; a car: (its speed
-// + 2.5) * 0.3, a submarine: its speed / 40, at least 0.03; 1000 after a Restore). Not read.
-extern float g_vehicleCameraSpeed;                  // 0x0089b208

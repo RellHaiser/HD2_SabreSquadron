@@ -184,7 +184,7 @@ struct alignas(16) S_Particle {
     float m_speed = 0.0f;                                   // +0x68 units per second
     float m_accel = 0.0f;                                   // +0x6C per ms
     float m_gravity = 0.0f;                                 // +0x70 per ms
-    S_vector m_color = {0, 0, 0};                           // +0x80
+    alignas(16) S_vector m_color = {0, 0, 0};               // +0x80 (an S_vector4 in the original)
     float m_colorW = 0.0f;
     S_ParticleDef *m_def = nullptr;                         // +0x90
     int m_phase = 0;                                        // +0x94
@@ -311,7 +311,7 @@ struct S_ActiveEmitter {
     bool transient;                                         // +0x0C not stored in saved games
 };
 
-class C_ParticlesModule : public C_Module {                 // "Particles", vtable 0x0080f9a0, 0x1048 bytes
+class C_ParticlesModule : public C_Module {                 // "Particles", vtable 0x0080f9a0, 0x1048 bytes; deleting dtor 0x00443e00
 public:
     // Free emitters are kept for this many effects.
     static constexpr int MAX_POOLED_EFFECTS = 256;
@@ -327,8 +327,8 @@ public:
     void StartMission(bool server) override;                // 0x00443f30
     void StopMission(bool server) override;                 // 0x00443fe0
     void RestartMission(bool server) override;              // 0x00447730
-    bool SaveGame(C_chunk &chunk) override;                 // 0x004478f0
-    bool LoadGame(C_chunk &chunk) override;                 // 0x00447c20
+    bool SaveGame(C_chunk &chunk) override;                 // 0x004478f0 (DS 0x00464250)
+    bool LoadGame(C_chunk &chunk) override;                 // 0x00447c20 (DS 0x00464270)
 
     // Starts effect `effect` at `matrix` (see C_ParticleEmitter::Init); returns its
     // handle, -1 if the effect does not exist or is incomplete. `transient` effects

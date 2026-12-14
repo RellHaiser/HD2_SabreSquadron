@@ -31,7 +31,7 @@ S_quat QuatMultiply(const S_quat &a, const S_quat &b)
 {
     S_quat q;
     q.v = a.v.Cross(b.v) + (b.v * a.s + a.v * b.s);
-    q.s = a.s * b.s - a.v.Dot(b.v);
+    q.s = a.s * b.s - a.v.DotZyx(b.v);   // (the game's dot, 0x00454660: 0x007c0178)
     return q;
 }
 
@@ -42,21 +42,26 @@ bool WeightedTurn(const S_vector &from, const S_vector &to, const S_vector &weig
 {
     const S_vector cross = to.Cross(from);
     S_vector axis(cross.x * weights.x, cross.y * weights.y, cross.z * weights.z);
-    const float sq = axis.Square();
-    if (sq < 1e-8f)
+    // (The SDK's tests as the original has them: below 1e-8 as an integer compare, a NaN takes the
+    // square root and nothing turns then.)
+    // (The square summed z first; the CRT's asin halved by an FMUL, so rounded to float under the game's precision, its
+    // sine unrounded in the products, its cosine from the stored half: 0x007bffff, 0x007c00a6..0x007c00e2, the same in
+    // 0x007c02e0.)
+    const float sq = (axis.z * axis.z + axis.y * axis.y) + axis.x * axis.x;
+    if (PoseBelowEpsilon(sq))
         return false;
     float length = 1.0f;
-    if (std::fabs(sq - 1.0f) >= 1e-8f) {
+    if (!(std::fabs(sq - 1.0f) < 1e-8f)) {
         length = std::sqrt(sq);
-        if (length <= 1e-8f)
+        if (!(length > 1e-8f))
             return false;
     }
     axis *= 1.0f / length;
-    const double angle = std::asin(static_cast<double>(length));
-    const float s = static_cast<float>(std::sin(angle * 0.5));
+    const float half = static_cast<float>(GameAsinUnrounded(length) * 0.5);
+    const double s = std::sin(static_cast<double>(half));
     S_quat turn;
-    turn.v = S_vector(s * axis.x, axis.y * s, axis.z * s);
-    turn.s = static_cast<float>(std::cos(static_cast<float>(angle * 0.5)));
+    turn.v = S_vector(static_cast<float>(s * axis.x), static_cast<float>(axis.y * s), static_cast<float>(axis.z * s));
+    turn.s = static_cast<float>(std::cos(static_cast<double>(half)));
     out = QuatMultiply(current, turn);
     return true;
 }
@@ -74,7 +79,9 @@ bool C_HumanWeaponPose::SolveTwoBone(const S_vector &root, float upper, const S_
 {
     const float lowerSq = lower * lower;
     S_vector d(target.x - root.x, target.y - root.y, target.z - root.z);
-    const float length = d.Magnitude();
+    // (Every square here and the hint's dots summed z first: 0x007a3bc9, 0x007a3dc0, 0x007a3ec8, 0x007a3f5a,
+    // 0x007a4057, 0x007a411f.)
+    const float length = PoseMagnitude((d.z * d.z + d.y * d.y) + d.x * d.x);
     const float inv = 1.0f / length;
     float along = (upper * upper - lowerSq) + length * length;
     const float heightSq = upper * upper - along * along * inv * inv * 0.25f;
@@ -85,16 +92,14 @@ bool C_HumanWeaponPose::SolveTwoBone(const S_vector &root, float upper, const S_
     const S_vector foot = S_vector(axis.x * along, axis.y * along, axis.z * along) + root;
     PoseSetXYZ(joint, PoseXYZ(joint) - foot);
     S_vector side = PoseXYZ(joint) - axis * axis.Dot(PoseXYZ(joint));
-    side.Normalize();
+    side = side.NormalizedGame();
     S_vector offset;
     if (!hint) {
         offset = side * std::sqrt(heightSq);
     } else {
-        S_vector h = *hint - axis * axis.Dot(*hint);
-        h.Normalize();
-        const float w = h.Dot(side) <= 0.0f ? m_elbowIn : m_elbowOut;
-        S_vector mixed = side * (1.0f - w) + h * w;
-        mixed.Normalize();
+        const S_vector h = (*hint - axis * axis.DotZyx(*hint)).NormalizedGame();
+        const float w = h.DotZyx(side) <= 0.0f ? m_elbowIn : m_elbowOut;
+        const S_vector mixed = (side * (1.0f - w) + h * w).NormalizedGame();
         offset = mixed * std::sqrt(heightSq);
     }
     PoseSetXYZ(joint, foot + offset);
@@ -106,8 +111,10 @@ bool C_HumanWeaponPose::SolveTwoBone(const S_vector &root, float upper, const S_
 void C_HumanWeaponPose::TurnBone(int index, const S_vector &from, const S_vector4 &to, const S_vector &weights)
 {
     const S_matrix &model = m_model->GetMatrix();
-    const S_vector f(model(0).Dot(from), model(1).Dot(from), from.Dot(model(2)));
-    const S_vector t(PoseXYZ(to).Dot(model(0)), model(1).Dot(PoseXYZ(to)), model(2).Dot(PoseXYZ(to)));
+    // (Each dot summed (y + z) + x: 0x007bfe34..0x007bff23.)
+    const auto dot = [](const S_vector &a, const S_vector &b) { return (a.y * b.y + a.z * b.z) + a.x * b.x; };
+    const S_vector f(dot(model(0), from), dot(model(1), from), dot(model(2), from));
+    const S_vector t(dot(model(0), PoseXYZ(to)), dot(model(1), PoseXYZ(to)), dot(model(2), PoseXYZ(to)));
     const S_matrix modelInverse = PoseInverseRotation(m_model->GetMatrix());
     S_PoseBone &bone = m_bones[index];
     S_matrix m = bone.frame->GetMatrix() * modelInverse;
@@ -127,12 +134,13 @@ void C_HumanWeaponPose::TurnBone(int index, const S_vector &from, const S_vector
 void C_HumanWeaponPose::TurnBoneAbout(int index, const S_vector &from, const S_vector4 &to, const S_matrix &axes,
                                       const S_vector &weights)
 {
-    const S_vector f(axes.m[0][1] * from.y + from.z * axes.m[0][2] + from.x * axes.m[0][0],
-                     from.x * axes.m[1][0] + axes.m[1][1] * from.y + axes.m[1][2] * from.z,
-                     from.x * axes.m[2][0] + axes.m[2][1] * from.y + axes.m[2][2] * from.z);
-    const S_vector t(to.y * axes.m[0][1] + to.x * axes.m[0][0] + to.z * axes.m[0][2],
-                     to.x * axes.m[1][0] + axes.m[1][1] * to.y + axes.m[1][2] * to.z,
-                     axes.m[2][0] * to.x + axes.m[2][1] * to.y + axes.m[2][2] * to.z);
+    // (The sum orders of 0x007c02f4..0x007c0393: x then z then y into the first axis, z, y, x into the others.)
+    const S_vector f((from.x * axes.m[0][0] + from.z * axes.m[0][2]) + from.y * axes.m[0][1],
+                     (axes.m[1][2] * from.z + axes.m[1][1] * from.y) + from.x * axes.m[1][0],
+                     (axes.m[2][2] * from.z + axes.m[2][1] * from.y) + from.x * axes.m[2][0]);
+    const S_vector t((to.z * axes.m[0][2] + to.x * axes.m[0][0]) + to.y * axes.m[0][1],
+                     (axes.m[1][2] * to.z + axes.m[1][1] * to.y) + to.x * axes.m[1][0],
+                     (axes.m[2][2] * to.z + axes.m[2][1] * to.y) + axes.m[2][0] * to.x);
     const S_matrix axesInverse = PoseInverseRotation(axes);
     S_PoseBone &bone = m_bones[index];
     S_matrix m = bone.frame->GetMatrix() * axesInverse;
@@ -207,6 +215,7 @@ void C_HumanWeaponPose::AimWeapon(const S_vector4 &dir, bool hands, bool place, 
     m.m[3][0] = pos.x;
     m.m[3][1] = pos.y;
     m.m[3][2] = pos.z;
+    // (The original copies row 3 from a stack temp whose w it never sets, 0x007c0d94: the port's 1.)
     m.m[3][3] = 1.0f;
     m_weapon->SetLocalMatrix(m);
     m_weapon->Update();
@@ -260,7 +269,8 @@ void C_HumanWeaponPose::InitHands(bool reload)
         m_blend = 0.0f;
         m_support = 0.0f;
         const S_matrix &model = m_model->GetMatrix();
-        const S_vector forward = model(2).Normalized();
+        // Squares summed (y² + z²) + x² (0x007b8ad6).
+        const S_vector forward = model(2).NormalizedGame();
         m_aimFrom = PoseVector4(forward, model.m[2][3]);
         m_aimTarget = PoseVector4(forward, m_model->GetMatrix().m[2][3]);
         m_aimDir = PoseVector4(forward, m_model->GetMatrix().m[2][3]);
@@ -335,7 +345,7 @@ void C_HumanWeaponPose::SetModel(I3D_frame *model, int behaviour)
     SetMode(1);
 }
 
-// 0x007b96c0: the weapon into the right hand (1), the left one (0) or the one it is in (2),
+// 0x007b96c0: the weapon into the right hand (1), the left one (0) or the other hand (2),
 // its grip at the hand's dummy.
 void C_HumanWeaponPose::SetMode(int mode)
 {
@@ -349,9 +359,9 @@ void C_HumanWeaponPose::SetMode(int mode)
     if (mode == 2) {
         const uint32_t side = m_hand & 0xFF;
         if (side == 0)
-            mode = 0;
-        else if (side == 1)
             mode = 1;
+        else if (side == 1)
+            mode = 0;
         else
             mode = -1;
     }
@@ -378,7 +388,9 @@ void C_HumanWeaponPose::SetMode(int mode)
     }
     if (dummy) {
         const S_matrix &axes = dummy->GetMatrix();
-        m_weapon->SetPosInline(S_vector(offset.Dot(axes(0)), offset.Dot(axes(1)), offset.Dot(axes(2))));
+        // (Each dot summed (y + z) + x: 0x007b9a9d..0x007b9ad8.)
+        const auto dot = [&offset](const S_vector &a) { return (offset.y * a.y + offset.z * a.z) + offset.x * a.x; };
+        m_weapon->SetPosInline(S_vector(dot(axes(0)), dot(axes(1)), dot(axes(2))));
     }
     m_flags |= POSE_FLAG_GRIP;
 }
@@ -468,7 +480,8 @@ void C_HumanWeaponPose::SetViewDir(const S_vector &view)
     const S_vector4 dir = {view.x, view.y, view.z, 0.0f};
     bool atOnce = m_owner && m_owner->IsLocalPlayer();
     if (!atOnce) {
-        float c = m_aimDir.x * dir.x + m_aimDir.y * dir.y + m_aimDir.z * dir.z;
+        // (Summed z first, as the original: its rounding decides the 1e-8 test below.)
+        float c = m_aimDir.z * dir.z + m_aimDir.y * dir.y + m_aimDir.x * dir.x;
         if (c > 1.0f)
             c = 1.0f;
         else if (c < -1.0f)
@@ -483,8 +496,10 @@ void C_HumanWeaponPose::SetViewDir(const S_vector &view)
         m_aimTime = 0;
         return;
     }
-    m_aimAngle = static_cast<float>(std::acos(m_aimAngle));
-    m_aimSin = static_cast<float>(std::sin(m_aimAngle));
+    // (The CRT's acos; the sine of it unrounded: 0x007b945a.)
+    const double angle = GameAcos(m_aimAngle);
+    m_aimAngle = static_cast<float>(angle);
+    m_aimSin = static_cast<float>(std::sin(angle));
     m_aimTime = m_aimLength = static_cast<int>(m_aimAngle * 95.49296569824219f);
     m_aimFrom = m_aimDir;
     m_aimTarget = dir;
@@ -493,13 +508,14 @@ void C_HumanWeaponPose::SetViewDir(const S_vector &view)
 // The aim's turn to the view direction (the slerp of m_aimFrom to m_aimTarget).
 void C_HumanWeaponPose::TurnAim(float f)
 {
-    const double inv = 1.0 / m_aimSin;
-    const double a = std::sin((1.0 - f) * m_aimAngle) * inv;
-    const double b = std::sin(static_cast<double>(f) * m_aimAngle) * inv;
+    // (1 / sin, the angles and the weights rounded to float, the sines not: 0x007ba157..0x007ba1d8.)
+    const float inv = 1.0f / m_aimSin;
+    const float a = static_cast<float>(std::sin(static_cast<double>((1.0f - f) * m_aimAngle)) * inv);
+    const float b = static_cast<float>(std::sin(static_cast<double>(f * m_aimAngle)) * inv);
     const S_vector to = PoseXYZ(m_aimTarget);
     const S_vector from = PoseXYZ(m_aimFrom);
-    const S_vector aim(static_cast<float>(a * to.x), static_cast<float>(a * to.y), static_cast<float>(a * to.z));
-    const S_vector back(static_cast<float>(b * from.x), static_cast<float>(b * from.y), static_cast<float>(b * from.z));
+    const S_vector aim(a * to.x, a * to.y, a * to.z);
+    const S_vector back(b * from.x, b * from.y, b * from.z);
     PoseSetXYZ(m_aimDir, aim + back);
 }
 
@@ -586,14 +602,14 @@ void C_HumanWeaponPose::UpdateFree()
         return;
     const S_matrix &model = m_model->GetMatrix();
     S_vector aim = PoseXYZ(m_aimDir);
-    float d = model(1).Dot(aim);
+    float d = PoseDotZYX(aim, model(1));
     if (std::fabs(d) > 0.7f) {
         d -= (PoseIsNegative(d) ? -1.0f : 1.0f) * 0.7f;
         aim -= model(1) * d;
         aim.Normalize();
         PoseSetXYZ(m_aimDir, aim);
     }
-    d = aim.Dot(model(2));
+    d = PoseDotZYX(aim, model(2));
     if (d < 0.34f) {
         d -= 0.34f;
         aim -= model(2) * d;
@@ -630,7 +646,7 @@ void C_HumanWeaponPose::UpdateRecoil()
             const S_vector weights(w, w, w);
             if (m_weaponKind == WEAPON_KIND_PISTOL) {
                 S_vector from(m_weaponDir.x, m_weaponDir.y - 0.1736f, m_weaponDir.z);
-                from.Normalize();
+                from = from.NormalizedBy((from.z * from.z + from.y * from.y) + from.x * from.x);   // 0x007b027e
                 TurnBone(POSE_BONE_RIGHT_ELBOW, from, m_weaponDir, weights);
                 TurnBone(POSE_BONE_RIGHT_SHOULDER, from, m_weaponDir, weights);
                 TurnBone(POSE_BONE_CHEST, from, m_weaponDir, weights);
@@ -640,7 +656,7 @@ void C_HumanWeaponPose::UpdateRecoil()
             m_weapon->LinkTo(nullptr, WEAPON_LINK_FLAGS);
             S_vector from(m_weaponDir.x * 0.9396926f - m_weaponDir.z * 0.34202015f, m_weaponDir.y,
                           m_weaponDir.x * 0.34202015f + m_weaponDir.z * 0.9396926f);
-            from.Normalize();
+            from = from.NormalizedBy((from.z * from.z + from.y * from.y) + from.x * from.x);   // 0x007b0440
             TurnBone(POSE_BONE_SPINE, from, m_weaponDir, weights);
             TurnBone(POSE_BONE_CHEST, from, m_weaponDir, weights);
             AimWeapon(m_weaponDir, true, true, m_support);
@@ -712,7 +728,9 @@ void C_HumanWeaponPose::UpdateActivity()
         ApplyAnimation(anim, m_activityPosKey, m_activityRotKey, time, &m_bones[POSE_BONE_PELVIS], weight,
                        PoseActivityWeight);
         m_model->Update();
-        m_activityTime = static_cast<int>(static_cast<double>(m_time) * 1.4f + m_activityTime);
+        // (The x87 rounds the product and the sum to float, 0x007b0122.)
+        const float advanced = static_cast<float>(m_time) * 1.4f + static_cast<float>(m_activityTime);
+        m_activityTime = static_cast<int>(advanced);
         if (m_activityTime <= m_activityAnim->GetEndTime())
             return;
     }

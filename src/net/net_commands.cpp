@@ -154,14 +154,18 @@ void C_GameApp::HandleServerCommand(int id, C_BitStream *stream)
         line[0x10C] = stream->ReadBits(1) != 0;
         const int sender = *reinterpret_cast<const int *>(line + 0x104);
         if (sender >= 0) {
-            g_netGame.LockPlayers()[sender].activityTime = timeGetTime();
+            // (The players locked before the clock is read, as the original: C++17 evaluates an assignment's right
+            // side first.)
+            S_NetPlayerState *players = g_netGame.LockPlayers();
+            players[sender].activityTime = timeGetTime();
             g_netGame.UnlockPlayers();
         }
         stream->ReadString(line, 0x103);
 #ifdef HD2_DEDICATED
         {
-            // The server's console shows the line (DS 0x00780a41). (The original first builds "<TEAM> %s", then
-            // overwrites it in every case.)
+            // The server sends the line on first (DS 0x00780a0c: queued, not yet freed), then its console shows it
+            // (DS 0x00780a41). (The original first builds "<TEAM> %s", then overwrites it in every case.)
+            SendGameMessage(4, 0, reinterpret_cast<intptr_t>(line), 0, false);
             // Fix: the original's sprintf can overflow this buffer, and it tests only sender == -1.
             char shown[0x144];
             if (sender < 0) {
@@ -175,6 +179,7 @@ void C_GameApp::HandleServerCommand(int id, C_BitStream *stream)
                 g_netGame.UnlockPlayers();
             }
             GetConsole()->AddLine(shown);
+            return;
         }
 #endif
         type = 4;
@@ -505,8 +510,10 @@ void C_GameApp::HandleClientCommand(int id, C_BitStream *stream)
         // A player's team: another's taken while unknown; the local player's pending one (the in-game menu told).
         const auto slot = static_cast<int>(stream->ReadBits(5));
         const auto team = static_cast<int>(stream->ReadBits(2));
+        // (The team asked first, the local player's too, as the original.)
+        const bool unknown = g_netGame.GetPlayerTeam(slot, false) == 2;
         if (slot != g_localPlayerSlot) {
-            if (g_netGame.GetPlayerTeam(slot, false) == 2)
+            if (unknown)
                 g_netGame.SetPlayerTeam(slot, team, false);
             return;
         }

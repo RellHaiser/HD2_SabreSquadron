@@ -15,6 +15,10 @@
 
 namespace {
 
+// pi/2 (the float constant 0x00810180) less an unrounded angle (FPATAN's, the CRT's acos), rounded to float as the
+// x87 subtracts it under the game's 24-bit precision (0x007af902, 0x007af952).
+float FromHalfPi(double angle) { return static_cast<float>(1.5707963705062866 - angle); }
+
 // The steering wheel turns 60 degrees each way before a hand lets go of its grip.
 const float WHEEL_HOLD_ANGLE = 1.0471976f;
 
@@ -40,16 +44,17 @@ S_vector MirrorAbout(const S_matrix &grip, const S_vector &point)
     return grip(3) + grip(3) - point;
 }
 
-// `v` scaled down to `max` when longer.
+// `v` scaled down to `max` when longer. (The SDK's tests as the original inlines them, 0x007af436: below 1e-8 as an
+// integer compare; a NaN takes the square root and is returned as it is.)
 S_vector Capped(S_vector v, float max)
 {
-    const float sq = v.Square();
-    if (sq < 1e-8f)
+    const float sq = (v.x * v.x + v.z * v.z) + v.y * v.y;   // (x² + z²) + y²: 0x007aecfc, 0x007af449
+    if (PoseBelowEpsilon(sq))
         return v;
     float length = 1.0f;
-    if (std::fabs(sq - 1.0f) >= 1e-8f) {
+    if (!(std::fabs(sq - 1.0f) < 1e-8f)) {
         length = std::sqrt(sq);
-        if (length <= max)
+        if (!(length > max))
             return v;
     }
     return v * (max / length);
@@ -249,10 +254,10 @@ void C_HumanWeaponPose::UpdateSteering()
         t = 0.0f;
     else if (t > 1.0f)
         t = 1.0f;
-    const double outer = (1.0 - t) * 0.7853982;
+    const double outer = (1.0f - t) * 0.7853982f;   // (float products, as the FPU rounds them: 0x007aee5b, 0x007aeeb1)
     const S_vector leftOut = S_vector(static_cast<float>(-std::sin(outer)), static_cast<float>(-std::cos(outer)), 0.0f)
                                  .RotateByMatrix(vehicleFrame->GetMatrix());
-    const double inner = t * 0.7853982;
+    const double inner = t * 0.7853982f;
     const S_vector rightOut = S_vector(static_cast<float>(std::sin(inner)), static_cast<float>(-std::cos(inner)), 0.0f)
                                   .RotateByMatrix(vehicleFrame->GetMatrix());
     BendJoint(POSE_BONE_LEFT_ELBOW, leftOut, 1.0f);
@@ -329,9 +334,10 @@ void C_HumanWeaponPose::UpdateStaticWeapon()
         PoseSetXYZ(m_aimDir, m_vehicle->GetSeatWeaponAim(m_seat));
         // The aim in the weapon's axes.
         const S_vector aim = PoseXYZ(m_aimDir);
-        const float x = aim.Dot(m_vehicle->GetFrame()->GetMatrix()(0));
-        const float y = aim.Dot(m_vehicle->GetFrame()->GetMatrix()(1));
-        const float z = aim.Dot(m_vehicle->GetFrame()->GetMatrix()(2));
+        // (Summed z first, as the original: the turn's and the pitch's tests at +-1 and 0 depend on the rounding.)
+        const float x = PoseDotZYX(aim, m_vehicle->GetFrame()->GetMatrix()(0));
+        const float y = PoseDotZYX(aim, m_vehicle->GetFrame()->GetMatrix()(1));
+        const float z = PoseDotZYX(aim, m_vehicle->GetFrame()->GetMatrix()(2));
         float up = 0.0f;
         float down = 0.0f;
         float left = 0.0f;
@@ -341,22 +347,22 @@ void C_HumanWeaponPose::UpdateStaticWeapon()
         // pitch (0..1 from down to up).
         float turn;
         int half;
-        const double epsilon = 1e-8f;
-        if (1.0 - std::fabs(y) <= epsilon || std::fabs(x) <= epsilon) {
+        const double epsilon = 1e-8f;   // (a float's value as a double, 0x007af8c4; the difference rounded to float)
+        if (1.0f - std::fabs(y) <= epsilon || std::fabs(x) <= epsilon) {
             turn = 0.0f;
             half = 1;
         } else if (PoseIsNegative(x)) {
-            turn = static_cast<float>(-((1.5707964 - std::atan2(std::fabs(z) / -x, 1.0)) / left));
+            turn = -(FromHalfPi(std::atan2(static_cast<double>(std::fabs(z) / -x), 1.0)) / left);
             half = 1;
         } else {
-            turn = static_cast<float>(1.0 - (1.5707964 - std::atan2(std::fabs(z) / x, 1.0)) / right);
+            turn = 1.0f - FromHalfPi(std::atan2(static_cast<double>(std::fabs(z) / x), 1.0)) / right;
             half = 0;
         }
         float pitch;
         if (PoseIsNegative(y))
-            pitch = static_cast<float>(0.5 - (-0.5 / down) * (1.5707964 - std::acos(-y)));
+            pitch = 0.5f - (-0.5f / down) * FromHalfPi(GameAcos(-y));
         else
-            pitch = static_cast<float>((0.5 / up) * (1.5707964 - std::acos(y)) + 0.5);
+            pitch = (0.5f / up) * FromHalfPi(GameAcos(y)) + 0.5f;
         if (PoseIsNegative(turn))
             turn = 0.0f;
         else if (turn > 1.0f)

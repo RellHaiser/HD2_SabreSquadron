@@ -482,6 +482,9 @@ void C_ScriptedController::SetFormation(C_FormationShape *formation)
 
 bool C_ScriptedController::FollowFormation()
 {
+    // (Known difference: when the human leads the formation, the original returns the low byte of the human's
+    // address (AL left over), mostly true, so a leader's finished route does not tell the script; false here.
+    // Without a formation it returns 0, as here.)
     if (!m_formation || m_human == m_formation->GetLeader())
         return false;
     S_vector4 pos;
@@ -1131,6 +1134,8 @@ void C_ScriptedController::ProcessMeleeTrackerAlerts()
             // Fix: the original read a nearby actor that is gone.
             if (!actor || actor->GetType() != ACTOR_HUMAN)
                 continue;
+            // (The actor looked up again for its controller, as the original.)
+            actor = m_events->GetNearbyActor(j);
             if (C_HumanController *controller = static_cast<C_Human *>(actor)->GetController())
                 controller->OnSoundHeard(sound);
         }

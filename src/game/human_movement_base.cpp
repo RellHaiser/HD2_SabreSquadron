@@ -237,7 +237,8 @@ bool IsClimbingAnim(int anim) { return anim > 7 && anim < 0x0F; }
 
 void S_MoveRequest::Reset()
 {
-    // (The w components are left as the original leaves them: not set.)
+    // (The w components are left as they are: the original copies undefined ones into
+    // unknown10's and facingDir's.)
     anim = 0x2D;
     activity = 0x4B;
     unknown10.x = unknown10.y = unknown10.z = 0.0f;
@@ -551,7 +552,8 @@ void C_HumanMovement::UpdateHitSpheres()
     }
     if (m_owner->GetHealth() < 1) {
         // A dead body lies: smaller spheres moved apart along it.
-        const S_vector along = (XYZ(m_hitSpheres[0]) - XYZ(m_hitSpheres[1])).Normalized();
+        // (The square summed (y² + z²) + x², as both originals: 0x0075be9b, DS 0x007c21bb.)
+        const S_vector along = (XYZ(m_hitSpheres[0]) - XYZ(m_hitSpheres[1])).NormalizedGame();
         m_hitSpheres[0].w *= 0.5f;
         SetXYZ(m_hitSpheres[0], XYZ(m_hitSpheres[0]) - along * 0.4f);
         m_hitSpheres[1].w *= 0.5f;
@@ -598,7 +600,11 @@ void C_HumanMovement::UpdateStanceVolumes(int stance)
 
     // Fix: the original gathers the spheres straight into m_stanceSpheres (4 of them), which
     // two stances at once would overrun, and indexes it with the -10000 of a stance whose
-    // dummies are missing; they are gathered here and at most 4 used.
+    // dummies are missing; they are gathered here and at most 4 used. (It also keeps the count
+    // unclamped: -10000, or 5 to 11, which files the hit volumes and the words after them as
+    // stance volumes.) Neither happens in the game: m_nextStance2 is only ever set to none, so
+    // one stance at a time, and every human model has all nine dummies; the harness compares
+    // only those cases.
     S_vector4 spheres[STANCE_DUMMY_COUNT];
     int count = 0;
     if (stanceA == HUMAN_STANCE_STAND || stanceB == HUMAN_STANCE_STAND) {
@@ -960,6 +966,9 @@ bool C_HumanMovement::IsLeftFootForward() const
 
 void C_HumanMovement::Footstep(bool left)
 {
+#ifdef HD2_DEDICATED   // DS 0x007c4080: empty, the server's soldiers make no footsteps (nor does the AI hear any)
+    (void)left;
+#else
     S_SoundRequest request;
     if (!IsClient() && !m_owner->IsServerSimulated())
         return;
@@ -968,7 +977,7 @@ void C_HumanMovement::Footstep(bool left)
     else if (m_footstepSurface < 0)
         ++m_footstepSurface;
     I3D_frame *foot = m_joints[left ? HUMAN_JOINT_U : HUMAN_JOINT_Q].frame;
-    const S_vector dir = foot->GetWorldDir();
+    const S_vector dir = foot->GetWorldDirXyz();
     const S_vector footPos = foot->GetWorldPos();
 
     // The ground under the foot.
@@ -1058,7 +1067,11 @@ void C_HumanMovement::Footstep(bool left)
         }
         if (m_owner->IsLocalPlayer() && GetGame()->IsFirstPersonView()) {
             // The player's own steps a bit ahead of the foot.
-            const S_vector forward = foot->GetLocalDir();
+            // (The inline GetLocalDir sums the square (y*y + z*z) + x*x, 0x0075dd7d.)
+            bool normalize;
+            S_vector forward = foot->GetLocalDirUnnormalized(&normalize);
+            if (normalize)
+                forward = forward.NormalizedGame();
             request.pos.x += forward.x * 0.6666667f;
             request.pos.z += forward.z * 0.6666667f;
         }
@@ -1158,6 +1171,7 @@ void C_HumanMovement::Footstep(bool left)
     SurfaceMarks_AddFootprint(mark, printPos, angle, movement->m_visual.m_sector);
     if (wasOn)
         model->SetOn(true);
+#endif
 }
 
 // ------------------------------------------------------------------ carrying bodies
@@ -1282,6 +1296,9 @@ void C_HumanMovement::OnDropBody(C_Human *body)
 
 void C_HumanMovement::PlaySound(int group)
 {
+#ifdef HD2_DEDICATED   // DS 0x007c4a40: empty
+    (void)group;
+#else
     if (!IsClient())
         return;
     if (m_owner != g_teamManager.GetPlayerTeam()->GetActivePlayer() || group <= 3 || group >= C_MovementSounds::GROUPS)
@@ -1294,6 +1311,7 @@ void C_HumanMovement::PlaySound(int group)
     I3D_sound *sound = GetMovementSounds()->Play(group, m_joints[HUMAN_JOINT_C1].frame, &offset);
     if (sound)
         m_sounds.push_back(sound);
+#endif
 }
 
 void C_HumanMovement::UpdateSounds(bool stopAll)
@@ -1361,11 +1379,15 @@ void C_HumanMovement::StartUseSound()
 {
     if (!m_useObject || GetLadderSoundGroup(m_useObject) == -1 || m_useSound != -1)
         return;
+    // (0.4 m below the joint, unheard by the AI, its slot kept until StopUseSound: 0x0075f240.)
     S_SoundRequest request;
-    request.source = m_owner;
-    request.group = GetLadderSoundGroup(m_useObject);
+    request.pos = S_vector(0.0f, -0.4f, 0.0f);
+    request.flags = SOUND_SILENT_TO_AI | SOUND_KEEP_SLOT;
     request.attachTo = m_joints[HUMAN_JOINT_A].frame;
-    request.pos.x = 0.0f;
+    request.source = m_owner;
+    request.chapter = 0;
+    request.group = GetLadderSoundGroup(m_useObject);
+    request.channel = SOUND_CHANNEL_NONE;
     m_useSound = GetSoundModule()->Play(request);
 }
 

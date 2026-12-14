@@ -51,11 +51,35 @@ namespace {
 // Length from a squared magnitude, clamped the way the engine's inlined helper does.
 float SafeLength(float sq)
 {
-    if (sq < 1e-08f)
+    // (The original compares the float's bits as an int: negatives, -0 and a negative NaN are 0.)
+    int32_t bits;
+    std::memcpy(&bits, &sq, sizeof bits);
+    if (bits < 0x322BCC77)                              // 1e-8f
         return 0.0f;
-    if (std::fabs(sq - 1.0f) >= 1e-08f)
+    if (!(std::fabs(sq - 1.0f) < 1e-08f))              // (a NaN: its root)
         return std::sqrt(sq);
     return 1.0f;
+}
+
+// Normalizes a direction with the square summed y, z, x (the original's inlined copy here),
+// snapping to the nearest axis when it is too short.
+void NormalizeYZX(S_vector &v)
+{
+    const float sq = (v.y * v.y + v.z * v.z) + v.x * v.x;
+    if (std::fabs(sq - 1.0f) < 1e-08f)
+        return;
+    if (!(sq < 1e-08f)) {
+        const float inv = 1.0f / std::sqrt(sq);
+        v.x *= inv;
+        v.y *= inv;
+        v.z *= inv;
+    } else if (v.x != 0.0f) {
+        v.x = v.x < 0.0f ? -1.0f : 1.0f;
+    } else if (v.z == 0.0f) {
+        v.y = v.y < 0.0f ? -1.0f : 1.0f;
+    } else {
+        v.z = v.z < 0.0f ? -1.0f : 1.0f;
+    }
 }
 
 // Appends to one of the tracker's pointer lists (begin / end / capacity), growing it as the
@@ -212,7 +236,7 @@ void C_MeleeTracker::Update(int frameTime)              // 0x005d5810
     GetFrame()->Update();
 }
 
-void C_MeleeTracker::Tick(int timeDelta)                // 0x005d5620
+void C_MeleeTracker::Tick(int timeDelta)                // 0x005d5620 (DS 0x005efed0)
 {
     if (m_optimized || m_movement.m_374 == 4)
         return;
@@ -223,6 +247,7 @@ void C_MeleeTracker::Tick(int timeDelta)                // 0x005d5620
         const S_vector zero(0.0f, 0.0f, 0.0f);
         Hit(HIT_FALL, 1000.0f, zero, zero, nullptr, 0);  // fell out of the level
     }
+#ifndef HD2_DEDICATED   // the server has no controls: no player drives a tracker
     // (Fix: m_ai is null when the frame setup gave up; the original assumes a controller.)
     if (m_ai && m_ai->GetMode() == 1) {
         // The player drives the tracker: the controls' held / pressed values are its behaviour
@@ -234,19 +259,19 @@ void C_MeleeTracker::Tick(int timeDelta)                // 0x005d5620
         m_ai->m_actionA = held;
         m_ai->m_actionB = pressed;
     }
+#endif
     if (m_ai)
         m_ai->Tick(timeDelta);
     m_movement.BuildSequence();
     m_movement.StepAnimation(timeDelta);
     UpdateLookBehaviour(timeDelta);
-    // While biting, the target's stance volumes are enlarged around the body's move step.
-    C_Actor *target = m_ai ? m_ai->GetTarget() : nullptr;
-    if (target)
-        static_cast<C_Human *>(target)->GetMovement()->m_locomotion.ScaleStanceVolumes(true);
+    // While biting, the target's stance volumes are enlarged around the body's move step. (The
+    // original asks the controller for the target twice: once to test, once to use.)
+    if (m_ai && m_ai->GetTarget())
+        static_cast<C_Human *>(m_ai->GetTarget())->GetMovement()->m_locomotion.ScaleStanceVolumes(true);
     m_movement.Update(timeDelta);
-    target = m_ai ? m_ai->GetTarget() : nullptr;
-    if (target)
-        static_cast<C_Human *>(target)->GetMovement()->m_locomotion.ScaleStanceVolumes(false);
+    if (m_ai && m_ai->GetTarget())
+        static_cast<C_Human *>(m_ai->GetTarget())->GetMovement()->m_locomotion.ScaleStanceVolumes(false);
     // The look-around: a livelier one while the body plays animations 7..12.
     const S_vector4 none = {0.0f, 0.0f, 0.0f, 0.0f};
     if (m_movement.m_364 < 7 || m_movement.m_364 > 12)
@@ -277,6 +302,17 @@ void C_MeleeTracker::TrackVelocity(int timeDelta)       // 0x005d64e0
     m_lastFrameTime = timeDelta;
 }
 
+namespace {
+// The head's turn rate growing with the angle left: ln(x) * 0.002 + 0.006, the constants the
+// original's doubles (0.002f and 0.0060000002849847078), each operation rounded to float.
+float LogRate(float x)
+{
+    // (The logarithm is the x87's FYL2X, which the float precision does not round: kept in double.)
+    const float scaled = static_cast<float>(std::log(static_cast<double>(x)) * 0.0020000000949949026);
+    return static_cast<float>(static_cast<double>(scaled) + 0.006000000284984708);
+}
+}  // namespace
+
 void C_MeleeTracker::HeadLook(int frameTime)            // 0x005d7a10
 {
     // Fix: a tracker whose frame setup gave up has no head override (the original crashes on
@@ -293,7 +329,7 @@ void C_MeleeTracker::HeadLook(int frameTime)            // 0x005d7a10
     toParent.Inverse(parentRot);
 
     S_vector forward = GetFrame()->GetMatrix()(2);     // the tracker's facing
-    forward.Normalize();
+    NormalizeYZX(forward);
     const S_vector &headPos = m_headFrame->GetWorldPos();
     if (m_lookReturn) {
         // Turning back: toward a point 10 m straight ahead. (The original also stores an
@@ -311,7 +347,7 @@ void C_MeleeTracker::HeadLook(int frameTime)            // 0x005d7a10
     } else {
         // A new turn starts from where the head points now.
         S_vector headDir = m_headFrame->GetMatrix()(2);
-        headDir.Normalize();
+        NormalizeYZX(headDir);
         m_headYaw = 0.0f;
         const float headXZ[2] = {headDir.x, headDir.z};
         delta = AngleBetween2D(headXZ, toPoint);
@@ -322,7 +358,7 @@ void C_MeleeTracker::HeadLook(int frameTime)            // 0x005d7a10
     float rate;
     switch (m_lookRateMode) {
     case 0:
-        rate = 0.0028f;
+        rate = 0.0028000001f;                           // (the original's: 0x3B378035, one above 0.0028f)
         break;
     case 1: {
         float x = size;
@@ -330,23 +366,24 @@ void C_MeleeTracker::HeadLook(int frameTime)            // 0x005d7a10
             x = 0.1f;
         else if (x > 3.1415927f)
             x = 3.1415927f;
-        rate = std::log(x) * 0.002f + 0.006f;
+        rate = LogRate(x);
         break;
     }
     case 2:
-        rate = std::log(size < 0.1f ? 0.1f : size) * 0.002f + 0.006f;
+        rate = LogRate(size < 0.1f ? 0.1f : size);
         break;
     default:
         rate = 0.002f;
         break;
     }
     const float step = (delta > 0.0f ? 1.0f : -1.0f) * (rate * m_lookSpeed) * static_cast<float>(frameTime);
-    float turn = size <= std::fabs(step) ? delta : step;
+    float turn = size > std::fabs(step) ? step : delta;   // (a NaN angle: the angle)
     // No further than pi/2 - 0.6 rad (~56 degrees) either side.
-    if (turn * m_headYaw >= 0.0f && std::fabs(turn + m_headYaw) > 0.9707963f)
+    if (turn * m_headYaw >= 0.0f && std::fabs(turn + m_headYaw) > 0.97079635f)
         turn = 0.0f;
 
-    if (std::fabs(turn) <= 0.003f && m_lookReturn) {
+    // (A NaN turn counts as none.)
+    if (!(std::fabs(turn) > 0.003f) && m_lookReturn) {
         // Back straight ahead: the bone follows the animation again.
         m_lookActive = false;
         m_headTurning = false;
@@ -354,7 +391,7 @@ void C_MeleeTracker::HeadLook(int frameTime)            // 0x005d7a10
         m_headOverrides->GetItem(0)->Clear();
         return;
     }
-    if (std::fabs(turn) <= 0.003f)
+    if (!(std::fabs(turn) > 0.003f))
         m_lookReached = true;
     else
         m_headYaw += turn;
@@ -465,8 +502,9 @@ void C_MeleeTracker::UpdateLookBehaviour(int timeDelta) // 0x005d82b0
                 m_lookTimer = -1;
                 const S_matrix &world = GetFrame()->GetMatrix();
                 S_vector dir = world(2);
-                dir.Normalize();
-                float angle = static_cast<float>(std::rand() % 10) * 0.0909091f + 0.22f;
+                NormalizeYZX(dir);
+                // (The original's 1/11: 0x3DBA2E8C, 0.09090909f.)
+                float angle = static_cast<float>(std::rand() % 10) * 0.09090909f + 0.22f;
                 if (std::rand() % 2 != 0)
                     angle = -angle;
                 RotateAboutY(dir, angle);
@@ -581,14 +619,6 @@ void PushSighting(C_MeleeTracker *tracker, S_MeleeTrackerSighting *sighting)
     PushBack(tracker->m_sightingsBegin, tracker->m_sightingsEnd, tracker->m_sightingsCap, sighting);
 }
 
-// A flag the save stores as a 4-byte int 0 / 1 (the byte zero-extended).
-bool ReadFlag(C_chunk &chunk)
-{
-    int value = 0;
-    chunk.Read(value);
-    return value != 0;
-}
-
 // An int leaf (an actor id, -1 none; or the controller mode): reads it and leaves the leaf
 // (0x0053b1d0).
 int ReadIntLeaf(C_chunk &chunk)
@@ -606,58 +636,73 @@ bool C_MeleeTracker::LoadGame(C_chunk &chunk)           // 0x005d3a50
     uint16_t id;
     if (!chunk.IsOpen() || !chunk.Descend(id))
         return false;
-    if (id != 0x385 || !chunk.Descend(id)) {
+    if (id != 0x385) {
         chunk.Ascend();
         return false;
     }
+    // (As the original: no header for the state chunk returns at once (0x385 left open), another
+    // chunk there is left, 0x385 again left open.)
+    if (!chunk.Descend(id))
+        return false;
     if (id != 0x2a9) {
-        chunk.Ascend();
         chunk.Ascend();
         return false;
     }
 
-    uint16_t sub;
-    while (chunk.RemainingSize() > 0 && chunk.Descend(sub)) {
-        switch (sub) {
-        case 0:
+    // (As the original: one id for every chunk entered below, so a failed header read keeps the last
+    // one (0x2A9 at first) and its case runs again; the loops run until the reader is exactly at the
+    // chunk's end, past it they go on reading.)
+    // (Each leaf is read into its own local, kept across the loop, and then copied, as the
+    // original's: a short leaf copies what that local last held, the bytes it read over it; a stack
+    // word before the first read, 0 here.)
+    S_vector startPos(0.0f, 0.0f, 0.0f), lookPoint(0.0f, 0.0f, 0.0f), lookTarget(0.0f, 0.0f, 0.0f);
+    float rot[4] = {}, headYaw = 0.0f, lookSpeed = 0.0f;
+    int headTurning = 0, lookActive = 0, return7 = 0, return8 = 0, reached = 0, rateMode = 0, state = 0, param = 0,
+        timer = 0, repeats = 0, optimized = 0, scan = 0;
+    // Fix (1, 5, 0xc): the vectors keep their w; the original copied its local's 4th word, a stack
+    // word, into the w of m_startPos / m_lookPoint / m_lookTarget.
+    auto copyXYZ = [](S_vector4 &to, const S_vector &from) {
+        to.x = from.x;
+        to.y = from.y;
+        to.z = from.z;
+    };
+    while (chunk.HasMore()) {
+        chunk.Descend(id);
+        switch (id) {
+        case 0:                                         // (straight into the stats, as the original)
             chunk.Read(&m_stats, 0x10);
             chunk.Read(&m_startStats, 0x10);
             break;
-        // Fix (1, 5, 0xc): the vectors are read as xyz; the original stored an uninitialised 4th
-        // word into the w of m_startPos / m_lookPoint / m_lookTarget.
-        case 1: chunk.Read(&m_startPos, 0xc); break;
-        case 2: {
-            float rot[4] = {};
-            chunk.Read(rot, 0x10);
-            m_startRot = S_quat::FromFile(rot);
-            break;
-        }
-        case 3: m_headTurning = ReadFlag(chunk); break;
-        case 4: m_lookActive = ReadFlag(chunk); break;
-        case 5: chunk.Read(&m_lookPoint, 0xc); break;
-        case 6: chunk.Read(m_headYaw); break;
-        case 7:                                         // (never saved; the original maps it to m_lookReturn too)
-        case 8: m_lookReturn = ReadFlag(chunk); break;
-        case 9: m_lookReached = ReadFlag(chunk); break;
-        case 0xa: chunk.Read(m_lookSpeed); break;
-        case 0xb: chunk.Read(m_lookRateMode); break;
-        case 0xc: chunk.Read(&m_lookTarget, 0xc); break;
-        case 0xd: chunk.Read(m_lookState); break;
-        case 0xe: chunk.Read(m_lookParam); break;
-        case 0xf: chunk.Read(m_lookTimer); break;
-        case 0x10: chunk.Read(m_lookRepeats); break;
-        case 0x11: m_optimized = ReadFlag(chunk); break;
-        case 0x12: chunk.Read(m_55c); break;
+        case 1: chunk.Read(&startPos, 0xc); copyXYZ(m_startPos, startPos); break;
+        case 2: chunk.Read(rot, 0x10); m_startRot = S_quat::FromFile(rot); break;
+        case 3: chunk.Read(headTurning); m_headTurning = headTurning != 0; break;
+        case 4: chunk.Read(lookActive); m_lookActive = lookActive != 0; break;
+        case 5: chunk.Read(&lookPoint, 0xc); copyXYZ(m_lookPoint, lookPoint); break;
+        case 6: chunk.Read(headYaw); m_headYaw = headYaw; break;
+        // (Never saved; the original maps it to m_lookReturn too, through a local of its own.)
+        case 7: chunk.Read(return7); m_lookReturn = return7 != 0; break;
+        case 8: chunk.Read(return8); m_lookReturn = return8 != 0; break;
+        case 9: chunk.Read(reached); m_lookReached = reached != 0; break;
+        case 0xa: chunk.Read(lookSpeed); m_lookSpeed = lookSpeed; break;
+        case 0xb: chunk.Read(rateMode); m_lookRateMode = rateMode; break;
+        case 0xc: chunk.Read(&lookTarget, 0xc); copyXYZ(m_lookTarget, lookTarget); break;
+        case 0xd: chunk.Read(state); m_lookState = state; break;
+        case 0xe: chunk.Read(param); m_lookParam = param; break;
+        case 0xf: chunk.Read(timer); m_lookTimer = timer; break;
+        case 0x10: chunk.Read(repeats); m_lookRepeats = repeats; break;
+        case 0x11: chunk.Read(optimized); m_optimized = optimized != 0; break;
+        case 0x12: chunk.Read(scan); m_55c = scan; break;
         case 0x13: {
             // The sightings: a fresh one per entry, overwritten whole by its raw 0x20 (so the
             // allocation arguments do not matter), then its source re-resolved from the id leaf.
-            uint16_t entry;
-            while (chunk.RemainingSize() > 0 && chunk.Descend(entry)) {
+            while (chunk.HasMore()) {
+                chunk.Descend(id);
+                // (Stamped with timeGetTime, as the original's: kept when the entry is too short to read.)
                 S_MeleeTrackerSighting *sighting =
-                    AllocMeleeTrackerSighting(0xe, S_vector4{}, nullptr, 0);
+                    AllocMeleeTrackerSighting(0xe, S_vector4{}, nullptr, timeGetTime());
                 chunk.Read(sighting, 0x20);
                 chunk.Ascend();
-                chunk.Descend(entry);
+                chunk.Descend(id);
                 const int sourceId = ReadIntLeaf(chunk);
                 sighting->source = sourceId == -1 ? nullptr : g_actorsModule.GetActor(sourceId);
                 PushSighting(this, sighting);
@@ -666,9 +711,8 @@ bool C_MeleeTracker::LoadGame(C_chunk &chunk)           // 0x005d3a50
         }
         case 0x14: {
             // The seen-enemy list (entries that were null are dropped).
-            uint16_t entry;
-            while (chunk.RemainingSize() > 0) {
-                chunk.Descend(entry);
+            while (chunk.HasMore()) {
+                chunk.Descend(id);
                 const int actorId = ReadIntLeaf(chunk);
                 if (actorId != -1)
                     PushSeenEnemy(this, g_actorsModule.GetActor(actorId));
@@ -687,19 +731,18 @@ bool C_MeleeTracker::LoadGame(C_chunk &chunk)           // 0x005d3a50
         return false;
     }
     // The AI controller: recreate it from the saved mode, then let it load its own state.
+    // (As the original: a chunk other than 0, or a leaf other than 1 in it, ascends once (the
+    // chunks it entered stay open); a controller that fails to load ascends twice.)
+    // (The id unchecked after the descents: a failed one keeps the last id read.)
     bool ok = false;
-    if (chunk.Descend(id)) {
-        if (id == 0 && chunk.Descend(id)) {
-            if (id == 1) {
-                SetController(ReadIntLeaf(chunk));
-                ok = m_ai != nullptr && m_ai->LoadGame(chunk);
-            } else {
-                chunk.Ascend();
-            }
-        }
+    chunk.Descend(id);
+    if (id == 0 && (chunk.Descend(id), id == 1)) {
+        SetController(ReadIntLeaf(chunk));
+        // (Fix: an unknown mode leaves no controller; the original calls through the null.)
+        ok = m_ai != nullptr && m_ai->LoadGame(chunk);
         chunk.Ascend();                                 // 0
     }
-    chunk.Ascend();                                     // 0x385
+    chunk.Ascend();                                     // 0x385 (or the chunk entered)
     if (!ok)
         return false;
 
@@ -956,15 +999,16 @@ void C_MeleeTracker::SetupFrame()                       // 0x005d4db0
 
     // The players, for the hearing scan.
     m_playersEnd = m_playersBegin;
+    // (The slot is asked for again for each use, as the original does.)
     for (int i = 0; i < g_actorsModule.GetActorCount(); ++i) {
-        C_Actor *actor = g_actorsModule.GetHuman(i);
+        if (!g_actorsModule.GetHuman(i))
+            continue;
         // Fix: a removed actor GetHuman falls back to need not be a human (the original reads its
         // role regardless).
-        if (!actor || actor->GetType() != ACTOR_HUMAN)
+        C_Actor *actor = g_actorsModule.GetHuman(i);
+        if (actor->GetType() != ACTOR_HUMAN || static_cast<C_Human *>(actor)->GetRole() != HUMAN_ROLE_PLAYER)
             continue;
-        C_Human *human = static_cast<C_Human *>(actor);
-        if (human->GetRole() == HUMAN_ROLE_PLAYER)
-            PushBack(m_playersBegin, m_playersEnd, m_playersCap, human);
+        PushBack(m_playersBegin, m_playersEnd, m_playersCap, static_cast<C_Human *>(g_actorsModule.GetHuman(i)));
     }
     m_55c = -1000;                                      // the first sound scan in a second
     g_sightModule.SetTargetState(m_sightId, SIGHT_TARGET_ALIVE);
@@ -1069,28 +1113,37 @@ bool C_MeleeTracker::ReadProperties(C_chunk &chunk)     // 0x005d6630
 
 // --- damage ----------------------------------------------------------------------------------------
 
-float C_MeleeTracker::HitDamage(const S_vector &pos, float amount) const   // 0x005d73b0
+float C_MeleeTracker::HitDamage(const S_vector &pos, float amount) const   // 0x005d73b0 (DS 0x005f2490)
 {
-    // The nearest bone wins (the first of equally near ones).
+    // The bones' positions (their matrices brought up to date in the movement's order), then the
+    // nearest bone wins (the first of equally near ones, in the order c, f, d, h, p, t, l).
+    const I3D_frame *const bones[] = {m_movement.m_3e8, m_movement.m_bodyFrame, m_movement.m_3f0, m_movement.m_3f4,
+                                      m_movement.m_3f8, m_movement.m_3fc, m_movement.m_400};
+    S_vector at[7];
+    for (int i = 0; i < 7; ++i)
+        if (bones[i])                                   // Fix: a model without the bone (the original crashes)
+            at[i] = bones[i]->GetWorldPos();
     const struct {
-        const I3D_frame *bone;
+        int bone;
         float factor;
     } zones[] = {
-        {m_movement.m_3f0, 0.65f},                      // "c"
-        {m_movement.m_3e8, 2.0f},                       // "f"
-        {m_movement.m_bodyFrame, 1.5f},                 // "d"
-        {m_movement.m_3f4, 0.2f},                       // "h"
-        {m_movement.m_3f8, 0.2f},                       // "p"
-        {m_movement.m_3fc, 0.2f},                       // "t"
-        {m_movement.m_400, 0.2f},                       // "l"
+        {2, 0.65f},                                     // "c"
+        {0, 2.0f},                                      // "f"
+        {1, 1.5f},                                      // "d"
+        {3, 0.2f},                                      // "h"
+        {4, 0.2f},                                      // "p"
+        {5, 0.2f},                                      // "t"
+        {6, 0.2f},                                      // "l"
     };
     float best = 0.0f;
     float factor = 0.0f;
     bool found = false;
     for (const auto &zone : zones) {
-        if (!zone.bone)                                 // Fix: a model without the bone (the original crashes)
+        if (!bones[zone.bone])
             continue;
-        const float sq = (pos - zone.bone->GetWorldPos()).Square();
+        // (The squared distance summed z, y, x; the last zone's ("l", through S_vector's helpers) x, y, z.)
+        const float dx = pos.x - at[zone.bone].x, dy = pos.y - at[zone.bone].y, dz = pos.z - at[zone.bone].z;
+        const float sq = zone.bone == 6 ? (dx * dx + dy * dy) + dz * dz : (dz * dz + dy * dy) + dx * dx;
         if (!found || sq < best) {
             best = sq;
             factor = zone.factor;
@@ -1185,7 +1238,9 @@ void __stdcall C_MeleeTracker::OnSoundHeard(const S_HeardSound *sound)   // 0x00
     const E_HumanRole role = static_cast<C_Human *>(source)->GetRole();
     if (role == HUMAN_ROLE_ENEMY || role == HUMAN_ROLE_NEUTRAL)
         return;
-    const float distance = (sound->pos - tracker->GetFrame()->GetWorldPos()).Magnitude();
+    const S_vector &listenerPos = tracker->GetFrame()->GetWorldPos();
+    const float dx = sound->pos.x - listenerPos.x, dy = sound->pos.y - listenerPos.y, dz = sound->pos.z - listenerPos.z;
+    const float distance = SafeLength((dy * dy + dz * dz) + dx * dx);   // (the original's sum order)
     if (distance > static_cast<float>(tracker->m_stats.hearRange))
         return;
 
@@ -1266,14 +1321,16 @@ void C_MeleeTracker::HearPlayers()                      // 0x005d7760
     const float rangeSq = static_cast<float>(m_stats.hearRange * m_stats.hearRange);
     // The list from the frame setup; filled from the player slots when it is empty.
     if (m_playersBegin == m_playersEnd) {
+        // (The slot is asked for again for each use, as the original does.)
         for (int i = 0; i < C_ActorsModule::PLAYER_SLOTS; ++i) {
-            C_Actor *actor = g_actorsModule.GetHuman(i);
-            // Fix: as in SetupFrame, a non-human removed actor is skipped.
-            if (!actor || actor->GetType() != ACTOR_HUMAN)
+            if (!g_actorsModule.GetHuman(i))
                 continue;
-            C_Human *human = static_cast<C_Human *>(actor);
-            if (human->GetRole() == HUMAN_ROLE_PLAYER)
-                PushBack(m_playersBegin, m_playersEnd, m_playersCap, human);
+            // Fix: as in SetupFrame, a non-human removed actor is skipped (the original reads
+            // its role regardless).
+            C_Actor *actor = g_actorsModule.GetHuman(i);
+            if (actor->GetType() != ACTOR_HUMAN || static_cast<C_Human *>(actor)->GetRole() != HUMAN_ROLE_PLAYER)
+                continue;
+            PushBack(m_playersBegin, m_playersEnd, m_playersCap, static_cast<C_Human *>(g_actorsModule.GetHuman(i)));
         }
     }
     const S_vector4 &own = GetPosition4();

@@ -41,16 +41,16 @@ public:
     // message), the weights within the soldiers' strength (else the overloaded message), someone
     // unarmed asked about; then done: no soldier left to equip automatically, the campaign's next
     // step, the profile's second stock reset.
-    void OnMessage(S_ControlMessage *message) override; // 0x34 0x006740d0
+    void OnMessage(S_ControlMessage *message) override; // 0x34 0x006740d0 (DS 0x006ae230)
     // The items screen (its squad first: four soldiers in a new one; the equipment panel, the squad's
     // list, the store, the stats panel, the buttons and texts; the soldiers to equip equipped) and
     // the selection screen described, made; the first opened, the stats, the item's popup. True.
     bool BuildScreens() override;                       // 0x38 0x00675c80
     // The popup deleted, the panel's soldier, the store's pages emptied.
-    void OnStop() override;                             // 0x3C 0x00673b80
+    void OnStop() override;                             // 0x3C 0x00673b80 (DS 0x006ade60)
     // The equipment screen (kind 3) of a campaign screen: the profile's first stock reset, the
     // screen's items added (those marked: the item's ammunition instead). True.
-    bool OnStart(void *arg) override;                   // 0x40 0x006739d0
+    bool OnStart(void *arg) override;                   // 0x40 0x006739d0 (DS 0x006add70)
 
     // The item controls' notifications: an item clicked twice (from the panel: back to the store, the
     // backpack with its contents, the cursor's input notified as left; from the store: taken, onto
@@ -65,7 +65,7 @@ public:
     bool OnItemNotify13(void *argument, C_Control *control, uint32_t notification, uint32_t value) override;   // 0x5C 0x006731d0
     bool OnItemNotify60(void *argument, C_Control *control, uint32_t notification, uint32_t value) override;   // 0x60 0x00678fe0
     bool OnItemNotify0A(void *argument, C_Control *control, uint32_t notification, uint32_t value) override;   // 0x64 0x00673450
-    bool OnItemNotify08(void *argument, C_Control *control, uint32_t notification, uint32_t value) override;   // 0x68 0x006735f0
+    bool OnItemNotify08(void *argument, C_Control *control, uint32_t notification, uint32_t value) override;   // 0x68 0x006735f0 (DS 0x006ad880)
     bool OnItemNotify09(void *argument, C_Control *control, uint32_t notification, uint32_t value) override;   // 0x6C 0x00673690
     bool OnItemHover(void *argument, C_Control *control, uint32_t notification, uint32_t value) override;      // 0x70 0x00673080
     // The stats button: the stats shown instead of the panel (its texts and the soldier types hidden;
@@ -96,7 +96,7 @@ private:
     // screen's middle, back to the store (the backpack with its contents; the place's count). From
     // the store onto the panel: taken and put there (what it displaced back, unless of its type).
     // True.
-    bool DropItem(C_Control *control, uint32_t target); // 0x006771e0
+    bool DropItem(C_Control *control, uint32_t target); // 0x006771e0 (DS 0x006b1f60)
     // The squad soldier shown's stats on the stats panel (its name, its skills' bars and values; no
     // profile: the bars empty, the values and a text of the selection screen blank).
     void ShowSoldierStats();                            // 0x00674d60

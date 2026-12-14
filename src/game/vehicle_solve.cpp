@@ -30,6 +30,17 @@ float DotYZX(const S_vector &a, const S_vector &b) { return (a.y * b.y + a.z * b
 float SquareZYX(const S_vector &v) { return (v.z * v.z + v.y * v.y) + v.x * v.x; }
 float SquareYZX(const S_vector &v) { return (v.y * v.y + v.z * v.z) + v.x * v.x; }
 
+// A value as the x87 holds it in the float precision mode: the mantissa rounded to 24 bits (to
+// nearest), the exponent the extended format's (no overflow to infinity at float's range).
+double Mantissa24(double x)
+{
+    if (!(std::fabs(x) < HUGE_VAL) || x == 0.0)
+        return x;
+    int exponent;
+    const double m = std::frexp(x, &exponent);
+    return std::ldexp(std::nearbyint(std::ldexp(m, 24)), exponent - 24);
+}
+
 // S_vector::Magnitude and Normalize from a square summed in another order.
 float LengthOf(float square)
 {
@@ -44,7 +55,7 @@ void NormalizeBy(S_vector &v, float square)
 {
     if (std::fabs(square - 1.0f) < 1e-8f)
         return;
-    if (square >= 1e-8f)
+    if (!(square < 1e-8f))
         v *= 1.0f / std::sqrt(square);
     else if (v.x != 0.0f)
         v.x = v.x >= 0.0f ? 1.0f : -1.0f;
@@ -204,7 +215,9 @@ bool C_Vehicle::Solve(float timeDelta, float drag, float frontDownforce, float r
         w->unknown0E0 = S_vector(along * w->unknown0B0.x - w->unknown0A0.x, along * w->unknown0B0.y - w->unknown0A0.y,
                                  along * w->unknown0B0.z - w->unknown0A0.z);
         w->unknown1AC = 1.0f;
-        const float tilt = std::fabs((w->frame->GetMatrix()(0).AngleTo(w->unknown080) - HALF_PI) * 5.7295775f);
+        // (The angle unrounded, as x87 FPATAN leaves it.)
+        const float tilt =
+            std::fabs(static_cast<float>(AngleToUnrounded(w->frame->GetMatrix()(0), w->unknown080) - HALF_PI) * 5.7295775f);
         w->unknown1A8 = 1.0f - (tilt > 1.0f ? 1.0f : tilt);
 
         const S_TyreSurface tyre = TyreValues(*w);
@@ -227,16 +240,17 @@ bool C_Vehicle::Solve(float timeDelta, float drag, float frontDownforce, float r
         // (over its cosine; doubled past 60°).
         w->unknown070 = w->unknown080 * load;
         const float lean = DotZYX(w->unknown080, XYZ(m_modelAxisY));
-        if (lean >= 0.5f)
+        if (!(lean < 0.5f))                             // (NaN scaled, 0x0050e3e2)
             w->unknown070 *= 1.0f / lean;
         else
             w->unknown070 = w->unknown070 + w->unknown070;
         m_unknown020 += w->unknown070;
 
         const float cap = rim ? tyre.unknown24 : tyre.unknown04;
-        if (w->unknown1B0 >= cap)
+        // (As x < cap ? x : cap: a NaN grip becomes the cap, 0x0050e4c1.)
+        if (!(w->unknown1B0 < cap))
             w->unknown1B0 = cap;
-        if (w->unknown1B4 >= cap)
+        if (!(w->unknown1B4 < cap))
             w->unknown1B4 = cap;
         if ((w->flags & (WHEEL_DRIVEN | WHEEL_TRACKED)) && !(w->flags & WHEEL_DUMMY)) {
             if (left)
@@ -310,10 +324,13 @@ bool C_Vehicle::Solve(float timeDelta, float drag, float frontDownforce, float r
         motion.Normalize();
         S_vector f = w->unknown0E0;
         const float rolling = DotYZX(motion, w->unknown0B0);   // the slip angle's cosine
-        const float slip = std::sin(w->unknown0B0.AngleTo(w->unknown0A0));
+        // (The angle and its sine unrounded, as x87 FPATAN and FSIN leave them; the sliding test
+        // compares the sine before it is stored.)
+        const double slipExact = std::sin(AngleToUnrounded(w->unknown0B0, w->unknown0A0));
+        const float slip = static_cast<float>(slipExact);
         w->unknown1D4 = slip;
         if (SquareZYX(f) > 1.0f) {
-            if (slip > w->unknown21C)
+            if (slipExact > w->unknown21C)
                 w->flags |= WHEEL_SLIDING;
             NormalizeBy(f, SquareZYX(f));
         }
@@ -406,10 +423,17 @@ bool C_Vehicle::Solve(float timeDelta, float drag, float frontDownforce, float r
 
         // At most the friction ellipse's radius in the force's direction (unknown274: how much of
         // it the force takes).
-        const float t = std::tan(f.AngleTo(w->unknown0B0) - HALF_PI);
-        const float d = w->unknown1B4 * (t * t * w->unknown1B4) + w->unknown1B0 * w->unknown1B0;
-        const float r = w->unknown1B0 / d * std::sqrt(d) * w->unknown1B4;
-        const float most = std::sqrt((r * t) * (r * t) + r * r);
+        // (The angle and the tangent unrounded, as x87 FPATAN and FPTAN leave them; the float
+        // precision mode rounds each step's mantissa but keeps the x87's exponent range until the
+        // radius is stored: a tangent near 90 degrees overflows no intermediate, the radius may
+        // store as infinite.)
+        const double t = std::tan(static_cast<double>(static_cast<float>(AngleToUnrounded(f, w->unknown0B0) - HALF_PI)));
+        const double b0 = w->unknown1B0, b4 = w->unknown1B4;
+        const double tt = Mantissa24(t * t);
+        const double d = Mantissa24(Mantissa24(b4 * Mantissa24(tt * b4)) + Mantissa24(b0 * b0));
+        const double r = Mantissa24(Mantissa24(Mantissa24(b0 / d) * Mantissa24(std::sqrt(d))) * b4);
+        const double rt = Mantissa24(r * t);
+        const float most = static_cast<float>(Mantissa24(std::sqrt(Mantissa24(Mantissa24(rt * rt) + Mantissa24(r * r)))));
         const float size = LengthOf(SquareZYX(f));
         w->unknown274 = size / most;
         if (size > most) {
@@ -420,10 +444,15 @@ bool C_Vehicle::Solve(float timeDelta, float drag, float frontDownforce, float r
 
         if (w->flags & (WHEEL_DRIVEN | WHEEL_TRACKED)) {
             // Wheelspin: the drive asks more than the tyre passes along, the engine's speed over
-            // 2 m/s off the car's.
+            // 2 m/s off the car's. (The force along the wheel as the x87 sums it: the mantissas
+            // rounded, the exponent's range kept, so denormal forces (a load near 0) keep their
+            // bits; float products of them underflow and can tie the drive.)
+            const S_vector &along = w->unknown0B0;
+            const double passed = Mantissa24(Mantissa24(Mantissa24(double(f.z) * along.z) + Mantissa24(double(f.y) * along.y)) +
+                                             Mantissa24(double(f.x) * along.x));
             if (m_gear == 0 || ((m_unknown600 & VEHICLE_PHYSICS_4) && m_throttle == 0.0f && m_unknown700 == 0.0f) ||
                 !m_engineOn || std::fabs(engineSpeed - m_speed) <= 2.0f ||
-                std::fabs(driveForce) <= std::fabs(DotZYX(f, w->unknown0B0))) {
+                !(std::fabs(passed) < std::fabs(double(driveForce)))) {
                 m_unknown229F = 0;
             } else {
                 if (w->unknown0A0.Square() > 1.0f)
@@ -606,7 +635,7 @@ bool C_Vehicle::Solve(float timeDelta, float drag, float frontDownforce, float r
     // Steering at the point m_unknown040 (+0x2287; inferred: a target the car is driven to).
     if (m_unknown2287) {
         const S_vector to = m_unknown040 - XYZ(m_modelPos);
-        float steering = to.AngleTo(XYZ(m_modelAxisZ)) / m_unknown934;
+        float steering = static_cast<float>(AngleToUnrounded(to, XYZ(m_modelAxisZ)) / m_unknown934);   // (FPATAN's unrounded)
         if (DotZYX(to, XYZ(m_modelAxisX)) <= 0.0f) {
             steering = -steering;
             if (steering < -1.0f)
@@ -639,8 +668,8 @@ bool C_Vehicle::Solve(float timeDelta, float drag, float frontDownforce, float r
         m_unknown8D0 = std::fabs(DotYZX(heading, XYZ(m_velocityDir))) * m_speed;
     }
     // Barely moving with a driven wheel on the ground: rest (stopped dead without throttle once
-    // trying to rest).
-    if (XYZ(m_velocity).Square() <= 0.001f && SquareYZX(m_unknown210) <= 0.001f && m_unknown2293 && !m_unknown22C0) {
+    // trying to rest). (Tested as !(sq > 0.001): NaN rests, 0x00512261.)
+    if (!(XYZ(m_velocity).Square() > 0.001f) && !(SquareYZX(m_unknown210) > 0.001f) && m_unknown2293 && !m_unknown22C0) {
         if (m_throttle < 0.3f && m_unknown604 > 0) {
             SetXYZ(m_velocity, S_vector(0.0f, 0.0f, 0.0f));
             SetXYZ(m_velocityDir, S_vector(0.0f, 0.0f, 0.0f));

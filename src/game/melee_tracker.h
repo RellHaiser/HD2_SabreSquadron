@@ -84,7 +84,7 @@ public:
     void Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker,
              int flags) override;                       // 0xD4 0x005d7180
     // The tracker's surface material.
-    int GetMaterialId(I3D_frame * /*part*/) override { return 0x42; }   // 0xD8 0x005d4cb0
+    int GetMaterialId(I3D_frame * /*part*/) override { return 0x42; }   // 0xD8 0x005d4cb0 (DS 0x005ef2d0)
     // The tracker's own virtual (vtable +0xE0): reloads the model from its file and puts the frame
     // back at the mission-start placement.
     virtual void ReloadModel();                         // 0xE0 0x005d5560
@@ -222,6 +222,6 @@ class C_MeleeTrackerCreator : public C_ActorCreator {
 public:
     C_Actor *Create() override;                         // 0x005d4a60
     // The original's type name (game data, kept); nothing in the game reads it.
-    const char *GetName() override { return "Dog"; }    // 0x005d4ad0
-    void Destroy(C_Actor *actor) override;              // 0x005d4ae0
+    const char *GetName() override { return "Dog"; }    // 0x005d4ad0 (DS 0x005ef030)
+    void Destroy(C_Actor *actor) override;              // 0x005d4ae0 (DS 0x005ef050)
 };

@@ -13,6 +13,7 @@
 #include "common/c_str.h"
 #include "common/chunk.h"
 #include "game/game.h"
+#include "game/human.h"
 #include "game/human_anim_tables.h"
 #include "game/module.h"
 #include "game/pending.h"
@@ -73,17 +74,6 @@ LONG g_originalWndProc;                            // 0x008aee3c
 bool g_pollKeyboard = true;                        // 0x00843534
 C_DtaArchive *g_archives[16];                      // 0x008aeb08
 
-// Object at 0x008ac448: a C_chunk plus a list of entries, created at startup and
-// closed straight away. Its purpose is not identified yet.
-struct S_StartupChunkHolder {
-    uint8_t allocator;
-    void *entriesBegin = nullptr;
-    void *entriesEnd = nullptr;
-    void *entriesCapacity = nullptr;
-    C_chunk chunk;                                 // +0x10
-};
-S_StartupChunkHolder *g_startupChunkHolder;
-
 // Make the executable's directory the working directory.  0x006dc330
 void SetCurrentDirectoryToExe()
 {
@@ -94,6 +84,7 @@ void SetCurrentDirectoryToExe()
     SetCurrentDirectoryA(path);
 }
 
+#ifndef HD2_DEDICATED   // (the server never reads it: the defaults above are its set-up)
 // Reads the LS3D_setup registry blob into `setup`; false if missing or invalid.
 bool ReadSetupFromRegistry(S_LS3DSetup &setup)
 {
@@ -109,16 +100,19 @@ bool ReadSetupFromRegistry(S_LS3DSetup &setup)
     // 0x0C at this point) instead of the value just read; the intent is checked here.
     return size == sizeof(setup) && setup.version == 0x0C;
 }
+#endif
 
 // (0x006db430)
 void __cdecl IgnoreEngineError(uint32_t, int, const char *, uint32_t)
 {
 }
 
-// Creates the window and Direct3D device from the setup.  0x006db440
+// Creates the window and Direct3D device from the setup.  0x006db440 (DS 0x00724800)
 bool InitGraphics()
 {
+#ifndef HD2_DEDICATED   // no copy protection on the server: its rand is first seeded at the end of InitGame
     InitProtectionTables();
+#endif
     S_IGraphInit init = {};
     init.instance = g_instance;
     init.adapter = g_setup.adapter;
@@ -134,6 +128,7 @@ bool InitGraphics()
         flags |= IG_INIT_FSAA2;
     if (g_setup.hardwareTnl)
         flags |= IG_INIT_HW_TNL;
+#ifndef HD2_DEDICATED   // (DS 0x007248a0: the server tests the command line and changes nothing)
     // (The port's own switch: a window whatever the setup says, without touching the registry that the installed game shares.)
     if (g_setup.fullscreen && !std::strstr(GetCommandLineA(), " -window")) {
         // Console mode ("-c") stays windowed unless it is joining a game ("-join").
@@ -147,8 +142,10 @@ bool InitGraphics()
             init.refreshRate = static_cast<uint8_t>(g_setup.refreshRate);
         }
     }
-    if (g_setup.waitInactive)
+    // (The port's own switch " -nowait": keeps running without the focus, for unattended runs such as coverage.)
+    if (g_setup.waitInactive && !std::strstr(GetCommandLineA(), " -nowait"))
         flags |= IG_INIT_WAIT_INACTIVE;
+#endif
     init.flags = flags;
 
     IGraph *graph = GetIGraph();
@@ -163,7 +160,7 @@ bool InitGraphics()
     return true;
 }
 
-// Window caption from string resource 3.  0x006db650
+// Window caption from string resource 3.  0x006db650 (DS 0x00724970)
 void SetWindowTitle()
 {
     char title[0x80];
@@ -171,6 +168,7 @@ void SetWindowTitle()
     GetIGraph()->SetAppName(title);
 }
 
+#ifndef HD2_DEDICATED   // (DS 0x007249c0: an empty ret, not called)
 // Starts DirectSound unless disabled in the setup.  0x006db700
 void InitSound()
 {
@@ -187,12 +185,9 @@ void InitSound()
     case 3: flags |= 0x2000; break;
     default: break;
     }
-#ifndef HD2_DEDICATED   // no window
     ISndGetDriver()->Init(GetIGraph()->GetHWND(), 22050, 2, 16, flags);
-#else
-    ISndGetDriver()->Init(nullptr, 22050, 2, 16, flags);
-#endif
 }
+#endif
 
 bool InitRenderer()                                // 0x006db810
 {
@@ -210,21 +205,21 @@ void ApplyRenderSettings()                         // 0x006db830
     driver->SetState(0x22, 1);
 }
 
-// Keyboard set-up, language selection and game texts.  0x006db970
+// Keyboard set-up, language selection and game texts.  0x006db970 (DS 0x00724ab0)
 void InitInputAndTexts()
 {
-#ifndef HD2_DEDICATED   // no input in LS3DRF.dll
+#ifndef HD2_DEDICATED   // no input in LS3DRF.dll: the server's controls are never set up
     GetIGraph()->InitInput(0);
-#endif
     InitControls(g_controls);
     const unsigned listenerCount = g_frameListenersBegin
         ? static_cast<unsigned>(g_frameListenersEnd - g_frameListenersBegin) : 0;
     BindControls(g_controls, GetIGraph(), g_frameListenersBegin, listenerCount);
+#endif
     const C_str language = g_gameProfile.GetLanguage();
     LoadGameTexts(language.c_str());
 }
 
-// Mounts the data archives in priority order (patches first).  0x006dba30
+// Mounts the data archives in priority order (patches first).  0x006dba30 (DS 0x00724b50)
 void MountDataArchives()
 {
     struct S_ArchiveKey {
@@ -240,11 +235,17 @@ void MountDataArchives()
         {0xB038D1A1, 0xF26520FA},
     };
 
+    // The random masks of the keys below. The numbers drawn matter to the modules started later
+    // (the generator is seeded at the end of InitGame).
+    uint32_t maskHigh = std::rand() & 0xFFFF;
+    uint32_t maskLow = static_cast<uint32_t>(std::rand()) << 16;
+    maskLow |= std::rand() & 0xFFFF;
+
     const C_str language = g_gameProfile.GetLanguage();
     const C_fstr languageArchive("Lang%s.dta", static_cast<const char *>(language));
 
     const char *names[16] = {
-        "PatchX03.dta", "PatchX02.dta", "PatchX01.dta", "SabreSquadron.dta", nullptr,
+        "PatchX03.dta", "PatchX02.dta", "PatchX01.dta", "SabreSquadron.dta", "",
         languageArchive, "LangEnglish.dta", "Patch.dta", "Models.dta", "Missions.dta",
         "Maps.dta", "Sounds.dta", "Scripts.dta", "Others.dta", "Maps_C.dta", "Maps_U.dta",
     };
@@ -252,24 +253,27 @@ void MountDataArchives()
     for (int i = 0; i < 16; ++i)
         g_archives[i] = nullptr;
     for (int i = 0; i < 16; ++i) {
-        if (!names[i])
-            continue;
+        if (i == 4)
+            continue;                              // (an archive left out of the release)
         if (i == 6 && g_archives[5])
             continue;                              // English only when the language archive is missing
+#ifdef HD2_DEDICATED
+        if (i == 10 || i == 11)
+            continue;                              // (DS 0x00724db7) textures and sounds: the server opens neither
+#endif
         g_archives[i] = dtaCreate(names[i]);
     }
 
     for (int i = 0; i < 16; ++i) {
         if (C_DtaArchive *archive = g_archives[i]) {
-            // The original applies the key in two XOR steps with a random mask
-            // in between; the resulting key is exactly keys[i].
-            const uint32_t maskLow = (static_cast<uint32_t>(std::rand()) << 16) | (std::rand() & 0xFFFF);
-            const uint32_t maskHigh = std::rand() & 0xFFFF;
+            // The key is applied in two steps with a random mask in between; the resulting key is exactly keys[i].
+            maskHigh = maskHigh << 16 | maskLow >> 16;
+            maskLow = maskLow << 16 | (std::rand() & 0xFFFF);
             archive->XorKey(keys[i].low ^ maskLow, keys[i].high ^ maskHigh);
             const uint64_t current = archive->GetKey();
             archive->XorKey(static_cast<uint32_t>(current) ^ keys[i].low,
                             static_cast<uint32_t>(current >> 32) ^ keys[i].high);
-        } else if (names[i] && !(i == 6 && g_archives[5])) {
+        } else {                                   // (said of the archives not tried too)
             dbgPrintf(C_fstr("# ERROR DATAFILE : datafile '%s' missing", names[i]));
         }
     }
@@ -295,6 +299,7 @@ bool InitModules()                                 // 0x006dc380
     return true;
 }
 
+#ifndef HD2_DEDICATED   // no window on the server, nor the message below
 // Restores the window position saved by ShutdownGame.
 void RestoreWindowPosition()
 {
@@ -305,16 +310,13 @@ void RestoreWindowPosition()
     dtaRead(file, &x, sizeof(x));
     dtaRead(file, &y, sizeof(y));
     dtaClose(file);
-#ifndef HD2_DEDICATED   // no window
     HWND window = GetIGraph()->GetHWND();
     SetWindowPos(window, nullptr, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     SetFocus(GetIGraph()->GetHWND());
-#endif
 }
 
 void SaveWindowPosition()
 {
-#ifndef HD2_DEDICATED   // no window
     const int file = dtaOpenWrite("window.cfg", 0x10000);
     if (file < 0)
         return;
@@ -323,17 +325,17 @@ void SaveWindowPosition()
     dtaWrite(file, &rect.left, sizeof(rect.left));
     dtaWrite(file, &rect.top, sizeof(rect.top));
     dtaClose(file);
-#endif
 }
 
 // Registers the message a second instance broadcasts to bring the first one up.
 struct S_RegisterActivateMessage {                 // static initializer 0x006dd8b0
     S_RegisterActivateMessage() { g_activateMessage = RegisterWindowMessageA(INSTANCE_GUID); }
 } g_registerActivateMessage;
+#endif
 
 } // namespace
 
-bool InitGame(HINSTANCE instance)
+bool InitGame(HINSTANCE instance)                  // 0x006dc390 (DS 0x00725690)
 {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     g_instance = instance;
@@ -341,6 +343,7 @@ bool InitGame(HINSTANCE instance)
     if (!TEV("Game.exe :", 0x22F))
         return false;
 
+#ifndef HD2_DEDICATED   // the server keeps the default set-up: no registry, no setup.exe
     S_LS3DSetup setup;
     if (!ReadSetupFromRegistry(setup)) {
         // No (valid) configuration yet: run the setup program and try again.
@@ -349,6 +352,7 @@ bool InitGame(HINSTANCE instance)
             return false;
     }
     g_setup = setup;
+#endif
 
     g_netGame.Init();
     if (!InitGraphics())
@@ -359,7 +363,9 @@ bool InitGame(HINSTANCE instance)
     SetClassLongA(window, GCL_HICON, reinterpret_cast<LONG>(LoadIconA(GetModuleHandleA(nullptr), MAKEINTRESOURCEA(1))));
 #endif
     SetWindowTitle();
+#ifndef HD2_DEDICATED   // no sound on the server
     InitSound();
+#endif
     if (!InitRenderer())
         return false;
     ApplyRenderSettings();
@@ -368,27 +374,33 @@ bool InitGame(HINSTANCE instance)
     if (!InitModules())
         return false;
 
+#ifndef HD2_DEDICATED   // no window, no debug font on the server
     RestoreWindowPosition();
     InitUnknown8CA4C8();
+#endif
     InitHumanAnimTables();
     std::srand(static_cast<unsigned>(std::time(nullptr)));
     return true;
 }
 
-void ShutdownGame()
+void ShutdownGame()                                // 0x006dc770 (DS 0x00725770)
 {
     g_netGame.Shutdown();
     g_gameProfile.FreeObjects();
     ModuleManager::BroadcastDone();
     DoneHumanAnimTables();
+#ifndef HD2_DEDICATED   // (as in InitGame)
     FreeUnknown8CA4C8();
     SaveWindowPosition();
+#endif
     FreeResourceCaches();
 
     if (I3DGetDriver())
         I3DGetDriver()->Close();
+#ifndef HD2_DEDICATED   // no sound on the server
     if (ISndGetDriver())
         ISndGetDriver()->Close();
+#endif
     if (GetIGraph())
         GetIGraph()->Close();
     for (C_DtaArchive *&archive : g_archives) {
@@ -432,15 +444,12 @@ void SetKeyboardPolling(bool enable)
 
 namespace {
 
+#ifndef HD2_DEDICATED   // no window: the server's priority is set once, in WinMain
 // Lowers the thread priority while the game window is in the background, except
 // for a server that is not also the local client.
 void UpdateThreadPriority()
 {
-#ifndef HD2_DEDICATED   // no window
     const bool background = GetIGraph()->GetHWND() != GetForegroundWindow();
-#else
-    const bool background = false;
-#endif
     const bool mayIdle = (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL || !(g_gameRole & GAME_ROLE_SERVER);
     if (mayIdle && background) {
         if (!g_lowPriority) {
@@ -452,6 +461,7 @@ void UpdateThreadPriority()
         g_lowPriority = false;
     }
 }
+#endif
 
 // Applies the game speed (slow motion etc.) to a frame time, carrying the rounding.
 int ScaleFrameTime(int timeDelta)
@@ -461,7 +471,8 @@ int ScaleFrameTime(int timeDelta)
         return timeDelta;
     const int total = timeDelta + g_timeScaleRemainder;
     const int scaled = static_cast<int>(static_cast<float>(total) * speed);
-    g_timeScaleRemainder = total - static_cast<int>(static_cast<float>(scaled) / speed);
+    // (Time stopped, 0: the original's 0 / 0 is 0 as a whole number, all of it is carried.)
+    g_timeScaleRemainder = speed != 0.0f ? total - static_cast<int>(static_cast<float>(scaled) / speed) : total;
     return scaled;
 }
 
@@ -530,9 +541,7 @@ int RunGame()
     if (!app->Init(false))
         return -1;
 
-    if (!g_startupChunkHolder)
-        g_startupChunkHolder = new S_StartupChunkHolder();
-    g_startupChunkHolder->chunk.Close();
+    C_Human::GetSpeechSets();                      // (made here; the original also closes its file)
 
     // Route the window messages through the game first.
 #ifndef HD2_DEDICATED   // no window
@@ -599,7 +608,7 @@ int RunGame()
         diag::Mark(diag::EV_ENGINE_TICK_END);
 
 #ifndef HD2_DEDICATED   // no rendering in LS3DRF.dll; (DS 0x00725e71) the server goes on to the messages
-        if (g_gameRole & GAME_ROLE_CLIENT) {
+        if (g_gameRole & GAME_ROLE_CLIENT_TEST) {
             diag::Mark(diag::EV_RENDER_RECORD_BEGIN);
             if (g_scriptModule.IsCutsceneRunning()) {
                 // Full-screen pass (the cutscene's letterbox bars): temporarily widen the viewport
@@ -636,7 +645,7 @@ int RunGame()
             keepRunning = app->UpdateClient(timeDelta);     // (DS 0x00725eab) whatever the role
             diag::Mark(diag::EV_UPDATE_CLIENT_END);
 #else
-            const bool runClient = (g_gameRole & GAME_ROLE_CLIENT) ||
+            const bool runClient = (g_gameRole & GAME_ROLE_CLIENT_TEST) ||
                                    ((g_gameRole & GAME_ROLE_LOCAL) != GAME_ROLE_LOCAL && g_mpSettings->dedicated);
             if (runClient) {
                 diag::Mark(diag::EV_UPDATE_CLIENT_BEGIN);
@@ -667,14 +676,14 @@ int RunGame()
         }
 
 #ifndef HD2_DEDICATED   // no rendering in LS3DRF.dll
-        if (g_gameRole & GAME_ROLE_CLIENT) {
+        if (g_gameRole & GAME_ROLE_CLIENT_TEST) {
             diag::Mark(diag::EV_FLIP_CALL_BEGIN, iteration);
             GetIGraph()->Flip();
             diag::Mark(diag::EV_FLIP_CALL_END, iteration);
         }
 #endif
         diag::Mark(diag::EV_LOOP_END, iteration);
-        _controlfp(_PC_53, _MCW_PC);
+        _controlfp(_PC_24, _MCW_PC);                // (0x006dd626: Direct3D's single precision, kept)
     }
     if (diag::Enabled()) {
         char path[MAX_PATH];
@@ -691,11 +700,8 @@ int RunGame()
         app->Shutdown();
     delete app;
 
-    if (S_StartupChunkHolder *holder = g_startupChunkHolder) {
-        holder->chunk.Close();
-        delete holder;
-        g_startupChunkHolder = nullptr;
-    }
+    delete g_speechSets;
+    g_speechSets = nullptr;
 
     RunExitSequence();
     ShutdownGame();
@@ -720,16 +726,16 @@ void RunExitSequence()
     ClearCommandProcessor();
 }
 
-// (The middle of 0x006dc770.) The caches, not their objects.
+// (The middle of 0x006dc770.) The caches, but the animations'.
 void FreeResourceCaches()
 {
-    g_modelCache.Forget();
-    g_soundCache.Forget();
-    g_shadowCache.Forget();
-    g_versionModelCache.Forget();
+    g_modelCache.Clear();
+    g_soundCache.Clear();
+    g_shadowCache.Clear();
+    g_versionModelCache.Clear();
 }
 
-int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*prevInstance*/, LPSTR /*cmdLine*/, int /*showCmd*/)
+int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*prevInstance*/, LPSTR cmdLine, int /*showCmd*/)
 {
 #ifdef HD2_DEDICATED
     // (DS 0x007263d0) Any number of servers may run, beside a client too; the key is read but not checked.
@@ -776,7 +782,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*prevInstance*/, LPSTR /*cmdLi
         // Restart requested (e.g. after changing the video setup).
         char exePath[MAX_PATH + 4];
         GetModuleFileNameA(instance, exePath, MAX_PATH);
-        const C_fstr command("%s %s", exePath, GetCommandLineA());
+        const C_fstr command("%s %s", exePath, cmdLine);
         _spawnl(_P_NOWAIT, exePath, static_cast<const char *>(command), nullptr);
     }
     if (g_instanceMutex && !CloseHandle(g_instanceMutex))

@@ -602,7 +602,7 @@ bool __stdcall ITexture::DrawRect(int left, int top, int right, int bottom, D3DC
     const RECT rc = {left, top, right, bottom};
     RECT visible;
     if (!IntersectRect(&visible, &rc, &screen))
-        return false;
+        return true;                        // (off the screen: nothing to draw, which succeeds)
     g_rectQuad[0].x = static_cast<float>(left);
     g_rectQuad[0].y = static_cast<float>(top);
     g_rectQuad[0].diffuse = topLeft;
@@ -632,7 +632,7 @@ bool __stdcall ITexture::Draw(int x, int y)
     const RECT screen = {0, 0, g_pIGraph->ScrnX(), g_pIGraph->ScrnY()};
     RECT visible;
     if (!IntersectRect(&visible, &rc, &screen))
-        return false;
+        return true;                        // (off the screen: nothing to draw, which succeeds)
     g_drawQuad[0].x = static_cast<float>(x);
     g_drawQuad[0].y = static_cast<float>(y);
     g_drawQuad[1].x = static_cast<float>(width) + g_drawQuad[0].x;

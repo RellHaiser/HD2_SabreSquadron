@@ -217,8 +217,10 @@ static const bool g_keywordsMade = [] {
 
 int ReadConsoleToken(const char **cursor, char *out, int *value, char *keywords)
 {
+    // (A '-' before a letter is a switch's mark, skipped; before a digit it is a number's sign: the original's test is
+    // isalpha, 0x007e69c3.)
     while (**cursor == ' ' || **cursor == '\t' || **cursor == '>' ||
-           (**cursor == '-' && std::isalnum(static_cast<unsigned char>((*cursor)[1]))))
+           (**cursor == '-' && std::isalpha(static_cast<unsigned char>((*cursor)[1]))))
         ++*cursor;
     if (**cursor == 0)
         return TOKEN_END;
@@ -283,10 +285,12 @@ bool C_CommandProcessor::Execute(const char *command)
     S_MultiplayerSettings *settings = g_gameProfile.m_mpSettings;
     char *const keywords = g_votableCommands[0];
     const bool server = (g_gameRole & GAME_ROLE_SERVER) != 0;
-    const bool client = (g_gameRole & GAME_ROLE_CLIENT) != 0;
+#ifndef HD2_DEDICATED   // the server's quit and asay test no client role
+    const bool client = (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0;
+#endif
     const bool local = (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL;
     char word[WORD_SIZE];
-    // (Fix: 0 until a number is read; the original printed an uninitialised value for a rule without one.)
+    // (0 until a number or a rule's value is read: every use reads one first, as in the original.)
     int value = 0;
     for (;;) {
         int keyword;
@@ -373,13 +377,22 @@ bool C_CommandProcessor::Execute(const char *command)
             ShowWindow(GetIGraph()->GetHWND(), settings->dedicated ? SW_HIDE : SW_SHOW);
 #endif
             settings->sessionType = 2;
+#ifdef HD2_DEDICATED   // the server's state is set at once
+            GetGameApp()->m_state->SetState(GAME_STATE_HOST_SESSION);
+#else
             GetGameApp()->m_state->SetPendingState(GAME_STATE_HOST_SESSION);
+#endif
             break;
         case KEY_DEDICATED:
+#ifdef HD2_DEDICATED   // the server is always dedicated (the value read and not used)
+            ReadConsoleToken(&command, word, &value, nullptr);
+            settings->dedicated = true;
+#else
             if (ReadConsoleToken(&command, word, &value, nullptr) != TOKEN_NUMBER)
                 Print(C_fstr("dedicated  %d", settings->dedicated ? 1 : 0).c_str());
             else if (server)
                 settings->dedicated = value != 0;
+#endif
             break;
         case KEY_JOIN:
             if (!local)
@@ -464,7 +477,10 @@ bool C_CommandProcessor::Execute(const char *command)
             }
             break;
         case KEY_QUIT:
-            if (!client || local) {
+#ifndef HD2_DEDICATED   // the server always quits
+            if (!client || local)
+#endif
+            {
                 Print("Closing game. Wait please.");
                 GetGameApp()->m_state->SetPendingState(GAME_STATE_QUIT);
             }
@@ -532,7 +548,9 @@ bool C_CommandProcessor::Execute(const char *command)
                 std::strncpy(line, command, CHAT_TEXT_SIZE - 1);
                 command += std::strlen(command);
                 GetGameApp()->SendGameMessage(4, 0, reinterpret_cast<intptr_t>(line), 0, false);
+#ifndef HD2_DEDICATED   // the server always shows it
                 if (!client)
+#endif
                     GetConsole()->AddLine(C_fstr("ADMIN: %s", line).c_str());
             }
             break;
@@ -556,6 +574,8 @@ bool C_CommandProcessor::Execute(const char *command)
                 break;
             // A rule: its value (a server's: within limits, told to the clients); without one the last value shown.
             if (ReadConsoleToken(&command, word, &value, nullptr) != TOKEN_NUMBER) {
+                // The rule's current value (kept in `value` for the keywords after it, as the original).
+                value = (&settings->maxClients)[keyword];
                 Print(C_fstr("%s  %d", g_votableCommands[keyword], value).c_str());
                 break;
             }

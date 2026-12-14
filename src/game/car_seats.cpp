@@ -28,7 +28,7 @@ void NormalizeBy(S_vector &v, float square)
 {
     if (std::fabs(square - 1.0f) < 1e-8f)
         return;
-    if (square >= 1e-8f)
+    if (!(square < 1e-8f))
         v *= 1.0f / std::sqrt(square);
     else if (v.x != 0.0f)
         v.x = v.x >= 0.0f ? 1.0f : -1.0f;
@@ -108,7 +108,7 @@ void C_Car::SetSeatOccupant(int seat, C_Actor *occupant)   // 0x004d9430
         if (seat == 0) {
             SetDriver(human);
             // (Clients start it the slow way.)
-            m_vehicle.SetEngine(true, (g_gameRole & GAME_ROLE_CLIENT) == 0);
+            m_vehicle.SetEngine(true, (g_gameRole & GAME_ROLE_CLIENT_TEST) == 0);
             // 0x800000 unless the player or a squad member drives (not identified further).
             uint32_t a = static_cast<uint32_t>(m_vehicle.m_unknown538);
             uint32_t b = static_cast<uint32_t>(m_vehicle.m_unknown540);
@@ -143,8 +143,9 @@ void C_Car::SetSeatOccupant(int seat, C_Actor *occupant)   // 0x004d9430
         ShowSeatView(seat, GetGame()->IsFirstPersonView());
     if (IsNetServer()) {
         if (C_SeatWeapon *weapon = GetSeatWeapon(seat)) {
+            const int rounds = weapon->GetRounds();     // (before the message, as the original)
             auto *message = new C_SeatWeaponRoundsMessage;
-            message->rounds = weapon->GetRounds();
+            message->rounds = rounds;
             message->seat = seat;
             message->fromClient = true;
             m_netObject->QueueMessage(message, g_netReplication->GetLocalId(), true);
@@ -202,8 +203,10 @@ bool C_Car::ExitSeat(int seat)                          // 0x004d9be0
     if (!occupant || !PutOutside(occupant))
         return false;
     C_Human *human = static_cast<C_Human *>(occupant);
+#ifndef HD2_DEDICATED   // the server has only the server's side
     if (IsNetClient() && human->GetNetId() == g_localPlayerSlot && seat == 0)
         SendFuel();
+#endif
     m_vehicle.SetSeatLoad(seat, 0.0f);
     m_vehicle.m_seats[seat].occupant = nullptr;
     if (C_SeatWeapon *weapon = GetSeatWeapon(seat))

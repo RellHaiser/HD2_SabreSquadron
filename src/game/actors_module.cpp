@@ -25,7 +25,7 @@ C_TemporaryActorsList g_temporaryActors(MODULE_TEMP_ACTORS, "Temp. Actors");
 namespace {
 
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 bool IsLocalGame() { return (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL; }
 
 // Unbinds the actor from its frame; frees the frame's data block once nothing else
@@ -465,8 +465,8 @@ void C_ActorsModule::TickRemovals(int timeDelta)
         if (IsClient())
             GetGame()->GetInterface()->OnActorEvent(INTERFACE_ACTOR_DELETED, actor);
         g_actorCreators[actor->GetType()]->Destroy(actor);
-        // The last entry takes this place and is checked next (its time is
-        // decremented a second time this tick, as in the original).
+        // The last entry takes this place and is checked next (not reached yet,
+        // so its time is decremented once, as in the original).
         if (m_removed.size() > 1) {
             m_removed[i] = m_removed.back();
             --i;
@@ -693,13 +693,17 @@ void C_TemporaryActorsList::RestartMission(bool server)
     if (!server) {
         if (IsServer())
             CreateBreakables();
+#ifndef HD2_DEDICATED   // the server has only the server's side
         if (IsClient())
             CreateBreakablesOnClient();
+#endif
     } else {
         if (IsServer())
             StartMission(true);
+#ifndef HD2_DEDICATED   // the server has only the server's side
         if (IsClient())
             StartMission(false);
+#endif
     }
 }
 
@@ -746,10 +750,11 @@ bool C_TemporaryActorsList::SaveGame(C_chunk &chunk)
 bool C_TemporaryActorsList::LoadGame(C_chunk &chunk)
 {
     uint16_t id;
+    // Kept from chunk to chunk, as in the original (0x00477f50): the item, mine and
+    // fence chunks set it (a fence not found: null), the others keep the previous
+    // one, which they then activate (their active flag is 1).
+    C_Actor *actor = nullptr;
     while (chunk.RemainingSize() > 0 && chunk.Descend(id)) {
-        // (The original keeps the actor of the previous chunk here, so a following
-        // next-id or debris chunk activates it again.)
-        C_Actor *actor = nullptr;
         uint8_t active = 1;
         switch (id) {
         case CHUNK_TEMP_NEXT_ID:

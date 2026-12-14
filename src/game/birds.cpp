@@ -156,7 +156,7 @@ bool C_Bird::Fly(float time)
                     m_velocity.y = -1.0f;
                 }
             }
-            more = static_cast<int>(m_velocity.y * -2e6f);
+            more = static_cast<int>(m_velocity.y * -1999999.75f);   // (shown as -2e6: 0xC9F423FE)
         }
         {
             const float scale = m_speed * 0.001f;
@@ -214,8 +214,11 @@ bool C_Bird::Fly(float time)
     m_wingPhase = time * m_speed * 0.007f + m_wingPhase;
     if (m_flapping) {
         // The wings flap about z, the right one mirrored.
+        // (FSIN's result unrounded: rounded once times 0.75, then less 0.4, both doubles: the 0.4 is
+        // float 0.4 widened, 0.4000000059604645.)
+        const float swing = static_cast<float>(std::sin(static_cast<double>(m_wingPhase)) * 0.75);
         S_quat rot;
-        rot.Make(S_vector(0.0f, 0.0f, 1.0f), static_cast<float>(std::sin(m_wingPhase) * 0.75f - 0.4));
+        rot.Make(S_vector(0.0f, 0.0f, 1.0f), static_cast<float>(swing - static_cast<double>(0.4f)));
         m_leftWing->SetRot(rot);
         m_rightWing->SetRot(S_quat(-rot.s, rot.v.x, rot.v.y, rot.v.z));
         m_model->Update();

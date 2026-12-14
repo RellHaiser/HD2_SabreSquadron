@@ -205,6 +205,12 @@ void EquipmentScreenTest(I3D_scene *scene)
         sb.backpackContents = {EpMake(7, 10, 1), EpMake(8, 11, 1)};
         squad.states = {&sq, &sb};
         g_slCounts = {{3, 1}, {5, 1}, {6, 2}, {7, 1}, {10, 2}, {12, 1}};
+        // (A type without a definition counts as not taken.)
+        C_SlDef taken(ITEM_STATIC, 0, -1, -1);
+        const std::map<int, C_ItemDef *> untakenDefs = g_gfItemDefs;
+        for (int t : {3, 5, 6, 7, 9, 10, 12})
+            g_gfItemDefs[t] = &taken;
+        m.m_storeList.m_entries.resize(500);
         g_epRemoved.clear();
         g_gfLog.clear();
         m.TakeSquadItems();
@@ -218,6 +224,7 @@ void EquipmentScreenTest(I3D_scene *scene)
                sb.backpackContents.size() == 2;
         squad.states.clear();
         g_slCounts.clear();
+        g_gfItemDefs = untakenDefs;
         WM(r.esTake, okt);
     }
 
@@ -266,12 +273,12 @@ void EquipmentScreenTest(I3D_scene *scene)
         // (Type 0 an item too.)
         g_epRemoved = {1};
         okc &= clicked(head, 0) && MrHas("remove 1 -1 0 1");
-        // From the store (or another control): not there, false; there: taken, dropped (no type the
-        // soldier takes: given back), no notification.
+        // From the store (or another control): not there, false; there: taken, dropped (no item
+        // type: false, not given back), no notification.
         okc &= !clicked(store, 7) && GfLogIs({"stock take 7 1"}) && GmQueue().empty();
         okc &= !clicked(0x04201000, 7) && GfLogIs({"stock take 7 1"});
         g_slCounts[7] = 1;
-        okc &= clicked(store, 7) && GmInOrder(Join(g_gfLog), {"stock take 7 1", "stock add 7 1"}) && GmQueue().empty();
+        okc &= !clicked(store, 7) && GfLogIs({"stock take 7 1"}) && GmQueue().empty();
         C_SlDef d7(ITEM_STATIC, 0, -1, -1);
         g_gfItemDefs = {{7, &d7}};
         g_epAllowed[&d7] = 1;
@@ -541,9 +548,10 @@ void EquipmentScreenTest(I3D_scene *scene)
         const auto rowText = [](uint32_t bar, float fill, const char *value) {
             return CmText("%x 1000092 0 %x ; %x 1000014 17 0 %s; ", bar, GmBits(fill), bar + 0x1000, value);
         };
+        // (The halves rounded up, as the original's CRT does: 612.5 "613", 64.5 " 65".)
         const std::string full = "4201000 1000014 d 0 Custom; " + rowText(0x4502000, 55.5f * 0.01f, " 56 %") +
-                                 rowText(0x4505000, 37.25f * 0.01f, " 37 Kg") + rowText(0x4508000, 1.0f, "612") +
-                                 rowText(0x450b000, 64.5f * 0.01f, " 64") + rowText(0x450e000, 75.0f * 0.01f, " 75 %") +
+                                 rowText(0x4505000, 37.25f * 0.01f, " 37 Kg") + rowText(0x4508000, 1.0f, "613") +
+                                 rowText(0x450b000, 64.5f * 0.01f, " 65") + rowText(0x450e000, 75.0f * 0.01f, " 75 %") +
                                  rowText(0x4511000, 12.25f * 0.01f, " 12 %") + rowText(0x4514000, 99.5f * 0.01f, "100 %");
         const std::string got = GmQueue();
         okt &= got == full;
@@ -2170,17 +2178,17 @@ void EquipmentScreenTest(I3D_scene *scene)
             {"distributeNone", "| "},
             {"distributePast", "stock take 35 1; put 2 -1 35 1; | 0"},
             {"distributeShort", "stock take 32 1; put 1 -1 32 1; stock add 32 1; stock take 32 1; stock add 32 1; stock take 32 1; stock take 31 1; put 1 -1 31 1; stock take 31 1; put 1 -1 31 1; stock take 36 1; stock take 35 1; | 001"},
-            {"equipAll", "remove 20 5 34 1; stock add 34 1; remove 20 5 34 1; stock add 34 1; remove 20 5 34 1; stock add 34 1; stock take 40 1; put 1 -1 40 1; stock take 28 1; put 4 -1 28 1; stock take 20 1; put 8 -1 20 1; stock take 26 1; put 1 -1 26 1; stock take 27 1; put 1 -1 27 1; stock take 27 1; put 1 -1 27 1; stock take 42 1; put 4 -1 42 1; stock take 20 1; put 8 -1 20 1; stock take 23 1; put 10 -1 23 1; stock take 22 2; put 20 -1 22 2; stock take 24 1; put 40 -1 24 1; stock take 41 3; put 40 -1 41 3; stock take 20 1; put 8 -1 20 1; stock take 26 1; put 1 -1 26 1; stock take 27 1; put 1 -1 27 1; stock take 25 1; put 1 -1 25 1; stock take 26 4; put 1 -1 26 4; stock take 27 1; put 1 -1 27 1; stock take 29 2; put 1 -1 29 2; stock take 25 1; put 1 -1 25 1; stock take 26 3; put 1 -1 26 3; stock take 27 1; put 1 -1 27 1; stock take 25 2; put 1 -1 25 2; stock take 27 1; put 1 -1 27 1; stock take 29 3; put 1 -1 29 3; stock take 25 2; put 1 -1 25 2; stock take 27 1; put 1 -1 27 1; | 111110000000000000111100111"},
+            {"equipAll", "remove 20 5 34 1; stock add 34 1; remove 20 5 34 1; stock add 34 1; remove 20 5 34 1; stock add 34 1; stock take 40 1; put 1 -1 40 1; stock take 28 1; put 4 -1 28 1; stock take 20 1; put 8 -1 20 1; stock take 25 1; put 1 -1 25 1; stock take 26 1; put 1 -1 26 1; stock take 27 1; put 1 -1 27 1; stock take 27 1; put 1 -1 27 1; stock take 42 1; put 4 -1 42 1; stock take 20 1; put 8 -1 20 1; stock take 23 1; put 10 -1 23 1; stock take 22 2; put 20 -1 22 2; stock take 24 1; put 40 -1 24 1; stock take 41 3; put 40 -1 41 3; stock take 20 1; put 8 -1 20 1; stock take 25 1; put 1 -1 25 1; stock take 26 1; put 1 -1 26 1; stock take 27 1; put 1 -1 27 1; stock take 25 2; put 1 -1 25 2; stock take 26 4; put 1 -1 26 4; stock take 27 1; put 1 -1 27 1; stock take 29 2; put 1 -1 29 2; stock take 25 2; put 1 -1 25 2; stock take 26 3; put 1 -1 26 3; stock take 27 1; put 1 -1 27 1; stock take 25 3; put 1 -1 25 3; stock take 27 1; put 1 -1 27 1; stock take 29 3; put 1 -1 29 3; stock take 27 1; put 1 -1 27 1; | 1111110000000000000011110011"},
             {"equipArmed", "| "},
-            {"equipAxis", "remove 20 5 34 1; stock add 34 1; remove 20 5 34 1; stock add 34 1; remove 20 5 34 1; stock add 34 1; stock take 40 1; put 1 -1 40 1; stock take 28 1; put 4 -1 28 1; stock take 20 1; put 8 -1 20 1; stock take 26 1; put 1 -1 26 1; stock take 27 1; put 1 -1 27 1; stock take 27 1; put 1 -1 27 1; stock take 43 1; put 4 -1 43 1; stock take 43 1; put 10 -1 43 1; stock take 22 2; put 20 -1 22 2; stock take 22 1; put 40 -1 22 1; stock take 43 3; put 40 -1 43 1; stock take 20 1; put 8 -1 20 1; stock take 29 2; put 1 -1 29 2; stock take 25 1; put 1 -1 25 1; stock take 26 4; put 1 -1 26 4; stock take 27 1; put 1 -1 27 1; stock take 20 1; put 8 -1 20 1; stock take 29 3; put 1 -1 29 3; stock take 25 2; put 1 -1 25 2; stock take 26 4; put 1 -1 26 4; stock take 27 1; put 1 -1 27 1; | 111110000001111111111"},
+            {"equipAxis", "remove 20 5 34 1; stock add 34 1; remove 20 5 34 1; stock add 34 1; remove 20 5 34 1; stock add 34 1; stock take 40 1; put 1 -1 40 1; stock take 28 1; put 4 -1 28 1; stock take 20 1; put 8 -1 20 1; stock take 25 1; put 1 -1 25 1; stock take 26 1; put 1 -1 26 1; stock take 27 1; put 1 -1 27 1; stock take 27 1; put 1 -1 27 1; stock take 43 1; put 4 -1 43 1; stock take 43 1; put 10 -1 43 1; stock take 22 2; put 20 -1 22 2; stock take 22 1; put 40 -1 22 1; stock take 43 3; put 40 -1 43 1; stock take 20 1; put 8 -1 20 1; stock take 29 2; put 1 -1 29 2; stock take 25 2; put 1 -1 25 2; stock take 26 4; put 1 -1 26 4; stock take 27 1; put 1 -1 27 1; stock take 20 1; put 8 -1 20 1; stock take 29 3; put 1 -1 29 3; stock take 25 3; put 1 -1 25 3; stock take 26 4; put 1 -1 26 4; stock take 27 1; put 1 -1 27 1; | 1111110000001111111111"},
             {"equipNew", "stock take 27 1; put 1 -1 27 1; stock take 21 1; put 4 -1 21 1; stock take 20 1; put 8 -1 20 1; stock take 23 1; put 10 -1 23 1; stock take 22 2; put 20 -1 22 2; stock take 24 1; put 40 -1 24 1; stock take 41 3; put 40 -1 41 3; | 0000000"},
-            {"replenish0", "stock take 0 1; put 8 -1 0 1; stock take 22 6; put 1 -1 22 6; stock take 24 3; put 1 -1 24 3; stock take 26 1; put 1 -1 26 1; stock take 99 1; put 1 -1 99 1; stock take 9 1; put 1 -1 9 1; stock take 27 1; put 1 -1 27 1; | 0000000"},
-            {"replenish1", "stock take 0 1; put 8 -1 0 1; stock take 22 13; put 1 -1 22 13; stock take 29 2; put 1 -1 29 2; stock take 24 3; put 1 -1 24 3; stock take 25 1; put 1 -1 25 1; stock take 26 4; put 1 -1 26 4; stock take 99 4; put 1 -1 99 4; stock take 9 1; put 1 -1 9 1; stock take 27 1; put 1 -1 27 1; | 000000000"},
-            {"replenish2", "stock take 0 1; put 8 -1 0 1; stock take 22 20; put 1 -1 22 20; stock take 29 3; put 1 -1 29 3; stock take 24 3; put 1 -1 24 3; stock take 25 2; put 1 -1 25 2; stock take 26 5; put 1 -1 26 5; stock take 99 5; put 1 -1 99 5; stock take 9 1; put 1 -1 9 1; stock take 27 1; put 1 -1 27 1; | 000000000"},
+            {"replenish0", "stock take 0 1; put 8 -1 0 1; stock take 22 6; put 1 -1 22 6; stock take 24 3; put 1 -1 24 3; stock take 25 1; put 1 -1 25 1; stock take 26 1; put 1 -1 26 1; stock take 99 1; put 1 -1 99 1; stock take 9 1; put 1 -1 9 1; stock take 27 1; put 1 -1 27 1; | 00000000"},
+            {"replenish1", "stock take 0 1; put 8 -1 0 1; stock take 22 13; put 1 -1 22 13; stock take 29 2; put 1 -1 29 2; stock take 24 3; put 1 -1 24 3; stock take 25 2; put 1 -1 25 2; stock take 26 4; put 1 -1 26 4; stock take 99 4; put 1 -1 99 4; stock take 9 1; put 1 -1 9 1; stock take 27 1; put 1 -1 27 1; | 000000000"},
+            {"replenish2", "stock take 0 1; put 8 -1 0 1; stock take 22 20; put 1 -1 22 20; stock take 29 3; put 1 -1 29 3; stock take 24 3; put 1 -1 24 3; stock take 25 3; put 1 -1 25 3; stock take 26 5; put 1 -1 26 5; stock take 99 5; put 1 -1 99 5; stock take 9 1; put 1 -1 9 1; stock take 27 1; put 1 -1 27 1; | 000000000"},
             {"replenishAxis", "stock take 26 1; put 1 -1 26 1; stock take 9 1; put 1 -1 9 1; stock take 27 1; put 1 -1 27 1; | 000"},
-            {"replenishBare", "stock take 20 1; put 8 -1 20 1; stock take 0 1; put 1 -1 0 1; stock take 26 1; put 1 -1 26 1; stock take 99 1; put 1 -1 99 1; stock take 9 1; put 1 -1 9 1; | 00000"},
-            {"replenishOther", "stock take 0 1; put 8 -1 0 1; stock take 24 3; put 1 -1 24 3; stock take 26 1; put 1 -1 26 1; stock take 99 1; put 1 -1 99 1; stock take 9 1; put 1 -1 9 1; stock take 27 1; put 1 -1 27 1; | 111111"},
-            {"replenishOwned", "stock take 29 1; put 2 -1 29 1; stock take 24 3; put 2 -1 24 3; stock take 99 4; put 2 -1 99 4; | 000"},
+            {"replenishBare", "stock take 20 1; put 8 -1 20 1; stock take 0 1; put 1 -1 0 1; stock take 25 1; put 1 -1 25 1; stock take 26 1; put 1 -1 26 1; stock take 99 1; put 1 -1 99 1; stock take 9 1; put 1 -1 9 1; | 000000"},
+            {"replenishOther", "stock take 0 1; put 8 -1 0 1; stock take 24 3; put 1 -1 24 3; stock take 25 1; put 1 -1 25 1; stock take 26 1; put 1 -1 26 1; stock take 99 1; put 1 -1 99 1; stock take 9 1; put 1 -1 9 1; stock take 27 1; put 1 -1 27 1; | 1111111"},
+            {"replenishOwned", "stock take 29 1; put 2 -1 29 1; stock take 24 3; put 2 -1 24 3; stock take 25 1; put 2 -1 25 1; stock take 99 4; put 2 -1 99 4; | 0000"},
             {"replenishShort", "stock take 20 1; put 8 -1 20 1; stock take 22 1; put 1 -1 22 1; stock take 25 1; put 1 -1 25 1; stock take 99 1; put 1 -1 99 1; | 0000"},
             {"distributeWrap", "stock take 32 1; put 1 -1 32 1; stock take 33 1; put 1 -1 33 1; stock take 32 1; put 1 -1 32 1; stock take 35 1; | 010"},
             {"distributeFailed", "stock take 32 1; put 1 -1 32 1; stock take 32 1; put 1 -1 32 1; stock add 32 1; stock take 32 1; stock add 32 1; stock take 32 1; stock take 33 1; put 1 -1 33 1; stock take 39 1; put 1 -1 39 1; stock add 39 1; stock take 39 1; stock add 39 1; stock take 39 1; stock take 35 1; | 0101"},

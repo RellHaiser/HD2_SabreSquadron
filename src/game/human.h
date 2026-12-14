@@ -195,7 +195,7 @@ enum : uint32_t {
 
 // The event pool (0x008ac430, blocks of 50). The AI code takes events from it inline.
 S_HumanEvent *AllocHumanEvent();
-void ReleaseHumanEvent(S_HumanEvent *event);            // 0x005add20 __cdecl
+void ReleaseHumanEvent(S_HumanEvent *event);            // 0x005add20 __stdcall
 // Actor <-> actor id (C_Actor::GetNetId) as events keep them; -1 / null for none.
 int ActorToId(const C_Actor *actor);                    // 0x005aca30 __cdecl
 C_Actor *IdToActor(int id);                             // 0x005aca50 __cdecl
@@ -329,6 +329,7 @@ private:
     std::vector<C_SpeechSet *> m_sets;                  // +0x04
     // (+0x10: the C_chunk Acquire reads Tables\speech.set with.)
 };
+extern C_SpeechSets *g_speechSets;                      // 0x008ac448
 
 // Sound codes of speech samples (9S VV NNNN).
 uint32_t SpeechCode_Base(uint32_t code);                // 0x005b0440 __fastcall (90 00 NNNN)
@@ -357,12 +358,12 @@ struct S_HumanBody {                                    // 0x18 bytes
     static bool StartMission(bool server) { (void)server; return true; }   // 0x005aba70 / 0x005aba80 (DS 0x005badf0 / DS 0x005bae10)
     static void StopMission(bool server) { (void)server; }                 // 0x005abb10 / 0x005abb20
     void Update(int frameTime);                         // 0x005abc20 (DS 0x005bb070)
-    void Tick(int timeDelta);                           // 0x005abc70
+    void Tick(int timeDelta);                           // 0x005abc70 (DS 0x005bb0c0)
 
     // Where the human faces / looks / aims (from its controller, every frame).
     void SetFacingDir(const S_vector &dir);             // 0x005ac0a0
     void SetLookAt(const S_vector4 &target);            // 0x005ac080
-    void SetViewDir(const S_vector &dir);               // 0x005ac0c0
+    void SetViewDir(const S_vector &dir);               // 0x005ac0c0 (DS 0x005bb570)
     // Body flags of the work object for the controller; clears the one-frame ones.
     uint32_t TakeFlags();                               // 0x005ac0d0
 
@@ -379,10 +380,12 @@ struct S_HumanBody {                                    // 0x18 bytes
     // Body commands (S_BodyCommand, vtable 0x00810b48).
     void Execute(const struct S_BodyCommand &command);  // 0x005abd90
     void PlayWorkAnimation(int animation, I3D_frame *frame);   // 0x005abb50
+    // Command 3: the work object's stance, on.
+    void SetWorkStance(int stance);                     // 0x005abbb0 (DS 0x005bafc0)
     void DoAction(int action, I3D_frame *frame, void *arg);    // 0x005abe30
     void SetPose(int pose, const void *arg);            // 0x005abf60
     // An interaction with `target` (E_Interaction and flags; `arg`: the seat, the door's open).
-    void Interact(C_Actor *target, uint32_t interaction, int arg);   // 0x005abcc0
+    void Interact(C_Actor *target, uint32_t interaction, int arg);   // 0x005abcc0 (DS 0x005bb0f0)
     void PlayAnimation(const char *name, int a, int b, int c);       // 0x005ac4a0
 
     // (Not called: 0x005abb30, 0x005abb80, 0x005ac230, 0x005ac330.)
@@ -460,26 +463,26 @@ public:
     void Done() override;                               // 0x005a2a40
     // What the human can carry: its strength.
     int GetHitPoints() override { return GetStat(STAT_STRENGTH); }   // 0x0059c2b0
-    void Update(int frameTime) override;                // 0x0059fe30
-    void Tick(int timeDelta) override;                  // 0x0059ffd0
-    void OnMessage(C_BitStream *msg) override;          // 0x005a5f60
-    void Unknown20(C_BitStream *msg) override;          // 0x005a5f70
+    void Update(int frameTime) override;                // 0x0059fe30 (DS 0x005abf80)
+    void Tick(int timeDelta) override;                  // 0x0059ffd0 (DS 0x005ac0f0)
+    void OnMessage(C_BitStream *msg) override;          // 0x005a5f60 (DS 0x005b3900)
+    void Unknown20(C_BitStream *msg) override;          // 0x005a5f70 (DS 0x005b3920)
     bool SetFrame(I3D_frame *frame) override;           // 0x0059e5e0
     bool WriteProperties(C_chunk &chunk) override;      // 0x0059e6c0
     bool ReadProperties(C_chunk &chunk) override;       // 0x0059e800
     void CopyFrom(const C_Actor *source) override;      // 0x0059e650
     void StartMission(bool server) override;            // 0x0059f2c0 (DS 0x005ab190)
     void StopMission(bool server) override;             // 0x0059fa60
-    void RestartMission(bool server) override;          // 0x0059d100
+    void RestartMission(bool server) override;          // 0x0059d100 (DS 0x005a87b0)
     bool SaveGame(C_chunk &chunk) override;             // 0x0059d5d0
     bool LoadGame(C_chunk &chunk) override;             // 0x0059ddf0
     void WriteState(C_BitStream *msg) override;         // 0x005a9c40 (0x005aa770)
     void ReadState(C_BitStream *msg) override;          // 0x005aa1b0 (0x005aa780)
     // A car faster than 2 m/s runs the human over (killed by its driver).
-    bool OnCollisionEx(C_Actor *other, const S_vector *pos, int a3, int a4, int a5, int a6, int a7) override;   // 0x005a07c0
+    bool OnCollisionEx(C_Actor *other, const S_vector *pos, int a3, int a4, int a5, int a6, int a7) override;   // 0x005a07c0 (DS 0x005acaf0)
     void Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker,
              int zone) override;                        // 0x005a1c90 (DS 0x005ae520)
-    int GetMaterialId(I3D_frame *) override { return 66; }   // 0x0059c2a0
+    int GetMaterialId(I3D_frame *) override { return 66; }   // 0x0059c2a0 (DS 0x005a7550)
     void GetBoxCorners(S_vector4 corners[8]) override;  // 0x005a85f0
 
     // --- identity ----------------------------------------------------------------------
@@ -587,7 +590,7 @@ public:
     float GetVisibility() const;                        // 0x005a59e0
     // Movement speed in m/s (ejected shells inherit it).
     const S_vector &GetVelocity() const { return reinterpret_cast<const S_vector &>(m_velocity); }
-    float GetUnknown94() const { return m_unknown94; }  // 0x005a97a0
+    float GetUnknown94() const { return m_unknown94; }  // 0x005a97a0 (DS 0x005b81b0)
     void SetUnknown94(float value);                     // 0x005a9760
     // Progress bar of a timed action (lockpicking, a vehicle's weapon, a multiplayer zone).
     bool GetActionProgress(int *time, int *total, int *textId) const;   // 0x005a9830
@@ -1035,6 +1038,6 @@ private:
 class C_HumanCreator : public C_ActorCreator {
 public:
     C_Actor *Create() override;                         // 0x0059be60
-    const char *GetName() override { return "Human"; }  // 0x0059bed0
-    void Destroy(C_Actor *actor) override;              // 0x0059bee0
+    const char *GetName() override { return "Human"; }  // 0x0059bed0 (DS 0x005a7070)
+    void Destroy(C_Actor *actor) override;              // 0x0059bee0 (DS 0x005a7090)
 };

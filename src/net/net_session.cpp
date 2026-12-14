@@ -87,7 +87,7 @@ void WideName(wchar_t *out, const char *name)
 
 // The replication's factories by the object's id: a car's (the seat weapons' messages, the car's state); a human's
 // or a player's (the controllers'); none for the other actors.
-NetMessageFactory MakeObjectFactory(int id)
+NetMessageFactory MakeObjectFactory(int id)             // 0x0072d590 (DS 0x00786eb0)
 {
     if (id >= 32) {
         C_Actor *actor = g_actorsModule.GetActor(id);
@@ -99,7 +99,7 @@ NetMessageFactory MakeObjectFactory(int id)
     }
     return NetCreateMessage;
 }
-NetStateHandler MakeObjectStateReader(int id)
+NetStateHandler MakeObjectStateReader(int id)           // 0x0072d5c0 (DS 0x00786ef0)
 {
     if (id >= 32) {
         C_Actor *actor = g_actorsModule.GetActor(id);
@@ -304,7 +304,7 @@ int C_NetGame::Host(const S_NetSessionDesc &desc, bool firewall)
     m_joinStatus = NET_JOIN_CONNECTED;
     if (g_gameProfile.m_mpSettings->unknown178) {
         StartVoiceServer();
-        if ((g_gameRole & GAME_ROLE_CLIENT) && g_gameProfile.GetDetailSettings()->voiceChat)
+        if ((g_gameRole & GAME_ROLE_CLIENT_TEST) && g_gameProfile.GetDetailSettings()->voiceChat)
             StartVoiceClient(true);
     }
     if (g_gameProfile.m_mpSettings->unknown174 == 1)
@@ -685,6 +685,7 @@ void C_NetGame::StartVoiceServer()
 
 void C_NetGame::StartVoiceClient(bool onServer)
 {
+#ifndef HD2_DEDICATED
     m_voiceClient = new C_NetVoice(VoiceClientHandler, nullptr);
     uint32_t config[8] = {};
     config[0] = 0x20;
@@ -693,10 +694,9 @@ void C_NetGame::StartVoiceClient(bool onServer)
     config[3] = 0;
     config[4] = 0xFFFFFFFE;
     IUnknown *session = onServer ? static_cast<IUnknown *>(m_server) : static_cast<IUnknown *>(m_client);
-#ifndef HD2_DEDICATED   // no window in LS3DRF.dll
     m_voiceClient->Init(GetIGraph()->GetHWND(), false, true, session, 3, nullptr, config, 0);
 #else
-    m_voiceClient->Init(nullptr, false, true, session, 3, nullptr, config, 0);
+    (void)onServer;   // (DS 0x0077bcc0: empty, the server has no voice client)
 #endif
 }
 

@@ -138,7 +138,7 @@ void DrawStats()
         const float frequency = sound->frequency;
         const float volume = sound->volume;
         const char *name = sound->GetSource()->GetFileName();
-        std::snprintf(text, sizeof text, "%02i:[%c;P% 3lu;V%.02f;F%.02f;T% 5lu;PT:% 5lu]0x%08X,%s", i,
+        std::snprintf(text, sizeof text, "%02i:[%c;P% 3lu;V%.02f;F%.02f;T% 5lu;PT:% 5lu]0x%08X,%s\n", i,
                       voice.loop ? 'L' : ' ', static_cast<unsigned long>(voice.priority), volume, frequency,
                       static_cast<unsigned long>(sound->GetPlayPosition()),
                       static_cast<unsigned long>(voice.pausedTotal + paused),
@@ -153,7 +153,7 @@ void DrawStats()
         const S_suspendedVoice &suspended = g_suspendedVoices[i];
         const float volume = suspended.sound->volume;
         const char *name = suspended.sound->GetSource()->GetFileName();
-        std::snprintf(text, sizeof text, "%02i:[%c;% 3lu;%.02f]0x%08X,%s", i, suspended.loop ? 'L' : ' ',
+        std::snprintf(text, sizeof text, "%02i:[%c;% 3lu;%.02f]0x%08X,%s\n", i, suspended.loop ? 'L' : ' ',
                       static_cast<unsigned long>(suspended.priority), volume,
                       static_cast<unsigned>(reinterpret_cast<uintptr_t>(suspended.sound)), name);
         i3d::DrawText2D(0, (g_voices.Size() + i) * 11 + 230, text, 0x3C, 0.65f);

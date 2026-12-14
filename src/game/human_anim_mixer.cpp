@@ -392,7 +392,10 @@ void C_HumanAnimMixer::UpdateStages(int /*time*/, int step, bool start, const S_
         const int other = 2 * track + (trk.current == 0 ? 1 : 0);
         S_MixerStage &stage = m_stages[current];
         if (trk.hold < 1) {
-            trk.time = static_cast<int>(stepTime * MOVE_TIME_SCALE + static_cast<float>(trk.time));
+            // (FIADD in the original: the time is added exactly and the sum rounded to float once;
+            // __ftol converts it to 64 bits and the low word is kept, so past INT_MAX it wraps.)
+            trk.time = static_cast<int>(
+                static_cast<int64_t>(static_cast<float>(static_cast<double>(stepTime * MOVE_TIME_SCALE) + trk.time)));
             if (m_holdTime >= 0 && track == 0) {
                 const int holdTime = m_holdTime;
                 if (m_model->GetAnimTime(current) >= holdTime) {
@@ -599,8 +602,11 @@ void C_HumanAnimMixer::SyncTrackTime(const S_MixerAnim *anims, int track)
         if (!now)
             return;
         const int length = now->GetEndTime();
-        if (oldLength > 0)
-            m_model->SetAnimTime(stage, static_cast<int>(static_cast<double>(otherTime) / oldLength * length));
+        // (FIDIV / FIMUL at the game's float precision: each step rounded to float.)
+        if (oldLength > 0) {
+            const float share = static_cast<float>(otherTime) / static_cast<float>(oldLength);
+            m_model->SetAnimTime(stage, static_cast<int>(share * static_cast<float>(length)));
+        }
     }
 }
 
@@ -617,7 +623,8 @@ void C_HumanAnimMixer::Update(int time)
         // (The player's own blends of the body animation are not limited.)
         m_weightA = 0.0f;
         if (m_maxSpeed > 0.0f) {
-            const float length = velocity.Magnitude();
+            // (Both lengths here sum the square (x*x + z*z) + y*y: 0x00772fac, 0x00773328.)
+            const float length = S_vector::MagnitudeBy((velocity.x * velocity.x + velocity.z * velocity.z) + velocity.y * velocity.y);
             if (length > m_maxSpeed) {
                 // Down to the limit, or to half when that is more than twice over.
                 limited = length <= m_maxSpeed + m_maxSpeed ? m_maxSpeed : length * 0.5f;
@@ -661,7 +668,7 @@ void C_HumanAnimMixer::Update(int time)
     }
     if (m_moveToDuration != MOVE_NO_TIME) {
         const S_vector to = XYZ(m_moveToTarget) - m_model->GetWorldPos();
-        const float distance = to.Magnitude();
+        const float distance = S_vector::MagnitudeBy((to.x * to.x + to.z * to.z) + to.y * to.y);
         m_moveToTime += time;
         if (m_moveToDuration < m_moveToTime)
             m_moveToDuration = MOVE_NO_TIME;
@@ -1462,6 +1469,8 @@ bool C_HumanAnimMixer::LoadGame(C_chunk &chunk)
                 char name[1000];
                 chunk.ReadString(name, sizeof(name));
                 chunk.Ascend();
+                // (Without the mode chunk the original reads a mode anyway and gets a stack word; SaveGame always
+                // writes it.)
                 int mode = 0;
                 const bool inMode = chunk.Descend(id);
                 if (inMode)

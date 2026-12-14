@@ -21,7 +21,7 @@
 namespace {
 
 bool IsServer() { return (g_gameRole & GAME_ROLE_SERVER) != 0; }
-bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT) != 0; }
+bool IsClient() { return (g_gameRole & GAME_ROLE_CLIENT_TEST) != 0; }
 bool IsLocalGame() { return (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL; }
 
 // The messages and their bits: (int)(log(2) / log(2) + 1), worked out at run time by the
@@ -75,7 +75,7 @@ C_MPZone::C_MPZone() : C_Actor(ACTOR_MP_ZONE)           // 0x005ebed0
 {
 }
 
-bool C_MPZone::SetFrame(I3D_frame *frame)               // 0x005ebfd0
+bool C_MPZone::SetFrame(I3D_frame *frame)               // 0x005ebfd0 (DS 0x0060ca60)
 {
     if (!frame)
         return false;
@@ -145,7 +145,9 @@ void C_MPZone::StartMission(bool server)                // 0x005ed110
             if (m_flags[i])
                 m_flags[i]->AddRef();
         }
+#ifndef HD2_DEDICATED   // no flag animation on the server
         m_flagAnim = new S_VertexAnimPlayer();
+#endif
         // Fix: the name is not copied into a 28-byte buffer.
         const std::string spawnName = std::string(m_frame->GetName()) + "spawn";
         m_spawnFrame = scene->FindFrame(spawnName.c_str(), FRAME_MASK_DUMMY);
@@ -174,7 +176,9 @@ void C_MPZone::StopMission(bool)                        // 0x005ed260
     }
     // Fix: the player is let go even when it was never shown (the original deletes it only when
     // the module has it).
+#ifndef HD2_DEDICATED   // no flag animation on the server
     g_vertexAnimModule.RemovePlayer(m_flagAnim, false);
+#endif
     delete m_flagAnim;
     m_flagAnim = nullptr;
     if (m_spawnFrame) {
@@ -268,19 +272,22 @@ void C_MPZone::EnableForSide(int team)                  // 0x005ed900
     SendState(MSG_TEAM);
 }
 
-void C_MPZone::ApplyTeam()                              // 0x005ec8b0
+void C_MPZone::ApplyTeam()                              // 0x005ec8b0 (DS 0x0060d590)
 {
     if (m_team == m_newTeam)
         return;
+#ifndef HD2_DEDICATED   // no interface on the server
     if (IsClient() && m_objective == -1 && (!m_spawnFrame || g_mpSettings->gameType != MP_GAME_OBJECTIVES) &&
         !g_gameProfile.IsCooperativeGame())
         GetGame()->GetInterface()->SetObjectiveIcon(m_number, m_newTeam);
+#endif
     for (int i = 0; i < 3; ++i) {
         I3D_frame *flag = m_flags[i];
         if (!flag)
             continue;
         flag->SetOn(m_newTeam == i);
         flag->Update();
+#ifndef HD2_DEDICATED   // no flag animation on the server
         if (m_newTeam != i)
             continue;
         S_VertexAnimation *animation = g_vertexAnimModule.FindAnimation(C_str(FLAG_ANIMATION));
@@ -298,6 +305,7 @@ void C_MPZone::ApplyTeam()                              // 0x005ec8b0
             m_flagAnim->loop = true;
             m_flagAnim->stopped = false;
         }
+#endif
     }
     m_team = m_newTeam;
 }
@@ -315,7 +323,7 @@ bool C_MPZone::Contains(const S_vector &point, const I3D_bbox &box, const S_vect
     return LengthOf((d.z * d.z + d.y * d.y) + d.x * d.x) < radius;
 }
 
-void C_MPZone::CountPresence(int present[3], const I3D_bbox &box)   // 0x005ecbe0
+void C_MPZone::CountPresence(int present[3], const I3D_bbox &box)   // 0x005ecbe0 (DS 0x0060d770)
 {
     S_matrix inverse;
     inverse.Inverse(m_frame->GetMatrix());
@@ -334,6 +342,9 @@ void C_MPZone::CountPresence(int present[3], const I3D_bbox &box)   // 0x005ecbe
         if (Contains(human->GetFrame()->GetWorldPos() * inverse, box, center, radius))
             ++present[players[slot].human->GetTeam(false)];
     }
+#ifdef HD2_DEDICATED   // the server has no local player
+    m_localInside = false;
+#else
     C_Human *local = nullptr;
     if (IsClient() && players[g_localPlayerSlot].IsConnected())
         local = players[g_localPlayerSlot].human;
@@ -344,6 +355,7 @@ void C_MPZone::CountPresence(int present[3], const I3D_bbox &box)   // 0x005ecbe
     } else {
         m_localInside = false;
     }
+#endif
     g_netGame.UnlockPlayers();
 }
 

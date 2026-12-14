@@ -1087,7 +1087,7 @@ void C_SquadController::FollowSubmarine(C_Actor *other)
     const S_vector4 &own = submarine->GetPosition4();
     const S_vector4 &target = other->GetPosition4();
     S_vector offset(target.x - own.x, target.y - own.y, target.z - own.z);
-    const float distance2 = offset.y * offset.y + offset.z * offset.z + offset.x * offset.x;
+    const float distance2 = (offset.x * offset.x + offset.z * offset.z) + offset.y * offset.y;   // 0x00531ad8
     float throttle = 0.0f;
     float dive = 0.0f;
     if (offset.y > 1.0f)
@@ -1120,10 +1120,10 @@ void C_SquadController::FollowSubmarine(C_Actor *other)
         toOther[1] = inv * offset.z;
     }
     float turn = AngleBetween2D(headingXZ, toOther) * 500.0f;
-    offset.Normalize();
+    offset = offset.NormalizedBy(distance2);   // (by the square above: 0x00531db3)
     // Past the other one (it faces away from this one): neither throttle nor turn.
     const S_vector4 otherDir = FrameDir4(other->GetFrame());
-    if (otherDir.x * offset.x + otherDir.y * offset.y + otherDir.z * offset.z < 0.0f) {
+    if ((otherDir.z * offset.z + otherDir.y * offset.y) + otherDir.x * offset.x < 0.0f) {   // 0x00531efc
         throttle = 0.0f;
         turn = 0.0f;
     }

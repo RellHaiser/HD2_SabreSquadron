@@ -114,7 +114,7 @@ public:
     void WriteState(C_BitStream *msg) override;         // 0x50 0x006021e0
     void ReadState(C_BitStream *msg) override;          // 0x54 0x00602290
     // The part's material, else the frame's (another part), else 11.
-    int GetMaterialId(I3D_frame *part) override;        // 0xD8 0x006023b0
+    int GetMaterialId(I3D_frame *part) override;        // 0xD8 0x006023b0 (DS 0x006286d0)
 
 private:
     // Sounds (+0x240, property chunk 0x65); -1 none.
@@ -199,6 +199,6 @@ private:
 class C_DoorCreator : public C_ActorCreator {
 public:
     C_Actor *Create() override;                         // 0x005ff180
-    const char *GetName() override { return "Door"; }   // 0x005ff1e0
-    void Destroy(C_Actor *actor) override;              // 0x005ff1f0
+    const char *GetName() override { return "Door"; }   // 0x005ff1e0 (DS 0x00624900)
+    void Destroy(C_Actor *actor) override;              // 0x005ff1f0 (DS 0x00624920)
 };

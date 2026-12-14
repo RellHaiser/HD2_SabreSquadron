@@ -23,7 +23,7 @@ public:
     C_OptionsHandler(const C_OptionsHandler &) = delete;
     C_OptionsHandler &operator=(const C_OptionsHandler &) = delete;
     // The cursor released.
-    ~C_OptionsHandler();                                // 0x0061cfa0 (__fastcall)
+    ~C_OptionsHandler();                                // 0x0061cfa0 (DS 0x00649ce0) (__fastcall)
 
     // True: an options message, handled. Escape on the options screen: leaving it; the options
     // saved and applied (with the key bindings changed); the screen opened (the first time its
@@ -76,7 +76,7 @@ private:
                          uint32_t value);               // 0x0061fd00 (__thiscall)
     // The check boxes: the mouse's inversion, the subtitles, the crosshair.
     static bool OnCheck(void *handler, void *argument, C_Control *control, uint32_t notification,
-                        uint32_t value);                // 0x006204a0 (__thiscall)
+                        uint32_t value);                // 0x006204a0 (DS 0x0064df60) (__thiscall)
     // The voice chat (its volume active with it).
     static bool OnVoiceChat(void *handler, void *argument, C_Control *control, uint32_t notification,
                             uint32_t value);            // 0x00620780 (__thiscall)
@@ -85,7 +85,7 @@ private:
                            uint32_t value);             // 0x006209c0 (__thiscall)
     // A binding changed: the groups refreshed.
     static bool OnKeyChanged(void *handler, void *argument, C_Control *control, uint32_t notification,
-                             uint32_t value);           // 0x006209b0 (__thiscall)
+                             uint32_t value);           // 0x006209b0 (DS 0x0064e5e0) (__thiscall)
     // The layouts' buttons: the player's key layout (0 the defaults', 1 the other's), the groups refreshed.
     static bool OnKeyLayout(void *handler, void *argument, C_Control *control, uint32_t notification,
                             uint32_t value);            // 0x0061fcb0 (__thiscall)

@@ -32,6 +32,13 @@
 
 namespace {
 int checks, failures;
+// What only a client (or a server that plays too) does: not in the server build (GAME_ROLE_CLIENT_TEST is 0 there).
+// (cmds_diff, cvar_diff and cons_diff compare the server with its original.)
+#ifdef HD2_DEDICATED
+#define CHECK_CLIENT(cond) static_cast<void>(cond)
+#else
+#define CHECK_CLIENT(cond) CHECK(cond)
+#endif
 #define CHECK(cond)                                                                 \
     do {                                                                            \
         ++checks;                                                                   \
@@ -294,7 +301,7 @@ void TestTokens()
     const char *c = "  \t>hello -x -7 - \"two words\"  12x  MAXclients zzz";
     CHECK(ReadConsoleToken(&c, word, &value, nullptr) == 0 && std::strcmp(word, "hello") == 0 && value == -7);
     CHECK(ReadConsoleToken(&c, word, &value, nullptr) == 0 && std::strcmp(word, "x") == 0);
-    CHECK(ReadConsoleToken(&c, word, &value, nullptr) == 1 && value == 7);       // ('-' before a digit skipped)
+    CHECK(ReadConsoleToken(&c, word, &value, nullptr) == 1 && value == -7);      // ('-' before a digit kept: the sign)
     CHECK(ReadConsoleToken(&c, word, &value, nullptr) == 1 && std::strcmp(word, "-") == 0 && value == 0);
     CHECK(ReadConsoleToken(&c, word, &value, nullptr) == 0 && std::strcmp(word, "two words") == 0);
     CHECK(ReadConsoleToken(&c, word, &value, nullptr) == 1 && value == 12);
@@ -348,7 +355,7 @@ void TestRules()
         int field, value, stored;
     } rules[] = {{"maxclients", 0, 33, 32},   {"maxclients", 0, 32, 32},  {"maxclients", 0, 7, 7},
                  {"pointlimit", 1, 12345, 12345}, {"roundlimit", 2, 100, 99},  {"roundlimit", 2, 99, 99},
-                 {"roundlimit", 2, 0, 1},     {"roundlimit", 2, 1, 1},    {"roundcount", 3, -5, 5},
+                 {"roundlimit", 2, 0, 1},     {"roundlimit", 2, 1, 1},    {"roundcount", 3, -5, -5},
                  {"warmup", 4, 5941, 5940},   {"warmup", 4, 5940, 5940},  {"warmup", 4, 0, 1},
                  {"respawntime", 5, 5941, 5940}, {"respawntime", 5, 5940, 5940}, {"respawntime", 5, 2, 3},
                  {"respawntime", 5, 3, 3},    {"spawnprotection", 10, 16, 15}, {"spawnprotection", 10, 15, 15},
@@ -386,8 +393,9 @@ void TestRules()
     g_mp.pointLimit = 77;
     CHECK(Run("pointlimit 5") && g_mp.pointLimit == 77 && g_log.empty());
     g_gameRole = GAME_ROLE_SERVER;
-    CHECK(Run("pointlimit") && All() == "print pointlimit  0|" && g_mp.pointLimit == 77);
-    CHECK(Run("maxping 9 pointlimit") && All() == "print pointlimit  9|");
+    // (No number: the rule's own value, as the original.)
+    CHECK(Run("pointlimit") && All() == "print pointlimit  77|" && g_mp.pointLimit == 77);
+    CHECK(Run("maxping 9 pointlimit") && All() == "print pointlimit  77|");
 }
 
 void TestMaps()
@@ -507,22 +515,22 @@ void TestServerJoin()
     C_MpMap a(C_str("One"), C_str("d"));
     g_mp.maps.push_back(&a);
     ShowWindow(g_window, SW_HIDE);
-    CHECK(Run("server") && All() == "dc 1|pending 7|" && g_mp.sessionType == 2 && IsWindowVisible(g_window));
+    CHECK_CLIENT(Run("server") && All() == "dc 1|pending 7|" && g_mp.sessionType == 2 && IsWindowVisible(g_window));
     g_mp.dedicated = true;
-    CHECK(Run("server") && All() == "dc 0|pending 7|" && !IsWindowVisible(g_window));
+    CHECK_CLIENT(Run("server") && All() == "dc 0|pending 7|" && !IsWindowVisible(g_window));
     g_mp.dedicated = false;
     g_mp.maps.clear();
-    CHECK(Run("join 1.2.3.4") && All() == "dc 1|pending 8|" && g_mp.sessionType == 1 && Entry().address == 0x04030201 &&
+    CHECK_CLIENT(Run("join 1.2.3.4") && All() == "dc 1|pending 8|" && g_mp.sessionType == 1 && Entry().address == 0x04030201 &&
           IsWindowVisible(g_window));
     ShowWindow(g_window, SW_HIDE);
     // Dedicated: shown; a client's not changed.
     Reset(GAME_ROLE_SERVER);
     CHECK(Run("dedicated 1") && g_mp.dedicated);
-    CHECK(Run("dedicated") && All() == "print dedicated  1|");
-    CHECK(Run("dedicated 0") && !g_mp.dedicated);
-    CHECK(Run("dedicated") && All() == "print dedicated  0|");
+    CHECK_CLIENT(Run("dedicated") && All() == "print dedicated  1|");
+    CHECK_CLIENT(Run("dedicated 0") && !g_mp.dedicated);
+    CHECK_CLIENT(Run("dedicated") && All() == "print dedicated  0|");
     g_gameRole = GAME_ROLE_CLIENT;
-    CHECK(Run("dedicated 1") && !g_mp.dedicated);
+    CHECK_CLIENT(Run("dedicated 1") && !g_mp.dedicated);
     // Port, password: the session's; shown.
     CHECK(Run("port 2302") && Entry().port == 2302 && g_mp.port == 2302 && g_mp.unknown174 == 1);
     CHECK(Run("port") && All() == "print port  2302|");
@@ -600,7 +608,7 @@ void TestPlayers()
     g_gameRole = GAME_ROLE_LOCAL;
     CHECK(Run("quit") && All() == "print Closing game. Wait please.|pending 4|");
     g_gameRole = GAME_ROLE_CLIENT;
-    CHECK(Run("quit") && g_log.empty());
+    CHECK_CLIENT(Run("quit") && g_log.empty());
 }
 
 void TestVoiceAdmin()
@@ -642,7 +650,7 @@ void TestVoiceAdmin()
     g_gameRole = GAME_ROLE_SERVER;
     CHECK(Run("asay hello there") && All() == "chat ' hello there' -1 0 0|line ADMIN:  hello there|");
     g_gameRole = GAME_ROLE_SERVER | GAME_ROLE_CLIENT;
-    CHECK(Run("asay hi") && All() == "chat ' hi' -1 0 0|");
+    CHECK_CLIENT(Run("asay hi") && All() == "chat ' hi' -1 0 0|");
     g_gameRole = GAME_ROLE_CLIENT;
     CHECK(!Run("asay hi") && All() == "print T582|");
     CHECK(Run("asay") && g_log.empty());
@@ -679,8 +687,10 @@ void TestRanges()
 {
     CHECK(Range(5, "*") == 1 && Range(-5, " * ") == 1);
     CHECK(Range(1, "0,1") == 1 && Range(0, "0,1") == 1 && Range(2, "0,1") == 0 && Range(-1, "0,1") == 0);
-    CHECK(Range(12, " 12 ") == 1 && Range(123, "123") == 1 && Range(13, "12") == 0 && Range(9, "9") == 1 && Range(0, "0") == 1);
-    CHECK(Range(-12, "-12") == 1 && Range(12, "-12") == 0);
+    // (As the original: a number's later digits repeat its first, "12" is 11, "123" 111.)
+    CHECK(Range(11, " 12 ") == 1 && Range(12, " 12 ") == 0 && Range(111, "123") == 1 && Range(13, "12") == 0 && Range(9, "9") == 1 &&
+          Range(0, "0") == 1);
+    CHECK(Range(-11, "-12") == 1 && Range(-12, "-12") == 0 && Range(12, "-12") == 0);
     CHECK(Range(3, "1:5") == 1 && Range(1, "1:5") == 1 && Range(5, "1:5") == 1 && Range(0, "1:5") == 0 && Range(6, "1:5") == 0);
     CHECK(Range(3, "1:") == -1 && Range(3, "1:*") == -1 && Range(3, "") == -1 && Range(3, "x") == -1 && Range(3, ",") == -1);
     CHECK(Range(3, "<4") == 1 && Range(4, "<4") == 0 && Range(4, "<=4") == 1 && Range(5, "<=4") == 0);
@@ -728,7 +738,11 @@ void TestGameLines()
     longer.append(300, 'z');
     CHECK(Line(longer.c_str()) == 0 && g_log[0].size() == std::strlen("chat ") + 100 + std::strlen(" 0"));
     // The sensitivity (a number).
+#ifdef HD2_DEDICATED   // (accepted, nothing set: no mouse)
+    CHECK(Line("sensitivity 7") == 0 && All().empty());
+#else
     CHECK(Line("sensitivity 7") == 0 && All() == "mouse 7 7 1|");
+#endif
     CHECK(Line("sensitivity x") == 4 && g_log.empty());
     CHECK(Line("sensitivity") == 4 && g_log.empty());
     // Not one of them: the command processor's (the line rebuilt), not too long.

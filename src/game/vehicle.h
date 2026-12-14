@@ -347,9 +347,9 @@ struct S_VehicleExhaust {                               // 0x30 bytes
 
 // What a collision volume is registered with (the special volumes, the CENTRE box +0x2278).
 struct S_VehicleCollisionDesc {                         // 8 bytes
-    uint32_t unknown00 = 0x40;
-    bool unknown04 = true;
-    bool hasParent = false;                             // the volume moves with a sub-frame
+    uint32_t unknown00 = 0x40;                          // +0x00
+    bool unknown04 = true;                              // +0x04
+    bool hasParent = false;                             // +0x05 the volume moves with a sub-frame
 };
 
 // A special collision volume ("SPECCOLL*" dummies, e.g. on a turret or barrel; +0x2238, the box
@@ -649,11 +649,11 @@ constexpr int VEHICLE_GEARS = 15;                       // forward gears at most
 
 // Setup's EnumFrames callback for the damage parts (game/vehicle_parts.cpp): a S_VehiclePart in the
 // std::vector<S_VehiclePart> `parts` per visual with a "[DEFORM ..]" property.
-uint32_t __stdcall AddVehiclePart(I3D_frame *frame, void *parts);              // 0x004fa520
+uint32_t __stdcall AddVehiclePart(I3D_frame *frame, void *parts);              // 0x004fa520 (DS 0x004ecc70)
 
 class C_Vehicle {                                       // car physics/driving state (C_Car +0x90)
 public:
-    C_Vehicle();                                        // 0x004e2900
+    C_Vehicle();                                        // 0x004e2900 (DS 0x004d2770)
     ~C_Vehicle();                                       // 0x004e7f10
     C_Vehicle(const C_Vehicle &) = delete;
     C_Vehicle &operator=(const C_Vehicle &) = delete;
@@ -676,7 +676,7 @@ public:
     // Ends a run (0x004d25c0): the volumes out of the world and freed, the sounds released, the
     // steered holders straightened, the wheels back in place without skid marks, the parts
     // repaired, one last 0.1 s tick, the lights out of the scene, the effects stopped.
-    void Stop();                                        // 0x004ec5c0
+    void Stop();                                        // 0x004ec5c0 (DS 0x004dc6a0)
     // The physics: one step of `ms` milliseconds (the drivetrain: fuel, clutch, automatic gears,
     // traction easing, the engine's torque; then the solver unless asleep). The car runs it with
     // 83 ms (0x53) steps.
@@ -731,9 +731,9 @@ public:
     // the engine). Else through the engine sounds (0x00518710), and starting needs more than
     // 0.02 l of fuel (and +0x610 above 0 with +0xF6C bit 0x4000) or plays the failed start.
     // True.
-    bool SetEngine(bool on, bool instant);              // 0x004f2530
+    bool SetEngine(bool on, bool instant);              // 0x004f2530 (DS 0x004e3a40)
     bool SetFuel(float litres);                         // 0x004f2670 (at most the tank size; true)
-    bool IsEngineOn() const { return m_engineOn; }      // byte +0x22BF
+    bool IsEngineOn() const { return m_engineOn; }      // byte +0x22BF; 0x0041d650 (DS 0x0043e1a0)
     // The engine's revolutions per minute (+0x864 per second × 60; 0 with the engine off).
     float GetEngineRpm() const;                         // 0x004f4c50
     // The camera's offset over the seat: (0, +0x67C, 0) (inferred: C_CameraModule 0x0046c370 takes
@@ -753,9 +753,25 @@ public:
     // position and centre of mass as ReadModelPlace (not the parent, nor the sector), the
     // velocity's direction and the speed; +0x229F cleared.
     void ReadModelState();                              // 0x004f5d10
-    // A callback slot (VEHICLE_CALLBACK_*; the original has one 13-byte setter per slot, 0x004fb080
-    // .. 0x004fb180; C_Car::SetFrame 0x004d10a0 sets them).
-    void SetCallback(int slot, void *callback) { m_callbacks[slot] = callback; }
+    // The callback slots' setters (VEHICLE_CALLBACK_*; C_Car::SetFrame 0x004d10a0 sets them). The
+    // server's table sits 0x20 lower (+0x660): its setters are the same functions.
+    void SetActorResponseCallback(void *callback) { m_callbacks[VEHICLE_CALLBACK_ACTOR_RESPONSE] = callback; }   // 0x004fb080 (DS 0x004edab0)
+    void SetActorImpulseCallback(void *callback) { m_callbacks[VEHICLE_CALLBACK_ACTOR_IMPULSE] = callback; }     // 0x004fb090 (DS 0x004edad0)
+    void SetActorTouchCallback(void *callback) { m_callbacks[VEHICLE_CALLBACK_ACTOR_TOUCH] = callback; }         // 0x004fb0a0 (DS 0x004edaf0)
+    void SetActorFirmCallback(void *callback) { m_callbacks[VEHICLE_CALLBACK_ACTOR_FIRM] = callback; }           // 0x004fb0b0 (DS 0x004edb10)
+    void SetImpactCallback(void *callback) { m_callbacks[VEHICLE_CALLBACK_IMPACT] = callback; }                  // 0x004fb0c0 (DS 0x004edb30)
+    void SetPartOffCallback(void *callback) { m_callbacks[VEHICLE_CALLBACK_PART_OFF] = callback; }               // 0x004fb0d0 (DS 0x004edb50)
+    void SetWheelOffCallback(void *callback) { m_callbacks[VEHICLE_CALLBACK_WHEEL_OFF] = callback; }             // 0x004fb0e0 (DS 0x004edb70)
+    void SetGlassBrokenCallback(void *callback) { m_callbacks[VEHICLE_CALLBACK_GLASS_BROKEN] = callback; }       // 0x004fb0f0 (DS 0x004edb90)
+    void SetSeatCallback(void *callback) { m_callbacks[VEHICLE_CALLBACK_SEAT] = callback; }                      // 0x004fb100 (DS 0x004edbb0)
+    void SetImpulseCallback(void *callback) { m_callbacks[VEHICLE_CALLBACK_IMPULSE] = callback; }                // 0x004fb110 (DS 0x004edbd0)
+    void SetBodyGroundCallback(void *callback) { m_callbacks[VEHICLE_CALLBACK_BODY_GROUND] = callback; }         // 0x004fb120 (DS 0x004edbf0)
+    void SetWheelGroundCallback(void *callback) { m_callbacks[VEHICLE_CALLBACK_WHEEL_GROUND] = callback; }       // 0x004fb130 (DS 0x004edc10)
+    void SetPartHitCallback(void *callback) { m_callbacks[VEHICLE_CALLBACK_PART_HIT] = callback; }               // 0x004fb140 (DS 0x004edc30)
+    void SetRepairedCallback(void *callback) { m_callbacks[VEHICLE_CALLBACK_REPAIRED] = callback; }              // 0x004fb150 (DS 0x004edc50)
+    void SetCollisionCallback(void *callback) { m_callbacks[VEHICLE_CALLBACK_COLLISION] = callback; }            // 0x004fb160 (DS 0x004edc70)
+    void SetSetupEmitterCallback(void *callback) { m_callbacks[VEHICLE_CALLBACK_SETUP_EMITTER] = callback; }     // 0x004fb170 (DS 0x004edc90)
+    void SetReuseEmitterCallback(void *callback) { m_callbacks[VEHICLE_CALLBACK_REUSE_EMITTER] = callback; }     // 0x004fb180 (DS 0x004edcb0)
     float GetFuel() const { return m_fuel; }            // +0xF5C litres
     float GetTankSize() const { return m_tankSize; }    // +0x2220
     // The velocity in m/s (+0x410; C_Car +0x4A0).
@@ -822,7 +838,7 @@ public:
     // VEHICLE_PARAMS_FIX it stops at the first invalid value (false; what came before is
     // applied); with it an invalid value is replaced in `params` (from the vehicle or its
     // stored block) and applying goes on. At the end the block becomes the stored one.
-    bool ApplyParams(S_VehicleParams &params, uint8_t flags);   // 0x004ed270
+    bool ApplyParams(S_VehicleParams &params, uint8_t flags);   // 0x004ed270 (DS 0x004dd2a0)
     // A copy of the stored block (false for a null target).
     bool GetParams(S_VehicleParams *params) const;      // 0x004f2000
     // Loads the sounds the block names (both sound groups; every name in its handle slot; true).
@@ -876,7 +892,7 @@ private:
     // Per damage part: unless `healthOnly`, the deformed meshes back from m_meshOriginals, the
     // broken glass whole again, the door's frame given back to its seat, a group's main visual
     // shown and the others hidden; then unknown24 = unknown1C. Then VEHICLE_CALLBACK_REPAIRED.
-    void RepairParts(bool healthOnly);                  // 0x004fe910
+    void RepairParts(bool healthOnly);                  // 0x004fe910 (DS 0x004f1a70)
     // +0x63C / +0x610 back to +0x640 / +0x614, the wheels' +0x230, the lamps' +0x14 and the
     // projectors (state 3, texture 0, power 2).
     void ResetCondition();                              // 0x004feea0
@@ -914,7 +930,7 @@ private:
     // A moving door (DOOR_MOVING) swings towards its target angle at +0x30 per second about its
     // y axis (the side and DOOR_BACKWARD give the sense); the door sound as it starts to open and
     // when it closes.
-    void UpdateDoors(float timeDelta);                  // 0x00501750
+    void UpdateDoors(float timeDelta);                  // 0x00501750 (DS 0x004f4c60)
     // A moving window slides up or down at +0x60 per second between its place and +0x5C, 0.1
     // inwards when down (hidden there); stopped when its glass part is broken.
     void UpdateWindows(float timeDelta);                // 0x00501ab0
@@ -989,7 +1005,7 @@ private:
     float DriveTorque(float timeDelta, float throttle); // 0x0050d2c0
     // The engine's revs through the clutch +0x904 and the gear change (+0x910 bits 1 / 2), from the
     // drive's torque and the driven wheels' brake torque.
-    void UpdateEngineRevs(float timeDelta, float torque, float brakeTorque);   // 0x0050d760
+    void UpdateEngineRevs(float timeDelta, float torque, float brakeTorque);   // 0x0050d760 (DS 0x004fbc10)
     // The aerodynamic drag terms and the solver in steps of at most +0xF54 s.
     void Integrate(float timeDelta, float torqueLeft, float torqueRight);   // 0x0050db90
     // --- the solver (game/vehicle_solve.cpp) ----------------------------------------------

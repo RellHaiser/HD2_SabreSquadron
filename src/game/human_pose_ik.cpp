@@ -64,7 +64,8 @@ S_matrix PoseTurnedAround(const S_matrix &m)
 void PoseOrthonormalize(S_matrix &m)
 {
     m(2) = m(0).Cross(m(1));
-    m(0) *= 1.0f / std::sqrt(m(0).Square());
+    // (x's square summed (x*x + z*z) + y*y, 0x007a27cb.)
+    m(0) *= 1.0f / std::sqrt((m.m[0][0] * m.m[0][0] + m.m[0][2] * m.m[0][2]) + m.m[0][1] * m.m[0][1]);
     m(2) *= 1.0f / std::sqrt(m(2).Square());
     m(1) = m(2).Cross(m(0));
 }
@@ -73,15 +74,18 @@ void PoseOrthonormalize(S_matrix &m)
 // x is along `dir`); the translation is cleared.
 void PoseAimZ(S_matrix &m, const S_vector &dir)
 {
-    const S_vector z = dir.Normalized();
+    // (The squares: (x*x + z*z) + y*y for z, (z*z + y*y) + x*x for the others; the second dot sums z first:
+    // 0x007a2893, 0x007a29fc, 0x007a2b72, 0x007a2bdd.)
+    const S_vector z = dir.NormalizedBy((dir.x * dir.x + dir.z * dir.z) + dir.y * dir.y);
     S_vector x = m(0) - z * z.Dot(m(0));
-    if (x.Square() < 1e-16f) {
-        S_vector y = m(1) - z * z.Dot(m(1));
-        y.Normalize();
+    const float xSquare = (x.z * x.z + x.y * x.y) + x.x * x.x;
+    if (xSquare < 1e-16f) {
+        S_vector y = m(1) - z * z.DotZyx(m(1));
+        y = y.NormalizedGame();
         m(1) = y;
         m(0) = y.Cross(z);
     } else {
-        x.Normalize();
+        x = x.NormalizedBy(xSquare);
         m(0) = x;
         m(1) = z.Cross(x);
     }
@@ -143,10 +147,12 @@ S_matrix PoseFrameFromZX(const S_vector &dir, float roll)
 // `from` into `to` (Moeller & Hughes: through a reflection when they are nearly parallel).
 void PoseRotationBetween(const S_vector &from, const S_vector &to, S_matrix &out)
 {
+    // (The sums as the original adds them: the dot (x + z) + y, the squares and the second dot z first; the limit is
+    // a double: 0x007a42ed..0x007a4515, 0x007a4436..0x007a4494.)
     const S_vector v = from.Cross(to);
-    const float e = from.Dot(to);
-    if (std::fabs(e) <= 0.999999f) {
-        const float h = (1.0f - e) / v.Square();
+    const float e = (from.x * to.x + from.z * to.z) + from.y * to.y;
+    if (std::fabs(e) <= 0.999999) {
+        const float h = (1.0f - e) / ((v.z * v.z + v.y * v.y) + v.x * v.x);
         const float hvx = h * v.x;
         const float hvyz = h * v.z * v.y;
         out.m[0][0] = hvx * v.x + e;
@@ -173,9 +179,9 @@ void PoseRotationBetween(const S_vector &from, const S_vector &to, S_matrix &out
     }
     const S_vector u = p - from;
     const S_vector w = p - to;
-    const float c1 = 2.0f / u.Square();
-    const float c2 = 2.0f / w.Square();
-    const float c3 = w.Dot(u) * c2 * c1;
+    const float c1 = 2.0f / ((u.z * u.z + u.y * u.y) + u.x * u.x);
+    const float c2 = 2.0f / ((w.z * w.z + w.y * w.y) + w.x * w.x);
+    const float c3 = w.DotZyx(u) * c2 * c1;
     const float uu[3] = {u.x, u.y, u.z};
     const float ww[3] = {w.x, w.y, w.z};
     for (int i = 0; i < 3; ++i) {
@@ -219,11 +225,12 @@ S_vector PoseSlerpDir(const S_vector &a, const S_vector &b, float t)
         dot = 1.0f;
     else if (dot < -1.0f)
         dot = -1.0f;
-    const float angle = static_cast<float>(std::acos(dot));
+    // (The CRT's acos; 1 / sin, (1 - t) * angle and angle * t rounded to float, the sines not: 0x007a45ff..0x007a4673.)
+    const float angle = static_cast<float>(GameAcos(dot));
     if (angle > 1e-8f && 3.14159274f - angle > 1e-8f) {
-        const double inv = 1.0 / std::sin(static_cast<double>(angle));
-        const float wa = static_cast<float>(std::sin((1.0 - t) * angle) * inv);
-        const float wb = static_cast<float>(std::sin(static_cast<double>(angle) * t) * inv);
+        const float inv = static_cast<float>(1.0 / std::sin(static_cast<double>(angle)));
+        const float wa = static_cast<float>(std::sin(static_cast<double>((1.0f - t) * angle)) * inv);
+        const float wb = static_cast<float>(std::sin(static_cast<double>(angle * t)) * inv);
         return S_vector(wb * b.x + wa * a.x, wb * b.y + wa * a.y, wb * b.z + wa * a.z);
     }
     return b;
@@ -368,26 +375,29 @@ void C_HumanWeaponPose::BendJoint(int index, const S_vector &dir, float weight)
         return;
     const S_vector &start = upper->frame->GetWorldPos();
     S_vector axis = lower->frame->GetWorldPos() - start;
-    axis.Normalize();
+    // (The axis's and perp's squares and both dots summed z first, the mixed square x first: 0x007a584e, 0x007a59a8,
+    // 0x007a5a2c, 0x007a5ab0, 0x007a5bb2.)
+    axis = axis.NormalizedGame();
     const S_vector toJoint = bone.frame->GetWorldPos() - upper->frame->GetWorldPos();
-    const S_vector along = axis * toJoint.Dot(axis);
+    const S_vector along = axis * toJoint.DotZyx(axis);
     const S_vector perp = toJoint - along;
-    const float perpSq = perp.Square();
-    if (perpSq < 1e-8f)
+    // (The SDK's tests: below 1e-8 as an integer compare; a NaN takes the square root.)
+    const float perpSq = (perp.z * perp.z + perp.y * perp.y) + perp.x * perp.x;
+    if (PoseBelowEpsilon(perpSq))
         return;
     float perpLength = 1.0f;
-    if (std::fabs(perpSq - 1.0f) >= 1e-8f) {
+    if (!(std::fabs(perpSq - 1.0f) < 1e-8f)) {
         perpLength = std::sqrt(perpSq);
         if (perpLength < 1e-8f)
             return;
     }
-    const S_vector wanted = dir - axis * axis.Dot(dir);
+    const S_vector wanted = dir - axis * axis.DotZyx(dir);
     const S_vector mixed = wanted * weight + perp * (1.0f - weight);
     const float mixedSq = mixed.Square();
-    if (mixedSq < 1e-8f)
+    if (PoseBelowEpsilon(mixedSq))
         return;
     float mixedLength = 1.0f;
-    if (std::fabs(mixedSq - 1.0f) >= 1e-8f) {
+    if (!(std::fabs(mixedSq - 1.0f) < 1e-8f)) {
         mixedLength = std::sqrt(mixedSq);
         if (mixedLength < 1e-8f)
             return;
@@ -601,35 +611,42 @@ static void SolveChainBone(const S_PoseChain &chain, S_PoseBone *bone)
         const S_matrix &w = bone->chainWorld;
         const S_PosePin &pin = chain.pins[i];
         // The target and the effector's tip in the joint's axes.
+        // (The dots and squares summed z first: 0x007a719e..0x007a7230, 0x007a73d8..0x007a741b, 0x007a758c.)
         const S_vector t = S_vector(pin.target.x, pin.target.y, pin.target.z) - w(3);
-        S_vector toTarget(t.Dot(w(0)), t.Dot(w(1)), t.Dot(w(2)));
-        toTarget.Normalize();
+        const S_vector toTarget = S_vector(t.DotZyx(w(0)), t.DotZyx(w(1)), t.DotZyx(w(2))).NormalizedGame();
         const S_vector e = ChainTip(pin.bone) - w(3);
-        S_vector toTip(e.Dot(w(0)), e.Dot(w(1)), e.Dot(w(2)));
-        toTip.Normalize();
+        const S_vector toTip = S_vector(e.DotZyx(w(0)), e.DotZyx(w(1)), e.DotZyx(w(2))).NormalizedGame();
         const S_vector cross = toTarget.Cross(toTip);
         S_vector axis((axes & POSE_AXIS_X) ? cross.x : 0.0f, (axes & POSE_AXIS_Y) ? cross.y : 0.0f,
                       (axes & POSE_AXIS_Z) ? cross.z : 0.0f);
         axis *= limit->stiffness;
-        const float sq = axis.Square();
-        if (sq < 1e-8f)
+        const float sq = (axis.z * axis.z + axis.y * axis.y) + axis.x * axis.x;
+        if (PoseBelowEpsilon(sq))
             continue;
         // sin of the angle (axis is the cross product of unit vectors), at most 1; an axis
-        // longer than 1 (stiffness over 1) is left as it is.
+        // longer than 1 (stiffness over 1) is left as it is. (A NaN takes the square root and
+        // is skipped there, as the original's tests have it.)
         float length = 1.0f;
-        if (std::fabs(sq - 1.0f) >= 1e-8f) {
+        if (!(std::fabs(sq - 1.0f) < 1e-8f)) {
             length = std::sqrt(sq);
-            if (length <= 1e-8f)
+            if (!(length > 1e-8f))
                 continue;
             if (length > 1.0f)
                 length = 1.0f;
         }
         axis *= 1.0f / length;
-        const float half = static_cast<float>(std::asin(length) * 0.5);
-        const float s = std::sin(half);
+        // (The CRT's asin; the sine unrounded in the products, but rounded for y and z of the first pin's: 0x007a763c,
+        // 0x007a765b, 0x007a76e5.)
+        const float half = GameAsin(length) * 0.5f;
+        const double sine = std::sin(static_cast<double>(half));
         S_quat q;
-        q.v = axis * s;
-        q.s = std::cos(half);
+        if (turned) {
+            q.v = S_vector(static_cast<float>(axis.x * sine), static_cast<float>(axis.y * sine), static_cast<float>(axis.z * sine));
+        } else {
+            const float s = static_cast<float>(sine);
+            q.v = S_vector(static_cast<float>(axis.x * sine), s * axis.y, s * axis.z);
+        }
+        q.s = static_cast<float>(std::cos(static_cast<double>(half)));
         if (turned) {
             turn = turn.Slerp(q, pin.weight * 0.5f, false);
         } else {
@@ -647,7 +664,7 @@ static void SolveChainBone(const S_PoseChain &chain, S_PoseBone *bone)
 
 // 0x007a6c40: up to `iterations` passes until every effector is within 1 cm of its target;
 // when they did not get there and `moveRoot`, the pelvis moves by the average miss. Returns
-// the passes made (the original returns `this` after moving the pelvis).
+// the passes made.
 int C_HumanWeaponPose::SolveChain(S_PoseChain &chain, int iterations, bool moveRoot)
 {
     int pass = 0;
@@ -664,7 +681,7 @@ int C_HumanWeaponPose::SolveChain(S_PoseChain &chain, int iterations, bool moveR
             if (worst < std::fabs(miss.z))
                 worst = std::fabs(miss.z);
         }
-        if (worst < 0.01f)
+        if (worst < 0.01)   // (a double: 0x007a6db0)
             break;
         for (S_PoseBone *child : chain.root->chainChildren)
             if (child)

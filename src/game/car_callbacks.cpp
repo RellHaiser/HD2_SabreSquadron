@@ -45,7 +45,7 @@ void NormalizeBy(S_vector &v, float square)
 {
     if (std::fabs(square - 1.0f) < 1e-8f)
         return;
-    if (square >= 1e-8f)
+    if (!(square < 1e-8f))
         v *= 1.0f / std::sqrt(square);
     else if (v.x != 0.0f)
         v.x = v.x >= 0.0f ? 1.0f : -1.0f;
@@ -89,7 +89,7 @@ C_Debris *ThrowOff(I3D_frame *frame)
 {
     if (frame->GetType() != FRAME_VISUAL)
         return nullptr;
-    return g_temporaryActors.CreateDebris(frame, frame->GetWorldPos(), frame->GetWorldDir());
+    return g_temporaryActors.CreateDebris(frame, frame->GetWorldPos(), frame->GetWorldDirXyz());
 }
 
 }  // namespace
@@ -277,7 +277,7 @@ void __fastcall CarOnVehicleImpact(void *context, const S_vector *impulse, const
     // Network games: the local driver's client, else the server unless a player drives.
     if (!IsLocalGame()) {
         C_Human *driver = static_cast<C_Human *>(car->GetSeatOccupant(0));
-        if (!((g_gameRole & GAME_ROLE_CLIENT) && driver && driver->IsLocalPlayer())) {
+        if (!((g_gameRole & GAME_ROLE_CLIENT_TEST) && driver && driver->IsLocalPlayer())) {
             if (!(g_gameRole & GAME_ROLE_SERVER))
                 return;
             if (driver && driver->GetRole() == HUMAN_ROLE_PLAYER)
@@ -288,7 +288,8 @@ void __fastcall CarOnVehicleImpact(void *context, const S_vector *impulse, const
     float damage = perMass * (actor ? 3.0f : 5.0f);
     // The world against the roof (the impulse over 2.7 rad off the model's y axis): 15 times, or
     // 1000 with the vehicle's +0x2289 clear.
-    if (impulse->AngleTo(XYZ(car->m_vehicle.m_modelAxisY)) > 2.7f && !actor) {
+    // (The angle compared unrounded, FPATAN's x87 result: 0x004d4877.)
+    if (AngleToUnrounded(*impulse, XYZ(car->m_vehicle.m_modelAxisY)) > 2.7f && !actor) {
         if (!car->m_vehicle.m_unknown2289)
             damage = 1000.0f;
         else
@@ -353,6 +354,7 @@ bool __fastcall CarOnPartOff(void *context, int index, const S_vector *velocity,
     }
     if (C_Debris *debris = ThrowOff(part.frame))
         debris->Setup(params, true);
+#ifndef HD2_DEDICATED   // no lamps on the server
     // The last lamp on a part under this one breaks (one at most).
     for (size_t i = vehicle.m_lamps.size(); i-- > 0;) {
         S_VehicleLamp &lamp = vehicle.m_lamps[i];
@@ -365,6 +367,7 @@ bool __fastcall CarOnPartOff(void *context, int index, const S_vector *velocity,
         lamp.flags |= VEHICLE_LAMP_BROKEN;
         break;
     }
+#endif
     part.state |= VEHICLE_PART_STATE_1;
     part.frame->SetOn(false);
     part.frame->Update();
@@ -381,7 +384,7 @@ bool __fastcall CarOnWheelOff(void *context, int index, const S_vector *velocity
         wheel->frame->Update();
     };
     // A server without the view: hidden, the clients told.
-    if (!(g_gameRole & GAME_ROLE_CLIENT)) {
+    if (!(g_gameRole & GAME_ROLE_CLIENT_TEST)) {
         hide();
         C_CarWheelMessage msg(index, static_cast<int>(wheel->health), *velocity);
         car->SendMessage(msg);
@@ -415,7 +418,7 @@ bool __fastcall CarOnWheelOff(void *context, int index, const S_vector *velocity
     return true;
 }
 
-void __fastcall CarOnGlassBroken(void *context, int part, const S_vector * /*velocity*/, const char * /*sound*/)   // 0x004d4a10
+void __fastcall CarOnGlassBroken(void *context, int part, const S_vector * /*velocity*/, const char * /*sound*/)   // 0x004d4a10 (DS 0x004c23a0)
 {
     C_Car *car = static_cast<C_Car *>(context);
     const S_VehiclePart &glass = car->m_vehicle.m_parts[part];

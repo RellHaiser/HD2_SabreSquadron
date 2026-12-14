@@ -152,7 +152,7 @@ struct S_NetVote {
     S_NetVote();                                    // 0x0072dd30 (__fastcall)
     // Asked by a player (none running: told to everyone, message 0x16).
     void Start(int kind, int arg);                  // 0x0072dd70
-    // Asked by the server (the result printed: text 0x22E2, "%s %d (%s)").
+    // Asked by the server (the result printed: text 0x22E2, the command, its argument, the text: "%s %d - %s").
     void Begin(int kind, int arg);                  // 0x0072ddb0
     // The local player's yes (once: game command 0xB).
     bool Vote();                                    // 0x0072dfb0 (__fastcall)
@@ -585,7 +585,7 @@ const char *RandomName(int length);                 // 0x007311b0 (__fastcall)
 void OnBrowserCallback(struct S_ServerBrowser *browser, int reason, struct S_SbServer *server, void *instance);   // 0x00723190
 void AddBrowserServer(struct S_SbServer *server);   // 0x007231b0
 // The server's GameSpy reporting: its keys, the players', the teams', which keys, their counts, the errors.
-void ReportServerKey(int key, struct S_Qr2Buffer *buffer, void *userData);    // 0x007237d0
+void ReportServerKey(int key, struct S_Qr2Buffer *buffer, void *userData);    // 0x007237d0 (DS 0x0077a890)
 void ReportPlayerKey(int key, int index, struct S_Qr2Buffer *buffer, void *userData);   // 0x00723a40
 void ReportTeamKey(int key, int index, struct S_Qr2Buffer *buffer, void *userData);     // 0x00723b70
 void ReportKeyList(int keyType, struct S_Qr2KeyBuffer *keys, void *userData);   // 0x00723bb0
@@ -608,7 +608,7 @@ bool CanPlayerRespawn(int slot);                    // 0x00730970
 long __stdcall ClientMessageHandler(void *context, unsigned long type, void *message);   // 0x00722520
 long __stdcall ServerMessageHandler(void *context, unsigned long type, void *message);   // 0x00726440
 long __stdcall VoiceClientHandler(void *context, unsigned long type, void *message);     // 0x00722510
-long __stdcall VoiceServerHandler(void *context, unsigned long type, void *message);     // 0x00726430
+long __stdcall VoiceServerHandler(void *context, unsigned long type, void *message);     // 0x00726430 (DS 0x0077e0c0)
 // Text between the ANSI / UTF-8 code pages and wide characters (`length` -1: the whole text; the last character
 // of the room the terminator).
 void NetAnsiToWide(wchar_t *out, const char *text, unsigned length);    // 0x00724ad0
@@ -637,5 +637,5 @@ void StopGameSpyQueries(uintptr_t *socket);         // 0x00738760
 void __fastcall TransportCallback(int connection, void *data, int size, int kind, uint32_t flags);   // 0x0072c730
 // A frame's bounds widened into the level scan's (the frames' enumeration callback of Command 3).
 uint32_t __stdcall ScanFrameBounds(class I3D_frame *frame, void *context);   // 0x0072d9c0
-// The bits a quantised range of `range` steps needs (at least 1): `*steps` the range truncated.
-int BitsForRange(uint32_t *steps, float range);     // 0x0072dcd0 (__fastcall; the range in ST0)
+// The bits a range of `range` metres needs in centimetre steps (at least 1): `*steps` the centimetres truncated.
+int BitsForRange(uint32_t *steps, float range);     // 0x0072dcd0 (steps in ECX, the range on the stack, RET 4)

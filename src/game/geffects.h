@@ -74,7 +74,8 @@ struct alignas(16) S_CameraAnimation {                  // 0x30 bytes (_aligned_
     I3D_frame *camera;                                  // +0x04 (a reference)
     I3D_frame *cameraFrame;                             // +0x08 the model's "*cam*" frame, else its first child
     I3D_frame *parent;                                  // +0x0C the camera's own parent
-    S_vector pos;                                       // +0x10 the camera's own place (+0x1C: its w, not used)
+    S_vector pos;                                       // +0x10 the camera's own place
+    float posW;                                         // +0x1C (its w, not used)
     S_quat rot;                                         // +0x20
 
     // The camera back where it was, its reference and the model released (0x00485fd0).

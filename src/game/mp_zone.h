@@ -50,14 +50,14 @@ public:
     void CopyFrom(const C_Actor *source) override;      // 0x38 0x005ebff0
     // Once until StopMission: the flags and the spawn frame found, the flag's animation player;
     // a client shows the team again.
-    void StartMission(bool server) override;            // 0x3C 0x005ed110
+    void StartMission(bool server) override;            // 0x3C 0x005ed110 (DS 0x0060dcb0)
     // (Not deactivated.) The frames let go.
-    void StopMission(bool server) override;             // 0x40 0x005ed260
+    void StopMission(bool server) override;             // 0x40 0x005ed260 (DS 0x0060ddf0)
     // Its starting team again, the spawn points from the first.
     void RestartMission(bool server) override;          // 0x44 0x005ed8b0
     // (Nothing saved: false.)
-    bool SaveGame(C_chunk &) override { return false; } // 0x48 0x005ebf80
-    bool LoadGame(C_chunk &) override { return false; } // 0x4C 0x005ebf90
+    bool SaveGame(C_chunk &) override { return false; } // 0x48 0x005ebf80 (DS 0x0060c9d0)
+    bool LoadGame(C_chunk &) override { return false; } // 0x4C 0x005ebf90 (DS 0x0060c9f0)
     // The team (2 bits).
     void WriteState(C_BitStream *msg) override;         // 0x50 0x005ed2d0
     void ReadState(C_BitStream *msg) override;          // 0x54 0x005ed2f0
@@ -121,6 +121,6 @@ enum : int {
 class C_MPZoneCreator : public C_ActorCreator {
 public:
     C_Actor *Create() override;                         // 0x005ebe40
-    const char *GetName() override { return "MPZone"; } // 0x005ebea0
-    void Destroy(C_Actor *actor) override;              // 0x005ebeb0
+    const char *GetName() override { return "MPZone"; } // 0x005ebea0 (DS 0x0060c8a0)
+    void Destroy(C_Actor *actor) override;              // 0x005ebeb0 (DS 0x0060c8c0)
 };

@@ -338,10 +338,12 @@ void C_NetObject::ClearMessages(bool release, bool outgoing, bool force)
         if (force || msg->refCount < 1) {
             delete msg;
             it = queue.erase(it);
-        } else {
+        } else if (!release) {
             // (Fix: the original does not move on here and loops for ever.)
             ++it;
         }
+        // (Released and kept: the original looks at it again, releasing it again until it goes. Every caller
+        // forces.)
     }
 }
 
@@ -420,7 +422,7 @@ bool C_NetViewCone::Contains(const S_vector4 &pos) const
     float z = pos.z - from.z;
     const float square = z * z + x * x + y * y;
     if (!(std::fabs(square - 1.0f) < 1e-8f)) {
-        if (square >= 1e-8f) {
+        if (!(square < 1e-8f)) {
             const float k = 1.0f / std::sqrt(square);
             x *= k;
             y *= k;

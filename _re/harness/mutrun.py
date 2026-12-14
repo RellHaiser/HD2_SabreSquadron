@@ -4,15 +4,19 @@ local .cpp); MUT_PASS: the regex of a passing run's output, bytes (default: "NAM
 
 Bounded: a test's output is read up to OUTPUT_LIMIT and it is killed beyond that (a mutant that prints for ever once ran the
 machine out of memory through capture_output), or after TIMEOUT. Results print as they finish. The unmutated sources are
-compiled once. Env MUT_DEFS: extra -D options, space separated (-DGAMESPY_BROWSER_ONLY skips the slower earlier tests)."""
+compiled once. Env MUT_DEFS: extra -D options, space separated (-DGAMESPY_BROWSER_ONLY skips the slower earlier tests).
+Env MUT_LDFLAGS: extra link options (space separated); MUT_TIMEOUT: seconds a run may take (default 40). Env MUT_WRAPPER: a
+local source of the bat that #includes the mutated file (through -I src) instead of linking it: a mutant rebuilds that
+source in its place (the human harness's player_statics.cpp)."""
 import concurrent.futures, importlib.util, os, queue, re, shutil, subprocess, sys, threading
 
-ROOT = r"G:\Programming\HD2 Source Port\C++"
+# (This repository: the G: checkout it named before is out of date since the move to T:.)
+ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 MUT, WORK = sys.argv[1], sys.argv[2]
 JOBS = int(sys.argv[3]) if len(sys.argv) > 3 else 6
 want = set(sys.argv[4:])
 OUTPUT_LIMIT = 256 * 1024
-TIMEOUT = 40
+TIMEOUT = int(os.environ.get("MUT_TIMEOUT", "40"))
 spec = importlib.util.spec_from_file_location("m", MUT)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
@@ -20,17 +24,24 @@ GXX = r"C:\nim-2.2.6\dist\mingw32\bin\g++.exe"
 env = dict(os.environ, PATH=r"C:\nim-2.2.6\dist\mingw32\bin;" + os.environ["PATH"])
 HARNESS = ROOT + "\\_re\\harness\\" + os.environ.get("MUT_HARNESS", "net")
 bat = open(HARNESS + "\\" + os.environ.get("MUT_BAT", "build.bat"), encoding="utf-8").read()
-SRCS = re.findall(r"%SRC%\\([\w\\]+\.cpp)", next(l for l in bat.splitlines() if l.startswith("g++")))
-LINE = next(l for l in bat.splitlines() if l.startswith("g++"))
+# (The harness's own g++ line: the one naming the most sources under %SRC%; others build helpers.)
+LINE = max((l for l in bat.splitlines() if l.startswith("g++")), key=lambda l: l.count("%SRC%"))
+SRCS = re.findall(r"%SRC%\\([\w\\]+\.cpp)", LINE)
+# Env MUT_EXTRA_SRCS: sources outside src/ the harness links (repository paths, ';'-separated; compiled once per tree
+# from the repository, not mutated), MUT_EXTRA_INC: their include directories (likewise).
+EXTRA_SRCS = [os.path.join(ROOT, p) for p in os.environ.get("MUT_EXTRA_SRCS", "").split(";") if p]
+EXTRA_INC = ["-I" + os.path.join(ROOT, p) for p in os.environ.get("MUT_EXTRA_INC", "").split(";") if p]
 LOCALS = list(dict.fromkeys(re.findall(r"(?<![\\\w%])(\w+\.cpp)", LINE)))
 PASS = os.environ.get("MUT_PASS", r"\w+: \d+ checks, 0 failures").encode()
 EXTRA = os.environ.get("MUT_DEFS", "").split()
+LDFLAGS = os.environ.get("MUT_LDFLAGS", "").split()
 FLAGS = ["-std=c++17", "-faligned-new=8", "-O1", "-msse2", "-mfpmath=sse", "-DLS3D_API=", "-DRW_DATA_API="] + EXTRA
+WRAPPER = os.environ.get("MUT_WRAPPER")
 
 
 def compile_one(source, obj, d, port):
     cmd = [GXX] + FLAGS + ["-DSB_TEST_PORT=%d" % (port - 1), "-DGCD_TEST_PORT=%d" % port, "-I" + d + r"\src", "-I" + d + r"\h",
-                           "-c", source, "-o", obj]
+                           *EXTRA_INC, "-c", source, "-o", obj]
     r = subprocess.run(cmd, capture_output=True, text=True, env=env)
     if r.returncode != 0:
         compile_one.last_error = r.stderr[:1500]
@@ -44,6 +55,9 @@ def tree(n, port):
     # (Not tier 1: the copies filled C: once.)
     shutil.copytree(ROOT + r"\src", d + r"\src", ignore=shutil.ignore_patterns("tier1", "*.gch", "*.obj"))
     shutil.copytree(HARNESS, d + r"\h", ignore=shutil.ignore_patterns("*.exe"))
+    # (rw_data's interface: src/ls3d/rw_data.h includes it from ../../rw_data.)
+    if os.path.isdir(ROOT + r"\rw_data\include"):
+        shutil.copytree(ROOT + r"\rw_data\include", d + r"\rw_data\include")
     objs = {}
     for s in SRCS:
         objs[s] = d + "\\" + s.replace("\\", "_") + ".o"
@@ -54,6 +68,10 @@ def tree(n, port):
         tests.append(d + "\\test%d.o" % i)
         if not compile_one(d + "\\h\\" + local, tests[-1], d, port):
             raise SystemExit("test compile failed: " + local + "\n" + compile_one.last_error)
+    for i, extra in enumerate(EXTRA_SRCS):
+        tests.append(d + "\\extra%d.o" % i)
+        if not compile_one(extra, tests[-1], d, port):
+            raise SystemExit("extra compile failed: " + extra + "\n" + compile_one.last_error)
     return d, objs, tests
 
 
@@ -97,10 +115,16 @@ def run(d, objs, test, port, rebuilt=None):
     if rebuilt:
         source, name = rebuilt
         obj = d + r"\mutant.o"
-        if not compile_one(source, obj, d, port):
-            return "build failed"
-        use[name] = obj
-    cmd = [GXX] + list(use.values()) + list(test) + ["-lws2_32", "-limm32", "-o", exe]
+        if WRAPPER:
+            # (The wrapper includes the mutated copy: rebuilt in its own object's place.)
+            if not compile_one(d + "\\h\\" + WRAPPER, obj, d, port):
+                return "build failed"
+            test = [obj if t == d + "\\test%d.o" % LOCALS.index(WRAPPER) else t for t in test]
+        else:
+            if not compile_one(source, obj, d, port):
+                return "build failed"
+            use[name] = obj
+    cmd = [GXX] + list(use.values()) + list(test) + LDFLAGS + ["-lws2_32", "-limm32", "-o", exe]
     linked = subprocess.run(cmd, capture_output=True, text=True, env=env)
     if linked.returncode != 0:
         if not rebuilt:
