@@ -5,7 +5,8 @@
 // alone.
 //
 // Used by the LS3DF review (_re/LS3DF_REVIEW.md) on the differential tests in ls3df/tests: an original function no test
-// reaches has never been compared with the port.
+// reaches has never been compared with the port. %LS3D_COV_MODULE% names another module than LS3DF.dll (LS3DRF.dll for
+// the LS3DRF review, _re/LS3DRF_REVIEW.md).
 //
 // Build: cl /nologo /EHsc /W3 /O2 ls3df_cov.cpp  (x86: the tests are 32 bits)
 // Usage: ls3df_cov FUNCS OUT <exe> [arguments]
@@ -110,7 +111,9 @@ int main(int argc, char **argv)
             break;
         case LOAD_DLL_DEBUG_EVENT: {
             HANDLE file = ev.u.LoadDll.hFile;
-            if (!base && _stricmp(BaseName(file).c_str(), "LS3DF.dll") == 0 && LinkerVersionOfFile(file) == 6) {
+            const char *module = std::getenv("LS3D_COV_MODULE");
+            if (!base && _stricmp(BaseName(file).c_str(), module && *module ? module : "LS3DF.dll") == 0 &&
+                LinkerVersionOfFile(file) == 6) {
                 base = reinterpret_cast<DWORD>(ev.u.LoadDll.lpBaseOfDll);
                 for (DWORD rva : entries) {
                     if (hits.count(rva))
