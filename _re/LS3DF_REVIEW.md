@@ -70,7 +70,8 @@ lines end in `\n`.
    are completely behind the camera"), deliberate (a bunker gun's camera outside its embrasure); the devel branch has
    it as the `NearPortalDistance` LS3DF.ini option (51e5fc9c), main hard-codes 1.0. Its comment still says
    "LS3DF.ini NearPortalDistance", which main does not have (144e2fb2 took the ini options off main), and it is not
-   in `porting_notes.md`. Visible: more sectors drawn in doorways.
+   in `porting_notes.md`. Visible: more sectors drawn in doorways. **Taken off main (2026-12-14):** an enhancement,
+   it belongs to devel (and to later modernisation work elsewhere); `ParsePortal` returns as the original does.
 2. **The emitter's catch-up update gets the list index, not the slot.** `emitter.cpp:713-719`, 0x1003c530. The
    original passes the particle's slot (0x1003d072 `MOV EAX,[ESP+0xc]` / `PUSH EAX` / `CALL 0x1003bfe0`); the port
    `active.Size()-1`. They differ once particles have died out of order. The `Fix:` guards a write past the list, but
@@ -129,7 +130,7 @@ lines end in `\n`.
 - `igraph.cpp:555` (`SetState`).
 - `projector.cpp:599,676`: "the original locks a failed allocation": it reports the error and returns.
 - `render.cpp:394`: see fix 4 above.
-- `portal_render.cpp:484`: names an ini key main does not have.
+- `portal_render.cpp:484`: named an ini key main does not have (gone with the near portal).
 
 ### Read and matching
 
