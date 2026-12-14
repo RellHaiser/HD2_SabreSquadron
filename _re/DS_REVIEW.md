@@ -1277,6 +1277,26 @@ taken at fixed times, and each run lasted 95 s.
   same thing on the original server (194 nine-byte updates in one run, 369 eight-byte in another), so it is not
   the server.
 
-No port bug was found. The long run (`-autorestart`, map changes, players leaving, a second player) comes next.
+No port bug was found.
 
 The Ghidra database is unchanged.
+
+## Phase 3, part 3: `-autorestart`
+
+Each server hosted `p3auto.cfg` (`p3join.cfg` with `autorestart 1`, session "p3auto"). A script logged every server
+process as it appeared and ended: its parent, its command line and when. It ran each server twice: once killing the
+hosting server at 40 s, once typing `quit` into its console at 40 s.
+
+**Results** (the same on both servers, to within the 0.5-s polling):
+
+- *Start*: 1.2 s after start, the hosting server starts the watchdog, `hd2ds_sabresquadron.exe -autorestart`. It
+  writes `XDServer_11001.txt`, and the two servers' files are byte-identical (476 bytes). Both files say
+  `domain internet` and `roundlimit 1`, although the config set `domain local` and `roundlimit 0`.
+- *Killed*: 0.6 s after the server is gone, the watchdog starts `hd2ds_sabresquadron.exe -cmd -exec DServer_11001.txt`, then
+  another every 10 s (8 in 80 s), until the script stopped them. This is the original's flaw already noted in
+  `net_autorestart.cpp`: the format's "%D" prints "D", so the restarted server reads a file that doesn't exist,
+  hosts nothing, takes no mutex, and is replaced every round.
+- *`quit`*: "Closing game. Wait please.", exit code 1, `XDServer_11001.txt` deleted, and the watchdog gone 0.6 s
+  later.
+
+No port bug was found.
