@@ -1300,3 +1300,39 @@ hosting server at 40 s, once typing `quit` into its console at 40 s.
   later.
 
 No port bug was found.
+
+## Phase 3, part 4: map changes
+
+Each server hosted `p3rotj.cfg`: the rotation Africa1, Poland, Arctic1 (`roundlimit 1`, `roundcount 1`, port 11001,
+session "p3rotj"). One client joined it through the relay and spawned on every map: after each change the client is
+back at Player Setup with its preset reset, and Poland and the second Africa1 put it on the Axis side. Four
+pairings (original or port server, original or port client) ran 285 s each, twice. Shots at fixed times went into a
+contact sheet, and the relay's traffic went through `ds_packets.py`.
+
+**Results**:
+
+- *Console*: the same maps in the same order. Both servers change about 77.0 s after "Game running" (server times
+  about 78.4 s, 155.8 s and 233 s). The port loads a map faster (Poland about 0.28 s, the original's 0.48 s), so in
+  the port's runs a fourth change at about 310 s raced the logger's closing WM_CLOSE. Both servers exit on WM_CLOSE
+  (exit code 1) with no client on, so the logger's ending is the same on both.
+- *Client*: all 16 shots show the game in play, on every map, in every run.
+- *Client to server*: the reliable messages are byte-identical.
+- *Server to client*: the reliable messages and their sequence numbers are the same. Resends differ in timing,
+  because the client is silent for about 33 s while it loads each map.
+- *The static weapons' stores*: on the change back to Africa1, a 137-byte message holds six static weapons' store
+  messages (actors 41 and 81 to 85, `MSG_STORE`, items of type 216). Each gun sets `m_storeChanged` when the map
+  starts and sends its store on its first tick. At first it looked as if only the port's servers sent it (3 of 4
+  runs, 0 of 4 on the original). A breakpoint on `CreateActorMessage` and then on `C_NetGame::SendToPlayers` (with
+  `ds_conlog --int 1`) showed both servers create and send the six stores. The message travels in a fragmented
+  datagram, and `ds_packets.py` didn't join fragments then (it does now):
+  - The original has the stores ready about 0.33 s after the 424-byte map message. That message's resend is due by
+    then, so #366 (the 424) and #367 (the 137) go out in one datagram. It's over 500 bytes, so it's fragmented,
+    and the fragments wait in the delayed queue, which lets #368 (8 bytes) out first.
+  - The port has them ready about 0.2 s after the map message, before the resend is due. So #367 and #368 go out
+    in their own datagrams, and all three are resent later in one fragmented datagram.
+
+  The client receives the same messages, numbered the same. Only the packing into datagrams differs, and that
+  follows from the port's faster map load.
+
+No port bug was found. `ds_conlog` gained `--int 1`: it logs a hooked function's first four stack arguments and
+its return address instead of a text. `send_keys.ps1` gained `wheel:n`, used to scroll the Axis preset list.

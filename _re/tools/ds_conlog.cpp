@@ -8,6 +8,9 @@
 //   --rva      AddLine's offset from the exe's load address (original DS: 0x3a5570; the port: from HD2DS_Port.map)
 //   --timeout  then the console window gets WM_CLOSE (the server's own way to end), and after 10 s more a kill
 //   --input    a file of "SECONDS command" lines: each command is typed into the console (WM_CHAR, Enter) at that time
+//   --int 1    the breakpoint's function takes numbers, not a text: logs "int <first four stack arguments> from <return
+//              address>"
+//              (any function at --rva; its calling convention's first stack argument)
 // Log lines: "<milliseconds since start> <text>"; the process's end and any second-chance exception are logged too.
 // The port's AddLine is inlined into SubmitInputLine, so its echo of a typed command is not seen (ds_conlog_compare.py
 // skips the original's); a line two threads add at once can be missed while the breakpoint is lifted for its step.
@@ -69,6 +72,7 @@ int main(int argc, char **argv)
     DWORD rva = 0;
     const char *logName = nullptr, *inputName = nullptr, *cwd = nullptr;
     int timeout = 60;
+    bool asInt = false;
     int i = 1;
     for (; i < argc && argv[i][0] == '-' && argv[i][1] == '-'; i += 2) {
         if (i + 1 >= argc)
@@ -83,9 +87,11 @@ int main(int argc, char **argv)
             inputName = argv[i + 1];
         else if (!std::strcmp(argv[i], "--cwd"))
             cwd = argv[i + 1];
+        else if (!std::strcmp(argv[i], "--int"))
+            asInt = std::atoi(argv[i + 1]) != 0;
     }
     if (i >= argc || !rva || !logName) {
-        std::fprintf(stderr, "usage: ds_conlog --rva HEX --log FILE [--timeout S] [--input FILE] [--cwd DIR] exe [args]\n");
+        std::fprintf(stderr, "usage: ds_conlog --rva HEX --log FILE [--timeout S] [--input FILE] [--cwd DIR] [--int 1] exe [args]\n");
         return 2;
     }
     g_log = std::fopen(logName, "w");
@@ -193,11 +199,18 @@ int main(int argc, char **argv)
                 SIZE_T n = 0;
                 ReadProcessMemory(g_process, reinterpret_cast<void *>(static_cast<size_t>(context.Esp + 4)), &argument, 4, &n);
                 char text[1024] = {};
-                for (int k = 0; k < 1023; ++k) {
+                for (int k = 0; !asInt && k < 1023; ++k) {
                     if (!ReadProcessMemory(g_process, reinterpret_cast<void *>(static_cast<size_t>(argument + k)), &text[k], 1, &n) || !text[k])
                         break;
                 }
-                Log("%s", text);
+                if (asInt) {
+                    DWORD stack[5] = {};
+                    ReadProcessMemory(g_process, reinterpret_cast<void *>(static_cast<size_t>(context.Esp)), stack, sizeof stack, &n);
+                    Log("int %ld %ld %ld %ld from %08lx", static_cast<long>(stack[1]), static_cast<long>(stack[2]),
+                        static_cast<long>(stack[3]), static_cast<long>(stack[4]), stack[0]);
+                } else {
+                    Log("%s", text);
+                }
                 WriteProcessMemory(g_process, reinterpret_cast<void *>(static_cast<size_t>(breakAt)), &saved, 1, &n);
                 FlushInstructionCache(g_process, nullptr, 0);
                 context.Eip = breakAt;
