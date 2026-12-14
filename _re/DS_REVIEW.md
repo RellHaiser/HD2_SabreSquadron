@@ -1336,3 +1336,28 @@ contact sheet, and the relay's traffic went through `ds_packets.py`.
 
 No port bug was found. `ds_conlog` gained `--int 1`: it logs a hooked function's first four stack arguments and
 its return address instead of a text. `send_keys.ps1` gained `wheel:n`, used to scroll the Axis preset list.
+
+## Phase 3, part 5: clients leaving
+
+Each server hosted `p3join.cfg`, and one client joined through the relay and spawned at 30 s. At 60 s the client
+left, either closing its window (the game's own way out) or killed, and at 80 s it joined again and spawned. Each run
+took 150 s, on all four pairings, so eight runs in all, with shots at 50, 100 and 140 s.
+
+**Results** (the same on both servers):
+
+- *Console*: "test connected" at about 15.7 s, "test disconnected" at 73.6 s, and "test connected" again at about
+  102 s, in all eight runs. A closing client says goodbye no more than a killed one: neither client sends anything
+  after it goes. So the server finds out the same way both times, and at the same moment.
+- *Game transport*: the server keeps sending to the gone client for about 6 s after its last packet (123 to 132
+  datagrams), resending the 37-byte status message with a doubling interval. Then the 5-s silence check
+  (`C_NetGame::UpdateLags`) destroys the client. One more resend round before the drop shows up in some runs on
+  each server.
+- *DirectPlay*: the session goes on for about 20 s after the client's last packet (10 or 11 datagrams), and then the
+  console's "disconnected" comes.
+- *Rejoin*: the client is back at Player Setup and plays again (all 24 shots as expected). The reliable messages are
+  the same as on the original server. The static weapons' stores show up in a separate datagram in some runs, on
+  both servers (see part 4).
+- *Logger's end*: once a client has been on, both servers ignore the closing WM_CLOSE, and the logger kills them
+  (exit code 99).
+
+No port bug was found.
