@@ -23,6 +23,7 @@
 #include "game/melee_tracker_movement.h"
 #include "game/sound_module.h"
 #include "game/world.h"
+#include "game/improved_options.h"
 #include "ls3d/i3d.h"
 #include "net/bitstream.h"                              // C_NetMessage
 #include "script/script.h"
@@ -921,7 +922,11 @@ void C_MeleeTrackerAI::CullSightings(int /*timeDelta*/)          // 0x005cdff0 (
          i < static_cast<uint32_t>(meleeTracker->m_sightingsEnd - meleeTracker->m_sightingsBegin); ++i) {
         const uint32_t nowLow = static_cast<uint32_t>(MicrosecondsNow());
         S_MeleeTrackerSighting *sighting = meleeTracker->m_sightingsBegin[i];
-        if (nowLow + 2500000u < sighting->time) {
+        // (1.12-improved, B10: with the simulation fixes on, a sighting older than 2.5 s is dropped: the stamps are all
+        // the counter's then. The original's test drops only a stamp 2.5 s ahead of the counter.)
+        const bool expired = improved::SimulationFixes() ? nowLow - sighting->time > 2500000u
+                                                         : nowLow + 2500000u < sighting->time;
+        if (expired) {
             if (sighting)
                 ReleaseMeleeTrackerSighting(sighting);
             const uint32_t count =
@@ -1352,8 +1357,9 @@ void C_MeleeTrackerAI::ScoreTarget(C_Actor *candidate, float *bestScore, C_Actor
     if (distance > 1e+06f)
         distance = 1e+06f;
     // Quirk kept: meant to fall with the distance, the score (1e6 - d) + d is ~1e6 for everyone
-    // (the float rounding decides), so the first live candidate usually wins.
-    const float score = (1e+06f - distance) + distance;
+    // (the float rounding decides), so the first live candidate usually wins. (1.12-improved, B8: with the simulation
+    // fixes on, 1e6 - d: the nearest wins.)
+    const float score = improved::SimulationFixes() ? 1e+06f - distance : (1e+06f - distance) + distance;
     if (*bestScore < score) {
         *bestScore = score;
         *best = candidate;
@@ -1704,8 +1710,10 @@ void C_MeleeTrackerRemote::OnNetState(C_NetMessage *msg)   // 0x005cfc70
     uint8_t unused[0x10] = {};
     uint32_t bits = 0;
     ReadControlState(msg, pos, velocity, dir, unused, &bits);
-    // Quirk kept: the received velocity lands in the facing (the direction is dropped).
-    m_facing = {velocity[0], velocity[1], velocity[2], velocity[3]};
+    // Fix (1.12-improved, B7): the received direction is the facing. The original put the received velocity there and
+    // dropped the direction, so a remote dog on a client faced where it moved (or nowhere, standing still). Only this
+    // machine's picture of the remote dog changes.
+    m_facing = {dir[0], dir[1], dir[2], dir[3]};
     m_meleeTracker->GetFrame()->SetPos(S_vector(pos[0], pos[1], pos[2]));
 }
 

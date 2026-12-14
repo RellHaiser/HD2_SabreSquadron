@@ -564,10 +564,17 @@ void C_GdiFont::Close()
         m_image = nullptr;
     }
     m_bits = nullptr;
-    // (Quirk kept: the handles stay; a second Close deletes them again, as the destructor's does.)
-    DeleteDC(Dc(m_dc));
-    DeleteObject(static_cast<HGDIOBJ>(m_bitmap));
-    DeleteObject(static_cast<HGDIOBJ>(m_font));
+    // Fix (1.12-improved, U9): the handles are cleared once deleted, so a second Close (or the destructor's)
+    // does not delete them again. (The original kept them.)
+    if (m_dc)
+        DeleteDC(Dc(m_dc));
+    if (m_bitmap)
+        DeleteObject(static_cast<HGDIOBJ>(m_bitmap));
+    if (m_font)
+        DeleteObject(static_cast<HGDIOBJ>(m_font));
+    m_dc = nullptr;
+    m_bitmap = nullptr;
+    m_font = nullptr;
     delete m_spare;
     m_spare = nullptr;
     m_cells.clear();

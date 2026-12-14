@@ -150,6 +150,8 @@ enum : int {
 // table at 0x00846088, 0x204 bytes each) and its argument; carried when half the players say yes, dropped after 15 s.
 struct S_NetVote {
     S_NetVote();                                    // 0x0072dd30 (__fastcall)
+    // (1.12-improved) The kinds the console's `vote` offers: KEY_KICK_PLAYER (0x29) to KEY_RESTART (0x2B).
+    static bool IsVotable(int kind) { return kind >= 0x29 && kind <= 0x2B; }
     // Asked by a player (none running: told to everyone, message 0x16).
     void Start(int kind, int arg);                  // 0x0072dd70
     // Asked by the server (the result printed: text 0x22E2, the command, its argument, the text: "%s %d - %s").
@@ -264,6 +266,11 @@ struct S_NetQueued {
     int size;                                       // +0x10
     void *data;                                     // +0x14 (the pool's)
 };
+// (1.12-improved) C_NetGame::m_commandSender of the machine's own messages. A received datagram's sender (the player
+// slot of the server's connection it came by; the original dropped it on receipt) is kept in the bits of
+// S_NetQueued::flags from NET_SENDER_SHIFT, as the sender + 2 (0: the machine's own), so the node keeps its size.
+constexpr int NET_SENDER_LOCAL = -2;
+constexpr int NET_SENDER_SHIFT = 16;
 
 class C_NetGame {
 public:
@@ -380,7 +387,7 @@ public:
     // in the low 2 bits, the kind >> 5).
     void SendToPlayers(int slot, const void *data, int size, uint32_t flags);   // 0x0072d4b0
     // `data` queued as received / to process locally (locked; a pool copy, the time of clock()).
-    void QueueReceived(const void *data, int size, uint32_t flags);   // 0x0072c540
+    void QueueReceived(const void *data, int size, uint32_t flags, int sender = NET_SENDER_LOCAL);   // 0x0072c540
     void QueueOutgoing(const void *data, int size, uint32_t flags);   // 0x0072c600
     // A message of a queued stream handled (false: the end, or not handled): a game command (the clients' handler
     // or the server's) or a module's message (DispatchMessage or CallUnknown28 of the module manager).
@@ -551,6 +558,20 @@ public:
     bool m_unknown5060 = false;                     // +0x5060
     // (+0x5064, +0x5068, +0x506C are the limits: g_netMaxPing, g_netMaxFreq, g_netMaxInactivity, 0x009820d4 on.)
     bool m_closePending = false;                    // +0x5070
+
+    // ---- 1.12-improved: what the server knows of a command's sender ----
+    // The sender of the queued message being handled (NET_SENDER_LOCAL: the machine's own).
+    // (Static, so C_NetGame keeps the original's size and layout.)
+    inline static int m_commandSender = NET_SENDER_LOCAL;
+    // Whether the message being handled may act for `slot`: the machine's own may act for anyone; a player only for
+    // its own slot, which must be a connected one. (The original took the slot from the message body.)
+    bool SenderIs(int slot) const;
+    // The slot of the message being handled's sender, if it is a connected player (else -1).
+    int SenderSlot() const;
+    // Whether the sender may use the admin commands: the machine's own, or a player logged in as admin.
+    bool SenderIsAdmin() const;
+    // A client's table made long enough for its own slot (empty entries added; the players locked by the caller).
+    void PadPlayersToLocalSlot();
 };
 // C_NetGame::Command() commands.
 enum : int {

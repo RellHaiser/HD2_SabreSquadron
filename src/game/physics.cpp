@@ -908,7 +908,7 @@ void C_PhysicsModule::ReadState(C_BitStream *msg)
     if (m_doors.empty())
         return;
     auto *net = static_cast<C_NetMessage *>(msg);
-    for (int index = static_cast<int16_t>(msg->ReadBits(16)); index != -1;
+    for (int index = static_cast<int16_t>(msg->ReadBits(16)); index != -1 && msg->IsValid();
          index = static_cast<int16_t>(msg->ReadBits(16))) {
         S_vector dir;
         net->ReadDirection(dir, -1);

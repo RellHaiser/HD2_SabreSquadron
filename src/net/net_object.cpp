@@ -528,7 +528,7 @@ void C_NetReplication::Read(C_NetMessage *stream, uint32_t forwardTo, bool fromC
     const int asSent = static_cast<int>(~forwardTo);
     const uint32_t start = stream->BitPosition();
     const bool otherEpoch = stream->ReadBits(1) != static_cast<uint32_t>(m_readEpoch);
-    for (uint32_t id = stream->ReadBits(kIdBits); id != kEndOfObjects; id = stream->ReadBits(kIdBits)) {
+    for (uint32_t id = stream->ReadBits(kIdBits); id != kEndOfObjects && stream->IsValid(); id = stream->ReadBits(kIdBits)) {
         C_NetObject *object = FindObject(static_cast<int>(id), true);
         if (object->m_live != 0 && !otherEpoch) {
             object->Read(stream, asSent, fromClient);

@@ -181,100 +181,105 @@ HRESULT MapConnections(INetSharingManager *manager, int16_t port, bool *blocked)
     return hr;
 }
 
-// The first firewalled connection's (not a shared access host's) mapping of `protocol` and external `port` deleted.
-// E_FAIL without such a connection.
+// A connection's mapping of `protocol` and external `port` deleted, if it has one.
+HRESULT RemoveConfigMapping(INetSharingConfiguration *config, UCHAR protocol, int port)
+{
+    INetSharingPortMappingCollection *mappings = nullptr;
+    HRESULT hr = config->get_EnumPortMappings(ICSSC_DEFAULT, &mappings);
+    if (!mappings)
+        return hr;
+    INetSharingPortMapping *mapping = nullptr;
+    IUnknown *items = nullptr;
+    hr = mappings->get__NewEnum(&items);
+    IEnumVARIANT *variants = nullptr;
+    if (items) {
+        hr = items->QueryInterface(IID_IEnumVARIANT_, reinterpret_cast<void **>(&variants));
+        items->Release();
+    }
+    if (variants) {
+        VARIANT item;
+        VariantInit(&item);
+        bool found = false;
+        while (!found && variants->Next(1, &item, nullptr) == S_OK) {
+            if (item.vt == VT_DISPATCH) {
+                item.pdispVal->QueryInterface(IID_INetSharingPortMapping_, reinterpret_cast<void **>(&mapping));
+                if (mapping) {
+                    INetSharingPortMappingProps *props = nullptr;
+                    hr = mapping->get_Properties(&props);
+                    if (props) {
+                        UCHAR itsProtocol = 0;
+                        props->get_IPProtocol(&itsProtocol);
+                        long external = 0;
+                        props->get_ExternalPort(&external);
+                        // Fix (1.12-improved, S8): the port compared unsigned (the original's 16-bit signed port never
+                        // matched one above 32767, so those were never unmapped).
+                        found = itsProtocol == protocol && external == static_cast<long>(static_cast<uint16_t>(port));
+                        props->Release();
+                    }
+                    if (!found) {
+                        mapping->Release();
+                        mapping = nullptr;
+                    }
+                }
+            }
+            VariantClear(&item);
+        }
+        variants->Release();
+    }
+    if (mapping) {
+        hr = mapping->Delete();
+        mapping->Release();
+    }
+    mappings->Release();
+    return hr;
+}
+
+// Every firewalled connection's (not a shared access host's) mapping of `protocol` and external `port` deleted. E_FAIL
+// without such a connection. Fix (1.12-improved, S8): every connection, as MapConnections maps them all; the original
+// unmapped the first only and left the others open.
 HRESULT RemovePortMapping(INetSharingManager *manager, UCHAR protocol, int port)   // 0x00732120 (__fastcall + 1)
 {
     INetSharingEveryConnectionCollection *connections = nullptr;
     manager->get_EnumEveryConnection(&connections);
-    INetConnection *connection = nullptr;
-    if (connections) {
-        IEnumVARIANT *variants = EnumerateItems(connections);
-        if (variants) {
-            VARIANT item;
-            VariantInit(&item);
-            bool found = false;
-            while (!found && variants->Next(1, &item, nullptr) == S_OK) {
-                if (item.vt == VT_UNKNOWN) {
-                    item.punkVal->QueryInterface(IID_INetConnection_, reinterpret_cast<void **>(&connection));
-                    if (connection) {
-                        INetConnectionProps *props = nullptr;
-                        manager->get_NetConnectionProps(connection, &props);
-                        if (props) {
-                            DWORD characteristics = 0;
-                            props->get_Characteristics(&characteristics);
-                            if (characteristics & FIREWALL_CHARACTERISTICS) {
-                                NETCON_MEDIATYPE media = NCM_NONE;
-                                props->get_MediaType(&media);
-                                found = media != MEDIA_SHARED_ACCESS_HOST_LAN && media != MEDIA_SHARED_ACCESS_HOST_RAS;
-                            }
-                            props->Release();
-                        }
-                        if (!found) {
-                            connection->Release();
-                            connection = nullptr;
-                        }
-                    }
-                }
-                VariantClear(&item);
-            }
-            variants->Release();
-        }
-        connections->Release();
-    }
-    if (!connection)
+    if (!connections)
         return E_FAIL;
-    INetSharingConfiguration *config = nullptr;
-    HRESULT hr = manager->get_INetSharingConfigurationForINetConnection(connection, &config);
-    connection->Release();
-    if (!config)
-        return hr;
-    INetSharingPortMappingCollection *mappings = nullptr;
-    hr = config->get_EnumPortMappings(ICSSC_DEFAULT, &mappings);
-    if (mappings) {
-        INetSharingPortMapping *mapping = nullptr;
-        IUnknown *items = nullptr;
-        hr = mappings->get__NewEnum(&items);
-        IEnumVARIANT *variants = nullptr;
-        if (items) {
-            hr = items->QueryInterface(IID_IEnumVARIANT_, reinterpret_cast<void **>(&variants));
-            items->Release();
-        }
-        if (variants) {
-            VARIANT item;
-            VariantInit(&item);
-            bool found = false;
-            while (!found && variants->Next(1, &item, nullptr) == S_OK) {
-                if (item.vt == VT_DISPATCH) {
-                    item.pdispVal->QueryInterface(IID_INetSharingPortMapping_, reinterpret_cast<void **>(&mapping));
-                    if (mapping) {
-                        INetSharingPortMappingProps *props = nullptr;
-                        hr = mapping->get_Properties(&props);
-                        if (props) {
-                            UCHAR itsProtocol = 0;
-                            props->get_IPProtocol(&itsProtocol);
-                            long external = 0;
-                            props->get_ExternalPort(&external);
-                            found = itsProtocol == protocol && external == static_cast<int16_t>(port);
-                            props->Release();
-                        }
-                        if (!found) {
-                            mapping->Release();
-                            mapping = nullptr;
-                        }
+    HRESULT hr = E_FAIL;
+    IEnumVARIANT *variants = EnumerateItems(connections);
+    if (variants) {
+        VARIANT item;
+        VariantInit(&item);
+        while (variants->Next(1, &item, nullptr) == S_OK) {
+            INetConnection *connection = nullptr;
+            if (item.vt == VT_UNKNOWN)
+                item.punkVal->QueryInterface(IID_INetConnection_, reinterpret_cast<void **>(&connection));
+            if (connection) {
+                bool firewalled = false;
+                INetConnectionProps *props = nullptr;
+                manager->get_NetConnectionProps(connection, &props);
+                if (props) {
+                    DWORD characteristics = 0;
+                    props->get_Characteristics(&characteristics);
+                    if (characteristics & FIREWALL_CHARACTERISTICS) {
+                        NETCON_MEDIATYPE media = NCM_NONE;
+                        props->get_MediaType(&media);
+                        firewalled = media != MEDIA_SHARED_ACCESS_HOST_LAN && media != MEDIA_SHARED_ACCESS_HOST_RAS;
                     }
+                    props->Release();
                 }
-                VariantClear(&item);
+                if (firewalled) {
+                    INetSharingConfiguration *config = nullptr;
+                    const HRESULT got = manager->get_INetSharingConfigurationForINetConnection(connection, &config);
+                    hr = config ? RemoveConfigMapping(config, protocol, port) : got;
+                    if (config)
+                        config->Release();
+                }
+                connection->Release();
             }
-            variants->Release();
+            VariantClear(&item);
         }
-        if (mapping) {
-            hr = mapping->Delete();
-            mapping->Release();
-        }
-        mappings->Release();
+        variants->Release();
     }
-    config->Release();
+    connections->Release();
     return hr;
 }
 
@@ -301,7 +306,7 @@ void C_NetGame::ConfigureFirewall(int port, bool open)
         g_firewall.open = true;
     } else {
         for (int i = 0; i < 4; ++i)
-            RemovePortMapping(manager, PROTOCOL_UDP, g_firewall.port + i);
+            RemovePortMapping(manager, PROTOCOL_UDP, static_cast<uint16_t>(g_firewall.port) + i);
         g_firewall.open = false;
     }
     manager->Release();

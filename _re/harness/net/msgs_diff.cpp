@@ -232,7 +232,7 @@ void S_ServerStatus::Write(C_BitStream *stream)
     Log("S_ServerStatus::Write " + N(maxClients));
     stream->WriteBits(0x5A, 8);
 }
-void C_NetGame::QueueReceived(const void *data, int size, uint32_t flags)
+void C_NetGame::QueueReceived(const void *data, int size, uint32_t flags, int)   // (1.12-improved: + the sender)
 {
     Log("QueueReceived " + N(reinterpret_cast<uintptr_t>(data)) + " " + N(size) + " " + Hex(flags));
 }

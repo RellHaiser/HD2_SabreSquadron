@@ -20,6 +20,7 @@
 #include "game/seat_weapon.h"
 #include "game/sound_module.h"
 #include "game/world.h"                                 // GetCameraModule
+#include "game/improved_options.h"
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"                                // ISndGetDriver
 #include "script/script_module.h"                       // g_scriptModule
@@ -556,15 +557,16 @@ void C_Junkers88::EngineDown(S_Part *part)              // 0x005f6e20
         if (m_sounds[1])
             m_sounds[1]->SetOn(false);
         EngineFire(false, true);
-        // Quirk kept: the left blades fell, the right engine's part is taken (and back).
-        engine = m_engineParts[1];
+        // Quirk kept: the left blades fell, the right engine's part is taken (and back). (1.12-improved, B13: the
+        // engine's own part with the simulation fixes on.)
+        engine = m_engineParts[improved::SimulationFixes() ? 0 : 1];
         m_engineDown[0] = true;
     } else {
         m_blur[1]->SetOn(false);
         if (m_sounds[0])
             m_sounds[0]->SetOn(false);
         EngineFire(m_propeller[1] != nullptr, true);
-        engine = m_engineParts[0];
+        engine = m_engineParts[improved::SimulationFixes() ? 1 : 0];
         m_engineDown[1] = true;
     }
     if (engine->stage == 0)

@@ -480,9 +480,10 @@ void C_MeleeTrackerMovement::QueuePopBack()
         m_35c = -1;
     else
         --m_360;
-    // Quirk kept: the original sets m_35c (not m_360) to 4 when the write index goes negative.
+    // Fix (1.12-improved, B9): the write index wraps to the ring's last slot. The original set m_35c (not m_360) to 4,
+    // leaving the write index at -1, and GetSeqAnimA/B/C then read m_queue[-1].
     if (m_360 < 0)
-        m_35c = 4;
+        m_360 = 4;
 }
 
 // ---------------------------------------------------------------------------

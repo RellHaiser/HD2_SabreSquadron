@@ -51,7 +51,10 @@ void C_Car::StartMission(bool server)                   // 0x004d16a0
 {
     m_wreckShown = false;
     m_wrecked = false;
-    // (Quirk kept: a charge's visual is dropped without a Release; the car's frame keeps it.)
+    // (Quirk kept: a charge's visual is dropped without a Release; the car's frame keeps it.) Fix (1.12-improved): its
+    // reference released, as Restart does (the original leaked it).
+    if (m_chargeVisual)
+        m_chargeVisual->Release();
     m_chargeVisual = nullptr;
     m_stateChanged = (g_gameRole & GAME_ROLE_SERVER) != 0;
     m_chargeOwner = -1;
@@ -270,6 +273,12 @@ void C_Car::RestartMission(bool server)                 // 0x004dd0d0
     }
     m_vehicle.m_unknown600 = 1;
     m_vehicle.Restart(0.0f, false);
+    // Fix (1.12-improved, B15): a client's car stays out of the collision world where the server does not allow
+    // vehicles; the original's Restart put its volumes back, so after a restart it was solid on the client only.
+    if (!IsLocalGame() && !(m_vehiclesAllowed || !IsNetClient())) {
+        m_vehicle.SetSpecialVolumes(false);
+        m_vehicle.SetVolumesInWorld(false, false);
+    }
     m_vehicle.Settle(5, 0.0f, 0);
     m_vehicle.SetFuel(1000.0f);
     if (!IsLocalGame()) {

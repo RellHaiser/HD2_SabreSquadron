@@ -23,7 +23,8 @@ public:
     void WriteRawBytes(const void *bytes, uint32_t count);
     void ReadRawBytes(void *bytes, uint32_t count);
 
-    // False once more bits were consumed/produced than the buffer holds.
+    // False once more bits were consumed/produced than the buffer holds (1.12-improved: reads past the capacity
+    // return 0 and leave the stream invalid).
     bool IsValid() const { return BitPosition() <= m_capacityBits; }   // (the base Reserve)
     uint32_t BitPosition() const { return m_wordIndex * 32 + m_bitIndex; }
     void SetBitPosition(uint32_t bits)
@@ -45,6 +46,9 @@ public:
     const uint32_t *Data() const { return m_data; }
 
 protected:
+    // (1.12-improved) The word at `index`, its bytes past the capacity read as 0.
+    uint32_t LoadWord(uint32_t index) const;
+
     uint32_t *m_data = nullptr;                              // +0x04
     uint32_t m_wordIndex = 0;                                // +0x08
     uint32_t m_bitIndex = 0;                                 // +0x0C

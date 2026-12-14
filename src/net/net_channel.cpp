@@ -63,6 +63,16 @@ void C_NetPacket::Read(C_BitStream *stream)
     m_kind = stream->ReadBits(6);
     m_sequence = stream->ReadBits(23);
     m_session = stream->ReadBits(1);
+    // Fix (1.12-improved): the size is a signed 16-bit field and was not checked: a negative one became about 4 GB in
+    // the copy, a large one read past the datagram. A size the datagram cannot hold leaves the packet without data
+    // (dropped by the connection) and the stream invalid.
+    const uint32_t at = stream->BitPosition();
+    if (m_size < 0 || !stream->IsValid() || ((at + 7) >> 3) + static_cast<uint32_t>(m_size) > (stream->CapacityBits() >> 3)) {
+        m_size = 0;
+        m_data = nullptr;
+        stream->SetBitPosition(stream->CapacityBits() + 1);
+        return;
+    }
     m_data = g_netPool.AllocBuffer(static_cast<size_t>(m_size));
     stream->ReadRawBytes(m_data, static_cast<uint32_t>(m_size));
 }
@@ -377,6 +387,9 @@ void C_NetPacketList::WriteBody(C_BitStream *stream)
 void C_NetPacketList::ReadBody(C_BitStream *stream)
 {
     for (uint32_t n = stream->ReadBits(8); n != 0; --n) {
+        // Fix (1.12-improved): no more packets once the datagram's end is passed.
+        if (!stream->IsValid())
+            break;
         C_NetPacket *packet = g_netPool.AllocPacket();
         packet->Read(stream);
         m_packets.push_back(packet);

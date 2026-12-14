@@ -875,8 +875,13 @@ bool C_TemporaryActorsList::OnMessage(C_BitStream *stream)
     auto *msg = static_cast<C_NetMessage *>(stream);
     const uint32_t command = msg->ReadBits(TEMP_COMMAND_BITS);
     if (command == TEMP_ACTOR_MESSAGE) {
-        if (C_Actor *actor = FindActor(static_cast<int>(msg->ReadBits(ACTOR_ID_BITS))))
-            actor->OnMessage(msg);
+        C_Actor *actor = FindActor(static_cast<int>(msg->ReadBits(ACTOR_ID_BITS)));
+        // Fix (1.12-improved, C11): a message for an actor this machine does not have cannot be read past (messages
+        // carry no length), so the rest of the datagram is dropped, as the server does (Unknown28). The original
+        // left it unread, and the bits that followed were taken as the next messages.
+        if (!actor)
+            return false;
+        actor->OnMessage(msg);
     } else if (command == TEMP_COMMAND && msg->ReadBits(TEMP_COMMAND_BITS) == TEMP_COMMAND_CREATE_MINE) {
         const int id = static_cast<int16_t>(msg->ReadBits(16));
         const int ownerId = static_cast<int16_t>(msg->ReadBits(16));

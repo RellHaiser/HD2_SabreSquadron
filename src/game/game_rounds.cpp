@@ -965,13 +965,18 @@ void C_game::RespawnPlayer(int slot, const S_vector4 &pos, const S_vector4 &dir,
                            const int *stats)        // 0x0069da50
 {
     S_NetPlayerState *players = g_netGame.LockPlayers();
+    // Fix (1.12-improved, C4): the slot is the server's (32 bits): tested before the lives' write, and negative ones
+    // too. The original counted the life first, at any index.
+    const bool known = slot >= 0 && slot < g_netGame.GetPlayerCount();
     if (!IsServer() && g_mpSettings->gameType == MP_GAME_COOPERATIVE) {
-        if (g_mpSettings->teamLives == 0)
-            ++players[slot].livesUsed;
-        else
+        if (g_mpSettings->teamLives == 0) {
+            if (known)
+                ++players[slot].livesUsed;
+        } else {
             ++m_teamLivesUsed;
+        }
     }
-    if (slot < g_netGame.GetPlayerCount()) {
+    if (known) {
         C_Human *human = players[slot].human;
         if (human && players[slot].IsConnected()) {
             human->Respawn(pos, dir, state, stats);

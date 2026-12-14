@@ -352,8 +352,16 @@ bool GetLogicalAddress(const void *address, char *module, DWORD moduleSize, int 
     return false;
 }
 
+void (*g_crashRestoreHandler)() = nullptr;
+
 LONG WINAPI ReportUnhandledException(EXCEPTION_POINTERS *exception)   // 0x006e3400 (DS 0x0072d880)
 {
+    // Fix (1.12-improved, S7, X2): the system's settings put back before anything else can fail (the original
+    // restored Sticky Keys only on a clean exit, so a crash left the user's hot key off).
+    if (void (*restore)() = g_crashRestoreHandler) {
+        g_crashRestoreHandler = nullptr;
+        restore();
+    }
     ClearCrashReport();
     ReportLine("\n%s", LINE_OF_HASHES);
     ReportLine("C_ExceptionHandler::UnhandledExceptionFilter() : exception raised\n");

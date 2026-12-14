@@ -418,7 +418,10 @@ C_Actor *C_Submarine::LeaveSeat(int seat)               // 0x005e0460
 {
     if (seat < 0 || seat >= SEAT_COUNT)
         return nullptr;
-    if (C_Actor *occupant = m_seats[seat].occupant) {
+    // Fix (1.12-improved): the occupant that left is returned (the original returned the emptied seat's null). No
+    // caller reads it.
+    C_Actor *const occupant = m_seats[seat].occupant;
+    if (occupant) {
         if (I3D_frame *frame = occupant->GetFrame())
             frame->LinkTo(GetGame()->GetScene()->GetPrimarySector(), I3DLINK_KEEP_WORLD);
         m_seats[seat].occupant = nullptr;
@@ -429,7 +432,7 @@ C_Actor *C_Submarine::LeaveSeat(int seat)               // 0x005e0460
         SetControls(0.0f, 0.0f, 0.0f);
     }
     SetSeatBlocked(seat, false);
-    return m_seats[seat].occupant;
+    return occupant;
 }
 
 bool C_Submarine::ExitSeat(int seat)                    // 0x005e04f0

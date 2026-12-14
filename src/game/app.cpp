@@ -60,6 +60,19 @@ uint64_t MicrosecondsNow()
 
 namespace {
 
+// (1.12-improved) The user's Sticky Keys setting as it was at start-up, and its restoring (by WinMain on exit, by the
+// crash handler on a crash).
+STICKYKEYS g_savedStickyKeys = {sizeof(STICKYKEYS), 0};
+
+void RestoreStickyKeys()
+{
+    SystemParametersInfoA(SPI_SETSTICKYKEYS, sizeof(g_savedStickyKeys), &g_savedStickyKeys, 0);
+}
+
+} // namespace
+
+namespace {
+
 const char REGISTRY_KEY[] = "Software\\Illusion Softworks\\Hidden & Dangerous 2";
 const char INSTANCE_GUID[] = "D54BD597-ACC7-4870-9122-C1D03E7F617D";   // 0x00843548
 
@@ -571,7 +584,9 @@ int RunGame()
             DispatchMessageA(&message);
         }
         diag::Mark(diag::EV_FRAME_FLOOR_BEGIN);
-        int timeDelta = static_cast<int>(LimitFrameTime(1000 / g_netMaxFreq, 100));
+        // (1.12-improved, S5: maxfreq kept within 1..1000 here too: a config's or a rule's 0 divided by zero.)
+        const int maxFreq = g_netMaxFreq < 1 ? 1 : g_netMaxFreq > 1000 ? 1000 : g_netMaxFreq;
+        int timeDelta = static_cast<int>(LimitFrameTime(1000 / maxFreq, 100));
         diag::Mark(diag::EV_FRAME_FLOOR_END, 0, static_cast<uint32_t>(timeDelta));
 #else
         UpdateThreadPriority();
@@ -769,13 +784,17 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*prevInstance*/, LPSTR cmdLine
 #endif
 
     // Disable the Sticky Keys hot key while the game runs.
-    STICKYKEYS stickyKeys = {sizeof(STICKYKEYS), 0};
+    STICKYKEYS &stickyKeys = g_savedStickyKeys;
+    stickyKeys = {sizeof(STICKYKEYS), 0};
     SystemParametersInfoA(SPI_GETSTICKYKEYS, sizeof(stickyKeys), &stickyKeys, 0);
     if (stickyKeys.dwFlags & SKF_AVAILABLE) {
         STICKYKEYS disabled = {sizeof(STICKYKEYS), 0};
         SystemParametersInfoA(SPI_SETSTICKYKEYS, sizeof(disabled), &disabled, 0);
     }
+    // (1.12-improved, S7, X2: a crash puts the setting back too.)
+    g_crashRestoreHandler = RestoreStickyKeys;
     const int result = RunGame();
+    g_crashRestoreHandler = nullptr;
     SystemParametersInfoA(SPI_SETSTICKYKEYS, sizeof(stickyKeys), &stickyKeys, 0);
 
     if (result == 2) {

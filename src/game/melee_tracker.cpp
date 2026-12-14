@@ -22,6 +22,7 @@
 #include "game/resource_cache.h"                        // g_modelCache (ReloadModel)
 #include "game/sound_module.h"
 #include "game/sound_table.h"                           // SOUND_CHAPTER_*
+#include "game/improved_options.h"
 #include "ls3d/i3d.h"
 #include "ls3d/rw_data.h"                               // dtaOpen (LoadAnimTable)
 
@@ -293,8 +294,13 @@ void C_MeleeTracker::TrackVelocity(int timeDelta)       // 0x005d64e0
         m_lastFrameTime = timeDelta;
         return;
     }
-    // Quirk kept: the frame setup starts m_lastFrameTime at 0, so a move before the first
-    // measurement gives an infinite velocity for one frame.
+    // Fix (1.12-improved, B10): a move before the first measured frame (m_lastFrameTime still 0) gives no velocity.
+    // The original divided by zero: an infinite velocity for one frame, which could spread as NaN.
+    if (m_lastFrameTime == 0) {
+        m_velocity.x = m_velocity.y = m_velocity.z = 0.0f;
+        m_lastFrameTime = timeDelta;
+        return;
+    }
     const float scale = -1000.0f / static_cast<float>(m_lastFrameTime);
     m_velocity.x *= scale;
     m_velocity.y *= scale;
@@ -1304,8 +1310,8 @@ void __stdcall C_MeleeTracker::OnSoundHeard(const S_HeardSound *sound)   // 0x00
         }
     }
     // Quirk kept: a new sighting is stamped with timeGetTime() (ms), a refreshed one with the
-    // microsecond counter's low half.
-    const DWORD now = timeGetTime();
+    // microsecond counter's low half. (1.12-improved, B10: with the simulation fixes on, both with the counter's.)
+    const DWORD now = improved::SimulationFixes() ? static_cast<DWORD>(MicrosecondsNow()) : timeGetTime();
     const S_vector4 pos = {sound->pos.x, sound->pos.y, sound->pos.z, sound->posW};
     S_MeleeTrackerSighting *sighting = AllocMeleeTrackerSighting(sound->chapter, pos, source, now);
     sighting->loudness = static_cast<int>(loudness);

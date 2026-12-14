@@ -195,7 +195,13 @@ int C_NetGame::Host(const S_NetSessionDesc &desc, bool firewall)
     if (g_gameProfile.m_mpSettings->unknown174 == 1)
         port = g_gameProfile.m_mpSettings->port;
     S_ServerEntry &entry = Entry(m_serverEntry);
-    std::strcpy(entry.name, desc.name);
+    // Fix (1.12-improved, S6): cut to the entry's name (the original's strcpy of a longer session name overflowed it).
+    // (Copied as strcpy does, the bytes after the name untouched.)
+    {
+        const size_t length = strnlen(desc.name, sizeof entry.name - 1);
+        std::memcpy(entry.name, desc.name, length);
+        entry.name[length] = 0;
+    }
     entry.address = 0;
     entry.port = g_gameProfile.m_mpSettings->port;
     m_unknown448 = 0;
@@ -894,7 +900,9 @@ void S_ServerStatus::Read(C_BitStream *stream)
 {
     players.clear();
     const auto count = static_cast<int>(stream->ReadBits(32));
-    for (int i = 0; i < count; ++i) {
+    // Fix (1.12-improved, C12): no more players than the reply holds (a server's 32-bit count drove push_back:
+    // memory exhaustion), and no more than a session can have.
+    for (int i = 0; i < count && i < 0x80 && stream->IsValid(); ++i) {
         players.push_back(S_StatusPlayer());
         players.back().Read(stream);
     }

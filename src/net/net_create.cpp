@@ -23,5 +23,8 @@ bool NetFirewallAvailable()                             // (inline in ConfigureF
         if (!GetVersionExA(&version))
             return false;
     }
-    return version.dwPlatformId == VER_PLATFORM_WIN32_NT && (version.dwMajorVersion == 5 || version.dwMinorVersion == 1);
+    // Fix (1.12-improved, S8): Windows XP and Server 2003 only (5.1, 5.2), whose firewall this API configures. The
+    // original's test (major 5 or minor 1) was also true on Windows 2000 and Windows 7, where it changed the
+    // system's connection sharing settings without the effect it meant.
+    return version.dwPlatformId == VER_PLATFORM_WIN32_NT && version.dwMajorVersion == 5 && version.dwMinorVersion >= 1;
 }

@@ -408,7 +408,15 @@ float C_Decorators::SampleLight(float x, float z)
     const int row = Ftol(inv * v);
     const float fu = (u - static_cast<float>(column) * m_lightCellSize) * inv;
     const float fv = (v - static_cast<float>(row) * m_lightCellSize) * inv;
-    // (Quirk kept: off the map reads outside it.)
+    // Fix (1.12-improved, B11): a decorator off the light map is lit as its nearest edge (the original read outside the
+    // buffer). On the map the sample is the original's.
+    if (column < 0 || row < 0 || column + 1 >= m_lightWidth || row + 1 >= m_lightHeight) {
+        if (m_lightWidth < 1 || m_lightHeight < 1)
+            return 0.0f;
+        const int c = column < 0 ? 0 : column >= m_lightWidth ? m_lightWidth - 1 : column;
+        const int r = row < 0 ? 0 : row >= m_lightHeight ? m_lightHeight - 1 : row;
+        return static_cast<float>(m_light[r * m_lightWidth + c]) * 0.00390625f;
+    }
     const uint8_t *first = m_light + row * m_lightWidth + column;
     const uint8_t *second = m_light + (row + 1) * m_lightWidth + column;
     const float b = Lerp(second[0], second[1], fu);
