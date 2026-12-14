@@ -288,7 +288,8 @@ void __fastcall CarOnVehicleImpact(void *context, const S_vector *impulse, const
     float damage = perMass * (actor ? 3.0f : 5.0f);
     // The world against the roof (the impulse over 2.7 rad off the model's y axis): 15 times, or
     // 1000 with the vehicle's +0x2289 clear.
-    if (impulse->AngleTo(XYZ(car->m_vehicle.m_modelAxisY)) > 2.7f && !actor) {
+    // (The angle compared unrounded, FPATAN's x87 result: 0x004d4877.)
+    if (AngleToUnrounded(*impulse, XYZ(car->m_vehicle.m_modelAxisY)) > 2.7f && !actor) {
         if (!car->m_vehicle.m_unknown2289)
             damage = 1000.0f;
         else

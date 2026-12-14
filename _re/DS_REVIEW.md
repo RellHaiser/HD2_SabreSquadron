@@ -1168,3 +1168,26 @@ No change was needed. **Runs:** the server build links (0 unresolved); server mo
 193 suites in scope pass (`mp_setup` lacks its data).
 
 The Ghidra database is unchanged.
+
+## Part 15: AngleTo outside the human code (2026-12-13)
+
+LS3DF's `S_vector::AngleTo` leaves FPATAN's result on the x87 stack, finer than a float; a caller that computes
+or compares on it before storing it sees those bits (`AngleToUnrounded`). The client calls it 42 times
+(`CALL 0x007e533e`). By the instruction after each call:
+
+- **7 store it as a float first** (FSTP): `CanTurnTo`, `AlignToSlope`, the bike's `Update`, `Solve`'s last
+  (0x00512375), `HasRoomToFall`'s second, `PitchTowards`' first, `AlignDeadBody`. The port's plain `AngleTo`
+  matches.
+- **35 use the x87 value.** Already ported unrounded: the camera (`MoveCamera`, `PlaceCamera`), the compass
+  heading, the rigid body (`StepWheel`, `Collide`), the vehicle (`Solve` 4, `UpdateWheelContacts`, `CollideBody`,
+  `LoadState`), `LookToward` and the human sites the float sweep fixed. Not ported, and dead (no caller, no pointer
+  to them): 0x004633c0, 0x004f4cc0, 0x00788b60, 0x00789220, and 0x005c63f0 (called only by the unreferenced
+  0x005c1ec0).
+- **Two were port bugs**, compared rounded to a float: `CarOnVehicleImpact`'s roof test (`> 2.7`, 0x004d4877)
+  and the melee tracker's `FollowPath` turn limit (0x005cc0bc). Both now use `AngleToUnrounded`. The server's
+  copies compare unrounded too (`FollowPath` DS 0x005e3ca0 is the same code; `CarOnVehicleImpact` DS 0x004c212d).
+
+**Runs:** client: the 11 vehicle suites, `car.orig` and the four melee tracker suites pass; server mode: `car.orig`
+and the melee tracker suites pass; the server build links.
+
+The Ghidra database is unchanged.

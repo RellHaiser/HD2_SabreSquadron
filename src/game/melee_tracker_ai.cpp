@@ -1213,7 +1213,7 @@ void C_MeleeTrackerAI::FollowPath(int /*timeDelta*/)    // 0x005cbf00
         const float limit = turning ? a * 0.1f + 0.2f : (a + 0.5f) * 1.0471976f;
         const S_vector4 &dir4 = m_meleeTracker->GetDirection4();
         const S_vector dir(dir4.x, dir4.y, dir4.z);
-        if (toNext.AngleTo(dir) < limit)
+        if (AngleToUnrounded(toNext, dir) < limit)   // (compared unrounded: 0x005cc0bc)
             m_flags = (m_flags & ~0x20000008u) | 0x4;
         else
             m_flags |= 0x20000000;
