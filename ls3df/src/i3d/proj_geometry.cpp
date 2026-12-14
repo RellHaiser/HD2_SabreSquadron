@@ -179,15 +179,17 @@ bool Culled(const S_projVertex &v0, const S_projVertex &v1, const S_projVertex &
 }
 
 // The fan / zipper of a clipped polygon added; its new vertices (index from `firstNew`) moved by
-// the bias along the face's normal and by the expansion away from the polygon's center.
+// the bias along the face's normal and by the expansion away from the polygon's center. The
+// normal is (v2 - v1) x (v0 - v1), as Culled's (0x100028e5 / 0x10003f1c); the expansion's length
+// sums in another order in the perspective copy (0x1000420b).
 void PushNewVertices(const uint16_t *poly, int n, const S_projVertex &v0, const S_projVertex &v1,
-                     const S_projVertex &v2, int firstNew)
+                     const S_projVertex &v2, int firstNew, bool perspective)
 {
     const float ax = v0.pos.x - v1.pos.x, ay = v0.pos.y - v1.pos.y, az = v0.pos.z - v1.pos.z;
     const float bx = v2.pos.x - v1.pos.x, by = v2.pos.y - v1.pos.y, bz = v2.pos.z - v1.pos.z;
-    float nx = ay * bz - by * az;
-    float ny = az * bx - ax * bz;
-    float nz = ax * by - bx * ay;
+    float nx = by * az - ay * bz;
+    float ny = bz * ax - bx * az;
+    float nz = bx * ay - ax * by;
     const float sq = (nz * nz + ny * ny) + nx * nx;
     S_vector bias;
     if (!(sq < kEpsilon)) {
@@ -223,7 +225,7 @@ void PushNewVertices(const uint16_t *poly, int n, const S_projVertex &v0, const 
         float dx = p.x - center.x;
         float dy = p.y - center.y;
         float dz = p.z - center.z;
-        const float dsq = (dx * dx + dz * dz) + dy * dy;
+        const float dsq = perspective ? (dz * dz + dy * dy) + dx * dx : (dx * dx + dz * dz) + dy * dy;
         if (!(dsq < kEpsilon)) {
             const float s = s_edgeExpand / std::sqrt(dsq);
             dx = s * dx;
@@ -321,7 +323,7 @@ void ClipOrthogonal(const uint16_t *faces, int numFaces)
                 outFaces[2] = in[k];
                 outFaces += 3;
             }
-            PushNewVertices(in, s_polyCount, v0, v1, v2, firstNew);
+            PushNewVertices(in, s_polyCount, v0, v1, v2, firstNew, false);
         }
         if (s_numTemp >= s_tempLimit)
             break;
@@ -489,7 +491,7 @@ bool ClipPerspective(const uint16_t *faces, int numFaces)
                 outFaces[2] = ring[nextHi];
             }
             outFaces += 3;
-            PushNewVertices(out, count, v0, v1, v2, firstNew);
+            PushNewVertices(out, count, v0, v1, v2, firstNew, true);
         }
         if (s_numTemp >= s_tempLimit)
             break;
