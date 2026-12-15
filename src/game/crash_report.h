@@ -16,6 +16,9 @@
 
 extern void (*g_fatalErrorHandler)(const char *report);  // 0x008bf0e4: set by WinMain
 void OnFatalError(const char *report);                   // 0x006e1ad0 (DS 0x0072b7e0)
+// (1.12-improved) Run first by the crash handler: what the process changed in the system, put back (WinMain sets it:
+// the Sticky Keys setting). Null: nothing.
+extern void (*g_crashRestoreHandler)();
 
 // The filter itself (0x006e3400; public for the test).
 LONG WINAPI ReportUnhandledException(EXCEPTION_POINTERS *exception);

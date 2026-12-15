@@ -627,7 +627,8 @@ public:
     // locked (bit 0 of `flags`: read only).
     I3DMETHOD(uint16_t *, AllocFaces)(int count) = 0;         // 0x08
     I3DMETHOD(uint16_t *, Lock)(uint32_t flags) = 0;          // 0x0C
-    I3D_SLOT(10);                                             // LS3DF: Unlock
+    // Ends a Lock (LS3DF's name; used by the 1.12-improved glass fix).
+    I3DMETHOD(void, Unlock)() = 0;                            // 0x10
     I3D_SLOT(14);
     // Gives the face group its own copy of its material (the HUD's icons and bars then change
     // theirs alone; inferred).

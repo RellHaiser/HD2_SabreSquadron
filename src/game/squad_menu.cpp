@@ -1154,13 +1154,20 @@ bool C_SquadMenu::OnAutoSelect(void *menu, void *, C_Control *, uint32_t, uint32
     C_HumanStore *store = g_gameProfile.m_humanStore;
     S_SquadSlot *slots = self->m_slots;
     if (IsOneSoldier()) {
-        // One soldier: a living one of the first 30 at random. (Quirk kept: the roster not checked.)
-        if (slots[0].profile < 0) {
+        // One soldier: a living one of the first 30 at random.
+        // Fix (1.12-improved, U4): only when the roster has one, living and not already in a slot. The original
+        // looped for ever when it had none.
+        bool any = false;
+        for (int i = 0; i < store->GetCount() && i < ROSTER_LIMIT && !any; ++i) {
+            const auto *soldier = store->Get(i);
+            any = soldier && !soldier->dead && !self->IsInSlots(i);
+        }
+        if (slots[0].profile < 0 && any) {
             int pick;
             do {
                 do
                     pick = std::rand() % ROSTER_LIMIT;
-                while (store->Get(pick)->dead);
+                while (!store->Get(pick) || store->Get(pick)->dead);   // (Fix: and a short roster's gaps.)
             } while (self->IsInSlots(pick));
             Post(ROSTER_CONTROLS, CONTROL_MSG_HIDE_ITEM, RosterPicture(pick));
             slots[0].SetSoldier(pick, true);

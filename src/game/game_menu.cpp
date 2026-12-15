@@ -1034,11 +1034,11 @@ void C_GameMenu::SetTeam(int team)
     if (team == 2)
         return;
     ShowMessage(-1, -1);
-    // (Quirk kept: the first soldier read unchecked.)
+    // Fix (1.12-improved, U5): an empty squad has no first soldier to compare (the original read it unchecked).
     S_MissionSquad *squad = g_gameProfile.m_missionSquad;
     if (m_teamChangePosted) {
-        S_SquadSoldier *first = squad->states.empty() ? nullptr : squad->states[0];
-        if (team == first->team) {
+        S_SquadSoldier *first = !squad || squad->states.empty() ? nullptr : squad->states[0];
+        if (first && team == first->team) {
             m_teamChangePosted = false;
             Post(0, MENU_MSG_ESCAPE, 0);
         }
@@ -1264,8 +1264,10 @@ bool C_GameMenu::OnItemNotify60(void *, C_Control *control, uint32_t, uint32_t)
 
 bool C_GameMenu::FindSubstitute(int &type, int ammo)
 {
-    // (Quirk kept: the type's definition read unchecked.)
     C_ItemDef *def = type >= 0 && type < STOCK_TYPES ? GetItemDef(type) : nullptr;
+    // Fix (1.12-improved, U5): no definition, no substitute (the original read it unchecked).
+    if (!def)
+        return false;
     const int behaviour = def->GetBehaviour();
     C_ItemStock *stock = m_storeList.GetStock();
     if (def->GetRecordType() == ITEM_AMMO)

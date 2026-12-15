@@ -570,13 +570,20 @@ void AppendBucket(void *element, void *data)           // 0x00733870 (DS 0x0078e
     const S_Bucket *bucket = static_cast<const S_Bucket *>(element);
     S_BucketText *out = static_cast<S_BucketText *>(data);
     int needed = static_cast<int>(std::strlen(bucket->name)) + 3;
-    if (bucket->type == BUCKET_INT || bucket->type == BUCKET_DOUBLE)
+    if (bucket->type == BUCKET_INT)
         needed += out->length + 16;
+    else if (bucket->type == BUCKET_DOUBLE)
+        // (1.12-improved: a large double's "%f" is longer than 16 characters; its length counted, with room.)
+        needed += out->length + std::snprintf(nullptr, 0, "%f", bucket->value.asDouble) + 32;
     else if (bucket->type == BUCKET_STRING)
         needed += static_cast<int>(std::strlen(bucket->value.asString)) + out->length;
-    // Quirk kept: the text grows once, to twice its size, however much more the bucket needs.
+    // Fix (1.12-improved, N12): the text grows until the bucket fits. The original grew it once, to twice its size,
+    // however much more the bucket needed, and then wrote past it.
     if (out->size <= needed) {
-        out->size = out->size ? out->size * 2 : needed * 2;
+        int size = out->size ? out->size * 2 : needed * 2;
+        while (size <= needed)
+            size *= 2;
+        out->size = size;
         out->text = static_cast<char *>(realloc(out->text, out->size));
     }
     char *end = out->text + out->length;

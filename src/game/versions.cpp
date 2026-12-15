@@ -689,7 +689,7 @@ void C_VersionMaster::ReadState(C_BitStream *msg)
 {
     if (!(g_gameRole & GAME_ROLE_CLIENT_TEST) || !msg)
         return;
-    for (int index = static_cast<int16_t>(msg->ReadBits(16)); index != -1;
+    for (int index = static_cast<int16_t>(msg->ReadBits(16)); index != -1 && msg->IsValid();
          index = static_cast<int16_t>(msg->ReadBits(16))) {
         const int version = static_cast<int8_t>(msg->ReadBits(8));
         if (!(g_gameRole & GAME_ROLE_SERVER))

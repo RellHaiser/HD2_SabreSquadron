@@ -11,6 +11,7 @@
 
 #include "game/pending.h"                               // g_carScene, g_tyreTypes
 #include "game/resource_cache.h"                        // g_modelCache
+#include "game/improved_options.h"
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"
 
@@ -373,8 +374,9 @@ void C_Vehicle::Start()                                                         
         wheel->unknown0D0 = S_vector(0.0f, 0.0f, 0.0f);
         wheel->groundPlane = {S_vector(0.0f, 1.0f, 0.0f), 0.0f};
         wheel->groundPlaneVolume = nullptr;
-        // Quirk kept: the first tyre type (index 0) is never looked up.
-        if (wheel->tyreIndex > 0) {
+        // Quirk kept: the first tyre type (index 0) is never looked up. (1.12-improved, B14: it is with the simulation
+        // fixes on.)
+        if (wheel->tyreIndex > 0 || (improved::SimulationFixes() && wheel->tyreIndex == 0)) {
             // Fix: a type without a table counts as no entry (the original reads through it).
             const std::vector<S_TyreSurface> *surfaces = g_tyreTypes[wheel->tyreIndex].surfaces;
             int entry = surfaces ? static_cast<int>(surfaces->size()) : 0;

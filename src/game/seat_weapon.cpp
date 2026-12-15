@@ -37,6 +37,7 @@
 #include "game/team.h"                                  // g_teamManager
 #include "game/vehicle.h"
 #include "game/world.h"                                 // C_CameraModule
+#include "game/improved_options.h"
 #include "ls3d/i3d.h"
 #include "net/bitstream.h"
 
@@ -1023,9 +1024,12 @@ void C_SeatWeapon::ShowReload(C_ItemContainer *store)   // 0x004c62e0 (DS 0x004a
     (void)store;
     if (m_flags & SEAT_WEAPON_RELOADING)
         return;
-    // (Quirk kept: the item's result does not matter. Fix: no gunner, as Reload.)
+    // (Quirk kept: the item's result does not matter. Fix: no gunner, as Reload. 1.12-improved, B16: with the
+    // simulation fixes on, no reload starts when the item cannot reload.)
     int ammoUid;
-    m_item->Reload(m_owner, 0, &ammoUid, m_gunner && m_gunner->GetRole() == HUMAN_ROLE_ENEMY);
+    const bool reloaded = m_item->Reload(m_owner, 0, &ammoUid, m_gunner && m_gunner->GetRole() == HUMAN_ROLE_ENEMY);
+    if (!reloaded && improved::SimulationFixes())
+        return;
     m_flags |= SEAT_WEAPON_RELOADING;
     const int time = static_cast<C_WeaponComp *>(m_item->GetDef()->GetComponent())->GetReloadTimeMs();
     m_delay = time;

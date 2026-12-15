@@ -60,8 +60,8 @@ public:
     void SetSeatOccupant(int seat, C_Actor *occupant) override;   // 0x74 0x005e0320
     C_Actor *GetSeatOccupant(int seat) override;        // 0x78 0x005e0410
     int FindSeat(const C_Actor *occupant) override;     // 0x7C 0x005e0430
-    // Out into the primary sector where it is; the pilot's controls let go. (Quirk kept: returns
-    // null, the seat already emptied.)
+    // Out into the primary sector where it is; the pilot's controls let go. The occupant that left (1.12-improved: the
+    // original returned null, the seat already emptied).
     C_Actor *LeaveSeat(int seat) override;              // 0x80 0x005e0460
     // Out to a free spot beside a seat (PutOutside), then LeaveSeat.
     bool ExitSeat(int seat) override;                   // 0x84 0x005e04f0

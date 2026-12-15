@@ -997,6 +997,12 @@ void ReadAddress(const S_SbServerList *list, const char *data, int size, uint32_
 // A server's record into `server`; the bytes used. `usePopular`: the main list's (string values by their popular index).
 int ParseServer(const S_SbServerList *list, S_SbServer *server, const char *record, int size, bool usePopular)   // 0x0073c5d0
 {
+    // Fix (1.12-improved, C13): every read is bounded by the record's size and a popular value's index by the values
+    // received; a record cut short is parsed as far as it goes. The original trusted the master server's (or a
+    // server's) lengths and indices, and read strings up to a NUL that might not be there. Well-formed records are
+    // parsed as before.
+    if (size < 1)
+        return size;
     const auto flags = static_cast<uint8_t>(*record);
     server->flags = flags;
     const char *data = record + 5;
@@ -1005,14 +1011,20 @@ int ParseServer(const S_SbServerList *list, S_SbServer *server, const char *reco
         data = record + 7;
         left = size - 7;
     }
+    if (left < 0)
+        return size;
     uint32_t privateIp = 0;
     if (flags & FLAG_PRIVATE_IP) {
+        if (left < 4)
+            return size;
         privateIp = ReadU32(data);
         data += 4;
         left -= 4;
     }
     u_short privatePort = list->defaultPort;
     if (flags & FLAG_NONSTANDARD_PRIVATE_PORT) {
+        if (left < 2)
+            return size;
         privatePort = ReadU16(data);
         data += 2;
         left -= 2;
@@ -1020,6 +1032,8 @@ int ParseServer(const S_SbServerList *list, S_SbServer *server, const char *reco
     server->privateIp = privateIp;
     server->privatePort = privatePort;
     if (flags & FLAG_ICMP_IP) {
+        if (left < 4)
+            return size;
         server->icmpIp = ReadU32(data);
         data += 4;
         left -= 4;
@@ -1031,22 +1045,30 @@ int ParseServer(const S_SbServerList *list, S_SbServer *server, const char *reco
             if (key->type == 0) {
                 int popular = 0xFF;
                 if (usePopular) {
+                    if (left < 1)
+                        return size;
                     popular = static_cast<uint8_t>(*data++);
                     --left;
                 }
                 if (popular != 0xFF) {
-                    SetValue(server, key->name, list->popularValues[popular]);
+                    SetValue(server, key->name, popular < list->popularCount ? list->popularValues[popular] : "");
                 } else {
+                    const int valueSize = StringSize(data, left);
+                    if (valueSize < 0)
+                        return size;
                     SetValue(server, key->name, data);
-                    const auto valueSize = static_cast<int>(std::strlen(data)) + 1;
                     data += valueSize;
                     left -= valueSize;
                 }
             } else if (key->type == 1) {
+                if (left < 1)
+                    return size;
                 SetIntValue(server, key->name, static_cast<uint8_t>(*data));
                 ++data;
                 --left;
             } else if (key->type == 2) {
+                if (left < 2)
+                    return size;
                 SetIntValue(server, key->name, ntohs(ReadU16(data)));
                 data += 2;
                 left -= 2;
@@ -1055,10 +1077,16 @@ int ParseServer(const S_SbServerList *list, S_SbServer *server, const char *reco
         server->state |= SERVER_BASIC_KEYS;
     }
     if (flags & FLAG_HAS_FULL_KEYS) {
-        while (*data && left > 0) {
-            const char *value = data + std::strlen(data) + 1;
+        while (left > 0 && *data) {
+            const int nameSize = StringSize(data, left);
+            if (nameSize < 0)
+                return size;
+            const char *value = data + nameSize;
+            const int valueSize = StringSize(value, left - nameSize);
+            if (valueSize < 0)
+                return size;
             SetValue(server, data, value);
-            const char *next = value + std::strlen(value) + 1;
+            const char *next = value + valueSize;
             left -= static_cast<int>(next - data);
             data = next;
         }

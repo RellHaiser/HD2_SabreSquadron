@@ -37,6 +37,8 @@ void RegisterGameKeys()
 
 // A key check's time-outs (ms).
 constexpr int kKeyExpiry = 15000;
+// (1.12-improved) The checks one address may have open at once (players kept by their connection not counted).
+constexpr int kKeyQueriesPerAddress = 8;
 constexpr int kKeyResend = 200;
 
 // The checksum the key packets carry: each byte (signed) as (b << 16 | b), summed.
@@ -321,7 +323,9 @@ bool C_NetGame::ReceiveKeyPacket(char *data, int *size, uint32_t *address, uint3
     sockaddr_in from = {};
     int fromSize = sizeof from;
     const int got = recvfrom(m_keySocket, data, *size, 0, reinterpret_cast<sockaddr *>(&from), &fromSize);
-    if (got == 0 || got == -1)
+    // Fix (1.12-improved, C14, N9): a datagram under the checksum's 4 bytes is not a packet (the original's length
+    // went negative and the checksum was read before the buffer).
+    if (got < 4)
         return false;
     const int length = got - 4;
     const int sum = KeyChecksum(data, length);
@@ -331,6 +335,8 @@ bool C_NetGame::ReceiveKeyPacket(char *data, int *size, uint32_t *address, uint3
     std::memcpy(&sent, data + length, sizeof sent);
     if (sent != sum)
         return false;
+    // Fix (1.12-improved, C14, N9): the text is ended (the original's strstr / strcpy ran past an unterminated one).
+    std::memset(data + length, 0, static_cast<size_t>(*size - length));
     *address = from.sin_addr.s_addr;
     *port = ntohs(from.sin_port);
     *size = length;
@@ -445,9 +451,17 @@ void C_NetGame::ProcessKeyQueries()
             std::strncat(name, suffix.c_str(), sizeof name - 1 - std::strlen(name));
         }
     };
+    // (1.12-improved: a packet too short for its kind's ':' is ignored.)
+    if (size < 2)
+        return;
     if (packet[0] == 'c') {
         // Asked: an existing check refreshed; else a new one challenged.
         takeName(packet + 2);
+        // Fix (1.12-improved, N9): one address may hold a few checks only (the original let spoofed requests fill
+        // all 100 and block every real player's).
+        int fromAddress = 0;
+        for (const S_KeyQuery &query : m_keyQueries)
+            fromAddress += query.state != KEY_FREE && query.state != KEY_KEPT && query.address == address;
         for (S_KeyQuery &query : m_keyQueries) {
             if (std::strcmp(query.name, name) == 0 && query.address == address &&
                 static_cast<uint32_t>(query.port) == port) {
@@ -457,7 +471,7 @@ void C_NetGame::ProcessKeyQueries()
             }
         }
         for (S_KeyQuery &query : m_keyQueries) {
-            if (query.state != KEY_FREE)
+            if (query.state != KEY_FREE || fromAddress >= kKeyQueriesPerAddress)
                 continue;
             query.state = KEY_CHALLENGED;
             std::strcpy(query.name, name);
@@ -535,6 +549,10 @@ bool C_NetGame::RunKeyQuery()
             Sleep(50);
             continue;
         }
+        // Fix (1.12-improved, C14): only the server's answers (the original took any host's, so anyone could pass or
+        // fail the key check).
+        if (address != m_keyClient.address || size < 1)
+            continue;
         if (packet[0] == 'c') {
             gcd_compute_response(GetCDKey(), packet + 2, m_keyClient.response);
             m_keyClient.state = KEY_CHALLENGED;

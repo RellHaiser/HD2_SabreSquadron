@@ -16,6 +16,7 @@
 #include "game/resource_cache.h"                        // g_soundCache
 #include "game/shots.h"                                 // MATERIAL_STOP / MATERIAL_PASS
 #include "game/world.h"                                 // GetCameraModule
+#include "game/improved_options.h"
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"                                // ISndGetDriver
 #include "script/script.h"
@@ -311,6 +312,10 @@ void C_AirAttack::RestartMission(bool)                  // 0x005e3090 (DS 0x0060
 
 void C_AirAttack::SetTarget(bool stop, I3D_frame *target)   // 0x005e7570
 {
+    // (1.12-improved, B12: with the simulation fixes on, a plane that was shot down stays so; the original put it back
+    // into its run, without a target.)
+    if (improved::SimulationFixes() && m_state == AIR_ATTACK_SHOT_DOWN)
+        return;
     m_speed = 100.0f;
     m_clearance = 30.0f;
     m_ceiling = 100.0f;

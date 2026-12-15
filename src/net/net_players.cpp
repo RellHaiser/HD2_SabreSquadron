@@ -191,6 +191,9 @@ void C_NetGame::KickPlayerByName(const char *name, int reason)
 
 void C_NetGame::KickPlayer(int slot, int reason)
 {
+    // Fix (1.12-improved, C5): a slot past the table (a server's 32-bit one) is not a player.
+    if (slot < 0 || static_cast<size_t>(slot) >= m_players.size())
+        return;
     const S_NetPlayerState &player = m_players[static_cast<size_t>(slot)];
     if (player.connection == 0)
         return;
@@ -340,7 +343,7 @@ void C_NetGame::ReadScores(C_BitStream *stream)
     S_NetStats scratch;
     const bool server = (g_gameRole & GAME_ROLE_SERVER) != 0;
     m_playersLock.Enter();
-    for (uint32_t slot = stream->ReadBits(6); slot != kScoresEnd; slot = stream->ReadBits(6)) {
+    for (uint32_t slot = stream->ReadBits(6); slot != kScoresEnd && stream->IsValid(); slot = stream->ReadBits(6)) {
         S_NetStats *stats = &scratch;
         if (slot < m_players.size() && m_players[slot].name[0] && m_players[slot].human && !server)
             stats = &m_players[slot].stats;
@@ -353,7 +356,8 @@ void C_NetGame::ReadScores(C_BitStream *stream)
         if (!g_gameProfile.m_mpSettings->teamLives) {
             for (int i = 0; i < kLivesSlots; ++i) {
                 uint32_t lives = stream->ReadBits(7);
-                if (!server) {
+                // (1.12-improved, C9: only the slots the table has; the original walked a fixed count past it.)
+                if (!server && static_cast<size_t>(i) < m_players.size()) {
                     if (lives == 0x7F)
                         lives = static_cast<uint32_t>(-1);
                     m_players[static_cast<size_t>(i)].livesUsed = static_cast<int>(lives);

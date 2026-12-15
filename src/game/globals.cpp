@@ -1,4 +1,5 @@
 // Globals of the original's data that ported code declares and that have no better home yet, and small functions that nothing else owns.
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -63,7 +64,12 @@ int ShowMessage(const char *text, const char *title, unsigned int flags)
     IGraph *const graph = GetIGraph();
     switch (MessageBoxA(graph ? graph->GetHWND() : nullptr, text, title, type)) {
 #else
-    switch (MessageBoxA(nullptr, text, title, type)) {
+    // Fix (1.12-improved, G6): the server writes the message to its output and takes the box's default button
+    // (yes, no, ignore or OK by `type`) instead of waiting on a modal box nobody may be there to click.
+    std::fprintf(stderr, "%s: %s\n", title, text);
+    std::fflush(stderr);
+    (void)type;
+    switch (flags == 1 ? IDYES : flags == 3 ? IDNO : flags == 2 ? IDIGNORE : IDOK) {
 #endif
     case IDCANCEL: return 2;
     case IDRETRY:

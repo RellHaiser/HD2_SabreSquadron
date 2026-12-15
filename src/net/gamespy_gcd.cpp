@@ -225,6 +225,13 @@ void ProcessIsOn(const char *packet, const sockaddr *from)   // 0x00734830
 // A packet of the validation server's (';' on qr2's socket too).
 void ProcessPacket(char *packet, int size, sockaddr *from)   // 0x007342a0
 {
+    // Fix (1.12-improved, N10): only the validation server's packets. The original took `uok`, `unok`, `ison` and
+    // `ucount` from any address, so with the 14-bit session key anyone could approve or refuse a player's key. (A
+    // check left unanswered still passes after its retries, as before.)
+    const auto *sender = reinterpret_cast<const sockaddr_in *>(from);
+    if (!sender || (g_validationServer.sin_addr.s_addr != 0 &&
+                    sender->sin_addr.s_addr != g_validationServer.sin_addr.s_addr))
+        return;
     XorKey(packet, size);
     if (packet[0] != '\\')
         return;

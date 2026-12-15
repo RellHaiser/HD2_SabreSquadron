@@ -372,6 +372,10 @@ long __stdcall C_NetGame::HandleServerMessage(C_NetGame *net, void *, uint32_t t
         auto *query = static_cast<S_EnumQuery *>(message);
         if (!GetGame() || GetGame()->GetMissionTime() <= 99)
             return -1;
+        // Fix (1.12-improved, N8): the request is read only if the query has its 4 bytes (the original read it
+        // whatever its size, from anyone on the network).
+        if (!query->request || query->requestSize < sizeof(int))
+            return -1;
         void *buffer = operator new(1000);
         C_GrowingBitStream stream;
         stream.Attach(buffer, 0x1F40);
@@ -413,6 +417,12 @@ long __stdcall C_NetGame::HandleServerMessage(C_NetGame *net, void *, uint32_t t
             *reply = NET_JOIN_BAD_VERSION;
             return -1;
         }
+        // Fix (1.12-improved, N8): the password and name, copied with their ends (the original used them with
+        // strcmp / strcpy as sent, unterminated if the joiner filled them).
+        S_JoinRequest terminated = *request;
+        terminated.password[sizeof terminated.password - 1] = 0;
+        terminated.name[sizeof terminated.name - 1] = 0;
+        request = &terminated;
         if (settings.maxClients <= net->CountPlayers()) {
             *reply = NET_JOIN_FULL;
             return -1;
@@ -502,9 +512,11 @@ long __stdcall C_NetGame::HandleServerMessage(C_NetGame *net, void *, uint32_t t
     }
     case DPN_MSGID_RECEIVE: {
         const auto *receive = static_cast<const S_ServerReceive *>(message);
+        // (1.12-improved: the sender's slot is kept with the data, so the commands can check who sent them.)
         if (receive->dataSize != 0)
             net->QueueReceived(receive->data, static_cast<int>(receive->dataSize),
-                               static_cast<uint32_t>(reinterpret_cast<uintptr_t>(receive->playerContext)) | 0x80);
+                               static_cast<uint32_t>(reinterpret_cast<uintptr_t>(receive->playerContext)) | 0x80,
+                               static_cast<int>(reinterpret_cast<intptr_t>(receive->playerContext)));
         break;
     }
     case DPN_MSGID_RETURN_BUFFER:

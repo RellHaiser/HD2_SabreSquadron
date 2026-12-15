@@ -373,7 +373,11 @@ void C_VertexAnimModule::StartMission(bool)             // 0x00474b40
             // Quirk kept: the last frame's number as the count (and a division by 0 for an
             // animation of one frame).
             const int count = player->animation->lastFrame;
-            if (!player->pingPong)
+            // Fix (1.12-improved, B1): an animation whose count is 0 starts at its first frame (the original divided by
+            // zero; only modded data has one).
+            if (count < 1)
+                player->frame = 0;
+            else if (!player->pingPong)
                 player->frame = std::rand() % count;
             else if (count == 1)
                 player->frame = 0;

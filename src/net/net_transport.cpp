@@ -146,7 +146,8 @@ void C_NetConnection::Flush(bool force)
 void C_NetConnection::HandleDatagram(uint32_t type, void *data, int size, NetPacketCallback callback)
 {
     m_lastReceive = Now();
-    C_BitStream stream(static_cast<uint32_t *>(data), static_cast<uint32_t>(size));
+    // (1.12-improved: the capacity in bits; the original passed the byte count and never checked it.)
+    C_BitStream stream(static_cast<uint32_t *>(data), static_cast<uint32_t>(size) * 8);
     C_NetHeader header;
     header.Read(&stream);
     if (type == 1) {
@@ -185,14 +186,21 @@ void C_NetConnection::HandleDatagram(uint32_t type, void *data, int size, NetPac
 void C_NetConnection::ReadPackets(void *data, int size)
 {
     C_NetPacketList list;
-    C_BitStream stream(static_cast<uint32_t *>(data), static_cast<uint32_t>(size));
+    C_BitStream stream(static_cast<uint32_t *>(data), static_cast<uint32_t>(size) * 8);
     EnterCriticalSection(&m_lock);
     list.Read(&stream);
+    // Fix (1.12-improved): a datagram cut short is dropped whole, before its acknowledgements are taken.
+    if (!stream.IsValid()) {
+        LeaveCriticalSection(&m_lock);
+        return;
+    }
     for (C_NetChannel *channel : m_channels)
         channel->ReadAck(&stream);
     list.ReadBody(&stream);
     while (C_NetPacket *packet = list.Pop()) {
-        if (packet->m_session == m_session)
+        // Fix (1.12-improved): the 2-bit channel can be 3, past the three channels (the original called through
+        // whatever followed them), and a packet read past the datagram's end has no data.
+        if (packet->m_session == m_session && packet->m_flags < 3 && packet->m_size >= 0 && packet->m_data)
             m_channels[packet->m_flags]->Receive(packet);
         else
             packet->Release();
@@ -350,13 +358,20 @@ void C_NetTransport::ReceiveAll()
     m_socket.Receive(&data, &size, &address, &port);
     while (data) {
         m_lastReceive = Now();
-        C_BitStream stream(reinterpret_cast<uint32_t *>(data), static_cast<uint32_t>(size));
+        C_BitStream stream(reinterpret_cast<uint32_t *>(data), static_cast<uint32_t>(size) * 8);
         C_NetHeader header;
         header.Read(&stream);
         EnterCriticalSection(&m_lock);
-        if (C_NetConnection *connection = FindById(static_cast<int>(header.m_connection))) {
+        C_NetConnection *connection = stream.IsValid() ? FindById(static_cast<int>(header.m_connection)) : nullptr;
+        // Fix (1.12-improved): a datagram is taken only from the connection's own address. The original matched the
+        // 8-bit connection id alone and then took the sender's address and port, so any host could inject packets
+        // for, or redirect, a player's (or the server's) link. The port may still change (a NAT's new mapping); the
+        // address is the one DirectPlay gave when the player joined (or the server's), so original peers are not
+        // affected.
+        if (connection && (connection->m_address == 0 || connection->m_address == address)) {
             connection->m_port = static_cast<int>(port);
-            connection->m_address = address;
+            if (connection->m_address == 0)
+                connection->m_address = address;
             connection->HandleDatagram(header.m_type, data, size, m_callback);
         }
         LeaveCriticalSection(&m_lock);
