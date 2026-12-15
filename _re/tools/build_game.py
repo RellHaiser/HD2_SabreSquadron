@@ -143,7 +143,9 @@ def report(tc, r_or_lines, count):
     """Prints the compiler's errors and warnings; returns how many."""
     text = (r_or_lines.stdout + r_or_lines.stderr).splitlines() if hasattr(r_or_lines, "stdout") else r_or_lines
     lines = [l for l in text if ": error" in l or "fatal error" in l or ": warning" in l]
-    for l in lines[:60]:
+    # (The errors first: a toolchain's many warnings can push them past the 60 shown.)
+    shown = [l for l in lines if "error" in l.split(": warning")[0]] + [l for l in lines if ": warning" in l]
+    for l in shown[:60]:
         print(l.replace(ROOT + "\\", "").replace(ROOT + "/", ""))
     print("%d compiled, %d messages" % (count, len(lines)))
     return len(lines)
