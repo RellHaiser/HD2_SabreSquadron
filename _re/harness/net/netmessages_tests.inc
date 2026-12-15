@@ -750,7 +750,7 @@ void TestPostCommandSoldier()
 
 long Server(uint32_t type, void *message)
 {
-    return C_NetGame::HandleServerMessage(&g_netGame, nullptr, type, message);
+    return net::DirectPlay8ServerMessage(&g_netGame, nullptr, type, message);
 }
 
 void TestServerCreatePlayer()

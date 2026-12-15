@@ -43,6 +43,7 @@
 #include "net/net_game.h"
 #include "net/net_object.h"
 #include "net/net_transport.h"
+#include "net/transport_dplay8.h"
 #ifdef HD2_DEDICATED
 #include "game/sound_module.h"
 #include "net/net_autorestart.h"

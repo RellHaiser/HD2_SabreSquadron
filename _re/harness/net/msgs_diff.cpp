@@ -55,6 +55,7 @@
 #include "net/dplay8.h"
 #include "net/net_game.h"
 #include "net/net_transport.h"
+#include "net/transport_dplay8.h"
 #undef private
 #undef protected
 
@@ -1370,7 +1371,7 @@ long CallHandle(uint32_t type, void *portMessage, void *origMessage, const std::
         g_freshSlot = static_cast<int>(players.size());
     }
     long result[2] = {};
-    Run(what, [&] { return result[0] = C_NetGame::HandleServerMessage(&PNet(), nullptr, type, portMessage); },
+    Run(what, [&] { return result[0] = net::DirectPlay8ServerMessage(&PNet(), nullptr, type, portMessage); },
         [&] {
             return result[1] = reinterpret_cast<long(__stdcall *)(void *, void *, uint32_t, void *)>(O_HANDLE)(ONet(), nullptr, type, origMessage);
         });
