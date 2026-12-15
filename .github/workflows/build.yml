@@ -1,0 +1,126 @@
+# Builds the port with the shared toolchain (tools/build/toolchain.py, tools/build/targets.json).
+# Needs no game files: nothing here runs the game or reads the original's data.
+#
+# windows-x86 is the reference (32-bit MSVC, x87) and the only required job. Every other job is compile-only and
+# allowed to fail (continue-on-error) until the game is 64-bit clean and portable (docs/Cross_Platform_64bit_Plan.md,
+# work streams B and D): their logs are the backlog.
+name: Build
+
+on:
+  push:
+    branches: [main, devel32, devel64]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  windows-x86:
+    name: Windows x86 MSVC (reference)
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: rw_data.dll
+        run: python _re/tools/build_rw_data.py
+      - name: Game (compile)
+        run: python _re/tools/build_game.py --compile-only
+      - name: Dedicated server (compile)
+        run: python hd2ds_sabresquadron/build.py --compile-only
+      - name: Compile check (default SSE2 flags)
+        run: python _re/tools/build_check.py
+      - name: IJoy.dll
+        # (Needs MinGW's dlltool for DINPUT.dll's import library; the runner's MinGW may not target i386.)
+        continue-on-error: true
+        run: python ijoy/build.py dll
+
+  windows-x64:
+    name: Windows x64 MSVC (compile only)
+    runs-on: windows-2025
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: rw_data
+        run: python _re/tools/build_rw_data.py --arch x64
+      - name: Game
+        if: ${{ !cancelled() }}
+        run: python _re/tools/build_game.py --arch x64
+      - name: Dedicated server
+        if: ${{ !cancelled() }}
+        run: python hd2ds_sabresquadron/build.py --arch x64
+
+  portable:
+    name: ${{ matrix.name }} (compile only)
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu x86_64 GCC
+            os: ubuntu-24.04
+            toolchain: gcc
+            arch: x64
+          - name: Ubuntu x86_64 Clang
+            os: ubuntu-24.04
+            toolchain: clang
+            arch: x64
+          - name: Ubuntu arm64 GCC
+            os: ubuntu-24.04-arm
+            toolchain: gcc
+            arch: arm64
+          - name: macOS arm64 Apple Clang
+            os: macos-15
+            toolchain: apple-clang
+            arch: arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compiler
+        run: ${{ matrix.toolchain == 'gcc' && 'g++' || 'clang++' }} --version
+      - name: Syntax check of src/
+        run: python _re/tools/build_check.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }}
+      - name: rw_data
+        if: ${{ !cancelled() }}
+        run: python _re/tools/build_rw_data.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }}
+      - name: Game
+        if: ${{ !cancelled() }}
+        run: python _re/tools/build_game.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }}
+      - name: Dedicated server
+        if: ${{ !cancelled() }}
+        run: python hd2ds_sabresquadron/build.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }}
+
+  freebsd:
+    name: FreeBSD x86_64 Clang (compile only)
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build in a FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          prepare: pkg install -y python3
+          run: |
+            c++ --version
+            status=0
+            python3 _re/tools/build_check.py --toolchain clang --arch x64 || status=1
+            python3 _re/tools/build_rw_data.py --toolchain clang --arch x64 || status=1
+            python3 _re/tools/build_game.py --toolchain clang --arch x64 || status=1
+            python3 hd2ds_sabresquadron/build.py --toolchain clang --arch x64 || status=1
+            exit $status

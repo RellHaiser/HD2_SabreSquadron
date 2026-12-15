@@ -2,28 +2,36 @@
 
 Unlike build_check.py (default SSE2, only diagnostics) this is the build that is run. Objects and outputs are in %TEMP%\\hd2_game[_checked]
 (G: is synced; see the Google Drive build locks). Only sources newer than their object, or all after a header change (--all), are compiled.
+The sources, flags and libraries are the "game" target of tools/build/targets.json; tools/build/toolchain.py runs the compiler.
 
-Usage: python build_game.py [--checked] [--coverage] [--all] [--link-only] [--no-laa] [--copy DIR]
+Usage: python build_game.py [--checked] [--coverage] [--all] [--link-only] [--compile-only] [--no-laa] [--copy DIR] [--toolchain T] [--arch A]
     --no-laa    links without large address awareness (2 GB, as the original).
     --checked   /Od /MTd /RTC1: slower, finds more (a call with the wrong arguments shows as a stack check, memory is filled, the heap is checked).
     --coverage  function-entry coverage: every source with /Gh, linked with _re/coverage/penter.cpp (built without it), which
                 records each function entered in HD2_Port.cov beside the exe (_re/tools/client_coverage.py reads it). Its own
                 folder (%TEMP%\\hd2_game_cov[_checked]); the code is the same build's but for the _penter call in each prologue.
     --copy DIR  copies the exe and the PDB to DIR when the link worked.
+    --compile-only  compiles, does not link.
+    --toolchain msvc|clang-cl|gcc|clang|apple-clang, --arch x86|x64|arm64: another compiler. Only MSVC x86 (the default, the
+                reference) links; every other is compile-only for now (the game is not 64-bit clean yet), in a folder of its own
+                (%TEMP%\\hd2_game_<toolchain>_<arch>).
 """
 import argparse
 import glob
 import os
 import shutil
 import struct
-import subprocess
 import sys
-import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_check import VCVARS, ROOT, SRC, collect
+from build_check import VCVARS, ROOT, SRC, collect                            # noqa: E402,F401
+import toolchain                                                              # noqa: E402  (build_check put tools/build on the path)
+from toolchain import Toolchain                                               # noqa: E402
 
 UP = os.path.dirname(ROOT)
+TARGET = toolchain.target("game")
+REFERENCE = Toolchain("msvc", "x86")
+REFERENCE.vcvars = VCVARS
 
 
 def dll_lib(subtree, sibling, name):
@@ -35,17 +43,15 @@ def dll_lib(subtree, sibling, name):
     return os.path.join(ROOT, subtree, "build", "msvc", name)
 
 
-LIBS = [dll_lib("ls3df", "LS3DF", "LS3DF.lib"), dll_lib("rw_data", "RW_DATA", "rw_data.lib"),
-        "kernel32.lib", "advapi32.lib", "gdi32.lib", "imagehlp.lib", "mpr.lib", "ole32.lib", "oleaut32.lib", "user32.lib", "winmm.lib", "wsock32.lib", "shell32.lib"]
-COMMON = ["/nologo", "/c", "/std:c++17", "/EHsc", "/W3", "/permissive-", "/Zc:__cplusplus", "/D_CRT_SECURE_NO_WARNINGS", "/DWIN32_LEAN_AND_MEAN", "/DNOMINMAX",
-          "/arch:IA32", "/Z7", "/MP", '/I"%s"' % SRC]
-RELEASE = ["/O2", "/Oy-", "/MT", "/GS-"]
-CHECKED = ["/Od", "/Oy-", "/MTd", "/RTC1", "/D_ITERATOR_DEBUG_LEVEL=0"]        # (The checked iterators change sizes, which the layout assertions see.)
-LINK = ["/nologo", "/SUBSYSTEM:WINDOWS,5.01", "/MACHINE:X86", "/DEBUG:FULL", "/INCREMENTAL:NO", "/DYNAMICBASE:NO", "/NXCOMPAT:NO", "/SAFESEH:NO"]
+LIBS = [toolchain.import_lib(d) for d in TARGET["deps"]] + TARGET["msvc"]["libs"]
+COMMON = REFERENCE.compile_flags(TARGET)
+RELEASE = TARGET["msvc"]["configs"]["release"]["config"]
+CHECKED = TARGET["msvc"]["configs"]["checked"]["config"]     # (The checked iterators change sizes, which the layout assertions see.)
+LINK = REFERENCE.link_flags(TARGET)
 # Large address aware (up to 4 GB on 64-bit Windows; the original is not): the same flag as the community LAA patchers set on the exe.
 # --no-laa links without it, the original's 2 GB, to tell a crash from it apart.
-LAA = "/LARGEADDRESSAWARE"
-NO_LAA = "/LARGEADDRESSAWARE:NO"
+LAA = TARGET["msvc"]["link_laa"]
+NO_LAA = TARGET["msvc"]["link_no_laa"]
 
 
 def is_large_address_aware(exe):
@@ -117,11 +123,31 @@ def build_resources(out):
 
 
 def run_bat(path, lines):
-    with open(path, "w") as fh:
-        fh.write("@echo off\n")
-        fh.write('call "%s" >nul\n' % VCVARS)
-        fh.write("\n".join(lines) + "\n")
-    return subprocess.run([path], capture_output=True, text=True, errors="replace")
+    """A batch file that calls vcvars32 first (the reference toolchain's), run."""
+    return REFERENCE.run_bat(path, lines)
+
+
+def report(tc, r_or_lines, count):
+    """Prints the compiler's errors and warnings; returns how many."""
+    text = (r_or_lines.stdout + r_or_lines.stderr).splitlines() if hasattr(r_or_lines, "stdout") else r_or_lines
+    lines = [l for l in text if ": error" in l or "fatal error" in l or ": warning" in l]
+    for l in lines[:60]:
+        print(l.replace(ROOT + "\\", "").replace(ROOT + "/", ""))
+    print("%d compiled, %d messages" % (count, len(lines)))
+    return len(lines)
+
+
+def compile_files(tc, out, files, flags, objname):
+    """Compiles `files` into `out`; True when it worked."""
+    if tc.family == "msvc":
+        r = tc.compile_rsp(out, files, flags)
+        report(tc, r, len(files))
+        return r.returncode == 0
+    failed, lines = tc.compile_gnu(out, files, flags, objname)
+    report(tc, lines, len(files))
+    if failed:
+        print("%d of %d files failed (%s)" % (failed, len(files), tc.describe()))
+    return failed == 0
 
 
 def main():
@@ -129,45 +155,59 @@ def main():
     ap.add_argument("--checked", action="store_true")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--link-only", action="store_true")
+    ap.add_argument("--compile-only", action="store_true")
     ap.add_argument("--copy")
-    ap.add_argument("--stack", default="0x100000")
+    ap.add_argument("--stack", default=TARGET["outputs"]["stack"])
     ap.add_argument("--no-laa", action="store_true")
     ap.add_argument("--coverage", action="store_true")
+    toolchain.add_options(ap)
     args = ap.parse_args()
 
-    name = "hd2_game" + ("_cov" if args.coverage else "") + ("_checked" if args.checked else "")
-    out = os.path.join(tempfile.gettempdir(), name)
+    tc = Toolchain.select(args.toolchain, args.arch)
+    if tc.is_reference:
+        tc = REFERENCE
+        if not tc.vcvars:
+            sys.exit("Visual Studio with the C++ x86 tools not found")
+    else:
+        tc.require()
+        if not args.compile_only:
+            print("%s: compile only (only the MSVC x86 reference build links for now)" % tc.describe())
+            args.compile_only = True
+        if args.link_only:
+            sys.exit("--link-only: only the MSVC x86 build links")
+    config = "checked" if args.checked else "release"
+    out = tc.work_dir(TARGET, ("_cov" if args.coverage else "") + ("_checked" if args.checked else ""))
     os.makedirs(out, exist_ok=True)
     files = collect([])
-    objname = lambda f: os.path.join(out, os.path.splitext(os.path.basename(f))[0] + ".obj")
-    penter = os.path.join(ROOT, "_re", "coverage", "penter.cpp")
+    objname = lambda f: os.path.join(out, os.path.splitext(os.path.basename(f))[0] + tc.obj_ext())
+    penter = os.path.join(ROOT, *TARGET["options"]["coverage"]["extra_sources"][0].split("/"))
     if args.coverage and not args.link_only:
-        flags = COMMON + (CHECKED if args.checked else RELEASE)
-        r = run_bat(os.path.join(out, "penter.bat"), ['cl %s /Fo"%s" "%s"' % (" ".join(flags), objname(penter), penter)])
-        if r.returncode:
-            print((r.stdout + r.stderr)[-3000:])
+        flags = tc.compile_flags(TARGET, config)
+        if tc.family == "msvc":
+            r = tc.run_bat(os.path.join(out, "penter.bat"), ['%s %s /Fo"%s" "%s"' % (tc.cl, " ".join(flags), objname(penter), penter)])
+            ok, text = r.returncode == 0, (r.stdout + r.stderr)[-3000:]
+        else:
+            failed, lines = tc.compile_gnu(out, [penter], flags, objname)
+            ok, text = not failed, "\n".join(lines)[-3000:]
+        if not ok:
+            print(text)
             print("compile failed (penter.cpp)")
             return 1
     if not args.link_only:
         stale = [f for f in files if args.all or not os.path.exists(objname(f)) or os.path.getmtime(f) > os.path.getmtime(objname(f))]
         if stale:
-            rsp = os.path.join(out, "files.rsp")
-            with open(rsp, "w") as fh:
-                fh.write("\n".join('"%s"' % f for f in stale))
-            flags = COMMON + (CHECKED if args.checked else RELEASE) + (["/Gh"] if args.coverage else [])
-            r = run_bat(os.path.join(out, "build.bat"), ['cl %s /Fo"%s\\\\" @"%s"' % (" ".join(flags), out, rsp)])
-            lines = [l for l in (r.stdout + r.stderr).splitlines() if ": error" in l or "fatal error" in l or ": warning" in l]
-            for l in lines[:60]:
-                print(l.replace(ROOT + "\\", ""))
-            print("%d compiled, %d messages" % (len(stale), len(lines)))
-            if r.returncode:
+            flags = tc.compile_flags(TARGET, config, ["coverage"] if args.coverage else [])
+            if not compile_files(tc, out, stale, flags, objname):
                 print("compile failed")
                 return 1
     known = {objname(f) for f in files + ([penter] if args.coverage else [])}
-    for stale_obj in glob.glob(os.path.join(out, "*.obj")):
+    for stale_obj in glob.glob(os.path.join(out, "*" + tc.obj_ext())):
         if stale_obj not in known:
             os.remove(stale_obj)
-    exe = os.path.join(out, "HD2_Port.exe")
+    if args.compile_only:
+        print("compiled (%s), not linked: %s" % (tc.describe(), out))
+        return 0
+    exe = os.path.join(out, TARGET["outputs"]["binary"])
     rsp = os.path.join(out, "link.rsp")
     res = build_resources(out)
     with open(rsp, "w") as fh:
