@@ -123,7 +123,7 @@ def vulkan_sdk_dxc():
             key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
                                  r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment")
             sdk = winreg.QueryValueEx(key, "VULKAN_SDK")[0]
-        except OSError:
+        except (ImportError, OSError):   # (no registry off Windows)
             sdk = None
     exe = os.path.join(sdk, "Bin", "dxc.exe") if sdk else None
     return exe if exe and os.path.exists(exe) else None

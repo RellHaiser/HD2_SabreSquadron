@@ -104,6 +104,24 @@ jobs:
       - name: Dedicated server
         if: ${{ !cancelled() }}
         run: python hd2ds_sabresquadron/build.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }}
+      # The engines (build.py gcc: the POSIX platform and the portable backends) build and link their shared
+      # libraries. rw_data's and vorbisfile's functions stay undefined until the game loads them (macOS's linker
+      # must be told so).
+      - name: Engine headers (SDL3, OpenAL Soft, FFmpeg)
+        if: ${{ !cancelled() }}
+        run: sh tools/build/engine_headers.sh "$RUNNER_TEMP/engine-headers" >> "$GITHUB_ENV"
+      - name: LS3DF
+        if: ${{ !cancelled() }}
+        env:
+          CXX: ${{ matrix.toolchain == 'gcc' && 'g++' || 'clang++' }}
+          LDFLAGS: ${{ runner.os == 'macOS' && '-undefined dynamic_lookup' || '' }}
+        run: python ls3df/build.py gcc
+      - name: LS3DRF
+        if: ${{ !cancelled() }}
+        env:
+          CXX: ${{ matrix.toolchain == 'gcc' && 'g++' || 'clang++' }}
+          LDFLAGS: ${{ runner.os == 'macOS' && '-undefined dynamic_lookup' || '' }}
+        run: python ls3drf/build.py gcc
 
   freebsd:
     name: FreeBSD x86_64 Clang (compile only)
@@ -115,12 +133,15 @@ jobs:
         uses: vmactions/freebsd-vm@v1
         with:
           usesh: true
-          prepare: pkg install -y python3
+          prepare: pkg install -y python3 curl
           run: |
             c++ --version
             status=0
+            eval "$(sh tools/build/engine_headers.sh /tmp/engine-headers | sed 's/^/export /')" || status=1
             python3 _re/tools/build_check.py --toolchain clang --arch x64 || status=1
             python3 _re/tools/build_rw_data.py --toolchain clang --arch x64 || status=1
             python3 _re/tools/build_game.py --toolchain clang --arch x64 || status=1
             python3 hd2ds_sabresquadron/build.py --toolchain clang --arch x64 || status=1
+            CXX=c++ python3 ls3df/build.py gcc || status=1
+            CXX=c++ python3 ls3drf/build.py gcc || status=1
             exit $status

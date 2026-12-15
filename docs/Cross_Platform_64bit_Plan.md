@@ -85,7 +85,9 @@ test machinery keeps working the whole way.
   poison): `_stricmp`, `_itoa`, `_mkdir`, `_strdate` and `_aligned_malloc` went behind
   `core/text.h` and POSIX branches. It compiles and links there (32-bit: this machine has no 64-bit
   GCC, no Linux and no WSL distribution). **Still to do:**
-  - Build and run it on Linux, macOS and FreeBSD (CI, stream E), 64-bit. Untested so far: the
+  - Built by CI on Ubuntu (x86_64, arm64; GCC and Clang), macOS arm64 and FreeBSD, with the
+    dependencies' headers from `tools/build/engine_headers.sh` (2026-12-15); not yet seen to pass.
+    Then run it there. Untested so far: the
     POSIX platform's behaviour, the library names, a missing OpenAL or FFmpeg (the device is then
     null, which the engine does not expect).
   - The game's paths keep their backslashes; that is phase 3's file layer.

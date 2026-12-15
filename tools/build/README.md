@@ -20,9 +20,11 @@ These scripts use the toolchain module:
 | `_re/tools/link_check.py` | `src_check` (its link) | MSVC x86 only |
 | `ijoy/build.py` | `ijoy`, `ijoy_compare` | MSVC x86 only (MSVC vtables, DirectInput 7) |
 
-`ls3df/build.py` and `ls3drf/build.py` keep their own toolchain code for now. Another work stream is
-extending them. `targets.json` lists both as external libraries: their import libraries and how they are
-built.
+`ls3df/build.py` and `ls3drf/build.py` keep their own toolchain code for now. `targets.json` lists both
+as external libraries: their import libraries and how they are built. Their `gcc` target builds the
+POSIX shared library; the CI's Ubuntu, macOS and FreeBSD jobs run it, with the SDL3, OpenAL Soft and
+FFmpeg headers that `engine_headers.sh` fetches (the versions the Windows build ships; headers only,
+since the engine loads those libraries at run time).
 
 ## Using it
 
