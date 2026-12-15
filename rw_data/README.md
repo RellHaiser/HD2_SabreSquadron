@@ -15,6 +15,19 @@ instantiations, replaced here by the standard library. The statically linked deb
 How every function works, the archive and FQL file formats and the algorithms are described
 in [docs/rw_data_functions.md](docs/rw_data_functions.md).
 
+## Off Windows
+
+The same sources build on Linux, macOS and FreeBSD (`LS3D_POSIX`, from
+`src/platform/win_types.h`): `src/dta_posix.cpp` implements the Win32 file functions the DLL
+calls over POSIX file descriptors, and every name goes through `src/platform/ci_path.h`, which
+accepts `\` and finds each part of a name whatever its case, as Windows does. The Windows build
+does not use either. Off Windows the exports have no decoration and the compiler's own calling
+conventions.
+
+`tests/` holds `test_ci_path` (the path layer) and `test_dta` (the library through its exports,
+writing a log that must equal `tests/test_dta.expected`, written by the original DLL). The
+parent repository's `_re/tools/build_rw_data.py --test` builds and runs them.
+
 ## Packing archives
 
 `tools/dta_pack.py` (Python 3.9+, standard library only) packs a folder into an ISD1

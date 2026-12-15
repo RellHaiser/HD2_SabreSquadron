@@ -14,7 +14,7 @@ Written 2026-12-14 from a survey of `devel64` at `d2bf31b6`.
 | **LS3DF** | Seams for rendering, sound, input, window and video, each with a portable backend that works in the game: SDL3, OpenAL Soft, FFmpeg, SDL_GPU (D3D12/Vulkan) and OpenGL 3.3, all chosen in LS3DF.ini. | Still 32-bit only. No `win_types.h`, POSIX platform, `LS3D_LAYOUT32` or `check64` (that work exists only in LS3DRF). Win32 is still used for threads, locks, events, COM, `FindFirstFile`, `MessageBox`, the INI path, the command line, the editors' windows and the DX 8.1 check. About 25 files outside the backends include `<windows.h>`. Shaders are built as DXIL and SPIR-V only, with no MSL for Metal. |
 | **LS3DRF** | `win_types.h` and `platform/posix`. `LS3D_LAYOUT32` gates layout checks. Parameters that carry pointers are `uintptr_t`. The animation table is widened for 64-bit. `check64` compiles clean under Clang's 64-bit warnings, and `build.py gcc` exists. | Never run as 64-bit, never built on Linux. |
 | **Game and DS** (`src/`, 463 files, about 240k lines) | No inline assembly and no SEH. The MSVC `printf` and `sort` behaviours are already re-implemented (`msvc_printf.h`, `msvc_sort.h`). `uintptr_t` is already used in about 70 files. | DirectPlay 8 and DirectPlay Voice are used for all multiplayer. Winsock is used in 15 net files. The registry is used in 4 places. `windows.h` is included in 46 files. Explicit calling conventions appear about 700 times. `_controlfp(_PC_24)` (x87). `std::rand` is called 224 times and must keep MSVC's sequence. Layout `static_assert`s are in about 40 files. Pointers are squeezed into `uint32_t` (collision, car effects, controls). `long` appears 152 times and `wchar_t` 33 times. The XP firewall goes through COM. The crash report uses `dbghelp`. `build_game.py` is MSVC x86 only (`/arch:IA32`). |
-| **rw_data** | Small. | Uses `CreateFileA`, `ReadFile`, `SetFilePointer` and `CRITICAL_SECTION`. Paths use Windows case rules and backslashes. |
+| **rw_data** | Small. A POSIX side (2026-12-15, stream D): files over POSIX descriptors, a recursive mutex, the case-insensitive path layer; `build_rw_data.py --toolchain gcc` links `librw_data.so`, and `--test` checks it against the original DLL's log. | Never built on Linux, macOS or FreeBSD (only by MinGW in POSIX mode). |
 | **IJoy** | Optional. The game runs without it. | Built on DirectInput 7 with force-feedback effects. |
 
 ## Decisions (taken 2026-12-14)
@@ -181,6 +181,66 @@ the existing Windows test tools before any other OS is involved.
 - **Files (rw_data and `os_files`).** Replace Win32 file I/O with POSIX/stdio. Add one
   **case-insensitive path layer** that accepts backslashes, because game data and scripts name
   files in mixed case with `\`. Linux and FreeBSD are case-sensitive, and macOS can be.
+  **Done** (2026-12-15, stream D):
+  - **The path layer** is `ci_path.h`, header-only, with identical copies in
+    `rw_data/src/platform/` and `src/common/` (`check_shared.py` compares them; an engine takes a
+    third copy when it needs one). `ci_path::Resolve` turns `\` into `/`, keeps a name that exists
+    as written, and otherwise looks each part up in its directory ignoring ASCII case (the exact
+    spelling wins among case variants, else the smallest). The first part found in no case ends the
+    lookup and the rest is kept as written, so a new file takes its existing directories' spelling.
+    Listings are cached per directory with its modification time and reused only while that time
+    is unchanged and at least 2 s old, so files created later are found. On Windows `Resolve`
+    returns the name unchanged. The resolver takes the file system as an interface:
+    `rw_data/tests/test_ci_path.cpp` tests it on a case-sensitive file system in memory, and on the
+    real one in a POSIX build.
+  - **rw_data.** `dta_posix.{h,cpp}` implement, for `LS3D_POSIX` builds only, the Win32 file
+    functions rw_data calls (`CreateFileA`, `ReadFile`, `SetFilePointer`, `MoveFileA`, ...) over POSIX
+    descriptors, every name through `ci_path::Resolve`, keeping the behaviours rw_data relies on
+    (a directory does not open, `MoveFileA` does not replace a file, a read-only file does not open
+    for writing). The DLL's own code is untouched, so the Windows build calls Win32 exactly as before.
+    `C_CriticalSection` is a `std::recursive_mutex` there (the lock is re-entered: `dtaCreate`'s
+    `AddRef`, the error callback). rw_data has a copy of `win_types.h`, and its `rw_data.h` is now
+    the engines' copy (no `thiscall` attribute off 32-bit Windows; `check_shared.py` compares the
+    three). `build_rw_data.py` links `librw_data.so` / `.dylib` with GCC and Clang, and `--test` runs
+    `test_ci_path` and `test_dta`: the library on an archive packed by `dta_pack.py`, read whole, in
+    pieces and with seeks, disk files under names in other cases, writes direct and through `.tmp`,
+    a file log, FQL recording and playback. Its log must equal `rw_data/tests/test_dta.expected`,
+    which the original `rw_data.dll` wrote; the MSVC run also runs the original (from PATH or
+    `RW_DATA_ORIGINAL`) and compares.
+  - **64-bit audit of rw_data:** nothing to change. No pointer is kept in an integer, no `long`,
+    `wchar_t` or `size_t` crosses the disk; the archive structures (`S_DtaFileEntry`, 0x1C,
+    `S_DtaFileHeader`, 0x20 with its `FILETIME` of two `DWORD`s) are fixed-width with size asserts;
+    handles are `int` indexes; positions stay 32-bit as the format is. Clang's
+    `-Wshorten-64-to-32 -Wpointer-to-int-cast -Wint-to-pointer-cast` find nothing.
+  - **`os_files`** has POSIX branches beside the unchanged Windows code: `mkdir`, `chdir`,
+    `getcwd`, `rmdir`, `unlink`, `chmod` (only the read-only attribute means something), rename
+    without replacing, and `_findfirst`/`_findnext` over `readdir` with Windows' wildcards matched
+    ignoring case (`*.*` matches every name), all through `ci_path::Resolve`. Off Windows
+    `os_files.h` declares `_finddata_t`, its `_A_*` attributes and the `FILE_ATTRIBUTE_*` values the
+    callers pass.
+  - **Checked:** the 32-bit MSVC `rw_data.dll`'s disassembly is identical to before, and every
+    object's code too (only `.debug$S` grew); the game's `os_files.obj` is identical once MSVC's
+    anonymous-namespace hashes are normalised. `build_rw_data.py --test`: the port's log equals the
+    original DLL's and `test_dta.expected`. The POSIX side built by `build_rw_data.py --toolchain gcc
+    --test` with MinGW g++ 11, 32- and 64-bit (`CXXFLAGS=-DLS3D_FORCE_POSIX`): no warnings, both tests
+    pass, and its log equals the original's. Clang 23 with the 64-bit warnings above, against the
+    64-bit MinGW headers: clean. `os_files`' POSIX side passed an ad hoc test with both MinGWs.
+  - **Still to do:**
+    - Build and run on Linux, macOS and FreeBSD (CI's `build_rw_data.py --toolchain gcc|clang` jobs;
+      add `--test` once they pass). There is no Linux sysroot on the Windows machine, so Clang's
+      `--target=x86_64-linux-gnu` check could not run there; the MinGW builds stand in for it, and
+      they see a case-insensitive file system, so only the in-memory tests exercise the lookup.
+    - The game's other file users go around `os_files` and rw_data: `app.cpp`, `crash_report.cpp`,
+      `mp_settings.cpp`, `resource_cache.cpp` (directory attributes), `net_game.cpp`,
+      `net_console_commands.cpp` and `net_autorestart.cpp` (a named pipe). They need
+      `ci_path::Resolve` or `os_files` calls. In the engines: `debug.cpp` (both),
+      `igraph_image.cpp`, `fixed_device.cpp`, `gfx_recorder.cpp`, and the texture folders' listing.
+    - User data in XDG / Application Support when the game folder is not writable (decision 5):
+      nothing yet; `os_files` and rw_data take the paths they are given.
+    - `dtaGetPackDirectAccess` returns a handle only rw_data's own POSIX functions understand (no
+      caller in the port uses it).
+    - Case folding is ASCII only: names with letters of the game's code page (cp1250) outside A–Z
+      must match their case exactly.
 - **Registry.** Put the four registry users behind a settings store: an INI file in the user data
   directory. On Windows, its first run imports the existing registry values.
 - **Sockets.** A thin layer over Winsock and BSD sockets (`closesocket`, error codes, `ioctlsocket`,
@@ -251,7 +311,8 @@ arm64 is optional.
 - High-DPI scaling, the mouse's relative mode, the case-insensitive file system by default (the
   path layer must not depend on it).
 - No x86 on arm64: `cpu.cpp`/`fpu.h` (CPUID, x87 control words) get portable versions. There are
-  no SSE intrinsics to replace (`os_files.h`, the one other hit, needs a look).
+  no SSE intrinsics to replace (`os_files.h`, the one other hit, has none: its `<io.h>` is now
+  Windows-only).
 
 ## Verification
 
@@ -277,7 +338,7 @@ arm64 is optional.
 | A. Shared portability layer, and LS3DF given LS3DRF's 64-bit work | — |
 | B. Game `check64` audit and its fixes (layouts, pointer widths, `long`, `msvc_rand`) | A's headers |
 | C. `net::Transport` seam, then the native DirectPlay 8 protocol | — (fully independent) |
-| D. rw_data and `os_files` on POSIX, with the case-insensitive path layer | A's headers |
+| D. rw_data and `os_files` on POSIX, with the case-insensitive path layer (done on Windows, 2026-12-15; see phase 2's Files) | A's headers |
 | E. Toolchain module in `build.py`, and CI | — |
 | F. MSL shaders, macOS packaging | E |
 
