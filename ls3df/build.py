@@ -96,6 +96,11 @@ def ffmpeg_include():
 SDL3_DIR = os.environ.get("SDL3_DIR") or dep_dir("sdl3")
 
 
+# libogg and libvorbis, x64 only (vorbisfile.dll, which LS3DF imports, with ogg.dll and vorbis.dll; the x86 build uses
+# the game's): %VORBIS_DIR%, else deps\\vorbis-x64 next to the checkout (bin\\*.dll).
+VORBIS_DIR = os.environ.get("VORBIS_DIR") or os.path.join(os.path.dirname(ROOT), "deps", "vorbis-" + ARCH)
+
+
 def sdl3_include():
     inc = os.path.join(SDL3_DIR, "include")
     if not os.path.exists(os.path.join(inc, "SDL3", "SDL.h")):
@@ -184,12 +189,15 @@ def build_shaders():
 def copy_libraries(folder):
     """The run-time libraries of the optional backends (OpenAL Soft, FFmpeg, SDL3) into `folder` (not another
     arch's: an x64 build without deps\\*-x64 gets none)."""
-    if ARCH != "x86" and not all(d.endswith("-" + ARCH) for d in (OPENAL_DIR, FFMPEG_DIR, SDL3_DIR)):
+    if ARCH != "x86" and not all(d.rstrip("\\/").endswith("-" + ARCH) for d in (OPENAL_DIR, FFMPEG_DIR, SDL3_DIR)):
         print("no x64 OpenAL Soft, FFmpeg and SDL3 in deps\\*-x64: their DLLs are not copied")
         return
     copy_openal(folder)
     dlls = [os.path.join(FFMPEG_DIR, "bin", name) for name in FFMPEG_DLLS]
     dlls += [os.path.join(SDL3_DIR, "bin", "SDL3.dll"), os.path.join(SDL3_DIR, "lib", ARCH, "SDL3.dll")]
+    if ARCH != "x86":
+        # (The game's vorbisfile.dll and its ogg.dll and vorbis.dll are 32-bit: x64 brings its own.)
+        dlls += [os.path.join(VORBIS_DIR, "bin", name) for name in ("ogg.dll", "vorbis.dll", "vorbisfile.dll")]
     for dll in dlls:
         if os.path.exists(dll):
             shutil.copyfile(dll, os.path.join(folder, os.path.basename(dll)))

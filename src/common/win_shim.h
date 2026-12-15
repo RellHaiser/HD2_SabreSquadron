@@ -20,6 +20,30 @@
 
 #if !LS3D_POSIX
 #include <windows.h>
+#if defined(_WIN64)
+// The game's settings (HKEY_LOCAL_MACHINE\Software\Illusion Softworks\Hidden & Dangerous 2: the CD key, the language,
+// LS3D_setup) are where the 32-bit installer and setup.exe write them, in the registry's 32-bit view: a 64-bit build
+// opens that view too. (RegOpenKeyA asks for the access the key allows, as Windows' own does.)
+namespace win_shim {
+inline LSTATUS RegOpenKeyEx32(HKEY root, LPCSTR subKey, DWORD options, REGSAM access, PHKEY result)
+{
+    return ::RegOpenKeyExA(root, subKey, options, access | KEY_WOW64_32KEY, result);
+}
+inline LSTATUS RegOpenKey32(HKEY root, LPCSTR subKey, PHKEY result)
+{
+    return ::RegOpenKeyExA(root, subKey, 0, MAXIMUM_ALLOWED | KEY_WOW64_32KEY, result);
+}
+inline LSTATUS RegCreateKeyEx32(HKEY root, LPCSTR subKey, DWORD reserved, LPSTR keyClass, DWORD options, REGSAM access,
+                                const LPSECURITY_ATTRIBUTES security, PHKEY result, LPDWORD disposition)
+{
+    return ::RegCreateKeyExA(root, subKey, reserved, keyClass, options, access | KEY_WOW64_32KEY, security, result,
+                             disposition);
+}
+}  // namespace win_shim
+#define RegOpenKeyExA win_shim::RegOpenKeyEx32
+#define RegOpenKeyA win_shim::RegOpenKey32
+#define RegCreateKeyExA win_shim::RegCreateKeyEx32
+#endif
 #else
 #include <cerrno>
 #include <chrono>

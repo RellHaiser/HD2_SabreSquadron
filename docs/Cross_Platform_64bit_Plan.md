@@ -211,10 +211,21 @@ This is the smallest step that can be run, and it can be tested with tools that 
       (`dtaOpen`, same ordinals). The engines' C++ exports take x64's names: their build matches each x86 name in
       the `.def` to the object symbol with the same undecorated form.
     - `targets.json`'s per-arch link values: x86 keeps the XP subsystem (5.01) and `/SAFESEH:NO`; x64 has neither.
-    - Not yet: running them. The x64 LS3DF needs 64-bit SDL3, OpenAL Soft and FFmpeg (only their headers were
-      needed to link), and a 64-bit `vorbisfile.dll`, which it imports. MSVC x64 warns at 22 narrowing
-      conversions in the game (`T_ActorArg` and `uintptr_t` arguments to `int` parameters): small ids, to check
-      with `check64`.
+    - **The x64 game starts** (2026-12-15) and plays the intro movie, through SDL3, OpenAL Soft and FFmpeg. Not
+      yet tried past it: the menus, a mission, the server.
+      - Its dependencies, built 64-bit into `deps\<name>-x64` the way the x86 ones were: SDL 3.4.20 and OpenAL Soft
+        1.24.3 (CMake, static C runtime), FFmpeg 7.1.1 (the x86 options; Nim's 64-bit MinGW, no assembly), and
+        libogg 1.3.6 with libvorbis 1.3.7 (CMake, static C runtime). The game's `ogg.dll`, `vorbis.dll` and
+        `vorbisfile.dll` are 32-bit, so x64 brings its own. `ls3df/build.py --arch x64` copies all of them next
+        to the DLL (`VORBIS_DIR` for the Xiph ones).
+      - Fixed on the way: a 64-bit program sees another `HKEY_LOCAL_MACHINE\Software` from the 32-bit installer's,
+        so `common/win_shim.h` opens the 32-bit view (`KEY_WOW64_32KEY`) in a 64-bit build. Without it the CD key
+        is "wrong".
+      - Fixed on the way: the portable video device was null until the first `IShow::Open`, but `IShow`'s
+        constructor already asks it for the video's size. It now starts as a "no video" device, which FFmpeg
+        replaces (or which stays without FFmpeg).
+    - MSVC x64 warns at 22 narrowing conversions in the game (`T_ActorArg` and `uintptr_t` arguments to `int`
+      parameters): small ids, to check with `check64`.
 - **Milestone.** On Windows, the x64 game plays the README's test list and the x64 server hosts.
   An **original** 32-bit client joins the x64 server, and an x64 client joins the original
   server. This is the first proof that the wire format did not change. Saves move both ways
