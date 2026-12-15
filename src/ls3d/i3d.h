@@ -790,7 +790,8 @@ public:
     I3DMETHOD(void, SetTexture)(class IImage *image) = 0;     // 0x9C
     // A property (the value's bits: an int, a float or a pointer): 0x13 the blend mode; the car
     // effects' 0..0x1A, 0x1D / 0x1E (colours, float[3] pointers), 0x22 (S_CarEffectDef).
-    I3DMETHOD(void, SetRenderState)(int state, uint32_t value) = 0;   // 0xA0
+    // (LS3DF's SetParam(int, uintptr_t): uint32_t's type in a 32-bit build.)
+    I3DMETHOD(void, SetRenderState)(int state, uintptr_t value) = 0;   // 0xA0
     I3D_SLOT(A4);                                             // LS3DF: GetParam
     // (Called once on a new car emitter after its first Update; meaning not identified.)
     I3DMETHOD(void, SetDefaults)() = 0;                         // 0xA8

@@ -87,7 +87,7 @@ public:
     // A hit on a fighter's model (`flags`: the frame hit) takes its hit points (by the setup's
     // health factor); the bomber's own frames nothing. Only two hits by others than the player.
     void Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker,
-             int flags) override;                       // 0xD4 0x005f0d70
+             T_ActorArg flags) override;                       // 0xD4 0x005f0d70
 
     // The script (Junkers88_SetState): `count` fighters on random paths 1..9, once.
     void SetState(int count);                           // 0x005f0a90

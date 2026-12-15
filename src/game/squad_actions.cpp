@@ -772,10 +772,10 @@ void C_SquadController::SetOrderTask(S_HumanOrder *order)
     }
     case HUMAN_ORDER_WATCH:
         // (The task keeps the order's actor as a number.)
-        m_task = AllocTask12(order->data, static_cast<int>(reinterpret_cast<intptr_t>(order->actor)));
+        m_task = AllocTask12(order->data, reinterpret_cast<intptr_t>(order->actor));
         break;
     case HUMAN_ORDER_FOLLOW:
-        m_task = AllocTask8(static_cast<int>(reinterpret_cast<intptr_t>(order->actor)));
+        m_task = AllocTask8(reinterpret_cast<intptr_t>(order->actor));
         break;
     default:
         break;

@@ -229,7 +229,7 @@ void C_StoreList::ShowPage(int page)
     Post(m_shownPage, CONTROL_MSG_REFRESH);
 }
 
-bool C_StoreList::OnTab(void *object, void *, C_Control *control, uint32_t, uint32_t)
+bool C_StoreList::OnTab(void *object, void *, C_Control *control, uint32_t, uintptr_t)
 {
     if (control) {
         // (The tab control answers its chosen tab in the value.)
@@ -241,7 +241,7 @@ bool C_StoreList::OnTab(void *object, void *, C_Control *control, uint32_t, uint
     return true;
 }
 
-bool C_StoreList::OnItem(void *object, void *argument, C_Control *control, uint32_t notification, uint32_t value)
+bool C_StoreList::OnItem(void *object, void *argument, C_Control *control, uint32_t notification, uintptr_t value)
 {
     auto *list = static_cast<C_StoreList *>(object);
     C_EquipmentMenuBase *menu = list->m_menu;

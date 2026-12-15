@@ -46,7 +46,7 @@ public:
     void UnknownD0(int, int, int, int) override {}      // 0xD0 0x005e3b70
     // Damage (any kind) while it has hit points; below 0 it is shot down: smoke, the script told.
     void Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker,
-             int flags) override;                       // 0xD4 0x005e3b80
+             T_ActorArg flags) override;                       // 0xD4 0x005e3b80
 
     // `stop` (or no target while not shot down): circling (speed 100, keeping 30 m clear, up to
     // 100 m); else the run at `target` begins over it (state 2). (Quirk kept: shot down, the

@@ -272,7 +272,7 @@ void C_HumanIdle::Update(int time)
 
 // ------------------------------------------------------------------ the interactions
 
-void C_HumanIdle::Interact(C_Actor *target, uint32_t interaction, int arg)
+void C_HumanIdle::Interact(C_Actor *target, uint32_t interaction, intptr_t arg)
 {
     OutputDebugStringA("Akce!!!!!!!!!!!!!!!!!!!!!\n");
     C_HumanMovement *movement = m_movement;
@@ -457,7 +457,7 @@ void C_HumanIdle::Interact(C_Actor *target, uint32_t interaction, int arg)
             anim == ANIM_IN_SUBMARINE || anim == ANIM_SITTING || anim == ANIM_STAND_UP || anim == ANIM_STAND_UP_FAST)
             return;
         work->m_blocked2 |= WORK_REQUEST_INTERACT;
-        movement->m_seatFrame = reinterpret_cast<I3D_frame *>(static_cast<intptr_t>(arg));
+        movement->m_seatFrame = reinterpret_cast<I3D_frame *>(arg);
         if (interaction & INTERACT_FLAG_BODY) {
             movement->m_nextAnimState.anim.anim = ANIM_SIT_DOWN;
             movement->m_nextAnimState.anim.Normalize();

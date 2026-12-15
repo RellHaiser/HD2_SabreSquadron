@@ -189,7 +189,7 @@ void C_SessionMenu::AddLine(uint32_t textId) const
     Post(CONSOLE_TEXT, CONTROL_MSG_ADD_TEXT_ID, static_cast<uint32_t>(m_style), textId);
 }
 
-bool C_SessionMenu::OnConsoleTick(void *menu, void *, C_Control *control, uint32_t, uint32_t value)
+bool C_SessionMenu::OnConsoleTick(void *menu, void *, C_Control *control, uint32_t, uintptr_t value)
 {
     auto *self = static_cast<C_SessionMenu *>(menu);
     if (ScreenIndex(control->GetId()) != CONSOLE_SCREEN || !control->IsShown())
@@ -288,12 +288,12 @@ bool C_SessionMenu::OnConsoleTick(void *menu, void *, C_Control *control, uint32
     }
 }
 
-bool C_SessionMenu::OnConsoleHidden(void *, void *, C_Control *, uint32_t, uint32_t)
+bool C_SessionMenu::OnConsoleHidden(void *, void *, C_Control *, uint32_t, uintptr_t)
 {
     return true;
 }
 
-bool C_SessionMenu::OnPasswordNotify(void *menu, void *, C_Control *control, uint32_t notification, uint32_t)
+bool C_SessionMenu::OnPasswordNotify(void *menu, void *, C_Control *control, uint32_t notification, uintptr_t)
 {
     auto *self = static_cast<C_SessionMenu *>(menu);
     if (!control)

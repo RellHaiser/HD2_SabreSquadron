@@ -219,7 +219,7 @@ void S_HumanBody::Execute(const S_BodyCommand &command)
         work->Play(command.arg0, true);
         break;
     case BODY_COMMAND_WORK_ANIMATION:
-        PlayWorkAnimation(command.arg0, reinterpret_cast<I3D_frame *>(static_cast<intptr_t>(command.arg1)));
+        PlayWorkAnimation(command.arg0, reinterpret_cast<I3D_frame *>(command.arg1));
         break;
     case BODY_COMMAND_STANCE:
         // Crippled humans keep limping.
@@ -229,7 +229,7 @@ void S_HumanBody::Execute(const S_BodyCommand &command)
         SetWorkStance(command.arg0);
         break;
     case BODY_COMMAND_ACTION:
-        DoAction(command.arg0, reinterpret_cast<I3D_frame *>(static_cast<intptr_t>(command.arg1)), command.arg2);
+        DoAction(command.arg0, reinterpret_cast<I3D_frame *>(command.arg1), command.arg2);
         break;
     case BODY_COMMAND_POSE:
         SetPose(command.arg0, command.data);
@@ -328,7 +328,7 @@ void S_HumanBody::SetPose(int pose, const void *arg)
     work->SetLook(POSE_LOOK_FLAGS[pose], pose >= 7 ? static_cast<const S_vector4 *>(arg) : nullptr);
 }
 
-void S_HumanBody::Interact(C_Actor *target, uint32_t interaction, int arg)
+void S_HumanBody::Interact(C_Actor *target, uint32_t interaction, intptr_t arg)
 {
     if (IsLocalGame()) {
         work->Interact(target, interaction, arg, true);
@@ -450,7 +450,7 @@ int S_HumanBody::GetClimbState() const
     return 0;
 }
 
-int S_HumanBody::GetClimbTarget() const
+intptr_t S_HumanBody::GetClimbTarget() const
 {
     const int state = movement->GetState();
     if ((state >= 0x6A && state <= 0x6C) || state == 8 || state == 0x0E)

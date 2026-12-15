@@ -70,8 +70,8 @@ float BitsFloat(uint32_t bits)
 }
 
 // The actors' OnCollision(Ex) take pointers and floats as ints.
-int PointerArg(const void *p) { return static_cast<int>(reinterpret_cast<intptr_t>(p)); }
-int FloatArg(float value) { return static_cast<int>(FloatBits(value)); }
+T_ActorArg PointerArg(const void *p) { return reinterpret_cast<T_ActorArg>(p); }
+T_ActorArg FloatArg(float value) { return static_cast<int>(FloatBits(value)); }
 
 // The water the car sinks into: neither the body nor the wheels meet it.
 bool IsWater(int material)

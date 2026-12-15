@@ -1174,7 +1174,7 @@ void C_MeleeTracker::CheckBadlyHurt()
 }
 
 void C_MeleeTracker::Hit(E_HitType type, float amount, const S_vector &pos, const S_vector & /*dir*/,
-                         C_Actor *attacker, int /*flags*/)   // 0x005d7180
+                         C_Actor *attacker, T_ActorArg /*flags*/)   // 0x005d7180
 {
     if (!IsServer() || m_stats.health <= 0)
         return;

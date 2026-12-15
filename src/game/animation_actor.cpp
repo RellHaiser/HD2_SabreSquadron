@@ -592,7 +592,7 @@ void C_AnimationActor::Tick(int timeDelta)              // 0x005b54a0
         Step(timeDelta);
 }
 
-void C_AnimationActor::Hit(E_HitType, float amount, const S_vector &, const S_vector &, C_Actor *, int)   // 0x005b5eb0
+void C_AnimationActor::Hit(E_HitType, float amount, const S_vector &, const S_vector &, C_Actor *, T_ActorArg)   // 0x005b5eb0
 {
     // (A NaN passes the tests, as in the original.)
     if (m_hitPoints <= 0.0f || m_stopped || m_damage < 0.0f)

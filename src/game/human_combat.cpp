@@ -248,7 +248,7 @@ void C_Human::ShowHitMessage(int type, int zone, int killerId)
 // ------------------------------------------------------------------------------ damage
 
 void C_Human::Hit(E_HitType hitType, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attackerActor,
-                  int zone)
+                  T_ActorArg zone)
 {
     const int type = hitType;
     // (Attackers are humans or null.)
@@ -631,7 +631,7 @@ void C_Human::KnockOut(C_Human *by)
     }
 }
 
-bool C_Human::OnCollisionEx(C_Actor *other, const S_vector *pos, int a3, int a4, int a5, int a6, int a7)
+bool C_Human::OnCollisionEx(C_Actor *other, const S_vector *pos, T_ActorArg a3, T_ActorArg a4, T_ActorArg a5, T_ActorArg a6, T_ActorArg a7)
 {
     if (!m_controller)
         return false;

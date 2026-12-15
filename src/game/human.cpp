@@ -603,8 +603,8 @@ bool C_Human::SetFrame(I3D_frame *frame)
     m_initialized = false;
     m_vehicle = nullptr;
     m_controller = nullptr;
-    m_unknown2b8 = 0;
-    m_unknown2bc = 0;
+    m_unknown2b8 = nullptr;
+    m_unknown2bc = nullptr;
     m_aliveTime = 0;
     m_deadTime = 0;
     m_unknown94 = 0.0f;

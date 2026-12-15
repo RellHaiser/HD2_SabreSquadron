@@ -657,7 +657,7 @@ bool C_BulletShot::Tick(int timeDelta)
                     // (The hit part is passed as the frame for actors other than humans.)
                     if (absorption < power)
                         actor->Hit(HIT_BULLET, power - absorption, hit.pos, dir, m_shooter,
-                                   static_cast<int>(reinterpret_cast<intptr_t>(hitFrame)));
+                                   reinterpret_cast<T_ActorArg>(hitFrame));
                 }
             }
         }

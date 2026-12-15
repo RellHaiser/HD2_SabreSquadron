@@ -267,7 +267,7 @@ S_AITask7 *AllocTask7(const S_vector4 &unknown20, const S_vector4 &unknown30)
     return task;
 }
 
-S_AITask8 *AllocTask8(int unknown14)
+S_AITask8 *AllocTask8(intptr_t unknown14)
 {
     S_AITask8 *task = g_aiPools.task8.Get();
     task->unknown14 = unknown14;
@@ -276,7 +276,7 @@ S_AITask8 *AllocTask8(int unknown14)
     return task;
 }
 
-S_AITask12 *AllocTask12(const S_vector4 &pos, int unknown30)
+S_AITask12 *AllocTask12(const S_vector4 &pos, intptr_t unknown30)
 {
     S_AITask12 *task = g_aiPools.task12.Get();
     task->unknown30 = unknown30;

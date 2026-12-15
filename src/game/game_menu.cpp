@@ -632,12 +632,12 @@ bool C_GameMenu::BuildPlayerScreen(S_ScreenDesc *desc, I3D_frame *model)
     return true;
 }
 
-bool C_GameMenu::OnPlayerScreenHidden(void *, void *, C_Control *, uint32_t, uint32_t)
+bool C_GameMenu::OnPlayerScreenHidden(void *, void *, C_Control *, uint32_t, uintptr_t)
 {
     return true;
 }
 
-bool C_GameMenu::OnGameInfo(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_GameMenu::OnGameInfo(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
 #ifndef HD2_DEDICATED   // the server shows no info screen
     static_cast<C_GameMenu *>(menu)->m_infoScreen->Show(true);
@@ -647,9 +647,9 @@ bool C_GameMenu::OnGameInfo(void *menu, void *, C_Control *, uint32_t, uint32_t)
     return true;
 }
 
-bool C_GameMenu::OnChat(void *, void *, C_Control *, uint32_t, uint32_t value)
+bool C_GameMenu::OnChat(void *, void *, C_Control *, uint32_t, uintptr_t value)
 {
-    const char *line = reinterpret_cast<const char *>(static_cast<uintptr_t>(value));
+    const char *line = reinterpret_cast<const char *>(value);
     bool team = false;
     if (std::strstr(line, "/t") == line) {
         team = true;
@@ -910,7 +910,7 @@ void C_GameMenu::StorePreset(int index)
     count(preset->backpackItems, preset->backpackCount, PRESET_BACKPACK_TYPES, soldier->backpackContents);
 }
 
-bool C_GameMenu::OnSoldierType(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_GameMenu::OnSoldierType(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_GameMenu *>(menu);
     S_ControlMessage text;
@@ -933,7 +933,7 @@ bool C_GameMenu::OnSoldierType(void *menu, void *, C_Control *control, uint32_t,
     return true;
 }
 
-bool C_GameMenu::OnSavePreset(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_GameMenu::OnSavePreset(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_GameMenu *>(menu);
     if (self->m_userPreset >= 0) {
@@ -1127,7 +1127,7 @@ void C_GameMenu::TakeSoldierItems()
     soldier->UpdateLoad();
 }
 
-bool C_GameMenu::OnPlayerScreenShown(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_GameMenu::OnPlayerScreenShown(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_GameMenu *>(menu);
     S_MissionSquad *squad = g_gameProfile.m_missionSquad;
@@ -1606,7 +1606,7 @@ void C_GameMenu::AddChatLine(int, const char *name, const char *text)
     PostControlMessage(message);
 }
 
-bool C_GameMenu::OnStatsToggle(void *, void *, C_Control *, uint32_t, uint32_t)
+bool C_GameMenu::OnStatsToggle(void *, void *, C_Control *, uint32_t, uintptr_t)
 {
     g_soldierStatsShown = !g_soldierStatsShown;
     if (g_soldierStatsShown) {
@@ -1621,7 +1621,7 @@ bool C_GameMenu::OnStatsToggle(void *, void *, C_Control *, uint32_t, uint32_t)
     return true;
 }
 
-bool C_GameMenu::OnSoldierPicked(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_GameMenu::OnSoldierPicked(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_GameMenu *>(menu);
     S_ControlMessage index;
@@ -1641,7 +1641,7 @@ bool C_GameMenu::OnSoldierPicked(void *menu, void *, C_Control *control, uint32_
     return true;
 }
 
-bool C_GameMenu::OnSide(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_GameMenu::OnSide(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     if (g_gameProfile.IsCooperativeGame())
         return false;

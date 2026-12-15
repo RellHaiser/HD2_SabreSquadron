@@ -466,7 +466,7 @@ void C_AirAttack::StopMission(bool server)              // 0x005e56d0 (DS 0x0060
     m_dusts.clear();
 }
 
-void C_AirAttack::Hit(E_HitType, float amount, const S_vector &, const S_vector &, C_Actor *, int)   // 0x005e3b80 (DS 0x00602440)
+void C_AirAttack::Hit(E_HitType, float amount, const S_vector &, const S_vector &, C_Actor *, T_ActorArg)   // 0x005e3b80 (DS 0x00602440)
 {
     if (m_health == 0.0f)
         return;

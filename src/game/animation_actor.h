@@ -63,7 +63,7 @@ public:
     // Damage adds up (with hit points over 0, not stopped); past the hit points it is destroyed
     // on the next step.
     void Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker,
-             int flags) override;                       // 0xD4 0x005b5eb0
+             T_ActorArg flags) override;                       // 0xD4 0x005b5eb0
     int GetMaterialId(I3D_frame *part) override;        // 0xD8 0x005b5f20
 
 private:

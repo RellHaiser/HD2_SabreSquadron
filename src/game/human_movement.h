@@ -120,7 +120,7 @@ struct S_MoveRequest {                                  // 0xA0 bytes
     S_vector hitPos = {0.0f, 0.0f, 0.0f};               // +0x80
     uint8_t unknown8C[4] = {};
     uint32_t interaction = 0;                          // +0x90
-    int interactArg = 0;                                 // +0x94
+    intptr_t interactArg = 0;                            // +0x94 (INTERACT_SIT: the chair's frame)
     uint8_t unknown98[8] = {};
 
     void Reset();                                       // 0x007801a0
@@ -943,7 +943,7 @@ public:
     // seats and chairs, the doors' end.
     void UpdateInteraction(int time);                   // 0x00755960 (DS 0x007ba9a0)
     // Starts an interaction with `target` (the original returns true).
-    void Interact(C_Actor *target, uint32_t interaction, int arg);   // 0x007518e0
+    void Interact(C_Actor *target, uint32_t interaction, intptr_t arg);   // 0x007518e0
     // Saves / loads the unit's statics (nothing; the original returns true).
     static bool SaveStatics(C_chunk &chunk);            // 0x00750ae0 (DS 0x007b4a00)
     static bool LoadStatics(C_chunk &chunk);            // 0x00750af0 (DS 0x007b4a20)
@@ -1161,13 +1161,13 @@ public:
     void SetUnknown18C(bool on) { m_unknown18C = on; }
     bool IsRespawnBlocked() const { return m_unknown1AC != 0 || m_unknown9C0 != 0; }
     int GetState() const { return m_animState.anim.anim; }
-    int GetUnknown990() const { return static_cast<int>(reinterpret_cast<intptr_t>(m_useObject)); }
+    intptr_t GetUnknown990() const { return reinterpret_cast<intptr_t>(m_useObject); }
     int GetUnknown698() const { return m_stanceVolumeCount; }
     I3D_frame *GetUnknown6E0() { return reinterpret_cast<I3D_frame *>(m_stanceSpheres); }
     const uint32_t *GetGround() const { return reinterpret_cast<const uint32_t *>(m_ground); }
     // Turns the shadow on or off (none: nothing).
     void SetModelVisible(bool on);
-    void Interact(C_Actor *target, uint32_t interaction, int arg) { m_idle.Interact(target, interaction, arg); }
+    void Interact(C_Actor *target, uint32_t interaction, intptr_t arg) { m_idle.Interact(target, interaction, arg); }
     void PlayAnimation(const char *name, int a, int b, int c) { m_animPlayer.PlayAnimation(name, a, b, c); }
     I3D_frame *GetShadowFrame() const { return m_shadow; }
     void RemoveShadow() { m_visual.RemoveShadow(); }

@@ -252,7 +252,7 @@ void MoveHitVolumes(C_HumanMovement *movement)
 }
 
 // An argument of the actor collision callbacks (the original passes pointers as ints).
-int PointerArg(const void *p) { return static_cast<int>(reinterpret_cast<intptr_t>(p)); }
+T_ActorArg PointerArg(const void *p) { return reinterpret_cast<T_ActorArg>(p); }
 
 }  // namespace
 

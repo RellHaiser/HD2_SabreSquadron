@@ -737,7 +737,7 @@ void C_StaticWeapon::ApplySeatControls(int seat, float *axes, float *buttons)   
 }
 
 void C_StaticWeapon::Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker,
-                         int)                           // 0x006057b0
+                         T_ActorArg)                           // 0x006057b0
 {
     auto *gunner = static_cast<C_Human *>(GetSeatOccupant(0));
     if (!gunner)

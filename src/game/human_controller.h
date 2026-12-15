@@ -14,6 +14,7 @@
 #include <vector>
 #include <malloc.h>                                     // _aligned_malloc, _aligned_free
 
+#include "game/actor_arg.h"
 #include "game/ai_parts.h"
 #include "game/controller_messages.h"
 #include "ls3d/math.h"
@@ -307,8 +308,8 @@ public:
                        const S_vector & /*pos*/, const S_vector & /*dir*/) {}   // 0xBC 0x00583200
     virtual void OnMessage(C_BitStream * /*msg*/) {}                        // 0xC0 0x00583210
     virtual void OnMessage2(C_BitStream * /*msg*/) {}                       // 0xC4 0x00583220
-    virtual bool OnCollisionEx(C_Actor *other, const S_vector *pos, int a3, int a4, int a5, int a6,
-                               int a7);                                     // 0xC8 0x00583230 (DS 0x00589590)
+    virtual bool OnCollisionEx(C_Actor *other, const S_vector *pos, T_ActorArg a3, T_ActorArg a4, T_ActorArg a5, T_ActorArg a6,
+                               T_ActorArg a7);                                     // 0xC8 0x00583230 (DS 0x00589590)
     // AI behaviour (0x100 aggressive, 0x200 defensive, 0x400 zombie).
     virtual void SetAIMode(int mode);                                       // 0xCC 0x00524d70 (DS 0x00512a10)
     // Sets the groups of move flags present in `flags` (stance, directions, paces, speed,
@@ -512,8 +513,8 @@ public:
     void OnMessage(C_BitStream *msg) override;          // 0x005406c0
     void OnMessage2(C_BitStream *msg) override;         // 0x00540db0
     // A ladder touched (network clients: the server is asked to use it).
-    bool OnCollisionEx(C_Actor *other, const S_vector *pos, int a3, int a4, int a5, int a6,
-                       int a7) override;                // 0x00544b40 (DS 0x0053ab40)
+    bool OnCollisionEx(C_Actor *other, const S_vector *pos, T_ActorArg a3, T_ActorArg a4, T_ActorArg a5, T_ActorArg a6,
+                       T_ActorArg a7) override;                // 0x00544b40 (DS 0x0053ab40)
     // The command goes to the server (CTRL_MSG_COMMAND).
     void IssueCommand(const S_HumanCommand &command) override;   // 0x0053d340
     // By the stance, the pace and the shooting skill (spread and recoil).
@@ -675,8 +676,8 @@ public:
                const S_vector &dir) override;           // 0x00574560
     void OnMessage(C_BitStream *msg) override;          // 0x00577ce0 (clients: the server's)
     void OnMessage2(C_BitStream *msg) override;         // 0x00578190 (the server: a client's)
-    bool OnCollisionEx(C_Actor *other, const S_vector *pos, int a3, int a4, int a5, int a6,
-                       int a7) override;                // 0x005765f0
+    bool OnCollisionEx(C_Actor *other, const S_vector *pos, T_ActorArg a3, T_ActorArg a4, T_ActorArg a5, T_ActorArg a6,
+                       T_ActorArg a7) override;                // 0x005765f0
     void SetMoveFlags(uint32_t flags) override;         // 0x0056fc30
     void IssueCommand(const S_HumanCommand &command) override;   // 0x00571c10
     void Freeze(bool on) override;                      // 0x005786c0

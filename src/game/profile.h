@@ -451,7 +451,7 @@ bool DeleteProfile(const char *name);                   // 0x006aef40 (DS 0x006f
 bool ForgetProfileName(const char *name);               // 0x006af0f0 (__fastcall)
 // Finds the profiles in PlayersProfiles (the name map anew) and calls `callback` with each
 // directory name (__fastcall in the original).
-void ScanProfiles(void (*callback)(const char *name, int context), int context);   // 0x006af200
+void ScanProfiles(void (*callback)(const char *name, intptr_t context), intptr_t context);   // 0x006af200
 // Loads text\<language>\*.txt but dialogs.txt (a __thiscall method of the player profile in
 // the original, which does not use `this`).
 void LoadGameTexts(const char *language);               // 0x006b13b0

@@ -1639,9 +1639,9 @@ void C_Junkers88::SetState(int count)                   // 0x005f0a90
 }
 
 void C_Junkers88::Hit(E_HitType, float amount, const S_vector &, const S_vector &, C_Actor *attacker,
-                      int flags)                        // 0x005f0d70
+                      T_ActorArg flags)                        // 0x005f0d70
 {
-    const auto *part = reinterpret_cast<const I3D_frame *>(static_cast<intptr_t>(flags));
+    const auto *part = reinterpret_cast<const I3D_frame *>(flags);
     auto *human = static_cast<C_Human *>(attacker);
     // Fix: a hit without the part (or an attacker) counts as nothing (the original reads
     // through null).

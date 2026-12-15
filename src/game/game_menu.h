@@ -181,25 +181,25 @@ private:
     // the chat input's line sent ("/t": to the team, "/a": to all, either skipped with the spaces
     // after; the net game's chat; true).
     static bool OnPlayerScreenShown(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                    uint32_t value);    // 0x00684fd0 (__thiscall)
+                                    uintptr_t value);    // 0x00684fd0 (__thiscall)
     static bool OnPlayerScreenHidden(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                     uint32_t value);   // 0x00684fc0 (DS 0x006c36d0)
+                                     uintptr_t value);   // 0x00684fc0 (DS 0x006c36d0)
     static bool OnSoldierType(void *menu, void *argument, C_Control *control, uint32_t notification,
-                              uint32_t value);          // 0x00687dd0 (__thiscall)
+                              uintptr_t value);          // 0x00687dd0 (__thiscall)
     static bool OnSavePreset(void *menu, void *argument, C_Control *control, uint32_t notification,
-                             uint32_t value);           // 0x00687f50 (__thiscall)
+                             uintptr_t value);           // 0x00687f50 (__thiscall)
     static bool OnGameInfo(void *menu, void *argument, C_Control *control, uint32_t notification,
-                           uint32_t value);             // 0x006861b0 (__thiscall) (DS 0x006c4d70)
+                           uintptr_t value);             // 0x006861b0 (__thiscall) (DS 0x006c4d70)
     static bool OnChat(void *menu, void *argument, C_Control *control, uint32_t notification,
-                       uint32_t value);                 // 0x00682a20 (__thiscall)
+                       uintptr_t value);                 // 0x00682a20 (__thiscall)
     // A soldier's picture clicked: its profile (the control's index) kept for its list, its stats
     // shown, the squad soldier's profile set (level 0), the panel refreshed and its face; true.
     static bool OnSoldierPicked(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                uint32_t value);        // 0x00685420 (__thiscall)
+                                uintptr_t value);        // 0x00685420 (__thiscall)
     // A side's mark clicked (not co-op; else false): the allies' or the axis' (another control:
     // false; none: no side), the team asked for when it is not the squad's; true.
     static bool OnSide(void *menu, void *argument, C_Control *control, uint32_t notification,
-                       uint32_t value);                 // 0x006854e0 (__thiscall)
+                       uintptr_t value);                 // 0x006854e0 (__thiscall)
     // A profile's stats on the skills panel (its skills at the local player's rank; no profile: the
     // defaults): the bars (a hundredth each; health full) and their values' texts (shooting,
     // endurance, stealth, first aid, lockpick in per cent, strength in kg, health as it is).
@@ -209,7 +209,7 @@ private:
     // The skills panel and the store swapped (the stats shown: the skills panel; the 7th control's
     // text "CONTINUE", else "SHOW SOLDIER STATS"); true. (No control calls it: an older screen's.)
     static bool OnStatsToggle(void *menu, void *argument, C_Control *control, uint32_t notification,
-                              uint32_t value);          // 0x006861d0 (__thiscall)
+                              uintptr_t value);          // 0x006861d0 (__thiscall)
     // The squad's team set (2: nothing): the message box closed; the team change posted and now
     // the first soldier's: the escape posted; the same team: nothing more. Not co-op: its side's mark
     // checked, the other's not (another team: nothing more). No team before: the store's list on,

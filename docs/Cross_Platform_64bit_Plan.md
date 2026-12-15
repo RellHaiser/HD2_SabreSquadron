@@ -101,24 +101,30 @@ test machinery keeps working the whole way.
   - `crash_report.cpp` has a 64-bit branch (dbghelp's `...64` functions, x64's or ARM64's
     registers); `app.cpp` uses the pointer-sized window functions; a gun barrel's frame data
     (`S_FrameData::unknown1C`) holds its `C_SeatWeapon` pointer-sized.
-  - **Still to do, the pointer-width backlog** (29 places that cut a pointer to 32 bits; the
-    compiler does not see them, they cast through `uintptr_t` first):
-    - The actor message system passes pointers as `int` arguments: `OnCollision` /
-      `OnCollisionEx` (`PointerArg` in `car_callbacks.cpp`, `human_locomotion.cpp`),
-      `C_Actor::Hit`'s frame (`shots.cpp`), controller commands (`FrameArg` in
-      `controller_internal.h`), AI tasks' actor (`squad_actions.cpp` `AllocTask8/12`), control
-      notifications and messages (`controls.cpp` chat text, server list entries), the received
-      message's context (`net_messages.cpp`), `ScanProfiles`' context (`main_menu.cpp`). Their
-      argument types must become pointer-sized; a design change across the messages.
-    - `controller_messages.cpp` writes a command's member and actor pointers into a local game's
-      message as 32 bits.
-    - Frame and sound data used as integer ids (`cursor.cpp`, `equipment_screen.cpp`,
-      `game_menu.cpp`, `interface_inventory.cpp`, `interface_selectors.cpp`,
-      `human_movement.cpp`): integers kept in a pointer, safe both ways; and the reverse in
-      `human.h` (`m_unknown2b8`/`2bc` are frames kept in `int`s).
-    - `collision.cpp`: triangle indices kept in vertex pointers (safe), the grid's entries.
-    - `car_effects.cpp` / `vehicle_effects.cpp` `Bits(const void *)`: render states.
-    - Then `long` (LP64) and the Clang checks of the next item.
+  - **The pointer-width pass. Done** (2026-12-15): every place that cut a pointer to 32 bits is
+    pointer-sized now, with the 32-bit objects' instructions unchanged (in a 32-bit build `intptr_t`
+    is `int` and `uintptr_t` is `unsigned int`, so the types and the symbols' names are the same).
+    - The actors' collision and hit messages (`OnCollision`, `OnCollisionEx`, `Hit`) take
+      `T_ActorArg` (`game/actor_arg.h`, `intptr_t`): vectors, the driver, the frame hit.
+    - Body commands: `S_BodyCommand::arg1` (the frame of a work animation or an action) and the
+      interaction's argument through `S_HumanBody`, `C_HumanWork`, `C_HumanIdle` (`INTERACT_SIT`:
+      the chair's frame).
+    - The control callbacks' value (`ControlCallback`, `C_Control::Notify`; the chat's line) and
+      `C_Control::m_index` (a server list row's entry, the side indicator's zone).
+    - The climb target (the ladder), AI tasks 8 and 12 (the order's actor), `ScanProfiles`' context,
+      the human's two speech frames.
+    - The engine mirror: `I3D_particle_visual::SetRenderState` is LS3DF's `SetParam(int, uintptr_t)`
+      (the car effects' colour pointers).
+    - A local game's action command sends its member and actor pointers with their high half in a
+      64-bit build.
+    - Integers kept in a pointer (frame and sound data ids, the firewall thread id, the network
+      connection's player slot, bone chain indices) are safe both ways and stay.
+  - **Found: the level collision loader** (`collision.cpp`, `S_CollisionMesh`) reads the whole file
+    as one block and turns its 32-bit offsets into pointers in place (triangles' vertices, the
+    primitives' frames, the cells' entries). In a 64-bit build each pointer is 8 bytes, so the
+    block's layout no longer matches the file: the loader must unpack into native structures. Its
+    layout checks are 32-bit only now, so nothing stops it at compile time. Next for stream B.
+  - Then `long` (LP64) and the Clang checks of the next item.
 - **`check64` for the game.** Compile every `src/` file with Clang 64-bit (`-Wshorten-64-to-32
   -Wpointer-to-int-cast -Wint-to-pointer-cast`), once for Windows types and once for POSIX types.
   The warning count is the backlog for phase 1.
