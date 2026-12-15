@@ -206,6 +206,16 @@ HRESULT __stdcall IGraph::GetImageInfo(const char *fileName, uint16_t *width, ui
 
 namespace {
 
+// A 32-bit value's bytes reversed (the RLA file's big-endian offsets).
+inline uint32_t ByteSwap32(uint32_t value)
+{
+#if !LS3D_POSIX
+    return _byteswap_ulong(value);
+#else
+    return __builtin_bswap32(value);
+#endif
+}
+
 // One channel of a scan line, run-length encoded as in Wavefront RLA files: a count byte n >= 0 for
 // n + 1 repeats of the next byte, -n for n literal bytes (0x1006e050).
 int EncodeRlaChannel(const uint32_t *src, uint8_t *out, int count, uint32_t mask, int shift)
@@ -420,7 +430,7 @@ bool __stdcall IGraph::SaveShot(void *fileNameOrBuffer, const RECT *rect, uint32
         for (int y = 0; y < height; ++y) {
             // Scan lines bottom up, each with its offset in the table.
             const uint32_t pos = static_cast<uint32_t>(std::ftell(f));
-            offsets[y] = _byteswap_ulong(pos);
+            offsets[y] = ByteSwap32(pos);
             const uint16_t *p16 = reinterpret_cast<const uint16_t *>(colorRow);
             uint8_t *dst = reinterpret_cast<uint8_t *>(rgb);
             if (desc.Format == D3DFMT_R5G6B5) {

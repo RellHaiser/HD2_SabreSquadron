@@ -6,6 +6,7 @@
 #include <cstdint>
 
 #include "core/layout.h"
+#include "platform/win_types.h"
 
 namespace ls3d::s3tc {
 
