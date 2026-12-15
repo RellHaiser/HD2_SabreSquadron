@@ -76,11 +76,19 @@ test machinery keeps working the whole way.
   new header-only `platform/module.h` (module path, INI files, the counter) also fixed the
   `diag/events.h` seam failure: `build.py check` passes again. The 32-bit code differs from
   before only in the diagnostics recorder (standard threads and atomics instead of Win32's), the
-  LS3DF.ini reader and the animation loader. **Still to do:**
-  - `build.py gcc`, as LS3DRF's. The POSIX branches have only been compiled for types (Clang,
-    MSVC's headers): MSVC's C runtime names (`_stricmp`, `_mkdir`, `_itoa`, `_splitpath_s`,
-    `_aligned_malloc` in `i3d.h`) and `__declspec(dllexport)` will show up in a real GCC build.
-    The game's paths keep their backslashes; that is phase 3's file layer.
+  LS3DF.ini reader and the animation loader.
+- **LS3DF's `build.py gcc`. Done** (2026-12-14), as LS3DRF's: the POSIX platform
+  (`platform/posix`: threads, locks, events, `dlopen`, a window-less clock until SDL3 takes the
+  window) and the portable backends only, which off Windows are the defaults (OpenGL 3.3 unless
+  LS3DF.ini asks for SDL_GPU, OpenAL Soft, FFmpeg, SDL3's input), loading the systems' library
+  names. With MinGW it is a check of the POSIX side that refuses MSVC's own C library names (GCC's
+  poison): `_stricmp`, `_itoa`, `_mkdir`, `_strdate` and `_aligned_malloc` went behind
+  `core/text.h` and POSIX branches. It compiles and links there (32-bit: this machine has no 64-bit
+  GCC, no Linux and no WSL distribution). **Still to do:**
+  - Build and run it on Linux, macOS and FreeBSD (CI, stream E), 64-bit. Untested so far: the
+    POSIX platform's behaviour, the library names, a missing OpenAL or FFmpeg (the device is then
+    null, which the engine does not expect).
+  - The game's paths keep their backslashes; that is phase 3's file layer.
   - For stream B: the game's mirror of the engine (`src/ls3d/i3d.h`, `igraph.h`) must take the
     same `uintptr_t` signatures (the error callback's context, `I3D_emitor::SetParam` and
     `GetParam`, `GetNoteKey32`, `I3D_CALLBACK`'s first parameter). They are the same types in a

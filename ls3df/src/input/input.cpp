@@ -6,11 +6,20 @@
 
 namespace ls3d::input {
 
+#if LS3D_POSIX
+// (Off Windows there is no DirectInput: SDL3's device, which goes with SDL3's window.)
+Device *g_pInput = nullptr;
+#endif
+
 void ChooseDevice()
 {
     // SDL's keyboard and mouse belong to SDL's window: the SDL3 platform's device goes with it.
+#if LS3D_POSIX
+    g_pInput = Sdl3InputDevice();
+#else
     const platform::Windowing *windowing = platform::CurrentWindowing();
     g_pInput = windowing && windowing != platform::Win32Windowing() ? Sdl3InputDevice() : DirectInputDevice();
+#endif
 }
 
 }  // namespace ls3d::input

@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "core/enhance.h"
+#include "core/text.h"
 #include "diag/events.h"
 #include "gfx/trace/trace_format.h"
 #include "platform/sdl3/sdl3_api.h"
@@ -155,11 +156,11 @@ E_presentMode ChoosePresentMode(const D3DPRESENT_PARAMETERS &present)
 {
     const char *asked = Enhancements().presentMode;
     E_presentMode mode = present.FullScreen_PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE ? PRESENT_IMMEDIATE : PRESENT_VSYNC;
-    if (!_stricmp(asked, "vsync"))
+    if (!ls3d::StrICmp(asked, "vsync"))
         mode = PRESENT_VSYNC;
-    else if (!_stricmp(asked, "mailbox"))
+    else if (!ls3d::StrICmp(asked, "mailbox"))
         mode = PRESENT_MAILBOX;
-    else if (!_stricmp(asked, "immediate"))
+    else if (!ls3d::StrICmp(asked, "immediate"))
         mode = PRESENT_IMMEDIATE;
     return mode;
 }

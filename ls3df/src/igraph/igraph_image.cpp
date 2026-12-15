@@ -381,8 +381,16 @@ bool __stdcall IGraph::SaveShot(void *fileNameOrBuffer, const RECT *rect, uint32
         std::strcpy(header.machine, "unknown");
         std::strcpy(header.user, "unknown");
         char date[16], time[16];
+#if !LS3D_POSIX
         _strdate(date);
         _strtime(time);
+#else
+        // (_strdate's and _strtime's formats.)
+        const std::time_t now = std::time(nullptr);
+        const std::tm *local = std::localtime(&now);
+        std::strftime(date, sizeof date, "%m/%d/%y", local);
+        std::strftime(time, sizeof time, "%H:%M:%S", local);
+#endif
         std::sprintf(header.date, "%s  %s", date, time);
         // fild / fidiv in single precision.
         std::sprintf(header.aspect, "%0.3f", static_cast<double>(static_cast<float>(width) / static_cast<float>(height)));

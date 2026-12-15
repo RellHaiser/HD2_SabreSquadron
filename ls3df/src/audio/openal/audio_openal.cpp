@@ -100,7 +100,13 @@ bool LoadLibraryOnce()
         return state > 0;
     state = -1;
     platform::Library *library = nullptr;
+#if !LS3D_POSIX
     for (const char *name : {"soft_oal.dll", "OpenAL32.dll"}) {
+#elif defined(__APPLE__)
+    for (const char *name : {"libopenal.1.dylib", "libopenal.dylib"}) {
+#else
+    for (const char *name : {"libopenal.so.1", "libopenal.so"}) {
+#endif
         if ((library = platform::OpenLibrary(name)) != nullptr)
             break;
     }

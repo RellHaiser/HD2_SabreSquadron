@@ -117,6 +117,15 @@ a POSIX branch beside the Windows code, which is unchanged (`LS3D_POSIX`, `platf
 - `MessageBox` for a bad engine version: the error output;
 - the log's path from the command line: next to the engine's library.
 
+## The POSIX implementation
+
+`src/platform/posix` (December 2026), built by `build.py gcc` instead of `platform/win32`: threads
+(pthreads), locks (recursive, as critical sections), events (auto-reset), shared libraries
+(`dlopen`), and a window-less implementation that keeps the clock until a window call chooses SDL3,
+which off Windows is the only window system. Suspend and Resume do nothing (IGraph's texture thread
+keeps streaming while the game is inactive); Terminate cancels the thread and waits for it;
+WaitEvent wakes after 10 ms without the event, as Windows' does for window messages.
+
 `platform/module.h` is a header-only part of the platform, because the game includes LS3DF's
 diagnostics (`diag/events.h`) in its own code and does not link the engine's platform functions:
 the module's own file, a file next to it, its link time, the high-resolution counter

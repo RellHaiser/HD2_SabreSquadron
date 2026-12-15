@@ -8,6 +8,7 @@
 
 #include "core/c_vector.h"
 #include "core/debug.h"
+#include "core/text.h"
 #include "external/rw_data.h"
 #include "i3d/area.h"
 #include "i3d/driver.h"
@@ -100,7 +101,7 @@ bool MatchName(const char *mask, const char *name, uint32_t flags)
     const bool caseSensitive = (flags & ENUMF_CASESENSITIVE) != 0;
     if (flags & ENUMF_WILDMASK)
         return MatchWildcard(mask, name, caseSensitive);
-    return (caseSensitive ? std::strcmp(mask, name) : _stricmp(mask, name)) == 0;
+    return (caseSensitive ? std::strcmp(mask, name) : ls3d::StrICmp(mask, name)) == 0;
 }
 
 // Removes `child` from the child list of `parent`; false if it is not in it.

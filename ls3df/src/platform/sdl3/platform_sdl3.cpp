@@ -87,8 +87,8 @@ public:
     void StartClock()
     {
 #if !LS3D_POSIX
-        clockOffset = Win32Windowing()->Milliseconds() - static_cast<uint32_t>(api.SDL_GetTicks());
-        tickOffset = Win32Windowing()->TickCount() - static_cast<uint32_t>(api.SDL_GetTicks());
+        clockOffset = DefaultWindowing()->Milliseconds() - static_cast<uint32_t>(api.SDL_GetTicks());
+        tickOffset = DefaultWindowing()->TickCount() - static_cast<uint32_t>(api.SDL_GetTicks());
         api.SDL_SetWindowsMessageHook(MessageHook, nullptr);
 #endif
     }
@@ -100,7 +100,7 @@ public:
 
     // ---- the window
     // (The engine's window class is still registered: the editors' child windows are Windows'.)
-    bool RegisterWindowClass(HINSTANCE instance) override { return Win32Windowing()->RegisterWindowClass(instance); }
+    bool RegisterWindowClass(HINSTANCE instance) override { return DefaultWindowing()->RegisterWindowClass(instance); }
     HWND CreateMainWindow(HINSTANCE, bool fullscreen, int x, int y, int width, int height, bool, HMENU menu) override
     {
         const SDL_WindowFlags flags =
@@ -125,51 +125,51 @@ public:
     }
     HWND CreateChildWindow(HINSTANCE instance, HWND parent, int x, int y, int width, int height) override
     {
-        return Win32Windowing()->CreateChildWindow(instance, parent, x, y, width, height);
+        return DefaultWindowing()->CreateChildWindow(instance, parent, x, y, width, height);
     }
-    HMENU LoadDefaultMenu() override { return Win32Windowing()->LoadDefaultMenu(); }
+    HMENU LoadDefaultMenu() override { return DefaultWindowing()->LoadDefaultMenu(); }
     void Refresh(HWND window) override
     {
         if (window != main)
-            Win32Windowing()->Refresh(window);
+            DefaultWindowing()->Refresh(window);
     }
     void Focus(HWND window) override
     {
         if (window == main && main)
             api.SDL_RaiseWindow(sdl3::g_window);
         else
-            Win32Windowing()->Focus(window);
+            DefaultWindowing()->Focus(window);
     }
     void Minimize(HWND window) override
     {
         if (window == main && main)
             api.SDL_MinimizeWindow(sdl3::g_window);
         else
-            Win32Windowing()->Minimize(window);
+            DefaultWindowing()->Minimize(window);
     }
     bool SetTitle(HWND window, const char *title) override
     {
         if (window != main || !main)
-            return Win32Windowing()->SetTitle(window, title);
+            return DefaultWindowing()->SetTitle(window, title);
         return api.SDL_SetWindowTitle(sdl3::g_window, Utf8(title).c_str());
     }
     bool ForegroundIsOwn(HWND window) override
     {
         if (window != main || !main)
-            return Win32Windowing()->ForegroundIsOwn(window);
+            return DefaultWindowing()->ForegroundIsOwn(window);
         return api.SDL_GetKeyboardFocus() == sdl3::g_window;
     }
     // (SDL's window position is its client area's.)
     POINT ClientOrigin(HWND window, bool framed, bool withMenu) override
     {
         if (window != main || !main)
-            return Win32Windowing()->ClientOrigin(window, framed, withMenu);
+            return DefaultWindowing()->ClientOrigin(window, framed, withMenu);
         int x = 0, y = 0;
         api.SDL_GetWindowPosition(sdl3::g_window, &x, &y);
         return {x, y};
     }
-    bool AddDialog(HWND dialog) override { return Win32Windowing()->AddDialog(dialog); }
-    bool RemoveDialog(HWND dialog) override { return Win32Windowing()->RemoveDialog(dialog); }
+    bool AddDialog(HWND dialog) override { return DefaultWindowing()->AddDialog(dialog); }
+    bool RemoveDialog(HWND dialog) override { return DefaultWindowing()->RemoveDialog(dialog); }
     void PumpMessages() override
     {
         SDL_Event e;
@@ -194,8 +194,8 @@ public:
             api.SDL_SetWindowMouseRect(sdl3::g_window, nullptr);
     }
     bool MouseButtonsSwapped() override { return false; }
-    void DisableAccessibilityKeys() override { Win32Windowing()->DisableAccessibilityKeys(); }
-    void RestoreAccessibilityKeys() override { Win32Windowing()->RestoreAccessibilityKeys(); }
+    void DisableAccessibilityKeys() override { DefaultWindowing()->DisableAccessibilityKeys(); }
+    void RestoreAccessibilityKeys() override { DefaultWindowing()->RestoreAccessibilityKeys(); }
 
 private:
     void Handle(const SDL_Event &e)

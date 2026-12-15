@@ -80,8 +80,16 @@ namespace {
     X(4, swr_convert)                                                                                    \
     X(4, swr_free)
 
+#if !LS3D_POSIX
 const char *const kLibraries[] = {"avutil-59.dll", "avcodec-61.dll", "avformat-61.dll", "swscale-8.dll",
                                   "swresample-5.dll"};
+#elif defined(__APPLE__)
+const char *const kLibraries[] = {"libavutil.59.dylib", "libavcodec.61.dylib", "libavformat.61.dylib",
+                                  "libswscale.8.dylib", "libswresample.5.dylib"};
+#else
+const char *const kLibraries[] = {"libavutil.so.59", "libavcodec.so.61", "libavformat.so.61", "libswscale.so.8",
+                                  "libswresample.so.5"};
+#endif
 
 struct S_ff {
 #define LS3D_FF_MEMBER(library, name) decltype(&::name) name;

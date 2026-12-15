@@ -47,6 +47,14 @@ public:
 Windowing *Win32Windowing();
 Windowing *Sdl3Windowing();
 
+// The implementation until a window call chooses: Win32's on Windows; elsewhere one without a
+// window, only the clock (platform/posix), which also stays when SDL3 cannot start.
+#if !LS3D_POSIX
+inline Windowing *DefaultWindowing() { return Win32Windowing(); }
+#else
+Windowing *DefaultWindowing();
+#endif
+
 // The implementation in use (chosen on the first window call; until then the clock is Win32's).
 Windowing *CurrentWindowing();
 // Tests: this implementation from now on.

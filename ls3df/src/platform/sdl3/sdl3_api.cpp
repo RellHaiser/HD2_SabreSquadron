@@ -20,7 +20,13 @@ bool Start()
     if (state)
         return state > 0;
     state = -1;
+#if !LS3D_POSIX
     platform::Library *library = platform::OpenLibrary("SDL3.dll");
+#elif defined(__APPLE__)
+    platform::Library *library = platform::OpenLibrary("libSDL3.0.dylib");
+#else
+    platform::Library *library = platform::OpenLibrary("libSDL3.so.0");
+#endif
     if (!library)
         return false;
     bool found = true;

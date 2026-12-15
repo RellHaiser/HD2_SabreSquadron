@@ -10,6 +10,7 @@
 
 #include "core/debug.h"
 #include "core/enhance.h"
+#include "core/text.h"
 #include "core/i3d_result.h"
 #include "external/rw_data.h"
 #include "igraph/igraph.h"
@@ -109,7 +110,7 @@ void CacheFileName(const ITexture *texture, const char *fileName, const char *al
         std::strncat(buf, alphaFileName, std::strlen(alphaFileName) - 4);
     }
     char levels[0x20];
-    _itoa(texture->levels, levels, 10);
+    ls3d::IntToText(texture->levels, levels);
     std::strcat(buf, "_");
     std::strcat(buf, levels);
     if (texture->flags & ITC_HALF)

@@ -10,7 +10,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#ifdef _WIN32
+#include <new>
+#if defined(_WIN32) && !defined(LS3D_FORCE_POSIX)
 #include <malloc.h>
 #endif
 
@@ -180,9 +181,14 @@ namespace ls3d::i3d {
 // The engine's 16-byte aligned blocks: the statically linked CRT's _aligned_malloc (0x1008d42a)
 // and _aligned_free (0x1008d472). (Without the Windows C runtime posix_memalign, asked for at least
 // a byte: like _aligned_malloc, a 0-byte block is a block, not a failure.)
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(LS3D_FORCE_POSIX)
 inline void *AlignedAlloc(size_t size, size_t alignment) { return _aligned_malloc(size, alignment); }
 inline void AlignedFree(void *p) { _aligned_free(p); }
+#elif defined(_WIN32)
+// (A LS3D_FORCE_POSIX check build on Windows, MinGW's, has no posix_memalign: C++17's aligned new.
+// Every block is 16-byte aligned.)
+inline void *AlignedAlloc(size_t size, size_t) { return ::operator new(size ? size : 1, std::align_val_t(16), std::nothrow); }
+inline void AlignedFree(void *p) { ::operator delete(p, std::align_val_t(16)); }
 #else
 inline void *AlignedAlloc(size_t size, size_t alignment)
 {

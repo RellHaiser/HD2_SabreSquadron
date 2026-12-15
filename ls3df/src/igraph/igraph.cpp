@@ -6,10 +6,15 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#if !LS3D_POSIX
 #include <direct.h>
+#else
+#include <filesystem>
+#endif
 
 #include "core/cpu.h"
 #include "core/debug.h"
+#include "core/text.h"
 #include "core/enhance.h"
 #include "diag/events.h"
 #include "gfx/trace/recorder.h"
@@ -249,10 +254,10 @@ HRESULT __stdcall IGraph::LoadTexture(const char *fileName, const char *alphaFil
             ITexture *texture = g_cachedTextures[i];
             if (texture->requestedFlags != flags && texture->flags != flags)
                 continue;
-            if (_stricmp(texture->fileName ? texture->fileName : "", fileName))
+            if (ls3d::StrICmp(texture->fileName ? texture->fileName : "", fileName))
                 continue;
             if ((flags & ITC_USE_ALPHA) &&
-                _stricmp(texture->alphaFileName ? texture->alphaFileName : "", alphaFileName))
+                ls3d::StrICmp(texture->alphaFileName ? texture->alphaFileName : "", alphaFileName))
                 continue;
             ++texture->refCount;
             *out = texture;
@@ -1540,7 +1545,12 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
     Flip();
     g_inScene = false;
     g_initialized = true;
+#if !LS3D_POSIX
     if (!_mkdir("Maps"))
+#else
+    std::error_code error;
+    if (std::filesystem::create_directory("Maps", error))
+#endif
         dbgPrintf("Directory '\\Maps' was successfully created.\n");
 
     g_defaultTexture = CreateITexture();
