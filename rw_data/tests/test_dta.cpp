@@ -147,7 +147,7 @@ std::vector<uint8_t> ReadWhole(const std::string &path)
     return data;
 }
 
-void __cdecl OnError(C_DtaArchive *, const char *fileName, int error)
+void RW_DATA_CDECL OnError(C_DtaArchive *, const char *fileName, int error)
 {
     // (Only the name's last part: the folder differs between runs.)
     const char *name = fileName ? fileName : "";

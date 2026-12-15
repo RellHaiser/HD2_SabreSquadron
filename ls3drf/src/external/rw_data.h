@@ -31,6 +31,13 @@
 #endif
 #endif
 
+// The error callback's convention: __cdecl on Windows, the default elsewhere.
+#ifdef _WIN32
+#define RW_DATA_CDECL __cdecl
+#else
+#define RW_DATA_CDECL
+#endif
+
 #if defined(_MSC_VER) || !defined(_WIN32)
 #define RW_DATA_THISCALL
 #else
@@ -77,7 +84,7 @@ enum E_DtaError {
 
 // Called for archive errors. `archive` is null for errors that happen while an archive is
 // being opened and for errors of the FQL file (then `fileName` is the FQL file's name).
-typedef void(__cdecl *dtaErrorCallback)(C_DtaArchive *archive, const char *fileName, int error);
+typedef void(RW_DATA_CDECL *dtaErrorCallback)(C_DtaArchive *archive, const char *fileName, int error);
 
 // dtaOpenWrite flags.
 enum {
