@@ -660,8 +660,9 @@ void Call()
         void *devices[2] = {}, *hosts[2] = {};
         Run("CreateAddresses " + N(none),
             [&] {
-                net.CreateAddresses(none ? nullptr : &server, reinterpret_cast<IDirectPlay8Address **>(&devices[0]),
-                                    reinterpret_cast<IDirectPlay8Address **>(&hosts[0]));
+                const net::HostAddress address = {server.address, server.port};
+                net::CreateAddresses(none ? nullptr : &address, reinterpret_cast<IDirectPlay8Address **>(&devices[0]),
+                                     reinterpret_cast<IDirectPlay8Address **>(&hosts[0]));
                 return 0;
             },
             [&] {

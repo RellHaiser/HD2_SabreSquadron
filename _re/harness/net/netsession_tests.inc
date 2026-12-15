@@ -380,8 +380,8 @@ void __fastcall NetReadControlBits(void *, C_BitStream *) {}
 C_NetObjectMessage *__fastcall MakeSeatWeaponMessage(void *, C_BitStream *, bool) { return nullptr; }
 void __fastcall CarNetReadState(void *, C_BitStream *) {}
 #ifndef NET_MESSAGES_TEST
-// (The messages' build links the real one: net_messages.cpp.)
-long __stdcall C_NetGame::HandleServerMessage(C_NetGame *net, void *, uint32_t type, void *)
+// (The messages' build links the real one: net/transport_dplay8_server.cpp.)
+long __stdcall net::DirectPlay8ServerMessage(C_NetGame *net, void *, uint32_t type, void *)
 {
     Log("server message %08x %d", type, net == &g_netGame);
     return 7;
@@ -618,17 +618,17 @@ void TestClientObjects()
     g_clientInitResult = 0;
     // The addresses: TCP/IP; the host's hostname and port (none: the port 31567).
     IDirectPlay8Address *device = nullptr, *host = nullptr;
-    S_ServerEntry server;
+    net::HostAddress server;
     server.address = inet_addr("1.2.3.4");
     server.port = 4242;
     g_log.clear();
-    net.CreateAddresses(&server, &device, &host);
+    net::CreateAddresses(&server, &device, &host);
     CHECK(Logged("address 1 sp tcpip") && Logged("address 2 sp tcpip") && Logged("address 2 add hostname 1.2.3.4 16 1") &&
           Logged("address 2 add port 4242 4") && g_log.size() == 6);
     device->Release();
     host->Release();
     g_log.clear();
-    net.CreateAddresses(nullptr, &device, &host);
+    net::CreateAddresses(nullptr, &device, &host);
     CHECK(Logged("address 4 add port 31567 4") && !Logged("address 4 add hostname 1.2.3.4 16 1") && g_log.size() == 5);
     device->Release();
     host->Release();
@@ -828,15 +828,15 @@ void TestClientMessages()
     net.m_serverLink = &link;
     const uint8_t accept[1] = {0x83};
     DPNMSG_CONNECT_COMPLETE complete = {sizeof complete, 0, nullptr, 0, accept, 1};
-    CHECK(C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_CONNECT_COMPLETE, &complete) == 0 &&
+    CHECK(net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_CONNECT_COMPLETE, &complete) == 0 &&
           g_localPlayerSlot == 3 && link.m_id == 3);
     const uint8_t refuse[1] = {4};
     complete.result = -1;
     complete.replyData = refuse;
-    CHECK(C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_CONNECT_COMPLETE, &complete) == 0 && net.m_joinStatus == 4);
+    CHECK(net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_CONNECT_COMPLETE, &complete) == 0 && net.m_joinStatus == 4);
     net.m_joinStatus = 9;
     complete.replySize = 0;
-    C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_CONNECT_COMPLETE, &complete);
+    net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_CONNECT_COMPLETE, &complete);
     CHECK(net.m_joinStatus == 9 && g_localPlayerSlot == 3);
     // A host's answer: a search's (a new entry to the search callback).
     net.m_searchCallback = AnsweredServer;
@@ -850,7 +850,7 @@ void TestClientMessages()
                                            static_cast<DWORD>(data.size()), nullptr, 77};
     g_answered = nullptr;
     g_cjk = false;
-    CHECK(C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response) == 0 && g_answered);
+    CHECK(net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response) == 0 && g_answered);
     S_ServerEntry *entry = g_answered;
     CHECK(std::strcmp(entry->name, "Hosted") == 0 && std::strcmp(entry->map, "Mapped") == 0 && entry->ping == 77 &&
           entry->address == 0x0302010Au && entry->gameType == MP_GAME_OBJECTIVES && entry->dedicated &&
@@ -864,7 +864,7 @@ void TestClientMessages()
     data = EnumAnswer(0, "M2", true);
     response.responseData = data.data();
     response.responseSize = static_cast<DWORD>(data.size());
-    C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response);
+    net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response);
     CHECK(g_answered == &listed && listed.versionMinor == 30 && listed.versionMajor == 1 &&
           listed.gameType == MP_GAME_COOPERATIVE && !listed.dedicated && listed.maxPlayers == 8 && listed.players == 2 &&
           listed.port == 4000 && listed.unknown94 == 3 && std::strcmp(listed.map, "M2") == 0 && !listed.password &&
@@ -878,14 +878,14 @@ void TestClientMessages()
         patch.WriteBits(20, 8);
         response.responseData = twenty.data();
         response.responseSize = static_cast<DWORD>(twenty.size());
-        C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response);
+        net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response);
         CHECK(listed.versionMinor == 20 && listed.gameType == MP_GAME_OBJECTIVES && listed.port == -3);
     }
     application.sessionName = L"A DEMO";
     data = EnumAnswer(0, "M3", true, true);
     response.responseData = data.data();
     response.responseSize = static_cast<DWORD>(data.size());
-    C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response);
+    net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response);
     CHECK(listed.unknown94 == 2);
     // A Chinese name: from UTF-8.
     g_cjk = true;
@@ -893,7 +893,7 @@ void TestClientMessages()
     data = EnumAnswer(0, "M", false);
     response.responseData = data.data();
     response.responseSize = static_cast<DWORD>(data.size());
-    C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response);
+    net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response);
     CHECK(std::strcmp(listed.name, "\xC3\xA9") == 0);
     g_cjk = false;
     // A status query's: the status read, the status callback; 1.
@@ -924,7 +924,7 @@ void TestClientMessages()
     response.responseSize = static_cast<DWORD>(statusData.size());
     g_statusAnswered = nullptr;
     g_answered = nullptr;
-    CHECK(C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response) == 1 &&
+    CHECK(net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response) == 1 &&
           g_statusAnswered == &net.m_status && g_answered == nullptr);
     const S_ServerStatus &got = net.m_status;
     CHECK(got.players.size() == 2 && std::strcmp(got.players[1].name, "p2") == 0 && got.players[1].team == 1 &&
@@ -933,19 +933,19 @@ void TestClientMessages()
     // In a game: ignored.
     g_game = reinterpret_cast<C_game *>(g_gameStorage);
     g_statusAnswered = nullptr;
-    CHECK(C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response) == 0 && !g_statusAnswered);
+    CHECK(net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response) == 0 && !g_statusAnswered);
     // Data: queued as outgoing (0x80).
     uint8_t bytes[3] = {1, 2, 3};
     DPNMSG_RECEIVE receive = {sizeof receive, 0, nullptr, bytes, 3, 0};
     net.m_outgoing.clear();
-    C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_RECEIVE, &receive);
+    net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_RECEIVE, &receive);
     receive.dataSize = 0;
-    C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_RECEIVE, &receive);
+    net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_RECEIVE, &receive);
     CHECK(net.m_outgoing.size() == 1 && net.m_outgoing.front().flags == 0x80 && net.m_outgoing.front().size == 3);
     net.m_outgoing.clear();
     // A send done: its data freed.
     DPNMSG_RETURN_BUFFER done = {sizeof done, 0, operator new(16)};
-    C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_RETURN_BUFFER, &done);
+    net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_RETURN_BUFFER, &done);
     // The end: the link gone; back to the menus (0xB).
     auto *own = new C_NetConnection(1, 0, &socket);
     net.m_serverLink = own;
@@ -955,14 +955,14 @@ void TestClientMessages()
         slot = reinterpret_cast<void *>(&FakeSetPendingState);   // (g++'s slots: two destructors)
     GetGameApp()->m_state = reinterpret_cast<C_GameState *>(&g_stateObject);
     g_log.clear();
-    C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_TERMINATE_SESSION, nullptr);
+    net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_TERMINATE_SESSION, nullptr);
     CHECK(net.m_serverLink == nullptr && net.m_transport->m_connections.empty() && net.m_joinStatus == 0 &&
           Logged("pending state 11"));
     GetGameApp()->m_state = nullptr;
     g_log.clear();
-    C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_TERMINATE_SESSION, nullptr);
+    net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_TERMINATE_SESSION, nullptr);
     CHECK(g_log.empty());
-    CHECK(C_NetGame::HandleClientMessage(&net, nullptr, 0x1234, nullptr) == 0);
+    CHECK(net::DirectPlay8ClientMessage(&net, nullptr, 0x1234, nullptr) == 0);
     // The handlers: the client's not in role 7; the server's for the server only (g_netGame's).
     g_gameRole = GAME_ROLE_LOCAL;
     CHECK(ClientMessageHandler(nullptr, DPN_MSGID_RECEIVE, &receive) == 0);
