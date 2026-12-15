@@ -1,0 +1,76 @@
+  error callback: Missing.dta 1
+dtaCreate missing -> null
+dtaCreate TEST.DTA -> archive
+XorKey -> 1, priority 0
+open Tables\Items.txt archivesFirst=1 -> ok
+  size 17403, read 17403 bytes in pieces of 4096, crc 5a731acb
+  dtaGetTime -> 1
+open tables\ITEMS.TXT archivesFirst=1 -> ok
+  size 17403, read 17403 bytes in pieces of 7, crc 5a731acb
+  dtaGetTime -> 1
+open DATA\big.bin archivesFirst=1 -> ok
+  size 165074, read 165074 bytes in pieces of 32768, crc 73f5c39a
+  dtaGetTime -> 1
+open Data\Big.bin archivesFirst=1 -> ok
+  size 165074, read 165074 bytes in pieces of 100000, crc 73f5c39a
+  dtaGetTime -> 1
+open Data\Big.bin archivesFirst=1 -> ok
+  size 165074, read 165074 bytes in pieces of 32769, crc 73f5c39a
+  dtaGetTime -> 1
+open data\noise.BIN archivesFirst=1 -> ok
+  size 70001, read 70001 bytes in pieces of 999, crc c0e92617
+  dtaGetTime -> 1
+open Data\Empty.bin archivesFirst=1 -> ok
+  size 0, read 0 bytes in pieces of 16, crc 00000000
+  dtaGetTime -> 1
+seeks in Data\Big.bin: combined e650e83a, relative 36964, from end 165064, past end 165075, beyond -1
+seeks in Data\Noise.bin: combined c8cb5d2c, relative 36964, from end 69991, past end 70002, beyond -1
+open missing archived name -> -1
+open <fixture>\DISK\tables\items.TXT archivesFirst=0 -> ok
+  size 17403, read 17403 bytes in pieces of 333, crc 5a731acb
+  dtaGetTime -> 1
+open <fixture>/disk/DATA/Big.BIN archivesFirst=0 -> ok
+  size 165074, read 165074 bytes in pieces of 32768, crc 73f5c39a
+  dtaGetTime -> 1
+seeks in <fixture>/disk/DATA/Big.BIN: combined e650e83a, relative 36964, from end 165064, past end 165075, beyond -1
+open missing disk name -> -1
+open a directory -> -1
+dtaOpenWrite -> ok
+  dtaWrite -> 1000, 69001
+  dtaSeek 10 -> 10, dtaWrite -> 4
+  dtaRead of a written file -> -1
+  dtaFlush -> 1, dtaClose -> 1
+open <fixture>\OUT\written.bin archivesFirst=0 -> ok
+  size 70001, read 70001 bytes in pieces of 4096, crc c45a5112
+  dtaGetTime -> 1
+dtaOpenWrite through a temporary file -> ok
+  dtaClose -> 1
+dtaOpenWrite without truncation -> "Xbc"
+dtaOpenWrite in a missing directory -> -1
+dtaDelete -> 1, again -> 0
+dtaBin2Text -> 7
+open Data\Noise.bin archivesFirst=1 -> ok
+  size 70001, read 70001 bytes in pieces of 50000, crc c0e92617
+  dtaGetTime -> 1
+open Tables\Items.txt archivesFirst=1 -> ok
+  size 17403, read 17403 bytes in pieces of 50000, crc 5a731acb
+  dtaGetTime -> 1
+dtaCloseFileLog -> 1
+file log: "DATA\NOISE.BIN\r\nTABLES\ITEMS.TXT\r\n"
+dtaCreateFQL -> 1
+open Data\Big.bin archivesFirst=1 -> ok
+  size 165074, read 165074 bytes in pieces of 5000, crc 73f5c39a
+  dtaGetTime -> 1
+open Tables\Items.txt archivesFirst=1 -> ok
+  size 17403, read 17403 bytes in pieces of 64, crc 5a731acb
+  dtaGetTime -> 1
+FQL file: 50950 bytes
+dtaFQLBegin -> 1
+open Data\Big.bin archivesFirst=1 -> ok
+  size 165074, read 165074 bytes in pieces of 5000, crc 73f5c39a
+  dtaGetTime -> 1
+open Tables\Items.txt archivesFirst=1 -> ok
+  size 17403, read 17403 bytes in pieces of 64, crc 5a731acb
+  dtaGetTime -> 1
+Release -> 0
+test_dta: passed

@@ -14,7 +14,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 # Each shared header and the copies of it, relative to the repository's root.
 SHARED = {
-    "win_types.h": ["ls3df/src/platform/win_types.h", "ls3drf/src/platform/win_types.h"],
+    "win_types.h": ["ls3df/src/platform/win_types.h", "ls3drf/src/platform/win_types.h", "rw_data/src/platform/win_types.h"],
+    # The case-insensitive path layer: rw_data's, and the game's (os_files). The engines take a copy when they use it.
+    "ci_path.h": ["rw_data/src/platform/ci_path.h", "src/common/ci_path.h"],
+    # rw_data's public header, and the engines' copies of it.
+    "rw_data.h": ["rw_data/include/rw_data.h", "ls3df/src/external/rw_data.h", "ls3drf/src/external/rw_data.h"],
     "layout.h": ["ls3df/src/core/layout.h", "ls3drf/src/core/layout.h"],
 }
 
