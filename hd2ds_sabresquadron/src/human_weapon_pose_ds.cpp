@@ -2,7 +2,7 @@
 #include "game/human_pose_internal.h"
 #include <cstdlib>
 #include <cstring>
-#include <malloc.h>
+#include "common/crt.h"
 #include "common/chunk.h"
 #include "game/actor.h"
 #include "game/actors_module.h"
