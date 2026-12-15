@@ -2,6 +2,7 @@
 // 0x00718700): loading the level collision, the dynamic volume grid, ignored volumes and the
 // box sweep overlap test.
 #include "game/collision.h"
+#include "game/collision_file.h"
 #include "game/collision_internal.h"
 
 #include <malloc.h>
@@ -14,6 +15,7 @@
 
 #include "game/game.h"
 #include "ls3d/i3d.h"
+#include "ls3d/layout.h"
 #include "ls3d/rw_data.h"
 
 C_CollisionWorld g_collisionWorld;
@@ -51,6 +53,18 @@ enum : uint32_t {
 };
 
 uint8_t *AddressOf(void *p, uint32_t offset) { return static_cast<uint8_t *>(p) + offset; }
+
+#if !LS3D_ABI32
+// The frames of a primitive table: the frame reference indices UnpackCollisionMesh left in them.
+template <class T>
+void ResolveFrames(T *items, int count, const std::vector<void *> &refs)
+{
+    for (int i = 0; i < count; ++i) {
+        const uintptr_t index = reinterpret_cast<uintptr_t>(items[i].frame);
+        items[i].frame = index < refs.size() ? static_cast<I3D_frame *>(refs[index]) : nullptr;
+    }
+}
+#endif
 
 bool IsTriangle(uint32_t flags) { return (flags & (COLLISION_FLAG_PRIMITIVE | COLLISION_FLAG_DISABLED)) == 0; }
 
@@ -195,9 +209,15 @@ void C_CollisionWorld::Load(const char *fileName, bool buildGrid)
     dtaRead(file, records.data(), static_cast<int>(records.size()));
     // The mesh block.
     const int meshSize = fileSize - dtaSeek(file, 0, SEEK_FROM_CURRENT);
+#if LS3D_ABI32
     auto *mesh = static_cast<S_CollisionMesh *>(m_ownBuffer ? m_buffer : _aligned_malloc(meshSize, 16));
     m_meshSize = meshSize;
     dtaRead(file, mesh, meshSize);
+#else
+    // (The block holds the 32-bit layouts: it is unpacked into native structures below.)
+    std::vector<uint8_t> block(meshSize > 0 ? static_cast<size_t>(meshSize) : 0);
+    dtaRead(file, block.data(), static_cast<int>(block.size()));
+#endif
     dtaClose(file);
 
     // Look up the referenced frames; `refs` later holds their vertex data.
@@ -215,6 +235,7 @@ void C_CollisionWorld::Load(const char *fileName, bool buildGrid)
     }
     g_levelCollisionLoaded = true;
 
+#if LS3D_ABI32
     // Tables after the header.
     m_mesh = mesh;
     mesh->gridLinesX = reinterpret_cast<float *>(mesh + 1);
@@ -255,6 +276,21 @@ void C_CollisionWorld::Load(const char *fileName, bool buildGrid)
     relocateFrames(mesh->convexes, mesh->numConvexes, sizeof(S_CollisionConvexPrim));
     relocateFrames(mesh->prims86, mesh->numPrims86, 0xA0);
     relocateFrames(mesh->capsules, mesh->numCapsules, sizeof(S_CollisionCapsule));
+#else
+    S_CollisionMesh *mesh = UnpackCollisionMesh(block.data(), block.size());
+    if (!mesh)
+        return;
+    m_mesh = mesh;
+    m_meshSize = meshSize;
+    // (COLLISION_PRIM_86's records keep their frame reference indices: nothing reads them.)
+    ResolveFrames(mesh->aabbs, mesh->numAabbs, refs);
+    ResolveFrames(mesh->boxes, mesh->numBoxes, refs);
+    ResolveFrames(mesh->poles, mesh->numPoles, refs);
+    ResolveFrames(mesh->rects, mesh->numRects, refs);
+    ResolveFrames(mesh->spheres, mesh->numSpheres, refs);
+    ResolveFrames(mesh->convexes, mesh->numConvexes, refs);
+    ResolveFrames(mesh->capsules, mesh->numCapsules, refs);
+#endif
 
     // Triangles may use the vertices of a visual's mesh (first level) directly.
     for (int i = header.numFrames - 1; i >= 0; --i) {
@@ -309,6 +345,7 @@ void C_CollisionWorld::Load(const char *fileName, bool buildGrid)
         tri.flags = COLLISION_FLAG_DISABLED;
     }
 
+#if LS3D_ABI32
     // Cells: their entries hold table offsets (top byte: the table) until relocated.
     mesh->cells = new S_CollisionMeshCell *[mesh->cellsY * mesh->cellsZ * mesh->cellsX];
     for (int z = 0; z < mesh->cellsZ; ++z) {
@@ -338,6 +375,7 @@ void C_CollisionWorld::Load(const char *fileName, bool buildGrid)
             }
         }
     }
+#endif
 
     if (buildGrid) {
         if (!m_grid)

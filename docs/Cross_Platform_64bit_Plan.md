@@ -119,11 +119,15 @@ test machinery keeps working the whole way.
       64-bit build.
     - Integers kept in a pointer (frame and sound data ids, the firewall thread id, the network
       connection's player slot, bone chain indices) are safe both ways and stay.
-  - **Found: the level collision loader** (`collision.cpp`, `S_CollisionMesh`) reads the whole file
-    as one block and turns its 32-bit offsets into pointers in place (triangles' vertices, the
-    primitives' frames, the cells' entries). In a 64-bit build each pointer is 8 bytes, so the
-    block's layout no longer matches the file: the loader must unpack into native structures. Its
-    layout checks are 32-bit only now, so nothing stops it at compile time. Next for stream B.
+  - **The level collision loader. Done** (2026-12-15): `tree.klz`'s mesh block holds the 32-bit
+    layouts, with 32-bit offsets where the structures hold pointers. A 32-bit build still reads it in
+    place (unchanged); any other build unpacks it into native structures
+    (`UnpackCollisionMesh`, `game/collision_file.cpp`, whose file structures have plain size checks).
+    - `_re/tools/test_collision.py` extracts the 82 `tree.klz` of the game's archives and compares
+      the original's in-place mesh with the unpacked one built for x86 and for x64, every value and
+      every cell entry: the same for all 81 readable files. (Missions.dta's
+      `Normandy3_MP_Zone\tree.klz` is 16 bytes, shorter than its header: the original reads garbage
+      from it, the 64-bit path loads no mesh.) It needs the game's archives, so CI does not run it.
   - Then `long` (LP64) and the Clang checks of the next item.
 - **`check64` for the game.** Compile every `src/` file with Clang 64-bit (`-Wshorten-64-to-32
   -Wpointer-to-int-cast -Wint-to-pointer-cast`), once for Windows types and once for POSIX types.
