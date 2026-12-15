@@ -3,13 +3,19 @@
 
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
-#include <windows.h>
+#include "platform/win_types.h"   // <windows.h>, or its types off Windows
+#if LS3D_POSIX
+#include "dta_posix.h"           // the Win32 file functions, over POSIX
+#include <mutex>
+#endif
 
 #include <cstdint>
 #include <string>
 #include <vector>
 
+#ifndef RW_DATA_BUILD   // (also on the command line)
 #define RW_DATA_BUILD
+#endif
 #define RW_DATA_API
 #include "rw_data.h"
 
@@ -142,7 +148,21 @@ struct S_DtaFileLog {
 
 // Global state --------------------------------------------------------------------------
 
-// The DLL serialises every call through one critical section.
+// The DLL serialises every call through one lock, recursive like a critical section: the error
+// callback and dtaCreate's AddRef run with it held.
+#if LS3D_POSIX
+class C_CriticalSection {
+public:
+    C_CriticalSection() = default;
+    C_CriticalSection(const C_CriticalSection &) = delete;
+    C_CriticalSection &operator=(const C_CriticalSection &) = delete;
+    void Enter() { m_mutex.lock(); }
+    void Leave() { m_mutex.unlock(); }
+
+private:
+    std::recursive_mutex m_mutex;
+};
+#else
 class C_CriticalSection {
 public:
     C_CriticalSection() { InitializeCriticalSection(&m_section); }    // 0x1000964b
@@ -155,6 +175,7 @@ public:
 private:
     CRITICAL_SECTION m_section;
 };
+#endif
 
 // Scoped lock of g_lock; Unlock releases it early (before calling the error callback,
 // like the original).
