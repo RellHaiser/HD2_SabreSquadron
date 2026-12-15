@@ -55,13 +55,34 @@ test machinery keeps working the whole way.
 
 ### Phase 0: groundwork
 
-- **One portability layer.** Move LS3DRF's `win_types.h`, `layout.h` (`LS3D_LAYOUT32`) and
-  `platform/posix` to one shared place used by LS3DF, LS3DRF, rw_data, IJoy and `src/`. Off
-  Windows x86, calling-convention macros expand to nothing.
-- **Bring LS3DF up to LS3DRF's 64-bit work.** This is LS3DRF's carry-over, run backwards: the
-  `uintptr_t` parameters, the animation `TableShift`, 32-bit note values, `check64`, and `build.py
-  gcc`. LS3DF is the larger copy, so after this, LS3DRF's `LS3DF_CARRIED` mechanism carries
-  everything forward again.
+- **One portability layer.** LS3DRF's `win_types.h`, `layout.h` (`LS3D_LAYOUT32`) and
+  `platform/posix`, used by LS3DF, LS3DRF, rw_data, IJoy and `src/`. Off Windows x86,
+  calling-convention macros expand to nothing. `ls3df/`, `rw_data/` and `ijoy/` are subtrees of
+  their own repositories and must build alone, so the layer cannot live outside them: each keeps
+  an identical copy, and a check compares the copies (**to do**: the check).
+- **Bring LS3DF up to LS3DRF's 64-bit work.** This is LS3DRF's carry-over, run backwards. **Done**
+  (2026-12-14): the headers, `LS3D_LAYOUT32` on the 175 layout checks a 64-bit build fails,
+  `check64`, the `uintptr_t` parameters, the animation `TableShift` and 32-bit note values.
+  `check64`'s 64-bit Win32 pass is clean; the 32-bit code is unchanged but for the animation
+  loader, and `compare_frame` still matches the original. **Still to do:**
+  - LS3DF's POSIX-types pass. LS3DF's interfaces name more Windows types than LS3DRF's did:
+    `RECT`, `POINT`, `ULONG` and `BITMAPINFOHEADER` (`gfx/gfx.h`, `igraph/igraph.h`,
+    `igraph/itexture.h`) and DirectSound's and `mmreg.h`'s types through `dx/dsound_types.h` and
+    `isnd/`. They need declarations in `win_types.h`, and the SDK headers must stay out of the
+    portable code. The rest is LS3DRF's work again: `cpu.cpp`, `engine.cpp`, `version.cpp`,
+    `debug.cpp`, `frame.cpp`, and `igraph.cpp`'s OS banner and COM start-up, plus LS3DF's own
+    `enhance.cpp` (the INI path), `igraph_image.cpp` (`FindFirstFile`, `_strdate`),
+    `driver_core.cpp` (bitmaps from the DLL's resources) and the DX 8.1 check.
+  - `build.py gcc`, as LS3DRF's.
+  - For stream B: the game's mirror of the engine (`src/ls3d/i3d.h`, `igraph.h`) must take the
+    same `uintptr_t` signatures (the error callback's context, `I3D_emitor::SetParam` and
+    `GetParam`, `GetNoteKey32`, `I3D_CALLBACK`'s first parameter). They are the same types in a
+    32-bit build.
+  - `diag/events.h` calls Win32 threads, events and `QueryPerformanceCounter` directly, so
+    `build.py check` and `build.py dll` fail LS3DF's own seam check on `devel64`. The game
+    includes the header too (`src/game/app.cpp`, `game_app.cpp`), which is why it cannot simply
+    call LS3DF's platform functions. It needs its own small portable layer, or an exemption from
+    the seam check.
 - **`check64` for the game.** Compile every `src/` file with Clang 64-bit (`-Wshorten-64-to-32
   -Wpointer-to-int-cast -Wint-to-pointer-cast`), once for Windows types and once for POSIX types.
   The warning count is the backlog for phase 1.
