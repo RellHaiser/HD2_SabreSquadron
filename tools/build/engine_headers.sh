@@ -5,7 +5,8 @@
 #
 #   sh tools/build/engine_headers.sh DIR     (then: export SDL3_DIR=DIR/sdl3 OPENAL_DIR=... FFMPEG_DIR=...)
 #
-# POSIX sh, curl and tar: the CI's Ubuntu, macOS and FreeBSD jobs.
+# POSIX sh, curl and tar: the CI's Ubuntu, macOS and FreeBSD jobs, and its Windows x64 one (Git's sh: the
+# folders are printed as Windows paths, for Python).
 set -eu
 
 SDL3_TAG=release-3.4.20
@@ -42,7 +43,7 @@ H
 mkdir -p ffmpeg
 [ -e ffmpeg/include ] || ln -s ../ffmpeg-source ffmpeg/include
 
-here=$(pwd)
+here=$(pwd -W 2>/dev/null || pwd)
 echo "SDL3_DIR=$here/sdl3"
 echo "OPENAL_DIR=$here/openal"
 echo "FFMPEG_DIR=$here/ffmpeg"

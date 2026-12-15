@@ -1,9 +1,10 @@
 # Builds the port with the shared toolchain (tools/build/toolchain.py, tools/build/targets.json).
 # Needs no game files: nothing here runs the game or reads the original's data.
 #
-# windows-x86 is the reference (32-bit MSVC, x87) and the only required job. Every other job is compile-only and
-# allowed to fail (continue-on-error) until the game is 64-bit clean and portable (docs/Cross_Platform_64bit_Plan.md,
-# work streams B and D): their logs are the backlog.
+# windows-x86 is the reference (32-bit MSVC, x87) and the only required job. windows-x64 builds and links the 64-bit
+# game, server and engines (only the portable backends); the others compile. Every job but the reference is allowed to
+# fail (continue-on-error) until the game is 64-bit clean and portable (docs/Cross_Platform_64bit_Plan.md, work streams
+# B and D): their logs are the backlog.
 name: Build
 
 on:
@@ -45,7 +46,7 @@ jobs:
         run: python ijoy/build.py dll
 
   windows-x64:
-    name: Windows x64 MSVC (compile only)
+    name: Windows x64 MSVC
     runs-on: windows-2025
     continue-on-error: true
     steps:
@@ -54,7 +55,17 @@ jobs:
         with:
           python-version: "3.12"
       - name: rw_data
-        run: python _re/tools/build_rw_data.py --arch x64
+        run: python _re/tools/build_rw_data.py --arch x64 --test
+      - name: Engine headers (SDL3, OpenAL Soft, FFmpeg)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: sh tools/build/engine_headers.sh "$RUNNER_TEMP/engine-headers" >> "$GITHUB_ENV"
+      - name: LS3DF
+        if: ${{ !cancelled() }}
+        run: python ls3df/build.py dll --arch x64
+      - name: LS3DRF
+        if: ${{ !cancelled() }}
+        run: python ls3drf/build.py dll --arch x64
       - name: Game
         if: ${{ !cancelled() }}
         run: python _re/tools/build_game.py --arch x64

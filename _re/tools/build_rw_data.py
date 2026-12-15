@@ -5,7 +5,8 @@ release ones (/O2 /MT, x87 floats); rw_data.def pins the original's 26 exports a
 The sources and flags are the "rw_data" target of tools/build/targets.json.
 
 Usage: python build_rw_data.py [--toolchain T] [--arch A] [--test]
-    MSVC x64 and clang-cl only compile, into %TEMP%\\rw_data_build_<toolchain>_<arch>. GCC, Clang and Apple Clang build
+    MSVC x64 compiles into %TEMP%\\rw_data_build_<toolchain>_<arch> and link rw_data/build/msvc_<arch>/rw_data.dll
+    (its exports by the .def's names, undecorated as that arch has them, and ordinals); clang-cl only compiles. GCC, Clang and Apple Clang build
     the POSIX side (dta_posix.cpp in place of Win32's files and locks) into librw_data.so / .dylib there. On Windows,
     CXXFLAGS=-DLS3D_FORCE_POSIX with MinGW's g++ builds that POSIX side too (rw_data.dll), to check it here.
     --test then builds and runs rw_data/tests: test_ci_path (the case-insensitive path layer) and test_dta (the library
@@ -18,6 +19,7 @@ import difflib
 import glob
 import os
 import random
+import re
 import shlex
 import shutil
 import subprocess
@@ -57,6 +59,20 @@ def gnu_link_flags():
     return flags
 
 
+def link_msvc_other(tc, obj):
+    """MSVC's DLL for an arch other than x86, in rw_data/build/msvc_<arch>: the .def's exports with their ordinals, by the
+    undecorated names that arch's __stdcall has (_dtaOpen@8 is dtaOpen). Returns (return code, output lines, DLL)."""
+    out = os.path.join(RW, "build", "msvc_" + tc.arch)
+    os.makedirs(out, exist_ok=True)
+    def_file = os.path.join(obj, "rw_data_%s.def" % tc.arch)
+    text = open(os.path.join(ROOT, *TARGET["def_file"].split("/"))).read()
+    open(def_file, "w").write(re.sub(r"\b_(\w+)@\d+\b", r"\1", text))
+    dll = os.path.join(out, TARGET["outputs"]["binary"])
+    link = tc.expand(TARGET["msvc"]["link"], TARGET, values={"def_file": def_file})
+    r = tc.run_bat(os.path.join(obj, "link.bat"), ['link %s /OUT:"%s" "%s\\*.obj" %s' % (" ".join(link), dll, obj, " ".join(LIBS))])
+    return r.returncode, (r.stdout + r.stderr).splitlines(), dll
+
+
 def build_other(tc):
     """Every toolchain but the reference: MSVC x64 and clang-cl compile; GCC and Clang also link the shared library."""
     obj = tc.work_dir(TARGET)
@@ -68,6 +84,9 @@ def build_other(tc):
     if tc.family == "msvc":
         r = tc.run_bat(os.path.join(obj, "build.bat"), ['%s %s /Fo"%s\\\\" %s' % (tc.cl, " ".join(flags), obj, " ".join('"%s"' % s for s in srcs))])
         rc, lines = r.returncode, (r.stdout + r.stderr).splitlines()
+        if rc == 0 and tc.name == "msvc":
+            rc, link_lines, obj = link_msvc_other(tc, obj)
+            lines += link_lines
     else:
         objname = lambda f: os.path.join(obj, os.path.splitext(os.path.basename(f))[0] + ".o")
         rc, lines = tc.compile_gnu(obj, srcs, flags, objname)
@@ -82,7 +101,7 @@ def build_other(tc):
     for l in lines:
         if not noise(l.strip()):
             print(l.strip()[:220])
-    what = "compile only" if tc.family == "msvc" else "POSIX"
+    what = ("linked" if tc.name == "msvc" else "compile only") if tc.family == "msvc" else "POSIX"
     print("rw_data (%s, %s):" % (tc.describe(), what), "ok ->" if rc == 0 else "failed", obj)
     return 1 if rc else 0
 
@@ -165,14 +184,14 @@ def tests_msvc(tc, dll):
     print("test_dta (port):", "passed" if rc == 0 else "FAILED")
     if rc != 0:
         print(port_log)
-    original = find_original()
+    original = find_original() if tc.arch == "x86" else None   # (the original is a 32-bit DLL)
     if original:
         rc, original_log = run_test([os.path.join(work, "test_dta.exe"), make_fixture(work), original])
         print("test_dta (original %s):" % original, "passed" if rc == 0 else "FAILED")
         same = compare_logs("port", port_log, original_log)
         print("test_dta: the port's log %s the original's" % ("equals" if same else "DIFFERS from"))
         ok &= same and rc == 0
-    else:
+    elif tc.arch == "x86":
         print("test_dta: the original rw_data.dll not found (RW_DATA_ORIGINAL or PATH): not compared with it")
     same = compare_logs("port", port_log, open(EXPECTED_LOG).read())
     print("test_dta: the log %s %s" % ("equals" if same else "DIFFERS from", os.path.relpath(EXPECTED_LOG, ROOT)))
@@ -223,9 +242,10 @@ def main():
     if not tc.is_reference:
         rc = build_other(tc.require())
         if rc == 0 and args.test:
-            if tc.family == "msvc":
-                sys.exit("--test: with MSVC only for the reference build (x86)")
-            rc = 0 if tests_gnu(tc) else 1
+            if tc.name != "msvc" and tc.family == "msvc":
+                sys.exit("--test: clang-cl only compiles")
+            rc = 0 if (tests_msvc(tc, os.path.join(RW, "build", "msvc_" + tc.arch, TARGET["outputs"]["binary"]))
+                       if tc.family == "msvc" else tests_gnu(tc)) else 1
         return rc
     if not VCVARS:
         sys.exit("Visual Studio with the C++ x86 tools not found")

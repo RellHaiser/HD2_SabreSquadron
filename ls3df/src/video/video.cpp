@@ -6,8 +6,8 @@
 
 namespace ls3d::video {
 
-#if LS3D_POSIX
-// (Off Windows there is no Bink or DirectShow: FFmpeg always, null when it cannot be loaded.)
+#if LS3D_PORTABLE
+// (Only the portable backends, off Windows and in a 64-bit build: no Bink or DirectShow; FFmpeg always, null when it cannot be loaded.)
 Device *g_pVideo = nullptr;
 #endif
 
@@ -17,11 +17,10 @@ void ChooseDevice()
     if (chosen)
         return;
     chosen = true;
-#if LS3D_POSIX
+#if LS3D_PORTABLE
     g_pVideo = FFmpegVideoDevice();
     EnhancementLog(g_pVideo ? "movies and videos through FFmpeg" : "the FFmpeg libraries not found: no movies");
-    return;
-#endif
+#else
     if (!Enhancements().ffmpeg)
         return;
     if (Device *ffmpeg = FFmpegVideoDevice()) {
@@ -31,6 +30,7 @@ void ChooseDevice()
         EnhancementLog("LS3DF.ini FFmpeg: the FFmpeg libraries (avcodec-61.dll ...) not found, videos through Bink "
                        "and DirectShow");
     }
+#endif
 }
 
 }  // namespace ls3d::video

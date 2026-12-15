@@ -66,9 +66,17 @@ S_Api g_api;
 int g_failures = 0;
 
 #if TEST_LOAD_DLL
+// `name` is x86's decorated __stdcall name; other archs export it undecorated (_dtaOpen@8 is dtaOpen there).
 template <typename T>
 bool Load(HMODULE dll, const char *name, T &function)
 {
+#if !defined(_M_IX86)
+    char plain[64];
+    std::snprintf(plain, sizeof plain, "%s", name + 1);
+    if (char *at = std::strchr(plain, '@'))
+        *at = '\0';
+    name = plain;
+#endif
     function = reinterpret_cast<T>(GetProcAddress(dll, name));
     if (!function)
         std::printf("missing export %s\n", name);

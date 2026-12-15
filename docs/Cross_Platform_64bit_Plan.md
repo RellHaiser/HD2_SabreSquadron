@@ -200,6 +200,21 @@ This is the smallest step that can be run, and it can be tested with tools that 
   floats. Put `_stricmp`, `_snprintf` and similar in one compatibility header.
 - **Build.** `build_game.py --x64`, LS3DF, LS3DRF and rw_data at x64, and the dependencies (SDL3,
   OpenAL Soft, FFmpeg) built 64-bit.
+  - **The x64 game and server link. Done** (2026-12-15), with MSVC, and CI's Windows x64 job builds them. The 32-bit
+    builds are unchanged.
+    - `--arch x64` builds every piece: `build_rw_data.py`, `ls3df/build.py dll`, `ls3drf/build.py dll`,
+      `build_game.py` and `hd2ds_sabresquadron/build.py`. The DLLs go to `build/msvc_x64`, next to x86's `build/msvc`.
+    - `LS3D_PORTABLE` (the shared `win_types.h`) is 1 off Windows and in a 64-bit build. LS3DF then picks only the
+      portable backends, and the x64 build leaves out the reference ones (Direct3D 8, DirectSound, DirectInput,
+      Bink, DirectShow).
+    - x64 has no decorated `__stdcall` names. rw_data's exports are its `.def`'s names without the decoration
+      (`dtaOpen`, same ordinals). The engines' C++ exports take x64's names: their build matches each x86 name in
+      the `.def` to the object symbol with the same undecorated form.
+    - `targets.json`'s per-arch link values: x86 keeps the XP subsystem (5.01) and `/SAFESEH:NO`; x64 has neither.
+    - Not yet: running them. The x64 LS3DF needs 64-bit SDL3, OpenAL Soft and FFmpeg (only their headers were
+      needed to link), and a 64-bit `vorbisfile.dll`, which it imports. MSVC x64 warns at 22 narrowing
+      conversions in the game (`T_ActorArg` and `uintptr_t` arguments to `int` parameters): small ids, to check
+      with `check64`.
 - **Milestone.** On Windows, the x64 game plays the README's test list and the x64 server hosts.
   An **original** 32-bit client joins the x64 server, and an x64 client joins the original
   server. This is the first proof that the wire format did not change. Saves move both ways

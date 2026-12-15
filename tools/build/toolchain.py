@@ -94,14 +94,16 @@ def sources(tgt):
     return files
 
 
-def import_lib(name, search=None):
+def import_lib(name, search=None, arch="x86"):
     """The MSVC import library of a library in targets.json: in this repository (its 'dir'), else in a
     sibling clone of its own repository (its 'sibling'). The first place searched is the answer when
-    the library is in none of them."""
+    the library is in none of them. Another arch's is in msvc_<arch> where x86's is in msvc."""
     lib = data()["libraries"][name]
     if search is None:
         search = ("repo", "sibling") if lib.get("sibling") else ("repo",)
     rel = lib["msvc_import_lib"].split("/")
+    if arch != "x86":
+        rel = ["msvc_" + arch if part == "msvc" else part for part in rel]
     candidates = [os.path.join(ROOT, lib["dir"], *rel) if where == "repo" else os.path.join(UP, lib["sibling"], *rel)
                   for where in search]
     for c in candidates:
@@ -261,6 +263,8 @@ class Toolchain:
         }
         lists.update({k: v for k, v in conf.items() if isinstance(v, list)})
         scalars = {"machine": self.machine()}
+        for k, v in data()["families"][self.family].get("values", {}).get(self.arch, {}).items():
+            (lists if isinstance(v, list) else scalars)[k] = v
         if tgt.get("def_file"):
             scalars["def_file"] = path(tgt["def_file"])
         scalars.update(values or {})

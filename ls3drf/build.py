@@ -1,7 +1,10 @@
-"""Builds the LS3DRF.dll port (x86, MSVC), or the shared library with GCC or Clang.
+"""Builds the LS3DRF.dll port (x86, MSVC; x64 with --arch x64), or the shared library with GCC or Clang.
 
 Usage: python build.py [dll] [check] [gcc] [test] [run] [--debug] [--m32] [--only SUBSTR] [--ops N] [--seeds 1,2]
+                       [--arch x64]
   dll    (default) compile everything and link build/msvc/LS3DRF.dll with ls3drf.def
+  --arch x64  the same for 64-bit Windows, into build/msvc_x64 and %TEMP%\\ls3drf_build_x64, with
+         ls3drf.def's exports by the names x64 gives them (matched by their undecorated forms)
   check  compile every translation unit, no link (fast syntax/type check while porting)
   gcc    compile with %CXX% (default g++) and the POSIX platform, link build/gcc/libls3drf.so
          (--m32: a 32-bit build, build/gcc32/; %CXXFLAGS% and %LDFLAGS% are added; %RW_DATA_LIB%: the
@@ -29,7 +32,11 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(ROOT, "src")
 VSWHERE = r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe"
-WORK = os.path.join(tempfile.gettempdir(), "ls3drf_build")
+# The target: x86 (the reference) or x64 (--arch x64).
+ARCH = sys.argv[sys.argv.index("--arch") + 1] if "--arch" in sys.argv else "x86"
+if ARCH not in ("x86", "x64"):
+    sys.exit("--arch: x86 or x64")
+WORK = os.path.join(tempfile.gettempdir(), "ls3drf_build" + ("" if ARCH == "x86" else "_" + ARCH))
 LIBS = ["kernel32.lib", "user32.lib", "gdi32.lib", "ole32.lib", "winmm.lib", "advapi32.lib"]
 # Import libraries made from lib/*.def (rw_data): MSVC's lib.exe cannot keep the leading underscore
 # of decorated __stdcall export names ("_dtaOpen@8"), MinGW dlltool can.
@@ -63,7 +70,7 @@ def find_vcvars():
                             "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property",
                             "installationPath"], capture_output=True, text=True)
         for path in r.stdout.splitlines():
-            bat = os.path.join(path.strip(), r"VC\Auxiliary\Build\vcvars32.bat")
+            bat = os.path.join(path.strip(), r"VC\Auxiliary\Build\vcvars%s.bat" % ("32" if ARCH == "x86" else "64"))
             if path.strip() and os.path.exists(bat):
                 return bat
     return None
@@ -280,6 +287,8 @@ def compile_all(debug, only=None):
 
 def import_libs():
     """WORK/<name>.lib for each lib/<name>.def (remade when the .def is newer)."""
+    if ARCH != "x86":
+        return import_libs_x64()
     dlltool = (os.environ.get("DLLTOOL") or shutil.which("dlltool")
                or next((p for p in DLLTOOL_PATHS if os.path.exists(p)), None))
     out = []
@@ -295,10 +304,85 @@ def import_libs():
     return out
 
 
+def import_libs_x64():
+    """x64's import libraries (lib.exe: x64 has no decorated __stdcall names, so _dtaOpen@8 is dtaOpen)."""
+    out = []
+    for name in IMPORT_DEFS:
+        src = os.path.join(ROOT, "lib", name + ".def")
+        lib = os.path.join(WORK, name + ".lib")
+        if not os.path.exists(lib) or os.path.getmtime(lib) < os.path.getmtime(src):
+            os.makedirs(WORK, exist_ok=True)
+            plain = os.path.join(WORK, name + ".def")
+            # (dlltool's "dtaOpen@8 == _dtaOpen@8" is plain dtaOpen.)
+            open(plain, "w").write(re.sub(r"\b(\w+)@\d+ == _\w+@\d+", r"\1", open(src).read()))
+            subprocess.run([tool("link"), "/lib", "/nologo", "/machine:X64", "/def:" + plain, "/out:" + lib],
+                           check=True, capture_output=True, env=msvc_env())
+        out.append(lib)
+    return out
+
+
+def msvc_tool(name):
+    """A Visual Studio tool on vcvars' PATH (undname, dumpbin)."""
+    env = msvc_env()
+    return shutil.which(name, path=env.get("PATH") or env.get("Path", "")) or name
+
+
+def undecorated(name):
+    """A decorated C++ name's undecorated form, without what differs between x86 and x64 (the calling
+    convention, __ptr64, the access, spaces)."""
+    for word in ("__stdcall", "__cdecl", "__thiscall", "__ptr64", "public:", "private:", "protected:"):
+        name = name.replace(word, "")
+    return re.sub(r"\s+", "", name)
+
+
+def def_file_x64(objs):
+    """ls3drf.def with x64's names: each C++ export is the objects' defined symbol with the same undecorated
+    form (undname for the .def's x86 names, dumpbin's for the objects'); an alias (export=internal) keeps
+    the export's access letter. The C names and the ordinals stay."""
+    lines = open(os.path.join(ROOT, "ls3drf.def")).read().splitlines()
+    names = sorted({n for l in lines for n in re.findall(r"(\?\S+?)(?==|\s|$)", l.split(";")[0])
+                    if n.startswith("?")})
+    r = subprocess.run([msvc_tool("undname"), *names], capture_output=True, text=True, env=msvc_env())
+    x86 = dict(re.findall(r'Undecoration of :- "(\S+)"\s+is :- "([^"]*)"', r.stdout))
+    rsp = os.path.join(WORK, "symbols.rsp")
+    open(rsp, "w").write("\n".join('"%s"' % o for o in objs))
+    r = subprocess.run([msvc_tool("dumpbin"), "/symbols", "@" + rsp], capture_output=True, text=True, env=msvc_env())
+    x64 = {}
+    # (Defined: "SECTn  notype ()    External     | ?name (undecorated)".)
+    for sym, text in re.findall(r"SECT\w+\s+notype[ ()]*External\s+\|\s+(\?\S+)\s+\((.*)\)\s*$", r.stdout, re.M):
+        x64[undecorated(text)] = sym
+
+    def find(name):
+        if name not in x86 or undecorated(x86[name]) not in x64:
+            sys.exit("x64 exports: no symbol for %s (%s)" % (name, x86.get(name, "not undecorated")))
+        return x64[undecorated(x86[name])]
+
+    out = []
+    for line in lines:
+        m = re.match(r"(\s+)(\?\S+?)(?:=(\?\S+))?(\s+@\d+.*)$", line)
+        if not m:
+            out.append(line)
+            continue
+        export, internal = m.group(2), m.group(3)
+        if internal:
+            new_internal = find(internal)
+            # (The same name with the export's access letter: x86's after the @@, x64's too.)
+            i = next(k for k in range(len(export)) if export[k] != internal[k])
+            j = new_internal.index("@@", 1) + 2
+            out.append("%s%s=%s%s" % (m.group(1), new_internal[:j] + export[i] + new_internal[j + 1:], new_internal,
+                                      m.group(4)))
+        else:
+            out.append("%s%s%s" % (m.group(1), find(export), m.group(4)))
+    path = os.path.join(WORK, "ls3drf_x64.def")
+    open(path, "w").write("\n".join(out) + "\n")
+    return path
+
+
 def link(objs, debug):
     dll = os.path.join(WORK, "LS3DRF.dll")
-    cmd = [tool("link"), "/nologo", "/DLL", "/DEBUG", "/INCREMENTAL:NO", "/MACHINE:X86",
-           "/DEF:" + os.path.join(ROOT, "ls3drf.def"), "/OUT:" + dll, *objs, *LIBS, *import_libs()]
+    def_file = os.path.join(ROOT, "ls3drf.def") if ARCH == "x86" else def_file_x64(objs)
+    cmd = [tool("link"), "/nologo", "/DLL", "/DEBUG", "/INCREMENTAL:NO", "/MACHINE:" + ARCH.upper(),
+           "/DEF:" + def_file, "/OUT:" + dll, *objs, *LIBS, *import_libs()]
     r = subprocess.run(cmd, capture_output=True, text=True, env=msvc_env())
     text = "\n".join(l for l in (r.stdout + r.stderr).splitlines() if l.strip() and "Creating library" not in l)
     if text:
@@ -306,7 +390,7 @@ def link(objs, debug):
     if r.returncode != 0:
         print("link: FAILED")
         return False
-    out = os.path.join(ROOT, "build", "msvc")
+    out = os.path.join(ROOT, "build", "msvc" + ("" if ARCH == "x86" else "_" + ARCH))
     os.makedirs(out, exist_ok=True)
     for name in ("LS3DRF.dll", "LS3DRF.lib", "LS3DRF.pdb"):
         if os.path.exists(os.path.join(WORK, name)):
@@ -557,6 +641,7 @@ def main():
         return value
 
     only = option("--only", None)
+    option("--arch", None)
     ops = option("--ops", "20000")
     seeds = option("--seeds", "1").split(",")
     targets = args or ["dll"]

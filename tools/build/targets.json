@@ -6,13 +6,19 @@
     "Flag lists are templates, per compiler family ('msvc': cl and clang-cl; 'gnu': GCC, Clang and Apple Clang). An item that is exactly",
     "'{name}' is replaced by a list: {defines}, {late_defines} and {config_defines} are rendered as /D or -D, {includes} as /I\"...\" or -I,",
     "{arch} is the family's arch flags below, {common} the family's common flags, {options} what the script adds (e.g. --coverage),",
-    "and any other name comes from the chosen configuration. '{name}' inside a longer item is a single value: {machine}, {def_file}.",
+    "and any other name comes from the chosen configuration or the family's per-arch 'values'. '{name}' inside a longer item is a single",
+    "value: {machine}, {def_file}, or a per-arch value ({os_version}).",
     "The order of the msvc templates is the order of the command lines the 32-bit reference build has always used: keep it."
   ],
   "families": {
     "msvc": {
       "arch": {"x86": ["/arch:IA32"], "x64": []},
       "machine": {"x86": "X86", "x64": "X64"},
+      "values": {
+        "x86": {"os_version": ",5.01", "arch_link": ["/SAFESEH:NO"]},
+        "x64": {"os_version": "", "arch_link": []}
+      },
+      "values_notes": "x86's exe runs on Windows XP (subsystem 5.01) and has no SafeSEH table; x64 has neither: its default subsystem, and table-based unwinding.",
       "common": []
     },
     "gnu": {
@@ -74,8 +80,8 @@
           "checked": {"config": ["/Od", "/Oy-", "/MTd", "/RTC1", "/D_ITERATOR_DEBUG_LEVEL=0"],
                       "notes": "The checked iterators change sizes, which the layout assertions see."}
         },
-        "link": ["/nologo", "/SUBSYSTEM:WINDOWS,5.01", "/MACHINE:{machine}", "/DEBUG:FULL", "/INCREMENTAL:NO", "/DYNAMICBASE:NO", "/NXCOMPAT:NO",
-                 "/SAFESEH:NO"],
+        "link": ["/nologo", "/SUBSYSTEM:WINDOWS{os_version}", "/MACHINE:{machine}", "/DEBUG:FULL", "/INCREMENTAL:NO", "/DYNAMICBASE:NO",
+                 "/NXCOMPAT:NO", "{arch_link}"],
         "link_laa": "/LARGEADDRESSAWARE",
         "link_no_laa": "/LARGEADDRESSAWARE:NO",
         "libs": ["kernel32.lib", "advapi32.lib", "gdi32.lib", "imagehlp.lib", "mpr.lib", "ole32.lib", "oleaut32.lib", "user32.lib",

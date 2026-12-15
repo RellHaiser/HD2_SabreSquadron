@@ -1,7 +1,11 @@
-"""Builds the LS3DF.dll port (x86, MSVC).
+"""Builds the LS3DF.dll port (x86, MSVC; x64 with --arch x64).
 
-Usage: python build.py [dll] [check] [check64] [gcc] [test] [--debug] [--m32] [--only SUBSTR]
+Usage: python build.py [dll] [check] [check64] [gcc] [test] [--debug] [--m32] [--only SUBSTR] [--arch x64]
   dll    (default) compile everything and link build/msvc/LS3DF.dll with ls3df.def
+  --arch x64  the same for 64-bit Windows, into build/msvc_x64 and %TEMP%\\ls3df_build_x64: only the
+         portable backends (LS3D_PORTABLE: no Direct3D 8, DirectSound, DirectInput, Bink or DirectShow),
+         the dependencies from deps\\<name>-x64 (their headers from -x86 when it is missing), and
+         ls3df.def's exports by the names x64 gives them (matched by their undecorated forms)
   check  compile every translation unit, no link (fast syntax/type check while porting)
   check64  compile every source and header for x86-64 with Clang (%CLANG%, PATH or LLVM's install),
          syntax only: the 64-bit build's own layouts (src/core/layout.h)
@@ -27,7 +31,11 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(ROOT, "src")
 VSWHERE = r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe"
-WORK = os.path.join(tempfile.gettempdir(), "ls3df_build")
+# The target: x86 (the reference) or x64 (--arch x64, only the portable backends).
+ARCH = sys.argv[sys.argv.index("--arch") + 1] if "--arch" in sys.argv else "x86"
+if ARCH not in ("x86", "x64"):
+    sys.exit("--arch: x86 or x64")
+WORK = os.path.join(tempfile.gettempdir(), "ls3df_build" + ("" if ARCH == "x86" else "_" + ARCH))
 LIBS = ["kernel32.lib", "user32.lib", "gdi32.lib", "ole32.lib", "winmm.lib", "version.lib", "advapi32.lib",
         "dinput8.lib", "dxguid.lib", "dsound.lib", "strmiids.lib"]
 # Import libraries made from lib/*.def (binkw32, d3d8, vorbisfile, rw_data): MSVC's lib.exe cannot keep
@@ -36,11 +44,19 @@ IMPORT_DEFS = ["binkw32", "d3d8", "rw_data", "vorbisfile"]
 # Where to look for it: %DLLTOOL%, PATH, then common 32-bit MinGW installs (MSYS2, Nim's own).
 DLLTOOL_PATHS = [r"C:\msys64\mingw32\bin\dlltool.exe", r"C:\mingw32\bin\dlltool.exe",
                  r"C:\nim-2.2.6\dist\mingw32\bin\dlltool.exe"]
+def dep_dir(name):
+    """deps\\<name>-<arch> next to the checkout; for x64, the x86 one when there is no x64 one (its headers
+    compile the same; its libraries are not copied)."""
+    deps = os.path.join(os.path.dirname(ROOT), "deps")
+    own = os.path.join(deps, "%s-%s" % (name, ARCH))
+    return own if ARCH == "x86" or os.path.exists(own) else os.path.join(deps, name + "-x86")
+
+
 # OpenAL Soft, 32-bit (the sound device's OpenAL backend, docs/sound_device.md): %OPENAL_DIR%, else
 # deps\openal-soft-x86 next to the checkout. Its headers are needed to compile; its library
 # (bin\OpenAL32.dll) is copied next to the DLL and the tests as soft_oal.dll, which the backend loads
 # at run time.
-OPENAL_DIR = os.environ.get("OPENAL_DIR") or os.path.join(os.path.dirname(ROOT), "deps", "openal-soft-x86")
+OPENAL_DIR = os.environ.get("OPENAL_DIR") or dep_dir("openal-soft")
 
 
 def openal_include():
@@ -62,7 +78,7 @@ def copy_openal(folder):
 # FFmpeg 7.1, 32-bit shared (the video device's FFmpeg backend, docs/video_device.md): %FFMPEG_DIR%,
 # else deps\ffmpeg-x86 next to the checkout. Its headers are needed to compile; its DLLs (bin\*.dll)
 # are copied next to the DLL and the tests, and the backend loads them at run time.
-FFMPEG_DIR = os.environ.get("FFMPEG_DIR") or os.path.join(os.path.dirname(ROOT), "deps", "ffmpeg-x86")
+FFMPEG_DIR = os.environ.get("FFMPEG_DIR") or dep_dir("ffmpeg")
 FFMPEG_DLLS = ["avutil-59.dll", "avcodec-61.dll", "avformat-61.dll", "swscale-8.dll", "swresample-5.dll"]
 
 
@@ -77,7 +93,7 @@ def ffmpeg_include():
 # SDL 3, 32-bit (the platform's and the input device's SDL3 backends, docs/platform.md): %SDL3_DIR%,
 # else deps\sdl3-x86 next to the checkout. Its headers are needed to compile; its library
 # (bin\SDL3.dll) is copied next to the DLL and the tests, and the backends load it at run time.
-SDL3_DIR = os.environ.get("SDL3_DIR") or os.path.join(os.path.dirname(ROOT), "deps", "sdl3-x86")
+SDL3_DIR = os.environ.get("SDL3_DIR") or dep_dir("sdl3")
 
 
 def sdl3_include():
@@ -166,10 +182,14 @@ def build_shaders():
 
 
 def copy_libraries(folder):
-    """The run-time libraries of the optional backends (OpenAL Soft, FFmpeg, SDL3) into `folder`."""
+    """The run-time libraries of the optional backends (OpenAL Soft, FFmpeg, SDL3) into `folder` (not another
+    arch's: an x64 build without deps\\*-x64 gets none)."""
+    if ARCH != "x86" and not all(d.endswith("-" + ARCH) for d in (OPENAL_DIR, FFMPEG_DIR, SDL3_DIR)):
+        print("no x64 OpenAL Soft, FFmpeg and SDL3 in deps\\*-x64: their DLLs are not copied")
+        return
     copy_openal(folder)
     dlls = [os.path.join(FFMPEG_DIR, "bin", name) for name in FFMPEG_DLLS]
-    dlls += [os.path.join(SDL3_DIR, "bin", "SDL3.dll"), os.path.join(SDL3_DIR, "lib", "x86", "SDL3.dll")]
+    dlls += [os.path.join(SDL3_DIR, "bin", "SDL3.dll"), os.path.join(SDL3_DIR, "lib", ARCH, "SDL3.dll")]
     for dll in dlls:
         if os.path.exists(dll):
             shutil.copyfile(dll, os.path.join(folder, os.path.basename(dll)))
@@ -179,6 +199,8 @@ def sources(only=None, platform="win32"):
     """The sources of a build: "win32" (the reference DLL) leaves out the POSIX platform; "posix" leaves
     out the Win32 platform and the reference build's own backends."""
     skip = POSIX_ONLY if platform == "win32" else WINDOWS_ONLY + REFERENCE_ONLY
+    if ARCH != "x86":
+        skip += REFERENCE_ONLY
     out = []
     for d, _, files in os.walk(SRC):
         for f in files:
@@ -198,7 +220,7 @@ def find_vcvars():
                             "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property",
                             "installationPath"], capture_output=True, text=True)
         for path in r.stdout.splitlines():
-            bat = os.path.join(path.strip(), r"VC\Auxiliary\Build\vcvars32.bat")
+            bat = os.path.join(path.strip(), r"VC\Auxiliary\Build\vcvars%s.bat" % ("32" if ARCH == "x86" else "64"))
             if path.strip() and os.path.exists(bat):
                 return bat
     return None
@@ -221,6 +243,12 @@ def msvc_env():
             env["_" + tool.upper()] = shutil.which(tool, path=path) or tool
         _env = env                      # complete before other threads can see it
     return _env
+
+
+def msvc_tool(name):
+    """A Visual Studio tool on vcvars' PATH (undname, dumpbin)."""
+    env = msvc_env()
+    return shutil.which(name, path=env.get("PATH") or env.get("Path", "")) or name
 
 
 def tool(name):
@@ -275,7 +303,7 @@ SEAMS = [
                 r'DeleteCriticalSection|EnterCriticalSection|LeaveCriticalSection|CreateEventA|CloseHandle|'
                 r'MsgWaitForMultipleObjects)\s*\(')),
     # Its POSIX counterpart.
-    ("the POSIX platform", ("platform/posix/",),
+    ("the POSIX platform", ("platform/posix/", "platform/module.h"),
      re.compile(r'#include <(pthread|dlfcn)\.h>|\b(pthread_\w+|dlopen|dlsym|dlclose)\s*\(')),
 ]
 
@@ -332,6 +360,8 @@ def compile_all(debug, only=None):
 
 def import_libs():
     """WORK/<name>.lib for each lib/<name>.def (remade when the .def is newer)."""
+    if ARCH != "x86":
+        return import_libs_x64()
     dlltool = (os.environ.get("DLLTOOL") or shutil.which("dlltool")
                or next((p for p in DLLTOOL_PATHS if os.path.exists(p)), None))
     out = []
@@ -347,10 +377,81 @@ def import_libs():
     return out
 
 
+def import_libs_x64():
+    """x64's import libraries of rw_data and vorbisfile (lib.exe: x64 has no decorated __stdcall names, so
+    _dtaOpen@8 is dtaOpen). Binkw32 and d3d8 belong to the reference backends."""
+    out = []
+    for name in ("rw_data", "vorbisfile"):
+        src = os.path.join(ROOT, "lib", name + ".def")
+        lib = os.path.join(WORK, name + ".lib")
+        if not os.path.exists(lib) or os.path.getmtime(lib) < os.path.getmtime(src):
+            os.makedirs(WORK, exist_ok=True)
+            plain = os.path.join(WORK, name + ".def")
+            # (dlltool's "dtaOpen@8 == _dtaOpen@8" is plain dtaOpen.)
+            open(plain, "w").write(re.sub(r"\b(\w+)@\d+ == _\w+@\d+", r"\1", open(src).read()))
+            subprocess.run([tool("link"), "/lib", "/nologo", "/machine:X64", "/def:" + plain, "/out:" + lib],
+                           check=True, capture_output=True, env=msvc_env())
+        out.append(lib)
+    return out
+
+
+def undecorated(name):
+    """A decorated C++ name's undecorated form, without what differs between x86 and x64 (the calling
+    convention, __ptr64, the access, spaces)."""
+    for word in ("__stdcall", "__cdecl", "__thiscall", "__ptr64", "public:", "private:", "protected:"):
+        name = name.replace(word, "")
+    return re.sub(r"\s+", "", name)
+
+
+def def_file_x64(objs):
+    """ls3df.def with x64's names: each C++ export is the objects' defined symbol with the same undecorated
+    form (undname for the .def's x86 names, dumpbin's for the objects'); an alias (export=internal) keeps
+    the export's access letter. The C names and the ordinals stay."""
+    lines = open(os.path.join(ROOT, "ls3df.def")).read().splitlines()
+    names = sorted({n for l in lines for n in re.findall(r"(\?\S+?)(?==|\s|$)", l.split(";")[0])
+                    if n.startswith("?")})
+    r = subprocess.run([msvc_tool("undname"), *names],
+                       capture_output=True, text=True, env=msvc_env())
+    x86 = dict(re.findall(r'Undecoration of :- "(\S+)"\s+is :- "([^"]*)"', r.stdout))
+    rsp = os.path.join(WORK, "symbols.rsp")
+    open(rsp, "w").write("\n".join('"%s"' % o for o in objs))
+    r = subprocess.run([msvc_tool("dumpbin"), "/symbols", "@" + rsp], capture_output=True, text=True, env=msvc_env())
+    x64 = {}
+    # (Defined: "SECTn  notype ()    External     | ?name (undecorated)".)
+    for sym, text in re.findall(r"SECT\w+\s+notype[ ()]*External\s+\|\s+(\?\S+)\s+\((.*)\)\s*$", r.stdout, re.M):
+        x64[undecorated(text)] = sym
+
+    def find(name):
+        if name not in x86 or undecorated(x86[name]) not in x64:
+            sys.exit("x64 exports: no symbol for %s (%s)" % (name, x86.get(name, "not undecorated")))
+        return x64[undecorated(x86[name])]
+
+    out = []
+    for line in lines:
+        m = re.match(r"(\s+)(\?\S+?)(?:=(\?\S+))?(\s+@\d+.*)$", line)
+        if not m:
+            out.append(line)
+            continue
+        export, internal = m.group(2), m.group(3)
+        if internal:
+            new_internal = find(internal)
+            # (The same name with the export's access letter: x86's after the @@, x64's too.)
+            i = next(k for k in range(len(export)) if export[k] != internal[k])
+            j = new_internal.index("@@", 1) + 2
+            new_export = new_internal[:j] + export[i] + new_internal[j + 1:]
+            out.append("%s%s=%s%s" % (m.group(1), new_export, new_internal, m.group(4)))
+        else:
+            out.append("%s%s%s" % (m.group(1), find(export), m.group(4)))
+    path = os.path.join(WORK, "ls3df_x64.def")
+    open(path, "w").write("\n".join(out) + "\n")
+    return path
+
+
 def link(objs, debug):
     dll = os.path.join(WORK, "LS3DF.dll")
-    cmd = [tool("link"), "/nologo", "/DLL", "/DEBUG", "/INCREMENTAL:NO", "/MACHINE:X86",
-           "/DEF:" + os.path.join(ROOT, "ls3df.def"), "/OUT:" + dll, *objs, *LIBS, *import_libs()]
+    def_file = os.path.join(ROOT, "ls3df.def") if ARCH == "x86" else def_file_x64(objs)
+    cmd = [tool("link"), "/nologo", "/DLL", "/DEBUG", "/INCREMENTAL:NO", "/MACHINE:" + ARCH.upper(),
+           "/DEF:" + def_file, "/OUT:" + dll, *objs, *LIBS, *import_libs()]
     r = subprocess.run(cmd, capture_output=True, text=True, env=msvc_env())
     text = "\n".join(l for l in (r.stdout + r.stderr).splitlines() if l.strip() and "Creating library" not in l)
     if text:
@@ -358,7 +459,7 @@ def link(objs, debug):
     if r.returncode != 0:
         print("link: FAILED")
         return False
-    out = os.path.join(ROOT, "build", "msvc")
+    out = os.path.join(ROOT, "build", "msvc" + ("" if ARCH == "x86" else "_" + ARCH))
     os.makedirs(out, exist_ok=True)
     for name in ("LS3DF.dll", "LS3DF.lib", "LS3DF.pdb"):
         if os.path.exists(os.path.join(WORK, name)):
@@ -630,6 +731,8 @@ def main():
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else None
     if only in args:
         args.remove(only)
+    if "--arch" in sys.argv:
+        args.remove(ARCH)
     targets = args or ["dll"]
     ok = True
     if "check" in targets or "dll" in targets:

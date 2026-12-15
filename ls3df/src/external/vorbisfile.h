@@ -21,7 +21,7 @@ typedef int64_t ogg_int64_t;
 // Decoder state (0x2D0 bytes in this libvorbis build), only allocated and passed around here.
 // (Elsewhere the system's libvorbis decides: its pointers and longs make it larger, about 0x3B0
 // bytes in a 64-bit build; this leaves room to spare.)
-#if !LS3D_POSIX
+#if !LS3D_PORTABLE
 struct OggVorbis_File {
     unsigned char opaque[0x2d0];
 };

@@ -8,6 +8,10 @@
 //
 // LS3D_POSIX is 1 when the build is not a Windows one: off Windows, or on Windows with
 // LS3D_FORCE_POSIX defined (a MinGW build that checks the POSIX side on a Windows machine).
+//
+// LS3D_PORTABLE is 1 when the build has only the portable backends (SDL3's window and input, OpenGL
+// or SDL_GPU, OpenAL Soft, FFmpeg): every build but 32-bit Windows, the reference, which also has
+// Direct3D 8, DirectSound, DirectInput, Bink and DirectShow.
 #pragma once
 // (Also a named guard: the engine's copy and the game's mirror can meet in one file, and #pragma once
 // knows them as two headers.)
@@ -21,6 +25,12 @@
 #include <windows.h>
 #else
 #define LS3D_POSIX 1
+#endif
+
+#if LS3D_POSIX || defined(_WIN64)
+#define LS3D_PORTABLE 1
+#else
+#define LS3D_PORTABLE 0
 #endif
 
 // A function the shared library exports (the Windows build also lists its exports in its .def file).

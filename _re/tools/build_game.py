@@ -12,9 +12,10 @@ Usage: python build_game.py [--checked] [--coverage] [--all] [--link-only] [--co
                 folder (%TEMP%\\hd2_game_cov[_checked]); the code is the same build's but for the _penter call in each prologue.
     --copy DIR  copies the exe and the PDB to DIR when the link worked.
     --compile-only  compiles, does not link.
-    --toolchain msvc|clang-cl|gcc|clang|apple-clang, --arch x86|x64|arm64: another compiler. Only MSVC x86 (the default, the
-                reference) links; every other is compile-only for now (the game is not 64-bit clean yet), in a folder of its own
-                (%TEMP%\\hd2_game_<toolchain>_<arch>).
+    --toolchain msvc|clang-cl|gcc|clang|apple-clang, --arch x86|x64|arm64: another compiler, in a folder of its own
+                (%TEMP%\\hd2_game_<toolchain>_<arch>). MSVC x86 (the default) is the reference; MSVC x64 links against
+                ls3df/build/msvc_x64 and rw_data/build/msvc_x64 (ls3df/build.py --arch x64, build_rw_data.py --arch x64);
+                every other compiler only compiles.
 """
 import argparse
 import glob
@@ -44,6 +45,11 @@ def dll_lib(subtree, sibling, name):
 
 
 LIBS = [toolchain.import_lib(d) for d in TARGET["deps"]] + TARGET["msvc"]["libs"]
+
+
+def libs_for(tc, target=TARGET):
+    """The libraries `tc` links `target` with: the dependencies' import libraries for its arch, then the system's."""
+    return [toolchain.import_lib(d, arch=tc.arch) for d in target["deps"]] + target["msvc"]["libs"]
 COMMON = REFERENCE.compile_flags(TARGET)
 RELEASE = TARGET["msvc"]["configs"]["release"]["config"]
 CHECKED = TARGET["msvc"]["configs"]["checked"]["config"]     # (The checked iterators change sizes, which the layout assertions see.)
@@ -127,6 +133,12 @@ def run_bat(path, lines):
     return REFERENCE.run_bat(path, lines)
 
 
+def links(tc):
+    """Whether `tc` links the game: MSVC, x86 (the reference) and x64 (only the portable backends: LS3DF's and
+    rw_data's x64 DLLs, from ls3df/build.py --arch x64 and build_rw_data.py --arch x64)."""
+    return tc.name == "msvc"
+
+
 def report(tc, r_or_lines, count):
     """Prints the compiler's errors and warnings; returns how many."""
     text = (r_or_lines.stdout + r_or_lines.stderr).splitlines() if hasattr(r_or_lines, "stdout") else r_or_lines
@@ -170,11 +182,12 @@ def main():
             sys.exit("Visual Studio with the C++ x86 tools not found")
     else:
         tc.require()
-        if not args.compile_only:
-            print("%s: compile only (only the MSVC x86 reference build links for now)" % tc.describe())
-            args.compile_only = True
-        if args.link_only:
-            sys.exit("--link-only: only the MSVC x86 build links")
+        if not links(tc):
+            if not args.compile_only:
+                print("%s: compile only (only MSVC links)" % tc.describe())
+                args.compile_only = True
+            if args.link_only:
+                sys.exit("--link-only: only MSVC links")
     config = "checked" if args.checked else "release"
     out = tc.work_dir(TARGET, ("_cov" if args.coverage else "") + ("_checked" if args.checked else ""))
     os.makedirs(out, exist_ok=True)
@@ -214,8 +227,8 @@ def main():
         fh.write("\n".join('"%s"' % o for o in sorted(known)) + "\n")
         if res:
             fh.write('"%s"\n' % res)
-        fh.write("\n".join('"%s"' % l if "\\" in l else l for l in LIBS) + "\n")
-    r = run_bat(os.path.join(out, "link.bat"), ['link %s %s /STACK:%s /OUT:"%s" /MAP:"%s" @"%s"' % (" ".join(LINK), NO_LAA if args.no_laa else LAA, args.stack, exe, exe[:-4] + ".map", rsp)])
+        fh.write("\n".join('"%s"' % l if "\\" in l else l for l in libs_for(tc)) + "\n")
+    r = tc.run_bat(os.path.join(out, "link.bat"), ['link %s %s /STACK:%s /OUT:"%s" /MAP:"%s" @"%s"' % (" ".join(tc.link_flags(TARGET)), NO_LAA if args.no_laa else LAA, args.stack, exe, exe[:-4] + ".map", rsp)])
     for l in (r.stdout + r.stderr).splitlines():
         if "LNK" in l and "LNK4099" not in l:
             print(l[:220])

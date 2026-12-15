@@ -13,7 +13,9 @@ Usage: python hd2ds_sabresquadron/build.py [--all] [--link-only] [--compile-only
     --keep-client     builds the CLIENT_ONLY files too, and not the stubs (to count what the link needs without them).
     --unresolved FILE writes the unresolved symbols of a failed link to FILE, one per line.
     --compile-only    compiles, does not link.
-    --toolchain, --arch  another compiler (see build_game.py): compile only, in %TEMP%\\hd2ds_game_<toolchain>_<arch>.
+    --toolchain, --arch  another compiler (see build_game.py), in %TEMP%\\hd2ds_game_<toolchain>_<arch>: MSVC x64 links against
+                      ls3drf/build/msvc_x64 and rw_data/build/msvc_x64 (ls3drf/build.py --arch x64, build_rw_data.py --arch x64);
+                      every other compiler only compiles.
 """
 import argparse
 import glob
@@ -25,7 +27,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "_re", "tools"))
 from build_check import ROOT, SRC, collect                                   # noqa: E402
-from build_game import COMMON, RELEASE, LINK, LAA, dll_lib, run_bat, compile_files, REFERENCE  # noqa: E402,F401
+from build_game import COMMON, RELEASE, LINK, LAA, dll_lib, run_bat, compile_files, REFERENCE, links, libs_for  # noqa: E402,F401
 import toolchain                                                              # noqa: E402
 from toolchain import Toolchain                                               # noqa: E402
 
@@ -41,7 +43,6 @@ TARGET = toolchain.target("dedicated_server")
 # (The list itself is the dedicated_server target's exclude_files in tools/build/targets.json.)
 CLIENT_ONLY = [os.path.relpath(f, "src").replace("\\", "/") for f in TARGET["sources"]["exclude_files"]]
 
-LIBS = [toolchain.import_lib(d) for d in TARGET["deps"]] + TARGET["msvc"]["libs"]
 DEFINES = ["/D" + d for d in TARGET["late_defines"]]
 
 
@@ -70,9 +71,10 @@ def main():
             sys.exit("Visual Studio with the C++ x86 tools not found")
     else:
         tc.require()
-        if args.link_only:
-            sys.exit("--link-only: only the MSVC x86 build links")
-        args.compile_only = True
+        if not links(tc):
+            if args.link_only:
+                sys.exit("--link-only: only MSVC links")
+            args.compile_only = True
     out = tc.work_dir(TARGET)
     os.makedirs(out, exist_ok=True)
     files = sources(args.keep_client)
@@ -97,9 +99,9 @@ def main():
     rsp = os.path.join(out, "link.rsp")
     with open(rsp, "w") as fh:
         fh.write("\n".join('"%s"' % o for o in sorted(known)) + "\n")
-        fh.write("\n".join('"%s"' % l if "\\" in l else l for l in LIBS) + "\n")
-    r = run_bat(os.path.join(out, "link.bat"), ['link %s %s /STACK:%s /OUT:"%s" /MAP:"%s" @"%s"' % (
-        " ".join(LINK), LAA, args.stack, exe, exe[:-4] + ".map", rsp)])
+        fh.write("\n".join('"%s"' % l if "\\" in l else l for l in libs_for(tc, TARGET)) + "\n")
+    r = tc.run_bat(os.path.join(out, "link.bat"), ['link %s %s /STACK:%s /OUT:"%s" /MAP:"%s" @"%s"' % (
+        " ".join(tc.link_flags(TARGET)), LAA, args.stack, exe, exe[:-4] + ".map", rsp)])
     text = (r.stdout + r.stderr).splitlines()
     # (A C++ symbol is shown as "its declaration" (its decorated name); a C one as its decorated name.)
     unresolved = sorted({m.group(1) for l in text for m in [re.search(r'LNK20(?:19|01): unresolved external symbol ("[^"]*" \(\S+\)|\S+)', l)] if m})

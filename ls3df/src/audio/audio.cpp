@@ -6,8 +6,8 @@
 
 namespace ls3d::audio {
 
-#if LS3D_POSIX
-// (Off Windows there is no DirectSound: OpenAL Soft always, null when it cannot be loaded.)
+#if LS3D_PORTABLE
+// (Only the portable backends, off Windows and in a 64-bit build: no DirectSound; OpenAL Soft always, null when it cannot be loaded.)
 Device *g_pAudio = nullptr;
 
 void ChooseDevice()
