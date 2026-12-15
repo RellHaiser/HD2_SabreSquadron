@@ -1,7 +1,7 @@
 // The level collision file's mesh block read into native structures (see game/collision_file.h).
 #include "game/collision_file.h"
 
-#include <malloc.h>
+#include "common/crt.h"
 
 #include <cstddef>
 #include <cstdint>

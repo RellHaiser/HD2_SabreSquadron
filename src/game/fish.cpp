@@ -1,4 +1,5 @@
 // Schools of fish (C_Fish; original 0x005db780..0x005de650).
+#include "common/crt.h"
 #include "game/fish.h"
 
 #include <cmath>

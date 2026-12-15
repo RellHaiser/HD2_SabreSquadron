@@ -1,4 +1,5 @@
 // Ladders (C_Ladder; original 0x005ea300..0x005ebde0).
+#include "common/crt.h"
 #include "game/ladder.h"
 
 #include <cctype>

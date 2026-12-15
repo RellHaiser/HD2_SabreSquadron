@@ -1,3 +1,4 @@
+#include "common/crt.h"
 #include "game/track.h"
 
 #include <algorithm>

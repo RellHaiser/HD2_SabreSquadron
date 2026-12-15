@@ -1,4 +1,5 @@
 // C_Junkers88: see junkers88.h.
+#include "common/crt.h"
 #include "game/junkers88.h"
 
 #include <cmath>

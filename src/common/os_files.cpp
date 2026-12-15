@@ -134,8 +134,10 @@ bool RenameFile(const char *from, const char *to)   // 0x006edc90
     const std::string source = ci_path::Resolve(from);
     const std::string target = ci_path::Resolve(to);
     struct stat st;
-    if (stat(target.c_str(), &st) == 0 && source != target)
+    if (stat(target.c_str(), &st) == 0 && source != target) {
+        errno = EEXIST;   // GetLastError's ERROR_ALREADY_EXISTS, which the profile's rename tests
         return false;
+    }
     return std::rename(source.c_str(), target.c_str()) == 0;
 #endif
 }

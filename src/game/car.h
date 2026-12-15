@@ -8,6 +8,7 @@
 // original offsets and everything is reached by name.
 #pragma once
 
+#include "common/crt.h"
 #include <cstdint>
 #include <vector>
 

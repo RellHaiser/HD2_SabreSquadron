@@ -1,4 +1,5 @@
 // Items lying in the world (C_ItemActor; original 0x005b6710..0x005b7fd9).
+#include "common/crt.h"
 #include "game/item_actor.h"
 
 #include <cmath>

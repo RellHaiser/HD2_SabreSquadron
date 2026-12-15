@@ -2,8 +2,10 @@
 #include "game/interface.h"
 #include <cstdio>
 #include <vector>
-#include <windows.h>
+#include "common/win_shim.h"
+#if !LS3D_POSIX
 #include <mmsystem.h>
+#endif
 #include "common/chunk.h"
 #include "game/actor.h"
 #include "game/controller_internal.h"

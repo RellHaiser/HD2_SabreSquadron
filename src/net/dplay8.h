@@ -5,8 +5,29 @@
 
 #include <cstdint>
 
-#include <windows.h>
+#include "common/win_shim.h"
+#if !LS3D_POSIX
 #include <unknwn.h>
+#else
+// No COM off Windows, so no DirectPlay: the interfaces are declared for the code that uses them, and
+// NetCreateInstance finds no class (as on a Windows without DirectPlay). COM's set-up calls do nothing.
+#define STDMETHODCALLTYPE
+struct IUnknown {
+    virtual HRESULT STDMETHODCALLTYPE QueryInterface(const IID &iid, void **object) = 0;
+    virtual ULONG STDMETHODCALLTYPE AddRef() = 0;
+    virtual ULONG STDMETHODCALLTYPE Release() = 0;
+};
+enum : DWORD {
+    CLSCTX_INPROC_SERVER = 0x1,
+    CLSCTX_INPROC_HANDLER = 0x2,
+    CLSCTX_LOCAL_SERVER = 0x4,
+    CLSCTX_REMOTE_SERVER = 0x10,
+    CLSCTX_ALL = 0x17,
+};
+inline HRESULT CoInitialize(void *) { return S_OK; }
+inline HRESULT CoInitializeEx(void *, DWORD) { return S_OK; }
+inline void CoUninitialize() {}
+#endif
 
 using DPNID = uint32_t;
 using DPNHANDLE = uint32_t;

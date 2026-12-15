@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include <malloc.h>
+#include "common/crt.h"
 
 #include "common/c_str.h"
 #include "game/game.h"

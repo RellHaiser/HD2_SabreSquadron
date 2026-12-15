@@ -128,6 +128,32 @@ test machinery keeps working the whole way.
       every cell entry: the same for all 81 readable files. (Missions.dta's
       `Normandy3_MP_Zone\tree.klz` is 16 bytes, shorter than its header: the original reads garbage
       from it, the 64-bit path loads no mesh.) It needs the game's archives, so CI does not run it.
+  - **The game's sources on POSIX. Done** (2026-12-15): every `src/` file compiles with POSIX types, the client's
+    277 and the server's 272 (`HD2_DEDICATED`), and the 32-bit objects are unchanged (every function's
+    instructions and code relocations; `app.obj` only gains debug records). Checked here with MinGW g++ and
+    `LS3D_FORCE_POSIX`, with stand-ins for the socket headers MinGW lacks; CI's Linux, macOS and FreeBSD jobs are
+    the real check.
+    - `common/win_shim.h` replaces `<windows.h>` in the game: on Windows it is `<windows.h>` (`<mmsystem.h>`, which
+      renames `PlaySound`, stays where it was, Windows-only); elsewhere it implements the calls the portable code
+      makes with the C++ library and POSIX: clocks, `Sleep`, critical sections, threads and events, `GetLastError`,
+      the executable's path (with backslashes, as the game's paths), the command line, `GetPrivateProfileIntA`
+      (LS3DF's INI reader), message boxes (standard error, the default button), UTF-8 and Latin-1 conversions.
+    - `common/registry.h`: the registry off Windows is `registry.ini` beside the executable, a section per key
+      (`[HKEY_LOCAL_MACHINE\Software\Illusion Softworks\Hidden & Dangerous 2]`), `name=text` or `name=hex:..`: the
+      CD key, the language, `LS3D_setup` (without it the defaults: there is no setup.exe) and GameSpy's id.
+    - `common/crt.h`: `_aligned_malloc`, `_stricmp`, `_strnicmp` off Windows. `net/sockets.h`: Winsock's names over
+      BSD sockets (`socklen_t` for the address lengths, `int` on Windows; `select` counts the descriptor).
+    - The shared `win_types.h` has a named guard too: the engine's copy and the game's mirror meet in one file.
+    - Windows-only, fenced: the game window's procedure, icon, position, single instance and Sticky Keys; COM and
+      DirectPlay (off Windows `NetCreateInstance` finds no class, as a Windows without DirectPlay: no hosting or
+      joining until the portable transport); Windows XP's firewall; the crash reporter's dbghelp (a signal handler
+      writes the report's frame, the signal and the address); the GDI font (the Unicode menu font is not made: it
+      needs a rasterizer of its own); `ShowWindow` does nothing (the engine's SDL3 window).
+    - Ported: the server's console is the terminal (standard output, commands from standard input); the
+      `-autorestart` watchdog uses lock files (`flock`), a FIFO and `posix_spawn`; hosting a dedicated server spawns
+      `./hd2ds_sabresquadron`; a POSIX `main` does `WinMain`'s work.
+    - Not yet: linking the game on POSIX (its window and input through LS3DF's SDL3 platform), the Unicode font,
+      the console window's widgets.
   - Then `long` (LP64) and the Clang checks of the next item.
 - **`check64` for the game.** Compile every `src/` file with Clang 64-bit (`-Wshorten-64-to-32
   -Wpointer-to-int-cast -Wint-to-pointer-cast`), once for Windows types and once for POSIX types.

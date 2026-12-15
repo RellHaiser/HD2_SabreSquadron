@@ -1,7 +1,7 @@
 // 1.12-improved: the options of the fixes that change how the game plays (see improved_options.h).
 #include "game/improved_options.h"
 
-#include <windows.h>
+#include "common/win_shim.h"
 
 #include <cstring>
 

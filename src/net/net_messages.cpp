@@ -1,9 +1,12 @@
 // The network game's messages (part 10d-v): the server's DirectPlay messages (players joining and leaving, the
 // hosts' queries, the connections asked for, data), the game messages C_GameApp queues and sends (SendGameMessage,
 // PostCommand), a soldier's state in a message. See net_game.h, game/game_app.h.
-#include <winsock2.h>
-#include <windows.h>
+#include "common/crt.h"
+#include "common/win_shim.h"
+#include "net/sockets.h"
+#if !LS3D_POSIX
 #include <mmsystem.h>
+#endif
 
 #include "net/net_game.h"
 

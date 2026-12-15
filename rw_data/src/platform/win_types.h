@@ -9,6 +9,10 @@
 // LS3D_POSIX is 1 when the build is not a Windows one: off Windows, or on Windows with
 // LS3D_FORCE_POSIX defined (a MinGW build that checks the POSIX side on a Windows machine).
 #pragma once
+// (Also a named guard: the engine's copy and the game's mirror can meet in one file, and #pragma once
+// knows them as two headers.)
+#ifndef LS3D_WIN_TYPES_H
+#define LS3D_WIN_TYPES_H
 
 #include <cstdint>
 
@@ -239,3 +243,5 @@ static_assert(sizeof(BITMAPFILEHEADER) == 14 && sizeof(BITMAPINFOHEADER) == 40, 
 static_assert(sizeof(LARGE_INTEGER) == 8 && alignof(LARGE_INTEGER) == 8, "LARGE_INTEGER layout");
 
 #endif  // LS3D_POSIX
+
+#endif  // LS3D_WIN_TYPES_H

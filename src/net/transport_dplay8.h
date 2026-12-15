@@ -16,8 +16,8 @@ struct IDirectPlay8Address;
 
 // DirectPlay's message handlers (Initialize's): the client's (not in a local game) and the server's (a server only),
 // on g_netGame.
-long __stdcall ClientMessageHandler(void *context, unsigned long type, void *message);   // 0x00722520
-long __stdcall ServerMessageHandler(void *context, unsigned long type, void *message);   // 0x00726440
+HRESULT WINAPI ClientMessageHandler(void *context, DWORD type, void *message);   // 0x00722520
+HRESULT WINAPI ServerMessageHandler(void *context, DWORD type, void *message);   // 0x00726440
 // DirectPlay is missing (always false).
 bool DirectPlayMissing();                           // 0x00724b20
 // The address a DirectPlay address names ("hostname" a.b.c.d; a in the low byte).

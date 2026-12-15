@@ -364,11 +364,15 @@ void gcd_think()
         FD_ZERO(&read);
         FD_SET(g_socket, &read);
         timeval zero = {0, 0};
+#if !LS3D_POSIX
         const int ready = select(0x40, &read, nullptr, nullptr, &zero);
+#else
+        const int ready = select(g_socket + 1, &read, nullptr, nullptr, &zero);   // (the highest descriptor + 1)
+#endif
         if (ready == SOCKET_ERROR || ready == 0)
             break;
         sockaddr_in from;
-        int fromSize = sizeof from;
+        socklen_t fromSize = sizeof from;
         const int size = recvfrom(g_socket, packet, sizeof packet - 1, 0, reinterpret_cast<sockaddr *>(&from), &fromSize);
         if (size != SOCKET_ERROR) {
             packet[size] = 0;

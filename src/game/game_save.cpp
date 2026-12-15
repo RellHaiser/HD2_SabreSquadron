@@ -1,5 +1,6 @@
 // C_game, part 3 (original source 0x0069c550..0x0069d970): restarting the mission and the
 // saved games (chunk 0x29A).
+#include "common/crt.h"
 #include <cstring>
 
 #include "common/chunk.h"

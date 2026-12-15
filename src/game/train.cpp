@@ -1,5 +1,6 @@
 // Trains (C_Train; original 0x005bbdb0..0x005c0ce0: the actor 0x005bbdb0..0x005befb0, the saved
 // game and the movement 0x005befb0..).
+#include "common/crt.h"
 #include "game/train.h"
 
 #include <cmath>

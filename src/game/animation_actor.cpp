@@ -1,4 +1,5 @@
 // Destructible scene objects (C_AnimationActor; original 0x005b3100..0x005b66e0).
+#include "common/crt.h"
 #include "game/animation_actor.h"
 
 #include <cctype>

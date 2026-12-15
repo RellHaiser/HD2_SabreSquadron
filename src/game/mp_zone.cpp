@@ -1,4 +1,5 @@
 // Multiplayer zones (C_MPZone; original 0x005ebde0..0x005edcf0).
+#include "common/crt.h"
 #include "game/mp_zone.h"
 
 #include <cmath>

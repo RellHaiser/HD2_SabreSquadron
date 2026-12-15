@@ -4,7 +4,7 @@
 // network replay of remote humans' actions and the saved games of all that.
 #include "game/human_movement.h"
 
-#include <malloc.h>
+#include "common/crt.h"
 
 #include <algorithm>
 #include <cmath>

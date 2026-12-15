@@ -2,7 +2,7 @@
 #include "net/net_object.h"
 
 #include <cmath>
-#include <windows.h>
+#include "common/win_shim.h"
 
 #include "net/bitstream.h"
 

@@ -1,7 +1,9 @@
 // The network game's LAN search, its GameSpy reporting and the CD-key checks (part 10d-iii): GameSpy's browser
 // finding servers for the main menu, the server's qr2 keys, the key socket's exchange (the server's hundred checks,
 // the client's own). See net_game.h, net/gamespy.h.
-#include <winsock2.h>
+#include "common/crt.h"
+#include "common/win_shim.h"
+#include "net/sockets.h"
 
 #include "net/net_game.h"
 
@@ -321,7 +323,7 @@ bool C_NetGame::ReceiveKeyPacket(char *data, int *size, uint32_t *address, uint3
         !FD_ISSET(m_keySocket, &readable))
         return false;
     sockaddr_in from = {};
-    int fromSize = sizeof from;
+    socklen_t fromSize = sizeof from;
     const int got = recvfrom(m_keySocket, data, *size, 0, reinterpret_cast<sockaddr *>(&from), &fromSize);
     // Fix (1.12-improved, C14, N9): a datagram under the checksum's 4 bytes is not a packet (the original's length
     // went negative and the checksum was read before the buffer).

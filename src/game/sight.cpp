@@ -1,4 +1,5 @@
 // The sight module (0x0046d5d0..0x004702f0): see game/sight.h.
+#include "common/crt.h"
 #include "game/sight.h"
 
 #include <cstring>

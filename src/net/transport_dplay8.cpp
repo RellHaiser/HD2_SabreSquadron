@@ -1,7 +1,7 @@
 // The session transport over DirectPlay 8: the running session's calls (closing the host and the client, kicks, the
 // connections' figures, sending). See net/transport.h, net/transport_dplay8.h.
-#include <winsock2.h>
-#include <windows.h>
+#include "common/win_shim.h"
+#include "net/sockets.h"
 
 #include "net/dplay8.h"
 #include "net/net_game.h"

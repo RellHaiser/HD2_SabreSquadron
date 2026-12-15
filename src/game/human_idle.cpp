@@ -13,7 +13,7 @@
 // 0x00755800..0x00755930 inline accessors of the work, the movement and the actors.)
 #include "game/human_movement.h"
 
-#include <windows.h>
+#include "common/win_shim.h"
 
 #include <cstddef>
 #include <cstdlib>

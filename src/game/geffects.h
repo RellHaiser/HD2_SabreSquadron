@@ -6,6 +6,7 @@
 // volumetrics and the mesh player (part 8d) and drives the birds and the clouds (8d too).
 #pragma once
 
+#include "common/crt.h"
 #include <cstdint>
 #include <vector>
 

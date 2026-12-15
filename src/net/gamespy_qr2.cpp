@@ -125,7 +125,7 @@ int InitSocket(SOCKET *out, const char *ip, int *port)  // 0x00738400
     if (result != 0)
         return QR2_BIND_ERROR;
     if (at == 0) {
-        int size = sizeof address;
+        socklen_t size = sizeof address;
         if (getsockname(s, reinterpret_cast<sockaddr *>(&address), &size) != 0)
             return QR2_BIND_ERROR;
         at = ntohs(address.sin_port);
@@ -553,7 +553,7 @@ void qr2_think(void *record)
     static char packet[RECEIVE_SIZE + 1];               // 0x00982cc0
     while (CanReceiveOnSocket(reporting->socket)) {
         sockaddr_in from;
-        int fromSize = sizeof from;
+        socklen_t fromSize = sizeof from;
         const int size = recvfrom(reporting->socket, packet, RECEIVE_SIZE, 0, reinterpret_cast<sockaddr *>(&from), &fromSize);
         if (size == SOCKET_ERROR)
             continue;

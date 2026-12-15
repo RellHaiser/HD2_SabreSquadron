@@ -1,8 +1,14 @@
 // See crash_report.h. All of it runs after the process has faulted, so it asks little of it: fixed buffers, no game state but the role.
 #include "game/crash_report.h"
 
+#include "common/win_shim.h"
+#if !LS3D_POSIX
 #include <dbghelp.h>
 #include <tlhelp32.h>
+#elif !defined(_WIN32)   // (a LS3D_FORCE_POSIX check build on Windows: no signal handler)
+#include <csignal>
+#include <unistd.h>
+#endif
 
 #include <cstdarg>
 #include <cstdint>
@@ -21,12 +27,15 @@ namespace {
 const size_t REPORT_SIZE = 0x10000;
 char s_report[REPORT_SIZE];                             // 0x008af0c0
 char s_exceptionText[0x200];                            // 0x008bf128
+#if !LS3D_POSIX
 LPTOP_LEVEL_EXCEPTION_FILTER s_previousFilter;          // 0x008bf0c0
+#endif
 
 const char *const LINE_OF_HASHES =
     "##################################################################################################################################\n";
 const char *const UNKNOWN_NAME = "-Unknown-";
 
+#if !LS3D_POSIX
 // dbghelp's addresses and the names of its address functions: the original's 32-bit ones, and in a 64-bit
 // build their ...64 forms (dbghelp.h renames the types and these members to them there).
 #if defined(_M_IX86)
@@ -355,6 +364,24 @@ struct S_FilterInstaller {
     ~S_FilterInstaller() { SetUnhandledExceptionFilter(s_previousFilter); }   // 0x006e33f0 (DS 0x0072d860)
 };
 S_FilterInstaller s_filterInstaller;                    // 0x008bf0e0
+#elif !defined(_WIN32)
+void ReportSignal(int signal, siginfo_t *info, void *);
+
+// The crash signals' handler, installed before main as the filter is; the signal's default action is
+// put back first, so that raising it again ends the process.
+struct S_SignalInstaller {
+    S_SignalInstaller()
+    {
+        struct sigaction action = {};
+        action.sa_sigaction = ReportSignal;
+        action.sa_flags = SA_SIGINFO | SA_RESETHAND;
+        sigemptyset(&action.sa_mask);
+        for (int signal : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT})
+            sigaction(signal, &action, nullptr);
+    }
+};
+S_SignalInstaller s_signalInstaller;
+#endif
 
 // Adds one copy of the report to a file (the ends of OnFatalError).
 void AppendToFile(const char *path, const char *text)
@@ -369,6 +396,7 @@ void AppendToFile(const char *path, const char *text)
 
 }  // namespace
 
+#if !LS3D_POSIX
 // (For the test: stands in for the filter found when installing.)
 LPTOP_LEVEL_EXCEPTION_FILTER CrashPreviousFilterForTest(LPTOP_LEVEL_EXCEPTION_FILTER filter)
 {
@@ -376,6 +404,7 @@ LPTOP_LEVEL_EXCEPTION_FILTER CrashPreviousFilterForTest(LPTOP_LEVEL_EXCEPTION_FI
     s_previousFilter = filter;
     return before;
 }
+#endif
 
 const char *CrashReportText()
 {
@@ -392,7 +421,11 @@ void ReportLine(const char *format, ...)
     char line[0x4000];
     va_list args;
     va_start(args, format);
+#if !LS3D_POSIX
     wvsprintfA(line, format, args);
+#else
+    std::vsnprintf(line, sizeof(line), format, args);
+#endif
     va_end(args);
     const size_t used = std::strlen(s_report);
     const size_t added = std::strlen(line);
@@ -400,6 +433,7 @@ void ReportLine(const char *format, ...)
         std::memcpy(s_report + used, line, added + 1);
 }
 
+#if !LS3D_POSIX
 const char *ExceptionName(DWORD code)
 {
     switch (code) {
@@ -462,7 +496,11 @@ bool GetLogicalAddress(const void *address, char *module, DWORD moduleSize, int 
     return false;
 }
 
+#endif
+
 void (*g_crashRestoreHandler)() = nullptr;
+
+#if !LS3D_POSIX
 
 LONG WINAPI ReportUnhandledException(EXCEPTION_POINTERS *exception)   // 0x006e3400 (DS 0x0072d880)
 {
@@ -488,6 +526,31 @@ LONG WINAPI ReportUnhandledException(EXCEPTION_POINTERS *exception)   // 0x006e3
     return EXCEPTION_CONTINUE_SEARCH;
 #endif
 }
+#elif !defined(_WIN32)
+namespace {
+// The crash signals' report: the filter's frame, the signal and its address in place of dbghelp's pages.
+void ReportSignal(int signal, siginfo_t *info, void *)
+{
+    if (void (*restore)() = g_crashRestoreHandler) {
+        g_crashRestoreHandler = nullptr;
+        restore();
+    }
+    ClearCrashReport();
+    ReportLine("\n%s", LINE_OF_HASHES);
+    ReportLine("ReportSignal() : signal raised\n");
+    ReportLine("%s", LINE_OF_HASHES);
+    ReportLine("Signal %d (%s) at address %p\n", signal, strsignal(signal), info ? info->si_addr : nullptr);
+    ReportLine("%s", LINE_OF_HASHES);
+    if (g_fatalErrorHandler)
+        g_fatalErrorHandler(s_report);
+#ifdef HD2_DEDICATED   // the server ends there
+    _exit(1);
+#else
+    raise(signal);   // (the default action, SA_RESETHAND's)
+#endif
+}
+}  // namespace
+#endif
 
 void OnFatalError(const char *report)
 {
@@ -512,6 +575,7 @@ void OnFatalError(const char *report)
     // Left out: the second copy, to \\Intra\HD2_graf\CRASH_REPORTS\<file name>, the developer's own network share.
 }
 
+#if !LS3D_POSIX
 // The crash report dialog: its explanation and the report (`lParam`). OK (0) sends it; Cancel or closing (1) does not.
 INT_PTR CALLBACK CrashReportProc(HWND dialog, UINT message, WPARAM wParam, LPARAM lParam)   // 0x00731e10 (DS 0x0078ca60)
 {
@@ -534,3 +598,4 @@ INT_PTR CALLBACK CrashReportProc(HWND dialog, UINT message, WPARAM wParam, LPARA
     }
     return FALSE;
 }
+#endif

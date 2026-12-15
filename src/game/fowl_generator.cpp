@@ -1,4 +1,5 @@
 // Flocks of birds (C_FowlGenerator; original 0x005ba100..0x005bbdb0).
+#include "common/crt.h"
 #include "game/fowl_generator.h"
 
 #include <cmath>

@@ -1,4 +1,5 @@
 // C_AirAttack: see air_attack.h.
+#include "common/crt.h"
 #include "game/air_attack.h"
 
 #include <cmath>

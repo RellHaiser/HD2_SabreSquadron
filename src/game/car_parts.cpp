@@ -8,7 +8,7 @@
 // by the zones' count).
 #include "game/car.h"
 
-#include <malloc.h>                                     // _aligned_malloc, _aligned_free
+#include "common/crt.h"
 
 #include <climits>
 #include <cstdint>

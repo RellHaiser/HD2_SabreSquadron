@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <malloc.h>
+#include "common/crt.h"
 
 #include "common/msvc_sort.h"
 #include "game/cursor.h"

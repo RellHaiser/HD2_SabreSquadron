@@ -1,8 +1,9 @@
 // The movement of a human: lifecycle, saved games, the per-frame updates and the network replay of
 // moves (original source 0x00784430..0x0078a0b0).
+#include "common/crt.h"
 #include "game/human_movement.h"
 
-#include <windows.h>
+#include "common/win_shim.h"
 
 #include <cmath>
 #include <cstring>

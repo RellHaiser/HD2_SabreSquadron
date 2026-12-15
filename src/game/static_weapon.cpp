@@ -1,4 +1,5 @@
 // Static weapons (C_StaticWeapon; original 0x00602a10..0x00606250).
+#include "common/crt.h"
 #include "game/static_weapon.h"
 
 #include <cmath>

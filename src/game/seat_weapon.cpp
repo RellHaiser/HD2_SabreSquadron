@@ -8,6 +8,7 @@
 // 0x004c3b60 ApplyControls, 0x004c4780 Fire, 0x004c4440 SpreadDirection, 0x004c3dc0 FireShot,
 // 0x004c4010 PlayShot, 0x004c6400 StartReload, 0x004c6270 Reload, 0x004c62e0 ShowReload, 0x004c5a30
 // CanTurnTo, 0x004c5f60 CanTiltTo, 0x004c6230 CanAim).
+#include "common/crt.h"
 #include "game/seat_weapon.h"
 
 #include <algorithm>

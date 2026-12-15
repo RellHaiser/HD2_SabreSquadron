@@ -2,8 +2,10 @@
 // (game/human_controller.h; original source 0x0058d810..0x00591ee0, 0x005a4290..0x005a43e0).
 #include "game/human_controller.h"
 
-#include <windows.h>
+#include "common/win_shim.h"
+#if !LS3D_POSIX
 #include <mmsystem.h>
+#endif
 
 #include <cstdlib>
 #include <cstring>

@@ -8,7 +8,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include <malloc.h>
+#include "common/crt.h"
 
 #include "game/actor.h"
 #include "game/collision.h"

@@ -1,8 +1,11 @@
 // Spawn points (C_SpawnPoint; original 0x00611730..0x006131d0).
+#include "common/crt.h"
 #include "game/spawn_point.h"
 
-#include <windows.h>
+#include "common/win_shim.h"
+#if !LS3D_POSIX
 #include <mmsystem.h>                                   // timeGetTime
+#endif
 
 #include <cstdio>
 #include <cstring>

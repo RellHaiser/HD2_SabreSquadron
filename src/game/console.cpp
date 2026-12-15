@@ -1,8 +1,14 @@
 #include "game/console.h"
 
+#include <cstdio>
 #include <cstring>
 
 #include "game/pending.h"
+
+#if LS3D_POSIX
+#include <string>
+#include <thread>
+#endif
 
 namespace {
 
@@ -37,6 +43,40 @@ C_Console::~C_Console()
     }
 }
 
+#if LS3D_POSIX
+// Off Windows the console is the terminal: its lines go to standard output, and each line typed on
+// standard input is a command, as one typed into the window and submitted with Enter (the prompt in
+// front). The reader thread queues them under the lock, which PopCommand takes too.
+void C_Console::Create()
+{
+    std::thread([this] {
+        char line[INPUT_BUFFER_SIZE];
+        while (std::fgets(line, sizeof line, stdin)) {
+            line[std::strcspn(line, "\r\n")] = '\0';
+            std::string text = std::string(INPUT_PROMPT) + line;
+            if (text.size() > MAX_INPUT_LENGTH + sizeof INPUT_PROMPT - 1)
+                text.resize(MAX_INPUT_LENGTH + sizeof INPUT_PROMPT - 1);
+            char *command = NewInputBuffer();
+            std::strcpy(command, text.c_str());
+            EnterCriticalSection(&m_lock);
+            m_commands.push_front(command);
+            LeaveCriticalSection(&m_lock);
+        }
+    }).detach();
+}
+
+char *C_Console::PopCommand()
+{
+    EnterCriticalSection(&m_lock);
+    char *command = nullptr;
+    if (!m_commands.empty()) {
+        command = m_commands.back();
+        m_commands.pop_back();
+    }
+    LeaveCriticalSection(&m_lock);
+    return command;
+}
+#else
 void C_Console::Create()
 {
     WNDCLASSEXA windowClass = {};
@@ -69,6 +109,7 @@ char *C_Console::PopCommand()
     m_commands.pop_back();
     return command;
 }
+#endif
 
 void C_Console::OnChar(char ch)
 {
@@ -97,7 +138,12 @@ void C_Console::AddLine(const char *text)
         m_history.pop_back();
     }
     LeaveCriticalSection(&m_lock);
+#if !LS3D_POSIX
     InvalidateRect(m_window, nullptr, TRUE);
+#else
+    std::printf("%s\n", text);
+    std::fflush(stdout);
+#endif
 }
 
 void C_Console::MoveInputLineToHistory()
@@ -110,7 +156,9 @@ void C_Console::MoveInputLineToHistory()
     }
     LeaveCriticalSection(&m_lock);
     m_input = NewInputBuffer();
+#if !LS3D_POSIX
     InvalidateRect(m_window, nullptr, TRUE);
+#endif
 }
 
 void C_Console::SubmitInputLine()
@@ -130,6 +178,7 @@ RECT C_Console::InputLineRect(const RECT &client) const
 
 void C_Console::RedrawInputLine()
 {
+#if !LS3D_POSIX
     HDC dc = GetDC(m_window);
     SelectObject(dc, m_font);
     RECT rect = InputLineRect(m_client);
@@ -146,8 +195,10 @@ void C_Console::RedrawInputLine()
     for (C_ConsoleWidget *widget : m_widgets)
         widget->Draw(dc);
     ReleaseDC(m_window, dc);
+#endif
 }
 
+#if !LS3D_POSIX
 void C_Console::Paint(HDC dc, const RECT &client)
 {
     m_client = client;
@@ -206,3 +257,4 @@ LRESULT CALLBACK ConsoleWindowProc(HWND window, UINT message, WPARAM wParam, LPA
         return DefWindowProcA(window, message, wParam, lParam);
     }
 }
+#endif

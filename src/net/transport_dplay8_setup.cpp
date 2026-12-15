@@ -2,8 +2,8 @@
 // message handlers DirectPlay calls and the client's messages. Moved here from net_session.cpp (part 10d-iv); each
 // piece names the original function it was part of. See net/transport.h, net/transport_dplay8.h.
 #define _WINSOCK_DEPRECATED_NO_WARNINGS             // (inet_ntoa, as the original)
-#include <winsock2.h>
-#include <windows.h>
+#include "common/win_shim.h"
+#include "net/sockets.h"
 
 #include "net/dplay8.h"
 #include "net/net_game.h"
@@ -295,14 +295,14 @@ bool LanDiscovery::Query(const HostAddress *server, int request, void *context, 
 
 // ---- the handlers DirectPlay calls --------------------------------------------------------------------------------------
 
-long __stdcall ClientMessageHandler(void *context, unsigned long type, void *message)
+HRESULT WINAPI ClientMessageHandler(void *context, DWORD type, void *message)
 {
     if (g_gameRole == GAME_ROLE_LOCAL)
         return 0;
     return net::DirectPlay8ClientMessage(&g_netGame, context, type, message);
 }
 
-long __stdcall ServerMessageHandler(void *context, unsigned long type, void *message)
+HRESULT WINAPI ServerMessageHandler(void *context, DWORD type, void *message)
 {
     if (!(g_gameRole & GAME_ROLE_SERVER))
         return 0;

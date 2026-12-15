@@ -2,8 +2,8 @@
 // DS 0x0077e120), each turned into the game's event (net/transport.h; the events are in net_messages.cpp). Moved here
 // from net_messages.cpp (part 10d-v). A file of its own: the harness builds that do not run the server's messages
 // supply their own.
-#include <winsock2.h>
-#include <windows.h>
+#include "common/win_shim.h"
+#include "net/sockets.h"
 
 #include "net/dplay8.h"
 #include "net/net_game.h"

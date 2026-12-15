@@ -1,4 +1,5 @@
 // C_Barrel: see barrel.h.
+#include "common/crt.h"
 #include "game/barrel.h"
 
 #include <cmath>

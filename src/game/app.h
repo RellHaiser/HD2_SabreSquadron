@@ -3,7 +3,7 @@
 #pragma once
 
 #include <cstdint>
-#include <windows.h>
+#include "common/win_shim.h"
 
 // Video/audio configuration written by setup.exe into the registry value
 // HKLM\Software\Illusion Softworks\Hidden & Dangerous 2\LS3D_setup (0x23 bytes).

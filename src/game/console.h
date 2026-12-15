@@ -4,7 +4,7 @@
 
 #include <list>
 #include <vector>
-#include <windows.h>
+#include "common/win_shim.h"
 
 // Something drawn into the console window after the input line.
 class C_ConsoleWidget {
@@ -40,7 +40,9 @@ public:
     // Next command line typed by the user (FIFO); null if none. Caller frees it.
     char *PopCommand();                                  // 0x00744c10
     void OnChar(char ch);                                // 0x00744c60
+#if !LS3D_POSIX
     void Paint(HDC dc, const RECT &client);              // 0x00744fe0
+#endif
     void AddWidget(C_ConsoleWidget *widget) { m_widgets.push_back(widget); }
 
     HWND GetWindow() const { return m_window; }
@@ -65,4 +67,6 @@ private:
 };
 
 C_Console *GetConsole();                                 // 0x0069f4b0
+#if !LS3D_POSIX
 LRESULT CALLBACK ConsoleWindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);   // 0x00744aa0
+#endif

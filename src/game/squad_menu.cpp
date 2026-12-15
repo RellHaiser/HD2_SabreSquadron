@@ -3,7 +3,7 @@
 
 #include <cstdlib>
 #include <cstring>
-#include <malloc.h>
+#include "common/crt.h"
 #include <utility>
 #include <vector>
 

@@ -3,6 +3,7 @@
 // pools of waypoints, tasks and remembered sounds (original source 0x0055d1e0..0x00563c70,
 // 0x00576ac0..0x00576d00, 0x0054fc40..0x005516b0, 0x00582030..0x00582df0, 0x00589310..
 // 0x0058b6c0).
+#include "common/crt.h"
 #include "game/ai_parts.h"
 
 #include <cmath>

@@ -1,6 +1,6 @@
 #include "game/menu_state.h"
 
-#include <windows.h>
+#include "common/win_shim.h"
 
 #include "game/app.h"
 #include "game/campaign.h"

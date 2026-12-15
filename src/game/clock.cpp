@@ -1,4 +1,5 @@
 // Clocks (C_Clock; original 0x005b8010..0x005b8860).
+#include "common/crt.h"
 #include "game/clock.h"
 
 #include <cstring>

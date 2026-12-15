@@ -7,6 +7,7 @@
 // its own size and alignment. Both give the same mesh.
 #pragma once
 
+#include "common/crt.h"
 #include <cstddef>
 
 #include "game/collision.h"

@@ -1,4 +1,5 @@
 // Pikes (C_Pike; original 0x005b88c0..0x005ba100).
+#include "common/crt.h"
 #include "game/pike.h"
 
 #include <cmath>

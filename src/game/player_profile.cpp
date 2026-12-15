@@ -2,12 +2,13 @@
 // profile.sav (the old profile.pr), Options.bin with the options and the key bindings, the
 // options' effects, the campaign progress and the saves' bookkeeping. Original source file
 // 0x006ae7c0..0x006b4960 (see profile.h).
+#include "common/crt.h"
 #include "game/profile.h"
 
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
-#include <windows.h>
+#include "common/win_shim.h"
 
 #include "common/chunk.h"
 #include "common/config_file.h"

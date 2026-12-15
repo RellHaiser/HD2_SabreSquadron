@@ -341,7 +341,11 @@ bool CanReceiveOnSocket(SOCKET socket)
     FD_ZERO(&read);
     FD_SET(socket, &read);
     timeval zero = {0, 0};
+#if !LS3D_POSIX
     const int ready = select(0x40, &read, nullptr, nullptr, &zero);
+#else
+    const int ready = select(socket + 1, &read, nullptr, nullptr, &zero);   // (the highest descriptor + 1)
+#endif
     return ready != SOCKET_ERROR && ready != 0;
 }
 

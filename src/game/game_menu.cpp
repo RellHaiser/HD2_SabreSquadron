@@ -11,7 +11,7 @@
 #include <climits>
 #include <cmath>
 #include <cstring>
-#include <malloc.h>
+#include "common/crt.h"
 
 #include "common/c_str.h"
 #include "game/campaign.h"

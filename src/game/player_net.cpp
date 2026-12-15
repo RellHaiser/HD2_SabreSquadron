@@ -12,8 +12,10 @@
 #include "game/first_person_view.h"
 #include "game/human_controller.h"
 
-#include <windows.h>
+#include "common/win_shim.h"
+#if !LS3D_POSIX
 #include <mmsystem.h>
+#endif
 
 #include <cstdint>
 

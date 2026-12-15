@@ -5,7 +5,7 @@
 #include "game/collision_file.h"
 #include "game/collision_internal.h"
 
-#include <malloc.h>
+#include "common/crt.h"
 
 #include <algorithm>
 #include <cfloat>

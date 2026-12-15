@@ -10,9 +10,13 @@
 // - OnFatalError's buffer fits the report (the original's 10,000 bytes overflow on a long call stack, inside the crash handler).
 // - The report's file is named from the last '.' of the file name, not the first '.' of the whole path.
 // - SymGetLineFromAddr is checked with the other dbghelp functions, and a local variable that cannot be read no longer faults the filter.
+//
+// Off Windows there is no dbghelp and no exception filter: a handler of the crash signals (SIGSEGV, SIGBUS, SIGFPE, SIGILL,
+// SIGABRT) writes the report's frame with the signal and the faulting address, hands it to g_fatalErrorHandler as the filter
+// does, then lets the signal end the process.
 #pragma once
 
-#include <windows.h>
+#include "common/win_shim.h"
 
 extern void (*g_fatalErrorHandler)(const char *report);  // 0x008bf0e4: set by WinMain
 void OnFatalError(const char *report);                   // 0x006e1ad0 (DS 0x0072b7e0)
@@ -20,6 +24,7 @@ void OnFatalError(const char *report);                   // 0x006e1ad0 (DS 0x007
 // the Sticky Keys setting). Null: nothing.
 extern void (*g_crashRestoreHandler)();
 
+#if !LS3D_POSIX
 // The filter itself (0x006e3400; public for the test).
 LONG WINAPI ReportUnhandledException(EXCEPTION_POINTERS *exception);
 
@@ -27,6 +32,7 @@ LONG WINAPI ReportUnhandledException(EXCEPTION_POINTERS *exception);
 const char *ExceptionName(DWORD code);
 // Module file, 1-based section and offset in it of an address (0x006e3c00); false, with a line in the report, when it is in no section.
 bool GetLogicalAddress(const void *address, char *module, DWORD moduleSize, int *section, int *offset);
+#endif
 
 // The report so far (0x008af0c0), and adding to it (0x006e2df0): a line that does not fit is dropped.
 const char *CrashReportText();

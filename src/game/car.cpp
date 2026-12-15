@@ -3,6 +3,7 @@
 // 0x004d1220 CopyFrom, 0x004d1280 WriteProperties, 0x004d55c0 ReadProperties, 0x004d0e30
 // GetSeatCount; 0x004d49f0 / 0x004d4a00 two empty vehicle callbacks; the damage parts:
 // game/car_parts.cpp; the performance timer: game/perf_timer.cpp).
+#include "common/crt.h"
 #include "game/car.h"
 
 #include <algorithm>

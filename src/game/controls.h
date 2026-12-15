@@ -7,6 +7,7 @@
 // Made by the factory (C_Control::CreateChild) by their descriptions' types.
 #pragma once
 
+#include "common/crt.h"
 #include <cstddef>
 
 #include "game/control.h"

@@ -1,4 +1,5 @@
 // The mission information and the scores (see interface.h; the original's 0x00496360..0x0049a200).
+#include "common/crt.h"
 #include "game/interface.h"
 
 #include <algorithm>

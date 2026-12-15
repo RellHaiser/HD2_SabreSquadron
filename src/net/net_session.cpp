@@ -2,8 +2,12 @@
 // enumeration (searches, pings, status queries), connecting, the client's session events, the replication made, the
 // voice chat, the bandwidth, a server status in a message. See net_game.h. The session's DirectPlay calls are behind
 // the session transport (net/transport.h; DirectPlay 8: net/transport_dplay8*.cpp); the voice chat's stay here.
-#include <winsock2.h>
-#include <windows.h>
+#include "common/win_shim.h"
+#include "net/sockets.h"
+#if LS3D_POSIX && !defined(_WIN32)
+#include <spawn.h>
+extern char **environ;
+#endif
 
 #include "net/dplay8.h"
 #include "net/net_autorestart.h"
@@ -230,6 +234,19 @@ bool C_NetGame::HostDedicated(bool firewall)
     char file[52];
     std::sprintf(file, "XDServer_%5d.txt", g_gameProfile.m_mpSettings->port);
     g_gameProfile.m_mpSettings->WriteDescription(file);
+#if LS3D_POSIX
+    // The server beside the game (its working directory's), with the same arguments.
+#if !defined(_WIN32)   // (a LS3D_FORCE_POSIX check build on Windows: no posix_spawn)
+    char program[] = "./hd2ds_sabresquadron";
+    char cmd[] = "-cmd", exec[] = "-exec";
+    char *arguments[] = {program, cmd, exec, file, nullptr};
+    pid_t process;
+    if (posix_spawn(&process, program, nullptr, nullptr, arguments, environ) != 0)
+        return false;
+#else
+    return false;
+#endif
+#else
     char command[256];
     std::sprintf(command, "hd2ds_sabresquadron.exe -cmd -exec %s", file);
     STARTUPINFOA startup;
@@ -238,6 +255,7 @@ bool C_NetGame::HostDedicated(bool firewall)
     if (!CreateProcessA("hd2ds_sabresquadron.exe", command, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup,
                         &process))
         return false;
+#endif
     GetGameApp()->m_state->SetPendingState(4);
     return true;
 }

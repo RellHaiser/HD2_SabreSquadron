@@ -1,7 +1,11 @@
 // The network game (part 10d-i): C_NetGame's construction, its message streams and queues, the frame's sending and
 // receiving, the votes, closing, the player table's basics. See net_game.h.
-#include <winsock2.h>
+#include "common/win_shim.h"
+#include "net/sockets.h"
+#include "common/os_files.h"
+#if !LS3D_POSIX
 #include <mmsystem.h>
+#endif
 
 #include "net/net_game.h"
 
@@ -258,7 +262,11 @@ void C_NetGame::Close(bool now)
     // (DS 0x007886fc) The file the session wrote gone; the watchdog told it has ended.
     char file[52];
     std::sprintf(file, "XDServer_%5d.txt", g_gameProfile.m_mpSettings->port);
+#if !LS3D_POSIX
     DeleteFileA(file);
+#else
+    DeleteFileAt(file);
+#endif
     if (g_gameProfile.m_mpSettings->autoRestart)
         UnwatchSession(g_gameProfile.m_mpSettings->sessionName);
 #endif

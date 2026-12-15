@@ -1,8 +1,9 @@
 // The game profile (see profile.h).
+#include "common/crt.h"
 #include "game/profile.h"
 
 #include <cstring>
-#include <windows.h>
+#include "common/win_shim.h"
 
 #include "common/chunk.h"
 #include "common/os_files.h"
@@ -138,6 +139,10 @@ C_str C_GameProfile::GetLanguage()                      // 0x006b6ad0 (DS 0x006f
 #else
     if (!m_language.IsEmpty())
         return m_language;
+#if LS3D_POSIX
+    // No registry (the installer's language) elsewhere: English.
+    m_language = "english";
+#else
     HKEY key;
     if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, REGISTRY_KEY, 0, KEY_QUERY_VALUE, &key) == ERROR_SUCCESS) {
         char value[128] = {};
@@ -151,6 +156,7 @@ C_str C_GameProfile::GetLanguage()                      // 0x006b6ad0 (DS 0x006f
     } else {
         m_language = "english";
     }
+#endif
     // The menus' unicode font: Japanese, Russian, or where the language's texts configure a
     // font.
     m_unicodeFont = IsLanguage("Japan") || IsLanguage("Russian") ||

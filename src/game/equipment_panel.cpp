@@ -1,4 +1,5 @@
 // The equipment panel of the in-game menu and the equipment screen (original 0x0066f160..0x00672a30).
+#include "common/crt.h"
 #include "game/equipment_panel.h"
 
 #include <cstring>

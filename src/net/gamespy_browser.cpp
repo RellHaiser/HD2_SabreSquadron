@@ -2,6 +2,7 @@
 // the master server's list over TCP (encrypted) and the servers' own values over UDP. The game asks for the list and gets
 // the values of each by the query engine. See gamespy.h, gamespy_internal.h.
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
+#include "common/crt.h"
 #include "net/gamespy_internal.h"
 
 #include <cctype>
@@ -495,7 +496,7 @@ void ReceiveReplies(S_SbQueryEngine *engine)            // 0x00739ee0
 {
     char reply[0x834];
     sockaddr_in from;
-    int fromSize = sizeof from;
+    socklen_t fromSize = sizeof from;
     while (CanReceiveOnSocket(engine->socket)) {
         const int size = recvfrom(engine->socket, reply, 0x833, 0, reinterpret_cast<sockaddr *>(&from), &fromSize);
         if (size == -1)
@@ -1377,7 +1378,7 @@ int ReadLanReplies(S_SbServerList *list)                // 0x0073bdf0
 {
     char reply[499];
     sockaddr_in from;
-    int fromSize = sizeof from;
+    socklen_t fromSize = sizeof from;
     for (;;) {
         if (!CanReceiveOnSocket(list->socket)) {
             if (GetTickCount() - list->lanStartTime > LAN_TIMEOUT) {

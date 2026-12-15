@@ -7,7 +7,7 @@
 // footprints for the next 10 steps. Clients only.
 #include "game/surface_marks.h"
 
-#include <malloc.h>
+#include "common/crt.h"
 
 #include <cmath>
 #include <cstdlib>

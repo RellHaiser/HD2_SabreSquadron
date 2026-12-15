@@ -1,6 +1,7 @@
 // The main menu (original 0x00611200 .. 0x0063c740; part 9h). Part 9h-iii: the class, starting, stopping, the
 // update, the messages, the building of the screens (0x006264c0 .. 0x00627690, 0x00636400, 0x0062f740,
 // 0x00622af0, 0x006c1970 .. 0x006c1a90).
+#include "common/crt.h"
 #include "game/main_menu.h"
 
 #include <cctype>

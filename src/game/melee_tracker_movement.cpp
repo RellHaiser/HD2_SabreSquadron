@@ -6,7 +6,7 @@
 // file further down.
 #include "game/melee_tracker_movement.h"
 
-#include <malloc.h>
+#include "common/crt.h"
 
 #include <cfloat>
 #include <cmath>

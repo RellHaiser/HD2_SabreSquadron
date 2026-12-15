@@ -1,7 +1,8 @@
 // The network game's players, teams and scores (part 10d-ii): the kills scored, the ranks, the kicks, the scores'
 // messages, the teams counted and balanced, a server's status for a query, the net library's quantisation table.
 // See net_game.h.
-#include <winsock2.h>
+#include "common/win_shim.h"
+#include "net/sockets.h"
 
 #include "net/net_game.h"
 

@@ -1,4 +1,5 @@
 // The soldier of the equipment menus (original 0x007d0200..0x007d3650).
+#include "common/crt.h"
 #include "game/menu_soldier.h"
 
 #include <cmath>

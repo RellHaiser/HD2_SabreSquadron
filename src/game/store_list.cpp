@@ -2,7 +2,7 @@
 #include "game/store_list.h"
 
 #include <cstring>
-#include <malloc.h>
+#include "common/crt.h"
 
 #include "game/control.h"
 #include "game/controls.h"

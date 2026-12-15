@@ -1,10 +1,13 @@
 // C_MeleeTracker — the meleeTracker actor: the sighting pool, sight / hearing, the controller swap, the
 // per-frame update and the head look, save / load, the mission lifecycle and frame setup, the
 // shared animation table, damage. (The autonomous controllers it swaps to are part 2d.)
+#include "common/crt.h"
 #include "game/melee_tracker.h"
 
-#include <windows.h>
+#include "common/win_shim.h"
+#if !LS3D_POSIX
 #include <mmsystem.h>                                   // timeGetTime
+#endif
 
 #include <cmath>
 #include <cstring>

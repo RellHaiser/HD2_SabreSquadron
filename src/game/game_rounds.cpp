@@ -2,6 +2,7 @@
 // 0x0069b500..0x0069c240 and 0x0069d970..0x0069e8b0, 0x0069e9b0..0x0069ec40, 0x0069f1a0):
 // the game's ticks and frames, the objectives, the multiplayer rounds (warmup, round end,
 // the VIP, respawns, players joining and leaving) and the spectator camera.
+#include "common/crt.h"
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
