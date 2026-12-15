@@ -133,7 +133,7 @@ private:
     void EjectShell(I3D_frame *barrel);                 // 0x004c5080
     // The barrels' animation callback (their frame data's unknown1C: the weapon).
     static int __stdcall OnBarrelNote(I3D_frame *frame, uint32_t message, uintptr_t note,
-                                      uintptr_t time);  // 0x004c1990
+                                      uint32_t time);   // 0x004c1990
     // The item has no rounds left.
     bool IsEmpty();                                     // 0x004c3100 (__fastcall)
     // The turret turned by the controls' speeds / towards the gunner's view; the view direction

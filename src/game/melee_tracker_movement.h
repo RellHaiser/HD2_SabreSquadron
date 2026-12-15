@@ -15,6 +15,7 @@
 
 #include "ls3d/i3d.h"
 #include "ls3d/math.h"
+#include "ls3d/layout.h"
 
 class C_chunk;
 class C_MeleeTracker;
@@ -116,7 +117,7 @@ public:
 
     // The note callback of the model's note frame "a" (I3DCALLBACK_ANIM_NOTE): routes the note
     // keys to the meleeTracker's mixer. (0x005c7960)
-    static int __stdcall NoteHook(I3D_frame *frame, uint32_t message, uintptr_t param1, uintptr_t param2);
+    static int __stdcall NoteHook(I3D_frame *frame, uint32_t message, uintptr_t param1, uint32_t param2);
     // A note key: "a1"/"a2"/"m" add an overlay event, "s" a footstep sound event. NoteHook also
     // passes the callback's last parameter, which is not read.
     void OnNote(uint32_t message, const char *note, uintptr_t unused);   // 0x005c79b0
@@ -149,8 +150,8 @@ private:
 };
 static_assert(sizeof(S_MeleeTrackerMixerStage) == 0x20, "S_MeleeTrackerMixerStage layout");
 static_assert(sizeof(S_MeleeTrackerMixerTrack) == 0x24, "S_MeleeTrackerMixerTrack layout");
-static_assert(sizeof(S_MeleeTrackerMixerAnim) == 0x14, "S_MeleeTrackerMixerAnim layout");
-static_assert(sizeof(C_MeleeTrackerAnimMixer) == 0x150, "C_MeleeTrackerAnimMixer layout");
+LS3D_LAYOUT32(sizeof(S_MeleeTrackerMixerAnim) == 0x14, "S_MeleeTrackerMixerAnim layout");
+LS3D_LAYOUT32(sizeof(C_MeleeTrackerAnimMixer) == 0x150, "C_MeleeTrackerAnimMixer layout");
 
 // ---------------------------------------------------------------------------
 // C_MeleeTrackerMovement (C_MeleeTracker +0x90; vtable 0x008121c4; ~0x410 bytes)
@@ -356,28 +357,28 @@ public:
     I3D_frame *m_groundFrame = nullptr;                  // +0x404 frame used for the ground sector test
     uint8_t pad408[8] = {};                              // to +0x410
 };
-static_assert(offsetof(C_MeleeTrackerMovement, m_mixer) == 0x10, "C_MeleeTrackerMovement.m_mixer");
-static_assert(offsetof(C_MeleeTrackerMovement, m_meleeTracker) == 0x160, "C_MeleeTrackerMovement.m_meleeTracker");
-static_assert(offsetof(C_MeleeTrackerMovement, m_168) == 0x168, "C_MeleeTrackerMovement.m_168");
-static_assert(offsetof(C_MeleeTrackerMovement, m_moveDir) == 0x170, "C_MeleeTrackerMovement.m_moveDir");
-static_assert(offsetof(C_MeleeTrackerMovement, m_facing) == 0x180, "C_MeleeTrackerMovement.m_facing");
-static_assert(offsetof(C_MeleeTrackerMovement, m_colFrame) == 0x190, "C_MeleeTrackerMovement.m_colFrame");
-static_assert(offsetof(C_MeleeTrackerMovement, m_spherePos) == 0x1A0, "C_MeleeTrackerMovement.m_spherePos");
-static_assert(offsetof(C_MeleeTrackerMovement, m_sphereRadius) == 0x1D0, "C_MeleeTrackerMovement.m_sphereRadius");
-static_assert(offsetof(C_MeleeTrackerMovement, m_volumeA) == 0x1DC, "C_MeleeTrackerMovement.m_volumeA");
-static_assert(offsetof(C_MeleeTrackerMovement, m_volumeB) == 0x1E4, "C_MeleeTrackerMovement.m_volumeB");
-static_assert(offsetof(C_MeleeTrackerMovement, m_material) == 0x1F0, "C_MeleeTrackerMovement.m_material");
-static_assert(offsetof(C_MeleeTrackerMovement, m_210) == 0x210, "C_MeleeTrackerMovement.m_210");
-static_assert(offsetof(C_MeleeTrackerMovement, m_noCollision) == 0x230, "C_MeleeTrackerMovement.m_noCollision");
-static_assert(offsetof(C_MeleeTrackerMovement, m_speed) == 0x244, "C_MeleeTrackerMovement.m_speed");
-static_assert(offsetof(C_MeleeTrackerMovement, m_bitePending) == 0x268, "C_MeleeTrackerMovement.m_bitePending");
-static_assert(offsetof(C_MeleeTrackerMovement, m_mode) == 0x26C, "C_MeleeTrackerMovement.m_mode");
-static_assert(offsetof(C_MeleeTrackerMovement, m_currentSeq) == 0x284, "C_MeleeTrackerMovement.m_currentSeq");
-static_assert(offsetof(C_MeleeTrackerMovement, m_queue) == 0x2A8, "C_MeleeTrackerMovement.m_queue");
-static_assert(offsetof(C_MeleeTrackerMovement, m_35c) == 0x35C, "C_MeleeTrackerMovement.m_35c");
-static_assert(offsetof(C_MeleeTrackerMovement, m_soundHandle) == 0x37C, "C_MeleeTrackerMovement.m_soundHandle");
-static_assert(offsetof(C_MeleeTrackerMovement, m_prevNetPos) == 0x390, "C_MeleeTrackerMovement.m_prevNetPos");
-static_assert(offsetof(C_MeleeTrackerMovement, m_netVelocity) == 0x3D0, "C_MeleeTrackerMovement.m_netVelocity");
-static_assert(offsetof(C_MeleeTrackerMovement, m_3e4) == 0x3E4, "C_MeleeTrackerMovement.m_3e4");
-static_assert(offsetof(C_MeleeTrackerMovement, m_groundFrame) == 0x404, "C_MeleeTrackerMovement.m_groundFrame");
-static_assert(sizeof(C_MeleeTrackerMovement) == 0x410, "C_MeleeTrackerMovement layout");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_mixer) == 0x10, "C_MeleeTrackerMovement.m_mixer");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_meleeTracker) == 0x160, "C_MeleeTrackerMovement.m_meleeTracker");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_168) == 0x168, "C_MeleeTrackerMovement.m_168");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_moveDir) == 0x170, "C_MeleeTrackerMovement.m_moveDir");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_facing) == 0x180, "C_MeleeTrackerMovement.m_facing");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_colFrame) == 0x190, "C_MeleeTrackerMovement.m_colFrame");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_spherePos) == 0x1A0, "C_MeleeTrackerMovement.m_spherePos");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_sphereRadius) == 0x1D0, "C_MeleeTrackerMovement.m_sphereRadius");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_volumeA) == 0x1DC, "C_MeleeTrackerMovement.m_volumeA");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_volumeB) == 0x1E4, "C_MeleeTrackerMovement.m_volumeB");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_material) == 0x1F0, "C_MeleeTrackerMovement.m_material");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_210) == 0x210, "C_MeleeTrackerMovement.m_210");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_noCollision) == 0x230, "C_MeleeTrackerMovement.m_noCollision");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_speed) == 0x244, "C_MeleeTrackerMovement.m_speed");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_bitePending) == 0x268, "C_MeleeTrackerMovement.m_bitePending");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_mode) == 0x26C, "C_MeleeTrackerMovement.m_mode");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_currentSeq) == 0x284, "C_MeleeTrackerMovement.m_currentSeq");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_queue) == 0x2A8, "C_MeleeTrackerMovement.m_queue");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_35c) == 0x35C, "C_MeleeTrackerMovement.m_35c");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_soundHandle) == 0x37C, "C_MeleeTrackerMovement.m_soundHandle");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_prevNetPos) == 0x390, "C_MeleeTrackerMovement.m_prevNetPos");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_netVelocity) == 0x3D0, "C_MeleeTrackerMovement.m_netVelocity");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_3e4) == 0x3E4, "C_MeleeTrackerMovement.m_3e4");
+LS3D_LAYOUT32(offsetof(C_MeleeTrackerMovement, m_groundFrame) == 0x404, "C_MeleeTrackerMovement.m_groundFrame");
+LS3D_LAYOUT32(sizeof(C_MeleeTrackerMovement) == 0x410, "C_MeleeTrackerMovement layout");

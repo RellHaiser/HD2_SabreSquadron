@@ -1564,7 +1564,7 @@ void C_Junkers88::S_Path::Load(C_chunk &chunk)          // 0x005f5d20
     SetCallback(&PathNote);
 }
 
-int __stdcall C_Junkers88::PathNote(I3D_frame *frame, uint32_t message, uintptr_t note, uintptr_t)   // 0x005f54c0
+int __stdcall C_Junkers88::PathNote(I3D_frame *frame, uint32_t message, uintptr_t note, uint32_t)   // 0x005f54c0
 {
     if (!g_junkers88 || !(message & 0x1000) || !note)
         return 0;

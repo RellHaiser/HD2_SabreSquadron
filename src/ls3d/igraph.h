@@ -5,9 +5,10 @@
 #pragma once
 
 #include <cstdint>
-#include <windows.h>
+#include "ls3d/win_types.h"
 
 #include "ls3d/i3d.h"
+#include "ls3d/layout.h"
 
 // Parameters of IGraph::Init (0x38 bytes in the original).
 struct S_IGraphInit {
@@ -22,9 +23,9 @@ struct S_IGraphInit {
     uint16_t reserved2A;
     uint32_t flags;              // +0x2C IG_INIT_* below
     HMENU menu;                  // +0x30
-    void (__cdecl *errorCallback)(uint32_t code, int severity, const char *text, uint32_t context);   // +0x34
+    void (__cdecl *errorCallback)(uint32_t code, int severity, const char *text, uintptr_t context);   // +0x34 (context: pointer-sized, as the engine has it)
 };
-static_assert(sizeof(S_IGraphInit) == 0x38, "S_IGraphInit layout");
+LS3D_LAYOUT32(sizeof(S_IGraphInit) == 0x38, "S_IGraphInit layout");
 
 enum : uint32_t {
     IG_INIT_FULLSCREEN = 0x00000002,

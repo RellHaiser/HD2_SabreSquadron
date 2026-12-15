@@ -31,12 +31,13 @@
 #include "game/pending.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
+#include "ls3d/layout.h"
 
-static_assert(sizeof(C_HumanIdle) == 0x20, "C_HumanIdle layout");
-static_assert(offsetof(C_HumanLocomotion, m_waterTestTime) == 0x94, "C_HumanLocomotion layout");
-static_assert(offsetof(C_HumanLocomotion, m_velocity) == 0xB0, "C_HumanLocomotion layout");
-static_assert(offsetof(C_HumanLocomotion, m_fallStartY) == 0xFC, "C_HumanLocomotion layout");
-static_assert(offsetof(C_HumanLocomotion, m_steadyTurnTime) == 0x130, "C_HumanLocomotion layout");
+LS3D_LAYOUT32(sizeof(C_HumanIdle) == 0x20, "C_HumanIdle layout");
+LS3D_LAYOUT32(offsetof(C_HumanLocomotion, m_waterTestTime) == 0x94, "C_HumanLocomotion layout");
+LS3D_LAYOUT32(offsetof(C_HumanLocomotion, m_velocity) == 0xB0, "C_HumanLocomotion layout");
+LS3D_LAYOUT32(offsetof(C_HumanLocomotion, m_fallStartY) == 0xFC, "C_HumanLocomotion layout");
+LS3D_LAYOUT32(offsetof(C_HumanLocomotion, m_steadyTurnTime) == 0x130, "C_HumanLocomotion layout");
 
 namespace {
 

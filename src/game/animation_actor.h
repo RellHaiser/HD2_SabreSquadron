@@ -117,7 +117,7 @@ private:
     static uint32_t __stdcall ArmourProc(I3D_frame *frame, void *context);   // 0x005b45b0
     // The copy's animation notes: "$<file> <near> <far>" plays a sound file, "@<group>" an action
     // sound, at the frame.
-    static int __stdcall NoteProc(I3D_frame *frame, uint32_t message, uintptr_t note, uintptr_t);   // 0x005b4610
+    static int __stdcall NoteProc(I3D_frame *frame, uint32_t message, uintptr_t note, uint32_t);   // 0x005b4610
 
     C_str m_animName;                                   // +0x90 "Anim name"
     C_str m_collisionFrameName;                         // +0x94 "Collision frame name"

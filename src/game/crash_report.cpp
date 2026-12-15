@@ -5,6 +5,7 @@
 #include <tlhelp32.h>
 
 #include <cstdarg>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -26,23 +27,33 @@ const char *const LINE_OF_HASHES =
     "##################################################################################################################################\n";
 const char *const UNKNOWN_NAME = "-Unknown-";
 
+// dbghelp's addresses and the names of its address functions: the original's 32-bit ones, and in a 64-bit
+// build their ...64 forms (dbghelp.h renames the types and these members to them there).
+#if defined(_M_IX86)
+using DbgAddress = DWORD;
+#define DBGHELP_NAME(name) #name
+#else
+using DbgAddress = DWORD64;
+#define DBGHELP_NAME(name) #name "64"
+#endif
+
 // dbghelp's functions: the dll is only looked for on a crash (0x008bf0e8...).
 struct S_DbgHelp {
     HMODULE module;
     LPAPI_VERSION(WINAPI *ImagehlpApiVersion)();
     BOOL(WINAPI *SymCleanup)(HANDLE);
-    PVOID(WINAPI *SymFunctionTableAccess)(HANDLE, DWORD);
-    BOOL(WINAPI *SymGetLineFromAddr)(HANDLE, DWORD, PDWORD, PIMAGEHLP_LINE);
-    DWORD(WINAPI *SymGetModuleBase)(HANDLE, DWORD);
+    PVOID(WINAPI *SymFunctionTableAccess)(HANDLE, DbgAddress);
+    BOOL(WINAPI *SymGetLineFromAddr)(HANDLE, DbgAddress, PDWORD, PIMAGEHLP_LINE);
+    DbgAddress(WINAPI *SymGetModuleBase)(HANDLE, DbgAddress);
     FARPROC SymGetModuleInfo;                           // (only looked for)
     FARPROC SymGetOptions;                              // (only looked for)
-    BOOL(WINAPI *SymGetSymFromAddr)(HANDLE, DWORD, PDWORD, PIMAGEHLP_SYMBOL);
+    BOOL(WINAPI *SymGetSymFromAddr)(HANDLE, DbgAddress, DbgAddress *, PIMAGEHLP_SYMBOL);
     BOOL(WINAPI *SymInitialize)(HANDLE, PCSTR, BOOL);
     DWORD(WINAPI *SymSetOptions)(DWORD);
     BOOL(WINAPI *StackWalk)(DWORD, HANDLE, HANDLE, LPSTACKFRAME, PVOID, PREAD_PROCESS_MEMORY_ROUTINE, PFUNCTION_TABLE_ACCESS_ROUTINE,
                             PGET_MODULE_BASE_ROUTINE, PTRANSLATE_ADDRESS_ROUTINE);
     FARPROC UnDecorateSymbolName;                       // (only looked for)
-    DWORD(WINAPI *SymLoadModule)(HANDLE, HANDLE, PCSTR, PCSTR, DWORD, DWORD);
+    DbgAddress(WINAPI *SymLoadModule)(HANDLE, HANDLE, PCSTR, PCSTR, DbgAddress, DWORD);
     BOOL(WINAPI *SymSetContext)(HANDLE, PIMAGEHLP_STACK_FRAME, PIMAGEHLP_CONTEXT);
     BOOL(WINAPI *SymEnumSymbols)(HANDLE, ULONG64, PCSTR, PSYM_ENUMERATESYMBOLS_CALLBACK, PVOID);
 };
@@ -60,17 +71,17 @@ bool FindDbgHelpFunctions()
     // (All are looked for before any is tested, and the original tests all but SymGetLineFromAddr. Fix: that one too, it is called.)
     bool all = Find(s_dbgHelp.ImagehlpApiVersion, "ImagehlpApiVersion");
     all &= Find(s_dbgHelp.SymCleanup, "SymCleanup");
-    all &= Find(s_dbgHelp.SymFunctionTableAccess, "SymFunctionTableAccess");
-    all &= Find(s_dbgHelp.SymGetLineFromAddr, "SymGetLineFromAddr");
-    all &= Find(s_dbgHelp.SymGetModuleBase, "SymGetModuleBase");
-    all &= Find(s_dbgHelp.SymGetModuleInfo, "SymGetModuleInfo");
+    all &= Find(s_dbgHelp.SymFunctionTableAccess, DBGHELP_NAME(SymFunctionTableAccess));
+    all &= Find(s_dbgHelp.SymGetLineFromAddr, DBGHELP_NAME(SymGetLineFromAddr));
+    all &= Find(s_dbgHelp.SymGetModuleBase, DBGHELP_NAME(SymGetModuleBase));
+    all &= Find(s_dbgHelp.SymGetModuleInfo, DBGHELP_NAME(SymGetModuleInfo));
     all &= Find(s_dbgHelp.SymGetOptions, "SymGetOptions");
-    all &= Find(s_dbgHelp.SymGetSymFromAddr, "SymGetSymFromAddr");
+    all &= Find(s_dbgHelp.SymGetSymFromAddr, DBGHELP_NAME(SymGetSymFromAddr));
     all &= Find(s_dbgHelp.SymInitialize, "SymInitialize");
     all &= Find(s_dbgHelp.SymSetOptions, "SymSetOptions");
-    all &= Find(s_dbgHelp.StackWalk, "StackWalk");
+    all &= Find(s_dbgHelp.StackWalk, DBGHELP_NAME(StackWalk));
     all &= Find(s_dbgHelp.UnDecorateSymbolName, "UnDecorateSymbolName");
-    all &= Find(s_dbgHelp.SymLoadModule, "SymLoadModule");
+    all &= Find(s_dbgHelp.SymLoadModule, DBGHELP_NAME(SymLoadModule));
     all &= Find(s_dbgHelp.SymSetContext, "SymSetContext");
     all &= Find(s_dbgHelp.SymEnumSymbols, "SymEnumSymbols");
     return all;
@@ -91,7 +102,7 @@ void LoadSymbolFiles(HANDLE process, DWORD processId)
         const size_t length = std::strlen(pdb);
         if (length >= 3)
             std::memcpy(pdb + length - 3, "pdb", 3);
-        const DWORD base = static_cast<DWORD>(reinterpret_cast<DWORD_PTR>(entry.modBaseAddr));
+        const DbgAddress base = static_cast<DbgAddress>(reinterpret_cast<DWORD_PTR>(entry.modBaseAddr));
         if (s_dbgHelp.SymLoadModule(process, nullptr, pdb, entry.szModule, base, entry.modBaseSize))
             ReportLine("\t%s\n", pdb);
         else
@@ -100,6 +111,7 @@ void LoadSymbolFiles(HANDLE process, DWORD processId)
     CloseHandle(snapshot);
 }
 
+#if defined(_M_IX86)
 // A frame's local variable. The context is the fault's ESP.
 BOOL CALLBACK ReportLocalVariable(PSYMBOL_INFO symbol, ULONG, PVOID context)   // 0x006e3cf0 (DS 0x0072e3a0)
 {
@@ -176,6 +188,99 @@ void ReportCallStack(CONTEXT *context)
             s_dbgHelp.SymEnumSymbols(GetCurrentProcess(), 0, "[a-zA-Z0-9_]*", ReportLocalVariable, reinterpret_cast<PVOID>(static_cast<DWORD_PTR>(context->Esp)));
     }
 }
+#else
+// The 64-bit build's: the same report from dbghelp's 64-bit functions and x64's (or ARM64's) registers.
+#if defined(_M_X64)
+#define CONTEXT_PC Rip
+#define CONTEXT_SP Rsp
+#define CONTEXT_FP Rbp
+const DWORD kMachine = IMAGE_FILE_MACHINE_AMD64;
+#else
+#define CONTEXT_PC Pc
+#define CONTEXT_SP Sp
+#define CONTEXT_FP Fp
+const DWORD kMachine = IMAGE_FILE_MACHINE_ARM64;
+#endif
+
+// A frame's local variable. The context is the fault's stack pointer.
+BOOL CALLBACK ReportLocalVariable(PSYMBOL_INFO symbol, ULONG, PVOID context)
+{
+    const uintptr_t address = reinterpret_cast<uintptr_t>(context) + static_cast<uintptr_t>(symbol->Address) - 8;
+    uintptr_t value = 0;
+    SIZE_T got = 0;
+    ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void *>(address), &value, sizeof(value), &got);
+    ReportLine("\t[%c,%016llx] %-20s = %016llx\n", (symbol->Flags & SYMFLAG_PARAMETER) ? 'P' : ' ',
+               static_cast<unsigned long long>(address), symbol->Name, static_cast<unsigned long long>(value));
+    return TRUE;
+}
+
+bool GetModuleOfAddress(const void *address, char *module, DWORD size)
+{
+    MEMORY_BASIC_INFORMATION info;
+    if (!VirtualQuery(address, &info, sizeof(info)))
+        return false;
+    return GetModuleFileNameA(static_cast<HMODULE>(info.AllocationBase), module, size) != 0;
+}
+
+void ReportCallStack(CONTEXT *context)
+{
+    STACKFRAME64 frame = {};
+    frame.AddrPC.Offset = context->CONTEXT_PC;
+    frame.AddrPC.Mode = AddrModeFlat;
+    frame.AddrStack.Offset = context->CONTEXT_SP;
+    frame.AddrStack.Mode = AddrModeFlat;
+    frame.AddrFrame.Offset = context->CONTEXT_FP;
+    frame.AddrFrame.Mode = AddrModeFlat;
+    ReportLine("\nCall stack:\n");
+
+    while (s_dbgHelp.StackWalk(kMachine, GetCurrentProcess(), GetCurrentThread(), &frame, context, nullptr,
+                               s_dbgHelp.SymFunctionTableAccess, s_dbgHelp.SymGetModuleBase, nullptr)
+           && frame.AddrFrame.Offset != 0) {
+        const unsigned long long pc = frame.AddrPC.Offset;
+        char module[0x1000];
+        std::strcpy(module, UNKNOWN_NAME);
+        GetModuleOfAddress(reinterpret_cast<const void *>(static_cast<uintptr_t>(pc)), module, sizeof(module) - 1);
+
+        DWORD lineDisplacement = 0;
+        IMAGEHLP_LINE64 line = {};
+        line.SizeOfStruct = sizeof(line);
+        const BOOL hasLine = s_dbgHelp.SymGetLineFromAddr(GetCurrentProcess(), pc, &lineDisplacement, &line);
+
+        union {
+            IMAGEHLP_SYMBOL64 symbol;
+            char bytes[0x228];
+        } block = {};
+        block.symbol.SizeOfStruct = sizeof(block.symbol);
+        block.symbol.MaxNameLength = 0x200;
+        DbgAddress displacement = 0;
+        if (!s_dbgHelp.SymGetSymFromAddr(GetCurrentProcess(), pc, &displacement, &block.symbol)) {
+            ReportLine("  [0x%016llX] (%s)\n", pc, module);
+            continue;
+        }
+        if (!hasLine) {
+            ReportLine("  [0x%016llX] %s()+0x%llX[line:???]  (%s)\n", pc, block.symbol.Name,
+                       static_cast<unsigned long long>(displacement), module);
+            continue;
+        }
+        ReportLine("  [0x%016llX] %s()+0x%llX[line:%i]  (%s, %s)\n", pc, block.symbol.Name,
+                   static_cast<unsigned long long>(displacement), static_cast<int>(line.LineNumber), line.FileName, module);
+
+        IMAGEHLP_STACK_FRAME locals = {};
+        locals.InstructionOffset = frame.AddrPC.Offset;
+        locals.ReturnOffset = frame.AddrReturn.Offset;
+        locals.FrameOffset = frame.AddrFrame.Offset;
+        locals.StackOffset = frame.AddrStack.Offset;
+        locals.BackingStoreOffset = frame.AddrBStore.Offset;
+        locals.FuncTableEntry = reinterpret_cast<ULONG64>(frame.FuncTableEntry);
+        for (int i = 0; i < 4; ++i)
+            locals.Params[i] = frame.Params[i];
+        locals.Virtual = frame.Virtual;
+        if (s_dbgHelp.SymSetContext(GetCurrentProcess(), &locals, nullptr))
+            s_dbgHelp.SymEnumSymbols(GetCurrentProcess(), 0, "[a-zA-Z0-9_]*", ReportLocalVariable,
+                                     reinterpret_cast<PVOID>(static_cast<uintptr_t>(context->CONTEXT_SP)));
+    }
+}
+#endif
 
 // The exception, the registers and the call stack (0x006e3700).
 void ReportException(EXCEPTION_POINTERS *exception)
@@ -208,11 +313,16 @@ void ReportException(EXCEPTION_POINTERS *exception)
         ReportLine("Fault address:  %08X ??:???????? %s\n", record->ExceptionAddress, module);
 
     CONTEXT *context = exception->ContextRecord;
+#if defined(_M_IX86)
     ReportLine("\n[EAX=%08X] [EBX=%08X] [ECX=%08X] [EDX=%08X] [ESI=%08X] [EDI=%08X]\n", context->Eax, context->Ebx, context->Ecx, context->Edx,
                context->Esi, context->Edi);
     ReportLine("[CS:EIP=%04X:%08X] [SS:ESP=%04X:%08X] [EBP=%08X]\n[DS=%04X] [ES=%04X] [FS=%04X] [GS=%04X]\n", context->SegCs, context->Eip,
                context->SegSs, context->Esp, context->Ebp, context->SegDs, context->SegEs, context->SegFs, context->SegGs);
     ReportLine("Flags:%08X\n", context->EFlags);
+#else
+    ReportLine("\n[PC=%016llX] [SP=%016llX] [FP=%016llX]\n", static_cast<unsigned long long>(context->CONTEXT_PC),
+               static_cast<unsigned long long>(context->CONTEXT_SP), static_cast<unsigned long long>(context->CONTEXT_FP));
+#endif
     ReportCallStack(context);
     ReportLine("\n");
 }

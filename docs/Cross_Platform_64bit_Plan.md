@@ -91,10 +91,34 @@ test machinery keeps working the whole way.
     POSIX platform's behaviour, the library names, a missing OpenAL or FFmpeg (the device is then
     null, which the engine does not expect).
   - The game's paths keep their backslashes; that is phase 3's file layer.
-  - For stream B: the game's mirror of the engine (`src/ls3d/i3d.h`, `igraph.h`) must take the
-    same `uintptr_t` signatures (the error callback's context, `I3D_emitor::SetParam` and
-    `GetParam`, `GetNoteKey32`, `I3D_CALLBACK`'s first parameter). They are the same types in a
-    32-bit build.
+- **Stream B, first pass. Done** (2026-12-15): the game and the dedicated server compile for x64
+  with MSVC (`build_game.py --arch x64`, `hd2ds_sabresquadron/build.py --arch x64`), and their
+  32-bit objects are unchanged (every function's instructions and code relocations compared).
+  - The game's engine mirror (`src/ls3d/`) has the engines' `layout.h` and `win_types.h` (copies
+    checked by `_re/tools/check_shared.py`), no `dllimport` off Windows, and the engine's types
+    for `I3D_CALLBACK` (`uintptr_t param1, uint32_t param2`) and IGraph's error callback context.
+  - 88 of the game's 144 layout checks, those a 64-bit build fails, became `LS3D_LAYOUT32`.
+  - `crash_report.cpp` has a 64-bit branch (dbghelp's `...64` functions, x64's or ARM64's
+    registers); `app.cpp` uses the pointer-sized window functions; a gun barrel's frame data
+    (`S_FrameData::unknown1C`) holds its `C_SeatWeapon` pointer-sized.
+  - **Still to do, the pointer-width backlog** (29 places that cut a pointer to 32 bits; the
+    compiler does not see them, they cast through `uintptr_t` first):
+    - The actor message system passes pointers as `int` arguments: `OnCollision` /
+      `OnCollisionEx` (`PointerArg` in `car_callbacks.cpp`, `human_locomotion.cpp`),
+      `C_Actor::Hit`'s frame (`shots.cpp`), controller commands (`FrameArg` in
+      `controller_internal.h`), AI tasks' actor (`squad_actions.cpp` `AllocTask8/12`), control
+      notifications and messages (`controls.cpp` chat text, server list entries), the received
+      message's context (`net_messages.cpp`), `ScanProfiles`' context (`main_menu.cpp`). Their
+      argument types must become pointer-sized; a design change across the messages.
+    - `controller_messages.cpp` writes a command's member and actor pointers into a local game's
+      message as 32 bits.
+    - Frame and sound data used as integer ids (`cursor.cpp`, `equipment_screen.cpp`,
+      `game_menu.cpp`, `interface_inventory.cpp`, `interface_selectors.cpp`,
+      `human_movement.cpp`): integers kept in a pointer, safe both ways; and the reverse in
+      `human.h` (`m_unknown2b8`/`2bc` are frames kept in `int`s).
+    - `collision.cpp`: triangle indices kept in vertex pointers (safe), the grid's entries.
+    - `car_effects.cpp` / `vehicle_effects.cpp` `Bits(const void *)`: render states.
+    - Then `long` (LP64) and the Clang checks of the next item.
 - **`check64` for the game.** Compile every `src/` file with Clang 64-bit (`-Wshorten-64-to-32
   -Wpointer-to-int-cast -Wint-to-pointer-cast`), once for Windows types and once for POSIX types.
   The warning count is the backlog for phase 1.

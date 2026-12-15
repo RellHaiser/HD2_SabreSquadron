@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "ls3d/math.h"
+#include "ls3d/layout.h"
 
 class I3D_particle_visual;
 
@@ -58,7 +59,7 @@ struct S_CarEmitter {
     bool stopping;                                      // +0x29 let go: no new particles
     uint8_t unused2A[6];                                // +0x2A (InitCarEffects zeroes them; never read)
 };
-static_assert(sizeof(S_CarEmitter) == 0x30, "S_CarEmitter layout");
+LS3D_LAYOUT32(sizeof(S_CarEmitter) == 0x30, "S_CarEmitter layout");
 // The pool (0x0089bd50: data, capacity +4, count +8, grown by +0xC = 2; 30 emitters).
 extern std::vector<S_CarEmitter> g_carEmitters;
 

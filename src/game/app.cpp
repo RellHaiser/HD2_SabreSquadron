@@ -83,7 +83,7 @@ C_GameApp *g_gameApp;                              // 0x008aee24
 bool g_lowPriority;                                // 0x008aee28
 uint32_t g_lastFrameMicros;                        // 0x008aee2c
 int g_timeScaleRemainder;                          // 0x008aee30
-LONG g_originalWndProc;                            // 0x008aee3c
+LONG_PTR g_originalWndProc;                        // 0x008aee3c
 bool g_pollKeyboard = true;                        // 0x00843534
 C_DtaArchive *g_archives[16];                      // 0x008aeb08
 
@@ -116,7 +116,7 @@ bool ReadSetupFromRegistry(S_LS3DSetup &setup)
 #endif
 
 // (0x006db430)
-void __cdecl IgnoreEngineError(uint32_t, int, const char *, uint32_t)
+void __cdecl IgnoreEngineError(uint32_t, int, const char *, uintptr_t)
 {
 }
 
@@ -373,7 +373,7 @@ bool InitGame(HINSTANCE instance)                  // 0x006dc390 (DS 0x00725690)
 
 #ifndef HD2_DEDICATED   // no window
     HWND window = GetIGraph()->GetHWND();
-    SetClassLongA(window, GCL_HICON, reinterpret_cast<LONG>(LoadIconA(GetModuleHandleA(nullptr), MAKEINTRESOURCEA(1))));
+    SetClassLongPtrA(window, GCLP_HICON, reinterpret_cast<LONG_PTR>(LoadIconA(GetModuleHandleA(nullptr), MAKEINTRESOURCEA(1))));
 #endif
     SetWindowTitle();
 #ifndef HD2_DEDICATED   // no sound on the server
@@ -559,9 +559,9 @@ int RunGame()
     // Route the window messages through the game first.
 #ifndef HD2_DEDICATED   // no window
     HWND window = GetIGraph()->GetHWND();
-    g_originalWndProc = GetWindowLongA(window, GWL_WNDPROC);
+    g_originalWndProc = GetWindowLongPtrA(window, GWLP_WNDPROC);
     if (g_originalWndProc)
-        SetWindowLongA(window, GWL_WNDPROC, reinterpret_cast<LONG>(GameWindowProc));
+        SetWindowLongPtrA(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(GameWindowProc));
 #endif
 
     // The loop's markers (LS3DF.ini [Diagnostics] Events), on this thread: timestamps only, no effect on the loop.
@@ -709,7 +709,7 @@ int RunGame()
 
 #ifndef HD2_DEDICATED   // no window
     if (g_originalWndProc)
-        SetWindowLongA(GetIGraph()->GetHWND(), GWL_WNDPROC, g_originalWndProc);
+        SetWindowLongPtrA(GetIGraph()->GetHWND(), GWLP_WNDPROC, g_originalWndProc);
 #endif
     if (app->IsStateActive() && (g_gameRole & GAME_ROLE_SERVER))
         app->Shutdown();

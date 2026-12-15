@@ -11,8 +11,9 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <windows.h>
+#include "ls3d/win_types.h"
 
+#include "ls3d/layout.h"
 #include "ls3d/math.h"
 
 #define I3DMETHOD(type, name) virtual type __stdcall name
@@ -106,7 +107,7 @@ struct S_FrameData {              // 0x20 bytes, see SetFrameData() (0x006e9ea0)
     struct S_PhysicsHandle *physicsObject;   // physics module object (physics.h), g_noPhysicsObject when none
     class C_VersionMaster *versionMaster;  // destructible object owning the frame (versions.h)
     class C_VersionKeeper *versionKeeper;  // destructible part this frame is
-    uint32_t unknown1C;
+    uintptr_t unknown1C;          // a gun barrel's: its C_SeatWeapon (pointer-sized: uint32_t's type in a 32-bit build)
 };
 
 // Engine bounding box: min and max corners, each padded to 16 bytes.
@@ -143,7 +144,8 @@ struct I3D_bound_volume {
 // I3D_frame::EnumFrames() callback; returns 0 to continue.
 using I3D_ENUMPROC = uint32_t __stdcall(I3D_frame *frame, void *context);
 // I3D_frame::SetCallback() callback: the frame, the message (I3DCALLBACK_*) and its parameters.
-using I3D_CALLBACK = int __stdcall(I3D_frame *frame, uint32_t message, uintptr_t param1, uintptr_t param2);
+// (As the engine has it: param1 can be a pointer, uintptr_t; param2 is 32-bit. The same types in a 32-bit build.)
+using I3D_CALLBACK = int __stdcall(I3D_frame *frame, uint32_t message, uintptr_t param1, uint32_t param2);
 enum : uint32_t {
     // A note key of an animation of the frame's model: param1 the note text, param2 the time
     // (inferred from C_HumanAnimMixer's use).
@@ -392,21 +394,21 @@ public:
 
 constexpr bool I3D_frame::CheckLayout()
 {
-    static_assert(offsetof(I3D_frame, m_bound) == 0x10, "I3D_frame layout");
-    static_assert(offsetof(I3D_frame, m_worldMatrix) == 0x40, "I3D_frame layout");
-    static_assert(offsetof(I3D_frame, m_localMatrix) == 0x80, "I3D_frame layout");
-    static_assert(offsetof(I3D_frame, m_rot) == 0xC0, "I3D_frame layout");
-    static_assert(offsetof(I3D_frame, m_scale) == 0xD0, "I3D_frame layout");
-    static_assert(offsetof(I3D_frame, m_frameFlags) == 0xE0, "I3D_frame layout");
-    static_assert(offsetof(I3D_frame, m_refCount) == 0xE4, "I3D_frame layout");
-    static_assert(offsetof(I3D_frame, m_name) == 0xE8, "I3D_frame layout");
-    static_assert(offsetof(I3D_frame, m_data) == 0xEC, "I3D_frame layout");
-    static_assert(offsetof(I3D_frame, m_userProps) == 0xF0, "I3D_frame layout");
-    static_assert(offsetof(I3D_frame, m_type) == 0xF8, "I3D_frame layout");
-    static_assert(offsetof(I3D_frame, m_ownerModel) == 0x100, "I3D_frame layout");
-    static_assert(offsetof(I3D_frame, m_parent) == 0x108, "I3D_frame layout");
-    static_assert(offsetof(I3D_frame, m_firstChild) == 0x10C, "I3D_frame layout");
-    static_assert(offsetof(I3D_frame, m_nextSibling) == 0x110, "I3D_frame layout");
+    LS3D_LAYOUT32(offsetof(I3D_frame, m_bound) == 0x10, "I3D_frame layout");
+    LS3D_LAYOUT32(offsetof(I3D_frame, m_worldMatrix) == 0x40, "I3D_frame layout");
+    LS3D_LAYOUT32(offsetof(I3D_frame, m_localMatrix) == 0x80, "I3D_frame layout");
+    LS3D_LAYOUT32(offsetof(I3D_frame, m_rot) == 0xC0, "I3D_frame layout");
+    LS3D_LAYOUT32(offsetof(I3D_frame, m_scale) == 0xD0, "I3D_frame layout");
+    LS3D_LAYOUT32(offsetof(I3D_frame, m_frameFlags) == 0xE0, "I3D_frame layout");
+    LS3D_LAYOUT32(offsetof(I3D_frame, m_refCount) == 0xE4, "I3D_frame layout");
+    LS3D_LAYOUT32(offsetof(I3D_frame, m_name) == 0xE8, "I3D_frame layout");
+    LS3D_LAYOUT32(offsetof(I3D_frame, m_data) == 0xEC, "I3D_frame layout");
+    LS3D_LAYOUT32(offsetof(I3D_frame, m_userProps) == 0xF0, "I3D_frame layout");
+    LS3D_LAYOUT32(offsetof(I3D_frame, m_type) == 0xF8, "I3D_frame layout");
+    LS3D_LAYOUT32(offsetof(I3D_frame, m_ownerModel) == 0x100, "I3D_frame layout");
+    LS3D_LAYOUT32(offsetof(I3D_frame, m_parent) == 0x108, "I3D_frame layout");
+    LS3D_LAYOUT32(offsetof(I3D_frame, m_firstChild) == 0x10C, "I3D_frame layout");
+    LS3D_LAYOUT32(offsetof(I3D_frame, m_nextSibling) == 0x110, "I3D_frame layout");
     return true;
 }
 

@@ -14,8 +14,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 # Each shared header and the copies of it, relative to the repository's root.
 SHARED = {
-    "win_types.h": ["ls3df/src/platform/win_types.h", "ls3drf/src/platform/win_types.h"],
-    "layout.h": ["ls3df/src/core/layout.h", "ls3drf/src/core/layout.h"],
+    "win_types.h": ["ls3df/src/platform/win_types.h", "ls3drf/src/platform/win_types.h", "src/ls3d/win_types.h"],
+    "layout.h": ["ls3df/src/core/layout.h", "ls3drf/src/core/layout.h", "src/ls3d/layout.h"],
 }
 
 

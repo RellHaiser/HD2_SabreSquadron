@@ -22,6 +22,7 @@
 
 #include "game/human_weapon_pose.h"
 #include "ls3d/math.h"
+#include "ls3d/layout.h"
 
 class C_Actor;
 class C_chunk;
@@ -127,7 +128,7 @@ struct S_MoveRequest {                                  // 0xA0 bytes
     bool SaveGame(C_chunk &chunk) const;                // 0x00780990
     bool LoadGame(C_chunk &chunk);                      // 0x00780a90
 };
-static_assert(sizeof(S_MoveRequest) == 0xA0, "S_MoveRequest layout");
+LS3D_LAYOUT32(sizeof(S_MoveRequest) == 0xA0, "S_MoveRequest layout");
 
 // A joint of the human skeleton (C_HumanMovement::m_joints).
 struct S_HumanJoint {                                   // 0x0C bytes
@@ -479,7 +480,7 @@ public:
     // The callback of the model's note frame "a" (I3D_CALLBACK; I3DCALLBACK_ANIM_NOTE): the note
     // events of the owner's mixer and the note sounds (AttachModelUpdateHook hooks it on models
     // without an actor, which get the sounds only).
-    static int __stdcall NoteHook(I3D_frame *frame, uint32_t message, uintptr_t param1, uintptr_t param2);   // 0x007751e0
+    static int __stdcall NoteHook(I3D_frame *frame, uint32_t message, uintptr_t param1, uint32_t param2);   // 0x007751e0
 
     I3D_model *m_model = nullptr;                       // +0x000 the owner's model
     I3D_frame *m_noteFrame = nullptr;                   // +0x004 "a" (note events)

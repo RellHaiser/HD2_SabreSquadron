@@ -26,6 +26,7 @@
 #include "game/team.h"
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"
+#include "ls3d/layout.h"
 
 C_CameraModule g_cameraModule(MODULE_CAMERA, "CameraModule");   // 0x0089afb0 (static init 0x00464dc0)
 
@@ -86,14 +87,14 @@ C_CameraModule *GetCameraModule()
 // C_Module's here.)
 C_CameraModule::C_CameraModule(int id, const char *name) : C_Module(id, name)
 {
-    static_assert(sizeof(C_CameraModule) == 0x2C0, "C_CameraModule layout");
-    static_assert(offsetof(C_CameraModule, m_humanEffects) == 0x00C, "C_CameraModule layout");
-    static_assert(offsetof(C_CameraModule, m_unknown0D0) == 0x0D0, "C_CameraModule layout");
-    static_assert(offsetof(C_CameraModule, m_settings) == 0x0E0, "C_CameraModule layout");
-    static_assert(offsetof(C_CameraModule, m_gameCamera) == 0x240, "C_CameraModule layout");
-    static_assert(offsetof(C_CameraModule, m_underwater) == 0x270, "C_CameraModule layout");
-    static_assert(offsetof(C_CameraModule, m_spectator) == 0x274, "C_CameraModule layout");
-    static_assert(offsetof(C_CameraModule, m_scriptedView) == 0x2B4, "C_CameraModule layout");
+    LS3D_LAYOUT32(sizeof(C_CameraModule) == 0x2C0, "C_CameraModule layout");
+    LS3D_LAYOUT32(offsetof(C_CameraModule, m_humanEffects) == 0x00C, "C_CameraModule layout");
+    LS3D_LAYOUT32(offsetof(C_CameraModule, m_unknown0D0) == 0x0D0, "C_CameraModule layout");
+    LS3D_LAYOUT32(offsetof(C_CameraModule, m_settings) == 0x0E0, "C_CameraModule layout");
+    LS3D_LAYOUT32(offsetof(C_CameraModule, m_gameCamera) == 0x240, "C_CameraModule layout");
+    LS3D_LAYOUT32(offsetof(C_CameraModule, m_underwater) == 0x270, "C_CameraModule layout");
+    LS3D_LAYOUT32(offsetof(C_CameraModule, m_spectator) == 0x274, "C_CameraModule layout");
+    LS3D_LAYOUT32(offsetof(C_CameraModule, m_scriptedView) == 0x2B4, "C_CameraModule layout");
     static_assert(sizeof(S_CameraSettings) == 0x20, "S_CameraSettings layout");
     m_humanEffects = new C_CameraHumanEffects;
 }
@@ -387,7 +388,7 @@ bool C_CameraModule::IsGameCamera(I3D_frame *camera)
 
 C_CameraFrameKeeper::C_CameraFrameKeeper(C_Actor *owner, I3D_frame *frame) : m_frame(frame), m_owner(owner)
 {
-    static_assert(sizeof(C_CameraFrameKeeper) == 0x50, "C_CameraFrameKeeper layout");
+    LS3D_LAYOUT32(sizeof(C_CameraFrameKeeper) == 0x50, "C_CameraFrameKeeper layout");
     static_assert(offsetof(C_CameraFrameKeeper, m_frame) == 0x40, "C_CameraFrameKeeper layout");
     if (!frame)
         return;
@@ -487,10 +488,10 @@ bool C_CameraFrameKeeper::Update(int)
 
 C_CameraHumanEffects::C_CameraHumanEffects()
 {
-    static_assert(sizeof(C_CameraHumanEffects) == 0xA0, "C_CameraHumanEffects layout");
+    LS3D_LAYOUT32(sizeof(C_CameraHumanEffects) == 0xA0, "C_CameraHumanEffects layout");
     static_assert(offsetof(C_CameraHumanEffects, m_tactical) == 0x48, "C_CameraHumanEffects layout");
     static_assert(offsetof(C_CameraHumanEffects, m_camera) == 0x80, "C_CameraHumanEffects layout");
-    static_assert(offsetof(C_CameraHumanEffects, m_humans) == 0x8C, "C_CameraHumanEffects layout");
+    LS3D_LAYOUT32(offsetof(C_CameraHumanEffects, m_humans) == 0x8C, "C_CameraHumanEffects layout");
     m_camera = static_cast<I3D_camera *>(I3DGetDriver()->CreateFrame(FRAME_CAMERA));
 }
 

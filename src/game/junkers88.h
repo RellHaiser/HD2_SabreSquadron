@@ -302,8 +302,8 @@ private:
     // A fighter's path notes "fire_start" / "fire_end".
     void StartAttack(const I3D_frame *pathModel);       // 0x005f0cf0
     void EndAttack(const I3D_frame *pathModel);         // 0x005f0d20
-    static int __stdcall PathNote(I3D_frame *frame, uint32_t message, uintptr_t note, uintptr_t);   // 0x005f54c0
-    static int __stdcall NoPathNote(I3D_frame *, uint32_t, uintptr_t, uintptr_t) { return 0; }   // 0x005f54b0
+    static int __stdcall PathNote(I3D_frame *frame, uint32_t message, uintptr_t note, uint32_t);   // 0x005f54c0
+    static int __stdcall NoPathNote(I3D_frame *, uint32_t, uintptr_t, uint32_t) { return 0; }   // 0x005f54b0
     // Chunks 14000..16000: the group's count and its two lists (as indices into m_parts). (The
     // original takes the group's fields one by one: RET 0x14 and 0x10.)
     void SaveParts(C_chunk &chunk, uint16_t id, const S_PartGroup &group) const;   // 0x005ede30

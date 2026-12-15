@@ -37,6 +37,7 @@
 #include "game/team.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
+#include "ls3d/layout.h"
 
 namespace {
 
@@ -56,7 +57,7 @@ constexpr int ACTION_COMMAND_SAVED_SIZE = 0x40;
 // Its fields, from category (+4) to member (+0x30); the vtable pointer is written as the
 // original's and never read back.
 constexpr size_t ACTION_COMMAND_FIELDS_SIZE = sizeof(S_ActionCommand) - sizeof(void *);
-static_assert(sizeof(S_ActionCommand) == 0x34, "S_ActionCommand: the original's offsets");
+LS3D_LAYOUT32(sizeof(S_ActionCommand) == 0x34, "S_ActionCommand: the original's offsets");
 
 // The controls HandleInput reads (E_ControlAxis / E_ControlButton indexes).
 enum : int {
