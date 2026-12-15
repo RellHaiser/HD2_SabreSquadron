@@ -2,7 +2,7 @@
 #include <cstdint>
 #include <cstdio>
 
-#include <windows.h>
+#include "platform/win_types.h"
 
 namespace {
 
@@ -25,7 +25,13 @@ extern "C" __declspec(dllexport) uint32_t TEV(const char *who, int version)
         return 0x201;
     char text[128];
     std::snprintf(text, sizeof text, "Bad version - engine:%d  client:%d", kEngineVersion, version);
+#if !LS3D_POSIX
     return static_cast<uint32_t>(MessageBoxA(nullptr, text, who, MB_ICONHAND | MB_SYSTEMMODAL)) & 0xFFFFFF00u;
+#else
+    // (No message box without a window system: the text goes to the error output; IDOK's result.)
+    std::fprintf(stderr, "%s: %s\n", who ? who : "", text);
+    return 0;
+#endif
 }
 
 // 0x10068fc0: text of an I3D result code.

@@ -59,30 +59,32 @@ test machinery keeps working the whole way.
   `platform/posix`, used by LS3DF, LS3DRF, rw_data, IJoy and `src/`. Off Windows x86,
   calling-convention macros expand to nothing. `ls3df/`, `rw_data/` and `ijoy/` are subtrees of
   their own repositories and must build alone, so the layer cannot live outside them: each keeps
-  an identical copy, and a check compares the copies (**to do**: the check).
+  an identical copy, and `_re/tools/check_shared.py` compares the copies (`win_types.h` and
+  `layout.h` so far, in LS3DF and LS3DRF).
 - **Bring LS3DF up to LS3DRF's 64-bit work.** This is LS3DRF's carry-over, run backwards. **Done**
   (2026-12-14): the headers, `LS3D_LAYOUT32` on the 175 layout checks a 64-bit build fails,
   `check64`, the `uintptr_t` parameters, the animation `TableShift` and 32-bit note values.
   `check64`'s 64-bit Win32 pass is clean; the 32-bit code is unchanged but for the animation
-  loader, and `compare_frame` still matches the original. **Still to do:**
-  - LS3DF's POSIX-types pass. LS3DF's interfaces name more Windows types than LS3DRF's did:
-    `RECT`, `POINT`, `ULONG` and `BITMAPINFOHEADER` (`gfx/gfx.h`, `igraph/igraph.h`,
-    `igraph/itexture.h`) and DirectSound's and `mmreg.h`'s types through `dx/dsound_types.h` and
-    `isnd/`. They need declarations in `win_types.h`, and the SDK headers must stay out of the
-    portable code. The rest is LS3DRF's work again: `cpu.cpp`, `engine.cpp`, `version.cpp`,
-    `debug.cpp`, `frame.cpp`, and `igraph.cpp`'s OS banner and COM start-up, plus LS3DF's own
-    `enhance.cpp` (the INI path), `igraph_image.cpp` (`FindFirstFile`, `_strdate`),
-    `driver_core.cpp` (bitmaps from the DLL's resources) and the DX 8.1 check.
-  - `build.py gcc`, as LS3DRF's.
+  loader, and `compare_frame` still matches the original.
+- **LS3DF's POSIX-types pass. Done** (2026-12-14): `check64`'s POSIX pass is clean, the SDL3,
+  OpenAL and FFmpeg backends included. `win_types.h` declares the Win32 types and `RECT` helpers
+  LS3DF's interfaces use; `dx/dsound_types.h` and `dx/dinput_types.h` declare DirectSound's and
+  DirectInput's vocabulary with the SDK's values; the Windows-only calls left in the engine
+  (`igraph.cpp`'s DirectX check, OS name and COM, `engine.cpp`'s `DllMain`, `version.cpp`'s
+  message box, `debug.cpp`'s log path, the driver's bitmap resource, the texture folders' listing,
+  `isnd_driver.cpp`'s driver versions) have POSIX branches beside the unchanged Windows code. The
+  new header-only `platform/module.h` (module path, INI files, the counter) also fixed the
+  `diag/events.h` seam failure: `build.py check` passes again. The 32-bit code differs from
+  before only in the diagnostics recorder (standard threads and atomics instead of Win32's), the
+  LS3DF.ini reader and the animation loader. **Still to do:**
+  - `build.py gcc`, as LS3DRF's. The POSIX branches have only been compiled for types (Clang,
+    MSVC's headers): MSVC's C runtime names (`_stricmp`, `_mkdir`, `_itoa`, `_splitpath_s`,
+    `_aligned_malloc` in `i3d.h`) and `__declspec(dllexport)` will show up in a real GCC build.
+    The game's paths keep their backslashes; that is phase 3's file layer.
   - For stream B: the game's mirror of the engine (`src/ls3d/i3d.h`, `igraph.h`) must take the
     same `uintptr_t` signatures (the error callback's context, `I3D_emitor::SetParam` and
     `GetParam`, `GetNoteKey32`, `I3D_CALLBACK`'s first parameter). They are the same types in a
     32-bit build.
-  - `diag/events.h` calls Win32 threads, events and `QueryPerformanceCounter` directly, so
-    `build.py check` and `build.py dll` fail LS3DF's own seam check on `devel64`. The game
-    includes the header too (`src/game/app.cpp`, `game_app.cpp`), which is why it cannot simply
-    call LS3DF's platform functions. It needs its own small portable layer, or an exemption from
-    the seam check.
 - **`check64` for the game.** Compile every `src/` file with Clang 64-bit (`-Wshorten-64-to-32
   -Wpointer-to-int-cast -Wint-to-pointer-cast`), once for Windows types and once for POSIX types.
   The warning count is the backlog for phase 1.

@@ -1059,6 +1059,7 @@ static bool Find16BitTextureFormat(D3DFORMAT display)
 // 0x1006c2d0
 HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
 {
+#if !LS3D_POSIX
     CoInitialize(nullptr);
     // dpnhpast.dll comes with DirectX 8.1.
     if (HMODULE probe = LoadLibraryA("dpnhpast.dll")) {
@@ -1067,6 +1068,7 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
         dbgPrintf("ERROR! DirectX version is lower than 8.1 !");
         return I3DERR_UNSUPPORTED;
     }
+#endif
     if (!init)
         return I3DERR_INVALIDPARAMS;
     g_init = *init;
@@ -1151,6 +1153,19 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
 
     S_cpuInfo cpu = {};
     _cpuid(&cpu);
+#if LS3D_POSIX
+    // (The system's name only: the log's line keeps its form.)
+#if defined(__linux__)
+    const char *osName = "Linux";
+#elif defined(__APPLE__)
+    const char *osName = "macOS";
+#elif defined(__FreeBSD__)
+    const char *osName = "FreeBSD";
+#else
+    const char *osName = "POSIX";
+#endif
+    dbgPrintf("\nDetected OS: %s ver. %i.%i.%i %s", osName, 0, 0, 0, "");
+#else
     OSVERSIONINFOA os = {};
     os.dwOSVersionInfoSize = sizeof os;
 #pragma warning(suppress : 4996)  // GetVersionExA is deprecated (and lies about newer Windows)
@@ -1171,6 +1186,7 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
     }
     dbgPrintf("\nDetected OS: %s ver. %i.%i.%i %s", osName, os.dwMajorVersion, os.dwMinorVersion,
               os.dwBuildNumber & 0xffff, os.szCSDVersion);
+#endif
     const uint32_t mhz = GetCpuSpeed();
     dbgPrintf("Detected CPU: %s, %s %iMHz, family:%i, model:%i, stepping:%i", cpu.vendor, cpu.name, mhz,
               cpu.family, cpu.model, cpu.stepping);
@@ -1638,7 +1654,9 @@ HRESULT __stdcall IGraph::Close()
     }
     if (gfx::g_pGfx->IsOpen()) {
         gfx::g_pGfx->Close();
+#if !LS3D_POSIX
         CoUninitialize();
+#endif
     }
     g_initialized = false;
     return 0;

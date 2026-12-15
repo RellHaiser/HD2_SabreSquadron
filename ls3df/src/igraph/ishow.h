@@ -13,7 +13,7 @@
 
 #include <cstdint>
 
-#include <windows.h>
+#include "platform/win_types.h"
 
 #include "core/c_vector.h"
 #include "core/layout.h"

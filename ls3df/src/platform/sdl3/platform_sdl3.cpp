@@ -34,7 +34,7 @@ using sdl3::api;
 // The window's title in UTF-8 (the engine's strings are in the system's ANSI code page).
 std::string Utf8(const char *text)
 {
-#ifdef _WIN32
+#if !LS3D_POSIX
     wchar_t wide[512];
     const int n = MultiByteToWideChar(CP_ACP, 0, text, -1, wide, 512);
     if (n <= 0)
@@ -49,7 +49,7 @@ std::string Utf8(const char *text)
 // A typed character in the system's ANSI code page (0: none), as Windows' WM_CHAR gave it.
 int Ansi(uint32_t codepoint)
 {
-#ifdef _WIN32
+#if !LS3D_POSIX
     if (codepoint > 0xffff)
         return 0;
     const wchar_t wide = static_cast<wchar_t>(codepoint);
@@ -77,7 +77,7 @@ uint32_t NextCodepoint(const char *&p)
     return c;
 }
 
-#ifdef _WIN32
+#if !LS3D_POSIX
 // Windows' modeless dialogs get their messages first (IsDialogMessage).
 bool SDLCALL MessageHook(void *, MSG *msg) { return !Win32DialogMessage(msg); }
 #endif
@@ -86,7 +86,7 @@ class WindowingSdl3 final : public Windowing {
 public:
     void StartClock()
     {
-#ifdef _WIN32
+#if !LS3D_POSIX
         clockOffset = Win32Windowing()->Milliseconds() - static_cast<uint32_t>(api.SDL_GetTicks());
         tickOffset = Win32Windowing()->TickCount() - static_cast<uint32_t>(api.SDL_GetTicks());
         api.SDL_SetWindowsMessageHook(MessageHook, nullptr);
@@ -112,7 +112,7 @@ public:
         api.SDL_SetWindowPosition(window, x, y);
         main = static_cast<HWND>(
             api.SDL_GetPointerProperty(api.SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
-#ifdef _WIN32
+#if !LS3D_POSIX
         if (menu && main) {
             SetMenu(main, menu);
             api.SDL_SetWindowSize(window, width, height);     // (the client area keeps its size)

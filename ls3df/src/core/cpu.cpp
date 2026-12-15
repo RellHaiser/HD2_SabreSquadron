@@ -4,7 +4,7 @@
 #include <cstring>
 #include <intrin.h>
 
-#include <windows.h>
+#include "platform/win_types.h"
 
 #include "platform/platform.h"
 

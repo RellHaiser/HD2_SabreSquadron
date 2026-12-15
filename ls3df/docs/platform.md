@@ -103,19 +103,26 @@ and `build.py` takes `lib\SDL3.dll`.
 `python build.py` (and `check`) fails when code outside `src/platform/sdl3` and `src/input/sdl3`
 includes SDL's headers or calls an SDL function.
 
-## Not covered yet
+## Outside the seam
 
-Some Windows calls are not part of this seam, because they are small and only matter for another
-platform:
+Some Windows calls are not part of this seam, because they are small. Since December 2026 each has
+a POSIX branch beside the Windows code, which is unchanged (`LS3D_POSIX`, `platform/win_types.h`):
 
-- the DirectX 8.1 check (`dpnhpast.dll`) and the OS name in the log;
-- COM start-up (DirectShow and EAX need it);
-- `RECT` helpers;
-- the texture directories' enumeration (`FindFirstFile`);
-- the engine's resource lookups, `MessageBox` for a bad engine version, the INI's path from the
-  module name, and the command line.
+- the DirectX 8.1 check (`dpnhpast.dll`): Windows only; the OS name in the log: the system's name;
+- COM start-up (DirectShow and EAX need it): Windows only;
+- `RECT` helpers: `win_types.h` declares `CopyRect`, `EqualRect`, `IntersectRect` and the rest;
+- the texture directories' enumeration (`FindFirstFile`): `std::filesystem`;
+- the engine's bitmap resource: elsewhere, as in the port's DLL (which has no resources), not
+  found;
+- `MessageBox` for a bad engine version: the error output;
+- the log's path from the command line: next to the engine's library.
 
-They will move as the other platforms need them.
+`platform/module.h` is a header-only part of the platform, because the game includes LS3DF's
+diagnostics (`diag/events.h`) in its own code and does not link the engine's platform functions:
+the module's own file, a file next to it, its link time, the high-resolution counter
+(`QueryPerformanceCounter`, elsewhere `std::chrono::steady_clock`) and INI files
+(`GetPrivateProfileInt` and `String`, elsewhere a reader with their rules). `core/enhance.cpp`
+(LS3DF.ini) and `diag/events.h` read through it.
 
 ## Tests
 

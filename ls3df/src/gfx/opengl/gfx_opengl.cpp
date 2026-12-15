@@ -23,6 +23,10 @@
 #include <string>
 #include <vector>
 
+#include "platform/win_types.h"
+#if LS3D_POSIX && defined(_WIN32) && !defined(APIENTRY)
+#define APIENTRY    // (a LS3D_FORCE_POSIX check on Windows: SDL_opengl.h would include windows.h)
+#endif
 #include <SDL3/SDL_opengl.h>
 
 #include "core/enhance.h"
@@ -508,11 +512,7 @@ public:
     uint32_t gpuSinceCalibration = kGpuCalibration;
     static int64_t QpcNs(int64_t qpc)
     {
-        static const int64_t frequency = [] {
-            LARGE_INTEGER f;
-            QueryPerformanceFrequency(&f);
-            return static_cast<int64_t>(f.QuadPart);
-        }();
+        static const int64_t frequency = platform::CounterFrequency();
         return qpc / frequency * 1000000000 + qpc % frequency * 1000000000 / frequency;
     }
     bool GpuTiming() const
@@ -563,17 +563,14 @@ public:
         if (!gpuOpen || !GpuTiming())
             return;
         gl.glQueryCounter(gpuOpen->queries[1], GL_TIMESTAMP);
-        LARGE_INTEGER now;
-        QueryPerformanceCounter(&now);
-        gpuOpen->handedOver = now.QuadPart;
+        gpuOpen->handedOver = platform::Counter();
         if (++gpuSinceCalibration >= kGpuCalibration) {
             gpuSinceCalibration = 0;
-            LARGE_INTEGER before, after;
             GLint64 gpuNow = 0;
-            QueryPerformanceCounter(&before);
+            const int64_t before = platform::Counter();
             gl.glGetInteger64v(GL_TIMESTAMP, &gpuNow);
-            QueryPerformanceCounter(&after);
-            gpuOffset = static_cast<int64_t>(gpuNow) - QpcNs((before.QuadPart + after.QuadPart) / 2);
+            const int64_t after = platform::Counter();
+            gpuOffset = static_cast<int64_t>(gpuNow) - QpcNs((before + after) / 2);
         }
         gpuOpen->ended = true;
         gpuOpen = nullptr;

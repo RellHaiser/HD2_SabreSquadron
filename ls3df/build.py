@@ -408,7 +408,7 @@ CLANG_PATHS = [r"C:\Program Files\LLVM\bin\clang++.exe"]
 
 # The backends of the 32-bit reference build only: Direct3D 8, DirectSound with EAX, DirectInput, and
 # Bink with DirectShow (the 64-bit builds have the portable ones; Bink 1 has no 64-bit library).
-REFERENCE_ONLY = ("gfx/d3d8/", "audio/dsound/", "input/dinput/", "video/win32/", "dshow/", "dx/dinput_types.h")
+REFERENCE_ONLY = ("gfx/d3d8/", "audio/dsound/", "input/dinput/", "video/win32/", "dshow/", "dx/d3d8.h")
 # The Win32 platform: the POSIX pass leaves it out too.
 WINDOWS_ONLY = ("platform/win32/",)
 

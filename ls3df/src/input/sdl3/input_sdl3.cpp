@@ -185,7 +185,7 @@ public:
         if (!name || !*name)
             return DIERR_NOTFOUND;
         auto *text = reinterpret_cast<DIPROPSTRING *>(header);
-#ifdef _WIN32
+#if !LS3D_POSIX
         if (!MultiByteToWideChar(CP_UTF8, 0, name, -1, text->wsz, MAX_PATH))
             return DIERR_NOTFOUND;
 #else

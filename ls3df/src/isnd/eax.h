@@ -2,7 +2,7 @@
 // object and the listener / buffer property sets of IKsPropertySet.
 #pragma once
 
-#include <windows.h>
+#include "platform/win_types.h"
 
 namespace ls3d::snd {
 

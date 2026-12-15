@@ -14,7 +14,7 @@
 
 #include <cstdint>
 
-#include <windows.h>
+#include "platform/win_types.h"
 
 namespace ls3d::platform {
 

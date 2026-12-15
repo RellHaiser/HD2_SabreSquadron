@@ -50,7 +50,7 @@ void Trace(const char *format, ...)
         return;
     if (!opened) {
         opened = true;
-#ifdef _WIN32
+#if !LS3D_POSIX
         HMODULE module = nullptr;
         char path[MAX_PATH];
         if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -1294,7 +1294,7 @@ private:
         present = p;
         if (!present.BackBufferWidth || !present.BackBufferHeight) {
             int w = 0, h = 0;
-#ifdef _WIN32
+#if !LS3D_POSIX
             RECT r = {};
             if (GetClientRect(p.hDeviceWindow, &r))
                 w = r.right - r.left, h = r.bottom - r.top;

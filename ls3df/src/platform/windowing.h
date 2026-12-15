@@ -54,8 +54,10 @@ void UseWindowing(Windowing *windowing);
 // The engine's decisions (SetWindowEvents).
 WindowEvents *Events();
 
+#if !LS3D_POSIX
 // Windows' modeless dialogs (AddDialog): true when `msg` was one of theirs, handled (the SDL3
 // implementation's message hook).
 bool Win32DialogMessage(MSG *msg);
+#endif
 
 }  // namespace ls3d::platform

@@ -1,7 +1,7 @@
 // I3D_sound (0x10054310 - 0x100560f0).
 #include "i3d/sound.h"
 
-#include <windows.h>
+#include "platform/win_types.h"
 
 #include <cmath>
 #include <cstring>

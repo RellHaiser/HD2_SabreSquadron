@@ -197,7 +197,11 @@ I3D_RESULT I3D_driver::Init(const void *init)
     g_lightmapMaterial->matFlags |= MATF_COLORS;
     g_nameRoot = nullptr;
     g_driverUnknownADED0 = 0;
+#if !LS3D_POSIX
     g_resourceMaterial = LoadResourceMaterial(MAKEINTRESOURCEA(0x7d));
+#else
+    g_resourceMaterial = LoadResourceMaterial(reinterpret_cast<const char *>(static_cast<uintptr_t>(0x7d)));
+#endif
     if (!(ig::g_init.flags & IG_VERBOSE))
         g_logDisabled = true;
     return I3D_OK;
@@ -374,6 +378,12 @@ uint32_t I3D_driver::GetState(int state) { return state > 0x44 ? 0 : g_driverSta
 // 0x100163c0: a material whose texture is the bitmap resource `id` of LS3DF.dll.
 I3D_material *I3D_driver::LoadResourceMaterial(const char *id)
 {
+#if LS3D_POSIX
+    // (Elsewhere a module has no resources: as the port's DLL, which has none, the lookup fails.)
+    (void)id;
+    dbgPrintf("ERROR LOADING RESOURCES !!!!");
+    return nullptr;
+#else
     HMODULE module = GetModuleHandleA("LS3DF.dll");
     HRSRC info = FindResourceA(module, id, MAKEINTRESOURCEA(2));
     HGLOBAL data = LoadResource(module, info);
@@ -394,6 +404,7 @@ I3D_material *I3D_driver::LoadResourceMaterial(const char *id)
     m->matFlags |= MATF_ALPHA;
     FreeResource(data);
     return m;
+#endif
 }
 
 // 0x10019e10

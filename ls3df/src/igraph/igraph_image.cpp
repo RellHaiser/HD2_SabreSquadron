@@ -4,7 +4,10 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
+#if !LS3D_POSIX
 #include <direct.h>
+#endif
 
 #include "core/c_vector.h"
 #include "core/debug.h"
@@ -52,6 +55,7 @@ HRESULT AddNameToList(C_vector<char *> &list, const char *dir, bool recursive)
     if (recursive) {
         char pattern[0x100];
         std::snprintf(pattern, sizeof pattern, "%s\\*.*", dir);
+#if !LS3D_POSIX
         WIN32_FIND_DATAA fd;
         const HANDLE find = FindFirstFileA(pattern, &fd);
         if (find == INVALID_HANDLE_VALUE) {
@@ -66,6 +70,24 @@ HRESULT AddNameToList(C_vector<char *> &list, const char *dir, bool recursive)
             }
         } while (FindNextFileA(find, &fd));
         FindClose(find);
+#else
+        // (The same walk; the game's paths and their separators are the file layer's, phase 3.)
+        (void)pattern;
+        std::error_code error;
+        std::filesystem::directory_iterator it(dir, error);
+        if (error) {
+            std::filesystem::create_directory(copy, error);
+            return 0;
+        }
+        for (const std::filesystem::directory_entry &entry : it) {
+            const std::string name = entry.path().filename().string();
+            if (name[0] != '.' && entry.is_directory(error)) {
+                char sub[0x100];
+                std::snprintf(sub, sizeof sub, "%s\\%s", dir, name.c_str());
+                AddNameToList(list, sub, true);
+            }
+        }
+#endif
     }
     return 0;
 }

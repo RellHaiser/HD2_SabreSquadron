@@ -1,6 +1,6 @@
 // I3D_driver::Render (0x1005edc0) and the render core: the queue's sorts (0x1005e770, 0x10062620),
 // RenderVisual (0x100632a0) and the device reset pass (0x100633b0, 0x10063560).
-#include <windows.h>
+#include "platform/win_types.h"
 
 #include <cmath>
 #include <cstring>

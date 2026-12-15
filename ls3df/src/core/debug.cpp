@@ -13,6 +13,8 @@
 #include <time.h>
 #include <string>
 
+#include "platform/module.h"
+
 namespace ls3d {
 
 bool g_logDisabled = false;
@@ -35,6 +37,13 @@ FILE *OpenLog(const char *mode)
 const char *LogPath()
 {
     if (g_logPath.empty()) {
+#if LS3D_POSIX
+        // (Elsewhere: next to the engine's library, which sits beside the game.)
+        char path[1024];
+        g_logPath = platform::ModuleFilePath(reinterpret_cast<const void *>(&LogPath), "log.txt", path, sizeof path)
+                        ? path
+                        : "log.txt";
+#else
         char drive[_MAX_DRIVE] = {}, dir[_MAX_DIR] = {};
         const char *cmd = GetCommandLineA();
         char line[_MAX_PATH * 4];
@@ -43,6 +52,7 @@ const char *LogPath()
         g_logPath = drive;
         g_logPath += dir[0] == '"' ? dir + 1 : dir;
         g_logPath += "log.txt";
+#endif
     }
     return g_logPath.c_str();
 }
@@ -51,8 +61,16 @@ void StartLog()
 {
     if (FILE *f = OpenLog("wt")) {
         char date[16], time[16];
+#if LS3D_POSIX
+        // (_strdate's and _strtime's formats.)
+        const std::time_t now = std::time(nullptr);
+        const std::tm *local = std::localtime(&now);
+        std::strftime(date, sizeof date, "%m/%d/%y", local);
+        std::strftime(time, sizeof time, "%H:%M:%S", local);
+#else
         _strdate_s(date, sizeof date);
         _strtime_s(time, sizeof time);
+#endif
         std::fprintf(f, "Date: %s    time:%s\n", date, time);
         std::fclose(f);
         dbgPrintf("LS3D Engine V5.59.5           %s    GetVer:%d\n", "Aug 16 2004", 0x22f);

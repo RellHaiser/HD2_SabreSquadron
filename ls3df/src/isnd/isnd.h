@@ -11,7 +11,7 @@
 
 #include <cstdint>
 
-#include <windows.h>
+#include "platform/win_types.h"
 
 #include "audio/audio.h"
 #include "core/c_str.h"
