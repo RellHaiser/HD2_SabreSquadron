@@ -11,6 +11,7 @@
 #pragma once
 
 #include "core/c_vector.h"
+#include "core/layout.h"
 #include "i3d/i3d.h"
 
 class I3D_frame;
@@ -28,7 +29,7 @@ enum : uint32_t {
 enum : uint32_t {
     I3DCALLBACK_NOTE16 = 0x200,             // (frame, 0x200, value, time ms)
     I3DCALLBACK_ANIM_END = 0x800,           // (frame, 0x800, stage, 0): a stage reached its end
-    I3DCALLBACK_NOTE32 = 0x1000,            // (frame, 0x1000, value, time ms)
+    I3DCALLBACK_NOTE32 = 0x1000,            // (frame, 0x1000, value, time ms): value points into the blob
 };
 
 // (A frame with an animation track.)
@@ -66,22 +67,31 @@ public:
     // 0x30: the note keys of either kind; `*is16` (when given): ANIMTRACK_NOTES16.
     virtual int __stdcall NumNoteKeys(int track, int *is16);
     virtual I3D_RESULT __stdcall GetNoteKey16(int track, int key, int *time, uint16_t *value);   // 0x34
-    virtual I3D_RESULT __stdcall GetNoteKey32(int track, int key, int *time, uint32_t *value);   // 0x38
+    // (The value is a pointer into the blob: uintptr_t, uint32_t's type in a 32-bit build.)
+    virtual I3D_RESULT __stdcall GetNoteKey32(int track, int key, int *time, uintptr_t *value);  // 0x38
 
     // The blob: uint16 track count, uint16 frame count, then a (name, track) pointer pair per
-    // track (0x10004ed0 returns the pairs).
+    // track (0x10004ed0 returns the pairs). The file has a pair of 32-bit offsets there, which Open
+    // turns into the pointers.
     struct TrackEntry {
         const char *name;
         uint8_t *track;
     };
     const TrackEntry *Tracks() const { return data ? reinterpret_cast<const TrackEntry *>(data + 4) : nullptr; }
+    // How far the rest of the blob is moved up from the file's layout to make room for `numTracks`
+    // pointer pairs: 0 where a pair is 8 bytes like the file's offsets; in a 64-bit build the pairs'
+    // extra size rounded up to 16 bytes, which keeps the rotation keys' alignment (by address).
+    static constexpr size_t TableShift(int numTracks)
+    {
+        return sizeof(TrackEntry) == 8 ? 0 : (numTracks * (sizeof(TrackEntry) - 8) + 15) & ~size_t(15);
+    }
 
     int refCount;                           // +0x04
     int defaultMode;                        // +0x08 (1) I3D_anim_stack's mode when 0 is asked for
     char *name;                             // +0x0C
     uint8_t *data;                          // +0x10 16-byte aligned (the loader's)
 };
-static_assert(sizeof(I3D_animation_set) == 0x14, "I3D_animation_set layout");
+LS3D_LAYOUT32(sizeof(I3D_animation_set) == 0x14, "I3D_animation_set layout");
 
 // ---------------------------------------------------------------- poses
 
@@ -129,7 +139,7 @@ public:
     uint32_t poseFlags;                     // +0x48 POSEF_*
     uint32_t padding4C;
 };
-static_assert(sizeof(I3D_pose) == 0x50, "I3D_pose layout");
+LS3D_LAYOUT32(sizeof(I3D_pose) == 0x50, "I3D_pose layout");
 
 class I3D_pose_set final {
 public:
@@ -147,7 +157,7 @@ public:
     int refCount;                           // +0x04
     ls3d::C_vector<I3D_pose *> poses;       // +0x08
 };
-static_assert(sizeof(I3D_pose_set) == 0x18, "I3D_pose_set layout");
+LS3D_LAYOUT32(sizeof(I3D_pose_set) == 0x18, "I3D_pose_set layout");
 
 // ---------------------------------------------------------------- the animation stack
 
@@ -166,7 +176,7 @@ struct I3D_anim_keys {
     uint16_t flags;                         // +0x18 ANIMTRACK_* of the stage's set
     uint16_t padding1A;
 };
-static_assert(sizeof(I3D_anim_keys) == 0x1C, "I3D_anim_keys layout");
+LS3D_LAYOUT32(sizeof(I3D_anim_keys) == 0x1C, "I3D_anim_keys layout");
 
 // The animation of one frame (vtable 0x1009cac0, 0xF4 bytes).
 class I3D_anim_track final {
@@ -189,7 +199,7 @@ public:
     I3D_frame *frame;                       // +0xEC
     I3D_anim_stack *stack;                  // +0xF0
 };
-static_assert(sizeof(I3D_anim_track) == 0xF4, "I3D_anim_track layout");
+LS3D_LAYOUT32(sizeof(I3D_anim_track) == 0xF4, "I3D_anim_track layout");
 
 // Loop modes (I3D_anim_stack::Stage::mode).
 enum : int {
@@ -210,7 +220,7 @@ public:
         int lastDelta;                      // +0x14 the last advance (negative: backwards)
         float weight;                       // +0x18
     };
-    static_assert(sizeof(Stage) == 0x1C, "I3D_anim_stack::Stage layout");
+    LS3D_LAYOUT32(sizeof(Stage) == 0x1C, "I3D_anim_stack::Stage layout");
 
     explicit I3D_anim_stack(I3D_frame *owner);         // 0x1001ff20 (a model or a scene)
     ~I3D_anim_stack();                                 // 0x1001ff60
@@ -245,5 +255,5 @@ private:
     void PurgeTracks();                                // 0x100206b0: tracks with nothing to do go
     void EndStages();                                  // the end of the Ticks
 };
-static_assert(sizeof(I3D_anim_stack) == 0xF8, "I3D_anim_stack layout");
-static_assert(offsetof(I3D_anim_stack, tracks) == 0xE8, "I3D_anim_stack layout");
+LS3D_LAYOUT32(sizeof(I3D_anim_stack) == 0xF8, "I3D_anim_stack layout");
+LS3D_LAYOUT32(offsetof(I3D_anim_stack, tracks) == 0xE8, "I3D_anim_stack layout");

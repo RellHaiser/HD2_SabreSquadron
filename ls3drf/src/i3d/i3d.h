@@ -3,14 +3,18 @@
 // The classes are the original's, in the global namespace (two members are exported with their
 // decorated names: I3D_frame::UpdateWMatrixProc, I3D_visual::UpdateWBoundProc). Interface methods
 // are __stdcall (COM style, `this` on the stack), internal virtuals too unless marked; member
-// offsets are the original's (the game reads several inline, through its SDK headers).
+// offsets are the original's in a 32-bit build (the game reads several inline, through its SDK
+// headers; core/layout.h).
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
+#ifdef _WIN32
 #include <malloc.h>
+#endif
 
-#include <windows.h>
+#include "platform/win_types.h"
 
 #include "core/i3d_result.h"
 #include "math/ls3d_math.h"
@@ -161,7 +165,8 @@ static_assert(sizeof(I3D_bound_volume) == 0x30, "I3D_bound_volume layout");
 // Frame enumeration callback (EnumFrames): 0 continue, 1 skip the children, 2 stop.
 typedef uint32_t __stdcall I3D_ENUMPROC(I3D_frame *frame, void *context);
 // Frame callback (SetCallback): the frame, a message (FRMFLAGS_CALLBACK_MASK bits), parameters.
-typedef int __stdcall I3D_CALLBACK(I3D_frame *frame, uint32_t message, uint32_t param1, uint32_t param2);
+// (param1 can be a pointer, I3DCALLBACK_NOTE32's: uintptr_t, uint32_t's type in a 32-bit build.)
+typedef int __stdcall I3D_CALLBACK(I3D_frame *frame, uint32_t message, uintptr_t param1, uint32_t param2);
 
 // EnumFrames / FindChildFrame flags (above the 16 type bits).
 enum : uint32_t {
@@ -173,8 +178,19 @@ enum : uint32_t {
 namespace ls3d::i3d {
 
 // The engine's 16-byte aligned blocks: the statically linked CRT's _aligned_malloc (0x1008d42a)
-// and _aligned_free (0x1008d472).
+// and _aligned_free (0x1008d472). (Without the Windows C runtime posix_memalign, asked for at least
+// a byte: like _aligned_malloc, a 0-byte block is a block, not a failure.)
+#ifdef _WIN32
 inline void *AlignedAlloc(size_t size, size_t alignment) { return _aligned_malloc(size, alignment); }
 inline void AlignedFree(void *p) { _aligned_free(p); }
+#else
+inline void *AlignedAlloc(size_t size, size_t alignment)
+{
+    void *p = nullptr;
+    return posix_memalign(&p, alignment < sizeof(void *) ? sizeof(void *) : alignment, size ? size : 1) == 0 ? p
+                                                                                                          : nullptr;
+}
+inline void AlignedFree(void *p) { std::free(p); }
+#endif
 
 }  // namespace ls3d::i3d
