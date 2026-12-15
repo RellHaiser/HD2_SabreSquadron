@@ -1,0 +1,246 @@
+# Plan: 64-bit, and Linux, macOS and FreeBSD
+
+The goal: the game (`HD2_Port.exe`), the dedicated server (`HD2DS_SabreSquadron.exe`) and their DLLs
+(`LS3DF`, `LS3DRF`, `rw_data`, `IJoy`) built as 64-bit programs that run on Windows, Linux, macOS and
+FreeBSD. This plan extends LS3DF's [cross_platform.md](../ls3df/docs/cross_platform.md) phases 4 and 5
+to the whole repository and adds FreeBSD.
+
+Written 2026-12-14 from a survey of `devel64` at `d2bf31b6`.
+
+## Where things stand
+
+| Part | Ready | Not ready |
+|---|---|---|
+| **LS3DF** | Seams for rendering, sound, input, window and video, each with a portable backend that works in the game: SDL3, OpenAL Soft, FFmpeg, SDL_GPU (D3D12/Vulkan) and OpenGL 3.3, all chosen in LS3DF.ini. | Still 32-bit only. No `win_types.h`, POSIX platform, `LS3D_LAYOUT32` or `check64` (that work exists only in LS3DRF). Win32 is still used for threads, locks, events, COM, `FindFirstFile`, `MessageBox`, the INI path, the command line, the editors' windows and the DX 8.1 check. About 25 files outside the backends include `<windows.h>`. Shaders are built as DXIL and SPIR-V only, with no MSL for Metal. |
+| **LS3DRF** | `win_types.h` and `platform/posix`. `LS3D_LAYOUT32` gates layout checks. Parameters that carry pointers are `uintptr_t`. The animation table is widened for 64-bit. `check64` compiles clean under Clang's 64-bit warnings, and `build.py gcc` exists. | Never run as 64-bit, never built on Linux. |
+| **Game and DS** (`src/`, 463 files, about 240k lines) | No inline assembly and no SEH. The MSVC `printf` and `sort` behaviours are already re-implemented (`msvc_printf.h`, `msvc_sort.h`). `uintptr_t` is already used in about 70 files. | DirectPlay 8 and DirectPlay Voice are used for all multiplayer. Winsock is used in 15 net files. The registry is used in 4 places. `windows.h` is included in 46 files. Explicit calling conventions appear about 700 times. `_controlfp(_PC_24)` (x87). `std::rand` is called 224 times and must keep MSVC's sequence. Layout `static_assert`s are in about 40 files. Pointers are squeezed into `uint32_t` (collision, car effects, controls). `long` appears 152 times and `wchar_t` 33 times. The XP firewall goes through COM. The crash report uses `dbghelp`. `build_game.py` is MSVC x86 only (`/arch:IA32`). |
+| **rw_data** | Small. | Uses `CreateFileA`, `ReadFile`, `SetFilePointer` and `CRITICAL_SECTION`. Paths use Windows case rules and backslashes. |
+| **IJoy** | Optional. The game runs without it. | Built on DirectInput 7 with force-feedback effects. |
+
+## Decisions (taken 2026-12-14)
+
+1. **Multiplayer with the original game: kept, for now.** 64-bit and non-Windows builds play
+   against original 1.12 clients and servers. That means implementing DirectPlay 8's wire protocol
+   ourselves, from Microsoft's published Open Specifications for the DirectPlay 8 core, reliable,
+   and host/port enumeration protocols. **Long term, the transport moves to Valve's
+   GameNetworkingSockets.** So the transport seam is designed to take GameNetworkingSockets as a
+   second implementation, beside DirectPlay 8 (see phase 2).
+2. **Voice chat: out of scope.** It never worked properly in the original. No build implements
+   DirectPlay Voice. The only requirement is that a port must cope with an original client or
+   server that tries to start a voice session: refuse it or ignore it, without disturbing the game
+   session. Voice is left for later improvement work, most likely on GameNetworkingSockets.
+3. **The engine's editors** (child windows, menus, dialogs) stay Windows-only and are compiled out
+   elsewhere.
+4. **The reference build** is the 32-bit Windows x87 build, with the original DLLs and the existing
+   differential tests. It stays the single reference and must stay bit-identical through every
+   step. The 64-bit builds use SSE2 or NEON, so they cannot be bit-exact. They are checked against
+   the 32-bit port within a tolerance (see Verification).
+5. **User data** (saves, profiles, `log.txt`, the settings that now live in the registry) goes in
+   the game folder when it is writable, as today. Otherwise it goes in the XDG directories on Linux
+   and FreeBSD, and in `~/Library/Application Support` on macOS.
+6. **Build system, for now:** extend the existing `build.py` scripts with one shared toolchain
+   module (MSVC x86/x64, clang-cl, GCC/Clang, Apple Clang), following `ls3drf/build.py gcc`. This
+   keeps the boundary checks the scripts already run. Readher has suggested CMake, Ninja and Clang
+   instead. To keep that move cheap later, the toolchain module keeps each target's sources, flags
+   and dependencies in one data file that a `CMakeLists.txt` could be generated from, and the
+   boundary checks stay standalone Python scripts that CMake could run as a custom target.
+7. **What 64-bit builds ship:** only the portable backends (SDL3, OpenAL Soft, FFmpeg,
+   SDL_GPU/GL). Direct3D 8, DirectSound/EAX, DirectInput, DirectShow and Bink stay in the 32-bit
+   reference build only. Bink 1's `binkw32` has no 64-bit version anyway.
+
+## Phases
+
+Each phase ends with something that runs. Phases 0–2 happen entirely on Windows, so the existing
+test machinery keeps working the whole way.
+
+### Phase 0: groundwork
+
+- **One portability layer.** Move LS3DRF's `win_types.h`, `layout.h` (`LS3D_LAYOUT32`) and
+  `platform/posix` to one shared place used by LS3DF, LS3DRF, rw_data, IJoy and `src/`. Off
+  Windows x86, calling-convention macros expand to nothing.
+- **Bring LS3DF up to LS3DRF's 64-bit work.** This is LS3DRF's carry-over, run backwards: the
+  `uintptr_t` parameters, the animation `TableShift`, 32-bit note values, `check64`, and `build.py
+  gcc`. LS3DF is the larger copy, so after this, LS3DRF's `LS3DF_CARRIED` mechanism carries
+  everything forward again.
+- **`check64` for the game.** Compile every `src/` file with Clang 64-bit (`-Wshorten-64-to-32
+  -Wpointer-to-int-cast -Wint-to-pointer-cast`), once for Windows types and once for POSIX types.
+  The warning count is the backlog for phase 1.
+- **CI.** Compile-only jobs at first, growing to link and run:
+  - Windows x86 MSVC (the reference)
+  - Windows x64 MSVC
+  - Ubuntu x86_64 GCC and Clang
+  - Ubuntu arm64
+  - macOS arm64
+  - FreeBSD x86_64, in a VM action
+- **Common compiler flags for every non-MSVC build:**
+  - `-fno-strict-aliasing`
+  - `-fsigned-char`, because ARM Linux makes `char` unsigned
+  - `-ffp-contract=off`, so GCC on arm64 does not fuse multiply-adds and change results
+  - `-fwrapv`, where the original relies on wrap-around
+
+### Phase 1: 64-bit Windows
+
+This is the smallest step that can be run, and it can be tested with tools that already exist.
+
+- **Engine layouts.** Gate every class-layout `static_assert` in LS3DF and the game behind
+  `LS3D_LAYOUT32`. Keep the asserts on plain data and on-disk structures for every build.
+  `src/ls3d/i3d.h` and `igraph.h` are the game's mirror of the engine's classes, so they must
+  follow the engine's 64-bit layouts exactly. A later simplification worth weighing: the game
+  includes the engine's own headers instead of a mirror.
+- **Pointer-width bugs.** Fix pointers stored in `uint32_t` (`collision.cpp`, `car_effects.cpp`
+  `Bits()`, `control.cpp`, and whatever `check64` finds). Change `long` to fixed-width types
+  wherever the size matters. This is harmless on Windows (LLP64) but required on LP64 later.
+- **What crosses a process or the disk must stay 32-bit.** Audit for structures copied whole that
+  contain pointers, `long`, `wchar_t` or `size_t`:
+  - save games (`chunk`, `game_save`)
+  - net messages (`net_messages`, quantization, replication)
+  - `S_LS3DSetup`
+  - the 4DS/5DS/scene loaders
+
+  Write them field by field, or give them fixed-width types.
+- **Floating point.** Leave out `_controlfp(_PC_24)` where there is no x87. Use `/fp:precise`
+  with SSE2. Record each place where the game's behaviour depended on x87 precision (the reviews
+  and `x87cmps.py` already list many) and decide whether to emulate it, for example by rounding
+  to `float` at the same points.
+- **MSVC library behaviour.** Add `msvc_rand` (MSVC's LCG, per thread as MSVC keeps it) behind
+  all 224 `std::rand` calls. Check `msvc_printf` covers every format the game uses, including
+  floats. Put `_stricmp`, `_snprintf` and similar in one compatibility header.
+- **Build.** `build_game.py --x64`, LS3DF, LS3DRF and rw_data at x64, and the dependencies (SDL3,
+  OpenAL Soft, FFmpeg) built 64-bit.
+- **Milestone.** On Windows, the x64 game plays the README's test list and the x64 server hosts.
+  An **original** 32-bit client joins the x64 server, and an x64 client joins the original
+  server. This is the first proof that the wire format did not change. Saves move both ways
+  between 32- and 64-bit.
+
+### Phase 2: Windows out of the core
+
+This phase still runs on Windows. Everything is built in POSIX mode with MinGW/Clang
+(`LS3D_FORCE_POSIX`, as LS3DRF's check DLL already does), so the non-Windows code paths run under
+the existing Windows test tools before any other OS is involved.
+
+- **LS3DF's leftovers.** Threads, locks and events move to SDL3 or `std::`. Win32 events stay only
+  inside the DirectSound backend. Also cover COM start-up, texture directory listing,
+  `MessageBox`, the INI path, the command line and the DX 8.1 check. The editors are compiled out.
+- **Files (rw_data and `os_files`).** Replace Win32 file I/O with POSIX/stdio. Add one
+  **case-insensitive path layer** that accepts backslashes, because game data and scripts name
+  files in mixed case with `\`. Linux and FreeBSD are case-sensitive, and macOS can be.
+- **Registry.** Put the four registry users behind a settings store: an INI file in the user data
+  directory. On Windows, its first run imports the existing registry values.
+- **Sockets.** A thin layer over Winsock and BSD sockets (`closesocket`, error codes, `ioctlsocket`,
+  `WSAStartup`) for GameSpy and the net code.
+- **DirectPlay 8 (the largest item and the highest risk; can start right away).**
+  - A `net::Transport` seam over the roughly 15 DirectPlay calls in `net_session` and `net_game`
+    (`Host`, `Connect`, `EnumHosts`, `SendTo`, `GetConnectionInfo`, `DestroyClient`, and so on),
+    with the real `dpnet.dll` behind it on Windows.
+  - The seam is shaped so GameNetworkingSockets fits behind it later without touching the game.
+    It speaks in connection handles, messages sent reliably or unreliably, and connection events
+    delivered on the game's thread. DirectPlay's own types (`DPNID`, `IDirectPlay8Address`, its
+    message structures and callbacks) stay inside the DirectPlay implementations. Finding a server
+    (LAN enumeration, GameSpy) stays separate from the transport, because GameNetworkingSockets
+    has no LAN enumeration of its own.
+  - Then a native implementation of the DirectPlay 8 protocol, built from the Open
+    Specifications.
+  - Verify it the way this project verifies everything. Run the port's transport against Windows'
+    own DirectPlay, both as host and as client, with the 32-bit game on Windows. Use the existing
+    DS packet tools (`ds_packets.py`, `ds_relay.py`, `ds_compare.py`) to compare traffic.
+  - The NAT helper (`dpnhpast`) and the XP firewall code (HNetCfg COM) stay Windows-only, or are
+    dropped.
+- **Voice.** Off in every port build (decision 2). `net_voice.cpp` is compiled out or stubbed.
+  The native transport refuses or ignores the voice traffic of original peers, and a test with an
+  original client that has voice switched on confirms the game session is unaffected.
+- **Text and characters.** DirectPlay's strings are UTF-16: use `char16_t` there, not `wchar_t`
+  (which is 4 bytes on POSIX). SDL's UTF-8 text input is converted to the game's code page, which
+  the SDL3 backend already does for Windows' ANSI code page. That conversion needs its own table
+  off Windows.
+- **Crash report.** `dbghelp` on Windows. Elsewhere, a signal handler with a `backtrace()` /
+  libunwind stack in the same `.RPT` format.
+- **IJoy.** An SDL3 joystick and haptic backend behind IJoy's interface, or IJoy left out on
+  non-Windows systems. It is optional today.
+- **Milestone.** On Windows, the whole program set built in POSIX mode plays and hosts. The native
+  DirectPlay transport interoperates with `dpnet.dll`.
+
+### Phase 3: Linux (x86_64, then arm64)
+
+- GCC or Clang. The libraries are `libls3df.so`, `libls3drf.so` and `librw_data.so`, with
+  `$ORIGIN` rpath. The game and the engine must be built by compilers with the same C++ ABI
+  (Itanium), which is no change in practice.
+- Without `DllMain`, the engine starts from a static object, linked so that it initialises last
+  (LS3DRF's way).
+- Rendering is SDL_GPU on Vulkan (SPIR-V shaders already built), with OpenGL 3.3 as the fallback.
+  Sound is OpenAL Soft, and video is FFmpeg (LGPL, dynamic).
+- Game data comes from an installed copy (GOG, or Steam's files): run from that folder, or with
+  `--data DIR`.
+- Run the harness suites natively. Play the README's checklist. Multiplayer in every pairing: a
+  Linux client and a Linux server against original Windows clients and servers.
+- Packaging: a tarball first. An AppImage or Flatpak, or the Steam Linux Runtime, later.
+
+### Phase 4: FreeBSD (x86_64)
+
+Mostly the Linux build. The differences:
+
+- the executable's path (`sysctl KERN_PROC_PATHNAME` instead of `/proc/self/exe`)
+- no Linux-only APIs (use `poll`, not `epoll`, and no `eventfd`)
+- the dependencies come from ports and pkg; Vulkan from Mesa or NVIDIA's driver
+- CI in a FreeBSD VM
+
+arm64 is optional.
+
+### Phase 5: macOS (arm64 and x86_64)
+
+- SDL_GPU on Metal. This needs **MSL shaders**: add SPIR-V → MSL through SPIRV-Cross or
+  SDL_shadercross in `build_shaders()`. OpenGL 3.3 core works as a fallback, on macOS's 4.1.
+- Dylibs with `@rpath`/`@loader_path`. A `.app` bundle, universal2 via `lipo`, code signing and
+  notarisation.
+- High-DPI scaling, the mouse's relative mode, the case-insensitive file system by default (the
+  path layer must not depend on it).
+- No x86 on arm64: `cpu.cpp`/`fpu.h` (CPUID, x87 control words) get portable versions. There are
+  no SSE intrinsics to replace (`os_files.h`, the one other hit, needs a look).
+
+## Verification
+
+1. **32-bit reference.** Every change keeps the 32-bit Windows build passing the differential tests
+   against the original DLLs, and the DS packet and console comparisons. A refactor that changes
+   32-bit behaviour fails here.
+2. **64-bit against 32-bit.** The current tests load the original 32-bit DLLs into the same
+   process, which a 64-bit process cannot do. So:
+   - the 32-bit harnesses record **golden traces** (operations and results) to files
+   - the 64-bit builds on each OS replay them
+   - integer and logic results must match exactly; floats within a tolerance in ULPs
+   - physics and AI scenarios are compared over time, within a tolerance
+3. **Frame captures.** `test_render_replay` runs on every OS and backend against the Direct3D 8
+   pictures, as phase 3 of LS3DF already does on Windows.
+4. **Interoperability.** Save games exchanged between builds. Multiplayer in every pairing of
+   original, 32-bit port and 64-bit port across operating systems.
+5. **Play tests.** The README's list on each OS and architecture.
+
+## Work streams that can run in parallel
+
+| Stream | Depends on |
+|---|---|
+| A. Shared portability layer, and LS3DF given LS3DRF's 64-bit work | — |
+| B. Game `check64` audit and its fixes (layouts, pointer widths, `long`, `msvc_rand`) | A's headers |
+| C. `net::Transport` seam, then the native DirectPlay 8 protocol | — (fully independent) |
+| D. rw_data and `os_files` on POSIX, with the case-insensitive path layer | A's headers |
+| E. Toolchain module in `build.py`, and CI | — |
+| F. MSL shaders, macOS packaging | E |
+
+C carries the most risk and is the longest. Start it first.
+
+## Later: GameNetworkingSockets
+
+This comes after the phases above, when compatibility with the original game is no longer needed.
+GameNetworkingSockets goes behind the same `net::Transport` seam as a second implementation,
+chosen at start-up as LS3DF's backends are. DirectPlay 8 stays available as long as anyone plays
+with the original game. Voice chat, if it comes back, belongs on this transport.
+
+## Risks
+
+- **DirectPlay 8 protocol fidelity.** Timing, retries and keep-alives must match closely enough
+  for original clients. Mitigation: differential testing against `dpnet.dll` on Windows, before
+  any other OS is involved.
+- **Hidden x87 dependence.** Gameplay that only works because of 80-bit or 24-bit precision, such
+  as comparisons at thresholds or accumulated physics. Mitigation: golden-trace tolerance tests,
+  and the x87 list from the reviews.
+- **The engine mirror drifting.** The game's `src/ls3d` headers diverging from the 64-bit engine.
+  Mitigation: layout checks shared between the two, or one header.
+- **Licences.** FFmpeg stays LGPL and dynamic. OpenAL Soft is LGPL. SDL3 is zlib.
