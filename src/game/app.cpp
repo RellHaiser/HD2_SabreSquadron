@@ -749,7 +749,9 @@ int RunGame()
         }
 #endif
         diag::Mark(diag::EV_LOOP_END, iteration);
+#if !LS3D_POSIX   // (x87's precision: no such control on the other platforms' SSE / NEON)
         _controlfp(_PC_24, _MCW_PC);                // (0x006dd626: Direct3D's single precision, kept)
+#endif
     }
     if (diag::Enabled()) {
         char path[MAX_PATH];

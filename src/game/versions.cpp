@@ -1,4 +1,5 @@
 // Destructible objects ("versions") — source file 0x0043ad80-0x0043f1e0.
+#include "common/crt.h"
 #include "game/versions.h"
 
 #include <cstdio>

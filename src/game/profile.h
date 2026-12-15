@@ -6,6 +6,7 @@
 // session menus and are not ported.
 #pragma once
 
+#include "common/crt.h"
 #include <cstdint>
 #include <map>
 #include <string>

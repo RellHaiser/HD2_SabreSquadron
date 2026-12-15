@@ -2,6 +2,7 @@
 // (Execute: a line of keywords with their values; a file of lines with "exec") and the console state (the command
 // line's "-cmd" / "-c"; its commands, hosting or joining from it). See game/pending.h.
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
+#include "common/crt.h"
 #include "common/win_shim.h"
 #include "net/sockets.h"
 

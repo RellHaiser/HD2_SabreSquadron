@@ -1,3 +1,4 @@
+#include "common/crt.h"
 #include "game/resource_cache.h"
 
 #include <cctype>
