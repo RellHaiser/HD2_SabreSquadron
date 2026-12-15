@@ -7,6 +7,8 @@
 
 #include <SDL3/SDL.h>
 
+#include "platform/win_types.h"
+
 namespace ls3d::sdl3 {
 
 // The functions the backends call.
@@ -43,7 +45,14 @@ namespace ls3d::sdl3 {
     X(SDL_GetKeyName)                                                                                    \
     X(SDL_GetTicks)                                                                                      \
     X(SDL_Delay)                                                                                         \
-    X(SDL_SetWindowsMessageHook)
+    LS3D_SDL_WINDOWS_FUNCTIONS(X)
+
+// (SDL declares its Windows message hook on Windows only.)
+#if !LS3D_POSIX
+#define LS3D_SDL_WINDOWS_FUNCTIONS(X) X(SDL_SetWindowsMessageHook)
+#else
+#define LS3D_SDL_WINDOWS_FUNCTIONS(X)
+#endif
 
 // The render device's (SDL_GPU; loaded by StartGpu).
 #define LS3D_SDL_GPU_FUNCTIONS(X)                                                                            \

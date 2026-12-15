@@ -2,6 +2,7 @@
 // the original. Elements are plain data, copied element by element when the array grows.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <new>
 #include <type_traits>

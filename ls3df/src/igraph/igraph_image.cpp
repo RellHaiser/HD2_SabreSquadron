@@ -5,6 +5,8 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+
+#include "platform/win_types.h"
 #if !LS3D_POSIX
 #include <direct.h>
 #endif
