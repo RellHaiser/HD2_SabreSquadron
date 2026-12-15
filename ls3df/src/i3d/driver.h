@@ -119,7 +119,7 @@ public:
     virtual I3D_RESULT __stdcall ResetDevice(I3D_scene *scene);
     virtual void __stdcall SlotB4() {}                                  // 0xB4 0x10087b10
 
-    uint32_t unknown04;                                                 // +0x04
+    uintptr_t unknown04;                                                // +0x04 Init's argument
     ls3d::C_vector<I3D_frame *> soundFrames;                            // +0x08
     // +0x18 the sectors whose sound environments blend (the camera's fades in, the one it left
     // out; Render steps them).

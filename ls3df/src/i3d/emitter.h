@@ -151,9 +151,11 @@ public:
     void Draw(const ls3d::i3d::S_renderItem *item) override;
 
     virtual void __stdcall SetTexture(ITexture *newTexture);                  // 0x9C 0x1003af50
-    // 0xA0 0x1003af80: EMTP_* (I3DERR_INVALIDPARAMS for other indices and null colors).
-    virtual I3D_RESULT __stdcall SetParam(int index, uint32_t value);
-    virtual uint32_t __stdcall GetParam(int index);                            // 0xA4 0x1003b5e0 (0 for others)
+    // 0xA0 0x1003af80: EMTP_* (I3DERR_INVALIDPARAMS for other indices and null colors). The
+    // colors are passed as pointers, the rest as 32-bit values: uintptr_t, uint32_t's type in a
+    // 32-bit build.
+    virtual I3D_RESULT __stdcall SetParam(int index, uintptr_t value);
+    virtual uintptr_t __stdcall GetParam(int index);                           // 0xA4 0x1003b5e0 (0 for others)
     virtual void __stdcall SetDefaults();                                      // 0xA8 0x1003b8a0
     // 0xAC 0x1003bfb0: emitting on or off (on: the wait and the emitted count start again).
     virtual void __stdcall EmitOn(bool on);

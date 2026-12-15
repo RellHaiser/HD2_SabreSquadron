@@ -1,6 +1,6 @@
 // I3D_driver: construction, Init / Close, states, time, statistics, the frame factory and the
 // type names (0x100151c0 - 0x10015c40, 0x100163c0, 0x10018e40 - 0x1001a0f0).
-#include <windows.h>
+#include "platform/win_types.h"
 
 #include <cstdio>
 #include <cstring>
@@ -143,7 +143,7 @@ int I3D_driver::GetTime() { return g_driverTime; }
 // 0x100152f0
 I3D_RESULT I3D_driver::Init(const void *init)
 {
-    unknown04 = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(init));
+    unknown04 = reinterpret_cast<uintptr_t>(init);
     std::memset(g_driverStates, 0, sizeof g_driverStates);
     g_driverTime = 0;
     g_driverStates[DRVSTATE_CLEAR] = 1;
