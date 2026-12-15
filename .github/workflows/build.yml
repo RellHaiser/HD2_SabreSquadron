@@ -66,6 +66,9 @@ jobs:
       - name: LS3DRF
         if: ${{ !cancelled() }}
         run: python ls3drf/build.py dll --arch x64
+      - name: The game's engine mirror against the engines' layouts (x86 and x64)
+        if: ${{ !cancelled() }}
+        run: python _re/tools/engine_layout.py
       - name: Game
         if: ${{ !cancelled() }}
         run: python _re/tools/build_game.py --arch x64

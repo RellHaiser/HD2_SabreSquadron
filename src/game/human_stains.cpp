@@ -41,8 +41,8 @@ void SetMaterialImage(I3D_material *material, IImage *image)
     reinterpret_cast<MaterialModeSlot>(VTable(material)[0x34 / 4])(material, 5);
 }
 // On the mesh level: makes the UV array of +0x4C and readies the level's use of it (0x3C, 0x38).
-float *LevelUVs(I3D_mesh_level *level) { return *reinterpret_cast<float **>(reinterpret_cast<uint8_t *>(level) + 0x4C); }
-uint32_t &LevelFlags(I3D_mesh_level *level) { return *reinterpret_cast<uint32_t *>(reinterpret_cast<uint8_t *>(level) + 100); }
+float *LevelUVs(I3D_mesh_level *level) { return level->UVs(); }
+uint32_t &LevelFlags(I3D_mesh_level *level) { return level->Flags(); }
 void LevelMakeUVs(I3D_mesh_level *level, int sets)
 {
     reinterpret_cast<void(__stdcall *)(I3D_mesh_level *, int)>(VTable(level)[0x3C / 4])(level, sets);

@@ -179,8 +179,8 @@ struct IDirectSound3DBufferLite : IUnknown {
 };
 
 // The structures the game fills (their sizes and the fields it sets).
-struct DPN_APPLICATION_DESC {                           // 0x48
-    DWORD size = 0x48;
+struct DPN_APPLICATION_DESC {                           // 0x48 (0x60 in 64-bit DirectPlay)
+    DWORD size = sizeof(DPN_APPLICATION_DESC);
     DWORD flags = 0;                                    // 1: client / server
     GUID instance = {};
     GUID application = {};
@@ -193,6 +193,7 @@ struct DPN_APPLICATION_DESC {                           // 0x48
     void *applicationData = nullptr;
     DWORD applicationSize = 0;
 };
+static_assert(sizeof(void *) != 4 || sizeof(DPN_APPLICATION_DESC) == 0x48, "DPN_APPLICATION_DESC");
 struct DPN_CAPS {                                       // 0x14
     DWORD size;
     DWORD flags;

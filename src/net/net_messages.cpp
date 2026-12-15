@@ -519,15 +519,16 @@ void C_GameApp::SendGameMessage(int type, int to, intptr_t a, int b, bool reliab
             break;
         case 3: {
             // A player spawned: its slot, place, facing, soldier state, stats (the block freed).
-            auto *spawn = reinterpret_cast<float *>(value);
-            auto *state = reinterpret_cast<S_SoldierState *>(reinterpret_cast<intptr_t *>(spawn)[8]);
-            auto *stats = reinterpret_cast<int *>(reinterpret_cast<intptr_t *>(spawn)[9]);
-            const int slot = reinterpret_cast<int *>(spawn)[10];
+            auto *pending = reinterpret_cast<S_PendingSpawn *>(value);
+            auto *spawn = &pending->pos.x;
+            S_SoldierState *state = pending->state;
+            int *stats = pending->stats;
+            const int slot = pending->slot;
             g_netGame.SetPlayerTeam(slot, state->team, false);
             g_netGame.SetPlayerTeam(slot, state->team, true);
             msg->WriteBits(static_cast<uint32_t>(slot), 32);
             msg->WriteQuantized(spawn, msg->GetSender(-1), 7);
-            msg->WriteDirection3D(*reinterpret_cast<const S_vector *>(spawn + 4), -1);
+            msg->WriteDirection3D(*reinterpret_cast<const S_vector *>(&pending->dir), -1);
             NetWriteSoldierState(msg, *state, false);
             msg->WriteBits(static_cast<uint32_t>(stats[0]), 10);
             for (int index : {2, 1, 3, 4, 5, 6, 7, 8, 9, 11, 10})

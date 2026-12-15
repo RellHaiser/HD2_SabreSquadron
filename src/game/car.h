@@ -448,6 +448,7 @@ public:
     // test, +0x24E0).
     int GetHitMaterial(const S_vector &pos, const S_vector &dir);   // 0x004dbed0
     C_Vehicle *GetVehicle() { return &m_vehicle; }      // +0x90
+    const C_Vehicle *GetVehicle() const { return &m_vehicle; }
     // Is the car simulated on this machine: single player; the local human's own (Quirk kept:
     // also no driver where there is no local human); the server for a car without a driver or
     // with one who is not a player?

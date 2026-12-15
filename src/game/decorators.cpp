@@ -523,7 +523,7 @@ void S_Decorator::PrepareAnimated(I3D_frame *model)
     }
     visual->Update();
     mesh = visualMesh;
-    ++*reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(visualMesh) + 0x40);   // (its reference count)
+    visualMesh->AddRef();
 }
 
 // 0x0047e240

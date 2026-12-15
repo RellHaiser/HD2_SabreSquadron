@@ -16,6 +16,21 @@
 #include "ls3d/layout.h"
 #include "ls3d/math.h"
 
+// An engine field the mirror reads by offset (Field<T>): the original's 32-bit offset, and the 64-bit engine's.
+// _re/tools/engine_layout.py finds each one's engine field and its 64-bit offset (and checks them: run it after an
+// engine class changes). LS3D_ENGINE(client, server): the 64-bit offsets in LS3DF's class and in LS3DRF's, where
+// they differ.
+#if LS3D_ABI32
+#define LS3D_OFFSET(x86, x64) (x86)
+#else
+#define LS3D_OFFSET(x86, x64) (x64)
+#endif
+#ifdef HD2_DEDICATED
+#define LS3D_ENGINE(client, server) (server)
+#else
+#define LS3D_ENGINE(client, server) (client)
+#endif
+
 #define I3DMETHOD(type, name) virtual type __stdcall name
 #define I3D_SLOT(off) virtual void __stdcall Slot##off() = 0
 // Four consecutive placeholder slots.
@@ -152,7 +167,10 @@ enum : uint32_t {
     I3DCALLBACK_ANIM_NOTE = 0x1000,
 };
 
+// (Packed as the original's 32-bit layout; the 64-bit engine aligns its pointers, and so does the mirror there.)
+#if LS3D_ABI32
 #pragma pack(push, 4)
+#endif
 class I3D_frame {
 public:
     // Drops one reference; the frame is destroyed when the last one goes.
@@ -296,10 +314,13 @@ public:
     I3D_frame *GetOwnerModel() const { return m_ownerModel; }
     bool IsOn() const { return (m_frameFlags & 1) != 0; }
     uint32_t GetFrameFlags() const { return m_frameFlags; }
+    // (For the engine's internals the game changes inline: the melee tracker's ResetAnimFrame.)
+    uint32_t &MutableFrameFlags() { return m_frameFlags; }
+    S_matrix &MutableLocalMatrix() { return m_localMatrix; }
     void OrFrameFlags(uint32_t bits) { m_frameFlags |= bits; }
     // Visuals and models only (+0x11C): number of the scene frame that last drew it
     // (equal to I3D_scene::GetRenderStamp() when it was visible in the last frame).
-    int GetRenderStamp() const { return Field<int>(0x11C); }
+    int GetRenderStamp() const { return Field<int>(LS3D_OFFSET(0x11C, 0x150)); }
     float GetBoundRadius() const { return m_bound.radius; }
     // Bound of the frame and its children in local space (SDK inline).
     const I3D_bound_volume &GetBound()
@@ -390,7 +411,9 @@ public:
     // Member offsets are fixed by the engine DLL.
     static constexpr bool CheckLayout();
 };
+#if LS3D_ABI32
 #pragma pack(pop)
+#endif
 
 constexpr bool I3D_frame::CheckLayout()
 {
@@ -472,7 +495,7 @@ public:
     {
         if (!(VisualFlags() & VISFLAGS_BOUND_VALID))
             UpdateLocalBound();
-        return Field<I3D_bound_volume>(0x1A0);
+        return Field<I3D_bound_volume>(LS3D_OFFSET(0x1A0, 0x1DC));
     }
     // Box of the visual in world space (SDK inline; the interface's menus test the cursor against
     // it).
@@ -480,11 +503,11 @@ public:
     {
         if (!(VisualFlags() & VISFLAGS_WBOUND_VALID))
             UpdateWBoundProc();
-        return Field<I3D_bbox>(0x170);
+        return Field<I3D_bbox>(LS3D_OFFSET(0x170, 0x1AC));
     }
-    uint32_t &VisualFlags() { return Field<uint32_t>(0x1D0); }
-    // Geometry of mesh-based visuals (object, lightmap, billboard visuals; +0x1E0).
-    class I3D_mesh *GetVisualMesh() const { return Field<class I3D_mesh *>(0x1E0); }
+    uint32_t &VisualFlags() { return Field<uint32_t>(LS3D_OFFSET(0x1D0, 0x20C)); }
+    // Geometry of mesh-based visuals (object, lightmap, billboard visuals; +0x1E0) (engine class I3D_object).
+    class I3D_mesh *GetVisualMesh() const { return Field<class I3D_mesh *>(LS3D_OFFSET(0x1E0, 0x220)); }
 
     // Inverse of the world matrix (cached at +0x130), identity for world-space visuals.
     const S_matrix &GetInvMatrix()
@@ -493,9 +516,9 @@ public:
             return IdentityMatrix();
         if (!(VisualFlags() & VISFLAGS_INVMATRIX_VALID)) {
             VisualFlags() |= VISFLAGS_INVMATRIX_VALID;
-            Field<S_matrix>(0x130).Inverse(GetMatrix());
+            Field<S_matrix>(LS3D_OFFSET(0x130, 0x16C)).Inverse(GetMatrix());
         }
-        return Field<S_matrix>(0x130);
+        return Field<S_matrix>(LS3D_OFFSET(0x130, 0x16C));
     }
 
 private:
@@ -507,27 +530,27 @@ class I3D_lensflare_visual : public I3D_visual {
 public:
     void SetUnknownParams(float p1E0, float p1E4, float p240, float p244)
     {
-        Field<float>(0x1E0) = p1E0;
-        Field<float>(0x1E4) = p1E4;
-        Field<float>(0x240) = p240;
-        Field<float>(0x244) = p244;
+        Field<float>(LS3D_OFFSET(0x1E0, 0x220)) = p1E0;
+        Field<float>(LS3D_OFFSET(0x1E4, 0x224)) = p1E4;
+        Field<float>(LS3D_OFFSET(0x240, 0x288)) = p240;
+        Field<float>(LS3D_OFFSET(0x244, 0x28C)) = p244;
     }
     // The signal flare grows and fades its "flare" child through these three fields
     // (+0x1E0, +0x1E4, +0x244; read back from +0x1E4). Meaning inferred: the flare's size.
-    float GetFlareScale() const { return Field<float>(0x1E4); }
+    float GetFlareScale() const { return Field<float>(LS3D_OFFSET(0x1E4, 0x224)); }
 
     // scene2.bin's entry 0xB110 sets these (on any frame; not identified).
-    void SetUnknown1E0(float value) { Field<float>(0x1E0) = value; }
-    void SetUnknown1E4(float value) { Field<float>(0x1E4) = value; }
-    void SetUnknown1EC(int value) { Field<int>(0x1EC) = value; }
-    void SetUnknown220(float value) { Field<float>(0x220) = value; }
-    void SetUnknown224(float value) { Field<float>(0x224) = value; }
-    void SetUnknown240(float value) { Field<float>(0x240) = value; }
+    void SetUnknown1E0(float value) { Field<float>(LS3D_OFFSET(0x1E0, 0x220)) = value; }
+    void SetUnknown1E4(float value) { Field<float>(LS3D_OFFSET(0x1E4, 0x224)) = value; }
+    void SetUnknown1EC(int value) { Field<int>(LS3D_OFFSET(0x1EC, 0x22C)) = value; }
+    void SetUnknown220(float value) { Field<float>(LS3D_OFFSET(0x220, 0x260)) = value; }
+    void SetUnknown224(float value) { Field<float>(LS3D_OFFSET(0x224, 0x264)) = value; }
+    void SetUnknown240(float value) { Field<float>(LS3D_OFFSET(0x240, 0x288)) = value; }
     void SetFlareScale(float scale)
     {
-        Field<float>(0x1E0) = scale;
-        Field<float>(0x1E4) = scale;
-        Field<float>(0x244) = scale;
+        Field<float>(LS3D_OFFSET(0x1E0, 0x220)) = scale;
+        Field<float>(LS3D_OFFSET(0x1E4, 0x224)) = scale;
+        Field<float>(LS3D_OFFSET(0x244, 0x28C)) = scale;
     }
 };
 
@@ -556,15 +579,15 @@ public:
 
     // The level drawn of a texture-LOD object (+0x1E4; the vertex animations read it when the
     // visual is not one: VISFLAGS_TEXTURE_LOD clear).
-    int GetTextureLevel() const { return Field<int>(0x1E4); }
-    float GetAlpha() const { return Field<float>(0x1EC); }
+    int GetTextureLevel() const { return Field<int>(LS3D_OFFSET(0x1E4, 0x228)); }
+    float GetAlpha() const { return Field<float>(LS3D_OFFSET(0x1EC, 0x230)); }
 };
 
 // Skinned mesh visual (the "a" body visual of human models).
 class I3D_singlemesh_visual : public I3D_visual {
 public:
     // Joint frames the mesh is skinned to (+0x214; the hit zones use indices 1..21).
-    I3D_frame *const *GetJoints() const { return Field<I3D_frame **>(0x214); }
+    I3D_frame *const *GetJoints() const { return Field<I3D_frame **>(LS3D_OFFSET(0x214, 0x260)); }
 };
 
 // A texture of a material (its file name; the HUD keeps references).
@@ -572,10 +595,10 @@ class I3D_texture {
 public:
     I3DMETHOD(uint32_t, Release)() = 0;                       // 0x00
     // (The reference count at +0x14 raised inline.)
-    void AddRef() { ++*reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(this) + 0x14); }
+    void AddRef() { ++*reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(this) + LS3D_OFFSET(0x14, 0x24)); }
     const char *GetFileName() const
     {
-        const char *name = *reinterpret_cast<const char *const *>(reinterpret_cast<const uint8_t *>(this) + 0x18);
+        const char *name = *reinterpret_cast<const char *const *>(reinterpret_cast<const uint8_t *>(this) + LS3D_OFFSET(0x18, 0x28));
         return name ? name : "";
     }
 };
@@ -607,14 +630,14 @@ public:
     // (meaning inferred).
     I3DMETHOD(void, ResolveTexture)() = 0;                    // 0x44
 
-    uint32_t &Flags() { return *reinterpret_cast<uint32_t *>(reinterpret_cast<uint8_t *>(this) + 0x08); }
+    uint32_t &Flags() { return *reinterpret_cast<uint32_t *>(reinterpret_cast<uint8_t *>(this) + LS3D_OFFSET(0x8, 0xC)); }
     // (The reference count at +0x04 raised inline.)
-    void AddRef() { ++*reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(this) + 0x04); }
+    void AddRef() { ++*reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(this) + LS3D_OFFSET(0x4, 0x8)); }
     I3D_texture *GetTexture()
     {
         if (Flags() & I3DMATERIAL_TEXTURE_PENDING_BIT)
             ResolveTexture();
-        return *reinterpret_cast<I3D_texture **>(reinterpret_cast<uint8_t *>(this) + 0x0C);
+        return *reinterpret_cast<I3D_texture **>(reinterpret_cast<uint8_t *>(this) + LS3D_OFFSET(0xC, 0x10));
     }
 };
 constexpr uint32_t I3DMATERIAL_TRACE_FLAG = 0x08000000;     // set on bullet traces (not identified)
@@ -666,13 +689,16 @@ public:
     // LS3DF: the box of the vertices' positions).
     I3DMETHOD(void, Unknown2C)() = 0;                         // 0x2C
 
-    int NumVertices() const { return *reinterpret_cast<const int *>(reinterpret_cast<const uint8_t *>(this) + 0x54); }
-    int NumFaceGroups() const { return *reinterpret_cast<const int *>(reinterpret_cast<const uint8_t *>(this) + 0x58); }
+    int NumVertices() const { return *reinterpret_cast<const int *>(reinterpret_cast<const uint8_t *>(this) + LS3D_OFFSET(0x54, 0x74)); }
+    int NumFaceGroups() const { return *reinterpret_cast<const int *>(reinterpret_cast<const uint8_t *>(this) + LS3D_OFFSET(0x58, 0x78)); }
     // The face groups' array (+0x5C; the HUD's icons read the first one's material inline).
     I3D_face_group *FaceGroups() const
     {
-        return *reinterpret_cast<I3D_face_group *const *>(reinterpret_cast<const uint8_t *>(this) + 0x5C);
+        return *reinterpret_cast<I3D_face_group *const *>(reinterpret_cast<const uint8_t *>(this) + LS3D_OFFSET(0x5C, 0x80));
     }
+    // The UV array (+0x4C) and the flags (+0x64) the stains change inline.
+    float *&UVs() { return *reinterpret_cast<float **>(reinterpret_cast<uint8_t *>(this) + LS3D_OFFSET(0x4C, 0x68)); }
+    uint32_t &Flags() { return *reinterpret_cast<uint32_t *>(reinterpret_cast<uint8_t *>(this) + LS3D_OFFSET(0x64, 0x8C)); }
 };
 class I3D_mesh {
 public:
@@ -691,8 +717,10 @@ public:
     // Called on the inventory's icons once they have their own mesh (meaning not identified).
     I3DMETHOD(void, DuplicateMaterials)() = 0;                         // 0x18
 
+    // (The reference count at +0x40 raised inline.)
+    void AddRef() { ++*reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(this) + LS3D_OFFSET(0x40, 0x44)); }
     // Number of detail levels (+0x44).
-    uint32_t NumLevels() const { return *reinterpret_cast<const uint32_t *>(reinterpret_cast<const uint8_t *>(this) + 0x44); }
+    uint32_t NumLevels() const { return *reinterpret_cast<const uint32_t *>(reinterpret_cast<const uint8_t *>(this) + LS3D_OFFSET(0x44, 0x48)); }
 };
 
 // Billboard visual (I3DVISUAL_BILLBOARD): a quad stretched along its z axis (bullet traces).
@@ -707,7 +735,7 @@ public:
     // Called with 1.0 on the traces of client bullets only (meaning not identified).
     I3DMETHOD(void, SetLightLevel)(float value) = 0;           // 0xA4
 
-    I3D_mesh *GetMesh() const { return Field<I3D_mesh *>(0x1E0); }
+    I3D_mesh *GetMesh() const { return Field<I3D_mesh *>(LS3D_OFFSET(0x1E0, 0x220)); }
 };
 
 // Projected texture (I3DVISUAL_PROJECTOR): bullet holes, blood and scorch marks. Slot
@@ -732,10 +760,10 @@ public:
     I3DMETHOD(void, Reproject)(int unknown1, int unknown2) = 0;   // 0xBC
 
     // Set to 22 on footprints (meaning not identified).
-    void SetRange(float value) { Field<float>(0x1E4) = value; }
-    float GetIntensity() const { return Field<float>(0x1E8); }
+    void SetRange(float value) { Field<float>(LS3D_OFFSET(0x1E4, 0x224)) = value; }
+    float GetIntensity() const { return Field<float>(LS3D_OFFSET(0x1E8, 0x228)); }
     // Full-light color of the decal (the shot manager scales it by the light at the decal).
-    const S_vector &GetBaseColor() const { return Field<S_vector>(0x1F0); }
+    const S_vector &GetBaseColor() const { return Field<S_vector>(LS3D_OFFSET(0x1F0, 0x230)); }
 };
 
 // Lightmapped visual (I3DVISUAL_LMAP). Slot meanings are inferred from the
@@ -761,7 +789,7 @@ public:
     I3DMETHOD(void, SelectLightmap)(int index) = 0;          // 0xC8
 
     // Lightmap records (0x38 bytes each) and the selected one.
-    int GetLightmapIndex() const { return Field<int>(0x210); }
+    int GetLightmapIndex() const { return Field<int>(LS3D_OFFSET(0x210, 0x258)); }
     uint32_t &LightmapId(int index) { return Field<uint32_t>(0x218 + index * 0x38); }
     uint32_t &LightmapParam1(int index) { return Field<uint32_t>(0x21C + index * 0x38); }
     uint32_t &LightmapParam2(int index) { return Field<uint32_t>(0x220 + index * 0x38); }
@@ -815,25 +843,25 @@ public:
 #endif
 
     // Stamp of the last rendered frame (I3D_scene::GetRenderStamp()), -1 before the first.
-    int &RenderStamp() { return Field<int>(0x11C); }
+    int &RenderStamp() { return Field<int>(LS3D_OFFSET(0x11C, 0x150)); }
     // Byte set to 1 by the particles module right after creating the visual (meaning
     // not identified).
-    uint8_t &Unknown1E1() { return Field<uint8_t>(0x1E1); }
+    uint8_t &Unknown1E1() { return Field<uint8_t>(LS3D_OFFSET(0x1E1, 0x221)); }
     // The file name of the texture SetTexture gave it ("" when unnamed).
     const char *GetTextureFileName() const
     {
-        const char *name = *reinterpret_cast<const char *const *>(Field<const uint8_t *>(0x1F0) + 0x18);
+        const char *name = *reinterpret_cast<const char *const *>(Field<const uint8_t *>(LS3D_OFFSET(0x1F0, 0x230)) + 0x18);
         return name ? name : "";
     }
     // The texture keys (0x3C bytes each, the rectangle first).
-    int NumKeys() const { return Field<int>(0x1FC); }
+    int NumKeys() const { return Field<int>(LS3D_OFFSET(0x1FC, 0x244)); }
     const float *GetKeyRect(int index) const
     {
-        return reinterpret_cast<const float *>(Field<const uint8_t *>(0x1F4) + index * 0x3C);
+        return reinterpret_cast<const float *>(Field<const uint8_t *>(LS3D_OFFSET(0x1F4, 0x238)) + index * 0x3C);
     }
 #ifndef HD2_DEDICATED   // LS3DRF.dll keeps no particles
     // The particles alive (its own emission).
-    int NumParticles() const { return Field<int>(0x220); }
+    int NumParticles() const { return Field<int>(LS3D_OFFSET(0x220, 0x274)); }
 #endif
 };
 
@@ -883,9 +911,9 @@ public:
 // Dummy frame: an invisible box.
 class I3D_dummy : public I3D_frame {
 public:
-    const I3D_bbox &GetBBox() const { return Field<I3D_bbox>(0x120); }
+    const I3D_bbox &GetBBox() const { return Field<I3D_bbox>(LS3D_OFFSET(0x120, 0x158)); }
     // (scene2.bin's loader writes it whole.)
-    void SetBBox(const I3D_bbox &box) { *reinterpret_cast<I3D_bbox *>(reinterpret_cast<uint8_t *>(this) + 0x120) = box; }
+    void SetBBox(const I3D_bbox &box) { *reinterpret_cast<I3D_bbox *>(reinterpret_cast<uint8_t *>(this) + LS3D_OFFSET(0x120, 0x158)) = box; }
 };
 
 // A convex mesh hiding what is behind it (FRAME_OCCLUDER) and a sound area (FRAME_AREA): their
@@ -961,10 +989,10 @@ public:
     I3DMETHOD(uint32_t, Release)() = 0;                       // 0x00
     I3DMETHOD(void, Add)(I3D_joint_override *item, const char *jointName) = 0;   // 0x04
     I3DMETHOD(void, Remove)(I3D_joint_override *item) = 0;    // 0x08
-    int NumItems() const { return *reinterpret_cast<const int *>(reinterpret_cast<const uint8_t *>(this) + 0x10); }
+    int NumItems() const { return *reinterpret_cast<const int *>(reinterpret_cast<const uint8_t *>(this) + LS3D_OFFSET(0x10, 0x1C)); }
     I3D_joint_override *GetItem(int index) const
     {
-        return (*reinterpret_cast<I3D_joint_override *const *const *>(reinterpret_cast<const uint8_t *>(this) + 0x08))[index];
+        return (*reinterpret_cast<I3D_joint_override *const *const *>(reinterpret_cast<const uint8_t *>(this) + LS3D_OFFSET(0x8, 0x10)))[index];
     }
 };
 
@@ -976,7 +1004,7 @@ public:
     I3DMETHOD(void, OnStage)(int stage) = 0;                  // 0x00
     I3D_frame *GetFrame() const
     {
-        return *reinterpret_cast<I3D_frame *const *>(reinterpret_cast<const uint8_t *>(this) + 0xEC);
+        return *reinterpret_cast<I3D_frame *const *>(reinterpret_cast<const uint8_t *>(this) + LS3D_OFFSET(0xEC, 0x198));
     }
 };
 
@@ -1030,12 +1058,12 @@ public:
 
     const char *GetFileName() const
     {
-        const char *name = Field<const char *>(0x134);
+        const char *name = Field<const char *>(LS3D_OFFSET(0x134, 0x178));
         return name ? name : "";
     }
     // The model's own frames (AddModelFrame; +0x120 array, +0x128 count).
-    int NumModelFrames() const { return Field<int>(0x128); }
-    I3D_frame *GetModelFrame(int index) const { return Field<I3D_frame **>(0x120)[index]; }
+    int NumModelFrames() const { return Field<int>(LS3D_OFFSET(0x128, 0x164)); }
+    I3D_frame *GetModelFrame(int index) const { return Field<I3D_frame **>(LS3D_OFFSET(0x120, 0x158))[index]; }
 };
 
 // Target frame: other frames aim at it (FRM_SetTarget).
@@ -1048,8 +1076,8 @@ public:
     I3DMETHOD(void, RemoveFrame)(I3D_frame *frame) = 0;       // 0x78
 
     // The frames added (+0x120 array, +0x128 count).
-    int NumFrames() const { return Field<int>(0x128); }
-    I3D_frame *GetFrame(int index) const { return Field<I3D_frame **>(0x120)[index]; }
+    int NumFrames() const { return Field<int>(LS3D_OFFSET(0x128, 0x164)); }
+    I3D_frame *GetFrame(int index) const { return Field<I3D_frame **>(LS3D_OFFSET(0x120, 0x158))[index]; }
 };
 
 class I3D_sound : public I3D_frame {
@@ -1084,25 +1112,26 @@ public:
     I3DMETHOD(void, SetVelocity)(const S_vector &velocity) = 0;   // 0xB0
 
     // (PlaySpeechSlot sets it to 0x80 on a sample just opened; meaning not identified.)
-    void SetUnknown128(uint32_t value) { Field<uint32_t>(0x128) = value; }
-    S_vector4 GetVelocityInline() const { return Field<S_vector4>(0x1A0); }
-    float GetVolumeInline() const { return Field<float>(0x16C); }
+    void SetUnknown128(uint32_t value) { Field<uint32_t>(LS3D_OFFSET(0x128, 0x160)) = value; }
+    S_vector4 GetVelocityInline() const { return Field<S_vector4>(LS3D_OFFSET(0x1A0, 0x1EC)); }
+    float GetVolumeInline() const { return Field<float>(LS3D_OFFSET(0x16C, 0x1B0)); }
     // The playback rate SetFrequency set (inferred: the submarine compares it with the one it sets).
-    float GetFrequencyInline() const { return Field<float>(0x174); }
+    float GetFrequencyInline() const { return Field<float>(LS3D_OFFSET(0x174, 0x1B8)); }
     // File of the sound source (inline 0x0051c0d0), "" without a source.
     const char *GetFileName() const
     {
 #ifdef HD2_DEDICATED   // LS3DRF.dll's sound has no source (+0x140 stays null)
         return "";
 #else
-        const uint8_t *source = Field<const uint8_t *>(0x140);
-        // The source keeps its name as a C_str (pointer to { refCount, length, chars }).
-        const uint8_t *name = source ? *reinterpret_cast<const uint8_t *const *>(source + 0xC) : nullptr;
+        const uint8_t *source = Field<const uint8_t *>(LS3D_OFFSET(0x140, 0x180));
+        // The source keeps its name as a C_str (pointer to { refCount, length, chars }: two ints in either build)
+        // (engine class ISND_source).
+        const uint8_t *name = source ? *reinterpret_cast<const uint8_t *const *>(source + LS3D_OFFSET(0xC, 0x10)) : nullptr;
         return name ? reinterpret_cast<const char *>(name + 8) : "";
 #endif
     }
     // Flags the sound was opened with.
-    uint32_t GetOpenFlags() const { return Field<uint32_t>(0x178); }
+    uint32_t GetOpenFlags() const { return Field<uint32_t>(LS3D_OFFSET(0x178, 0x1BC)); }
 };
 
 // I3D_sound::SetSoundType() values.
@@ -1120,12 +1149,12 @@ public:
     I3DMETHOD(bool, IsOn)() = 0;                              // 0x04
 
     // Centre (world; C_Door picks the nearest one).
-    const S_vector &GetCenter() const { return Field<S_vector>(0x180); }
-    float GetRadius() const { return Field<float>(0x190); }
-    I3D_sector *GetOwner() const { return Field<I3D_sector *>(0x194); }
-    I3D_sector *GetConnected() const { return Field<I3D_sector *>(0x198); }
+    const S_vector &GetCenter() const { return Field<S_vector>(LS3D_OFFSET(0x180, 0x184)); }
+    float GetRadius() const { return Field<float>(LS3D_OFFSET(0x190, 0x194)); }
+    I3D_sector *GetOwner() const { return Field<I3D_sector *>(LS3D_OFFSET(0x194, 0x198)); }
+    I3D_sector *GetConnected() const { return Field<I3D_sector *>(LS3D_OFFSET(0x198, 0x1A0)); }
     // The portal the other way round (C_Door shuts both).
-    I3D_portal *GetOpposite() const { return Field<I3D_portal *>(0x19C); }
+    I3D_portal *GetOpposite() const { return Field<I3D_portal *>(LS3D_OFFSET(0x19C, 0x1A8)); }
 
 private:
     template <class T> const T &Field(size_t offset) const
@@ -1172,36 +1201,36 @@ public:
     // Spot cone (the vehicle's lamps: 0.52 and 1.22, radians; inferred).
     I3DMETHOD(void, SetCone)(float inner, float outer) = 0;   // 0xA4
 
-    int GetLightType() const { return Field<int>(0x164); }       // SetLightType
-    uint32_t GetMode() const { return Field<uint32_t>(0x160); }  // SetMode
-    float GetRange() const { return Field<float>(0x174); }       // SetRange (far)
+    int GetLightType() const { return Field<int>(LS3D_OFFSET(0x164, 0x1A4)); }       // SetLightType
+    uint32_t GetMode() const { return Field<uint32_t>(LS3D_OFFSET(0x160, 0x1A0)); }  // SetMode
+    float GetRange() const { return Field<float>(LS3D_OFFSET(0x174, 0x1B4)); }       // SetRange (far)
     // The color as it shines (the color times the power, inferred; +0x1A0).
-    const S_vector &GetEffectiveColor() const { return Field<S_vector>(0x1A0); }
+    const S_vector &GetEffectiveColor() const { return Field<S_vector>(LS3D_OFFSET(0x1A0, 0x1E0)); }
     // Spot lights: cosines of the outer and inner cone and the falloff between them.
-    float GetConeOuterCos() const { return Field<float>(0x1D0); }
-    float GetConeInnerCos() const { return Field<float>(0x1D4); }
-    float GetConeFalloff() const { return Field<float>(0x1D8); }
+    float GetConeOuterCos() const { return Field<float>(LS3D_OFFSET(0x1D0, 0x210)); }
+    float GetConeInnerCos() const { return Field<float>(LS3D_OFFSET(0x1D4, 0x214)); }
+    float GetConeFalloff() const { return Field<float>(LS3D_OFFSET(0x1D8, 0x218)); }
 #ifdef HD2_DEDICATED
     // The dedicated server's LS3DRF.dll light (0x230 bytes) keeps its own copy of the
     // Direct3D light's position, direction and attenuation, at other offsets.
-    const S_vector &GetLightPos() const { return Field<S_vector>(0x1F0); }
-    const S_vector &GetLightDir() const { return Field<S_vector>(0x200); }
-    float GetAttenuation(int index) const { return (&Field<float>(0x218))[index]; }
+    const S_vector &GetLightPos() const { return Field<S_vector>(LS3D_OFFSET(0x1F0, 0x230)); }
+    const S_vector &GetLightDir() const { return Field<S_vector>(LS3D_OFFSET(0x200, 0x240)); }
+    float GetAttenuation(int index) const { return (&Field<float>(LS3D_OFFSET(0x218, 0x258)))[index]; }
 #else
     // Where the light is and where it points, as the light computes them (+0x224 / +0x230).
-    const S_vector &GetLightPos() const { return Field<S_vector>(0x224); }
-    const S_vector &GetLightDir() const { return Field<S_vector>(0x230); }
+    const S_vector &GetLightPos() const { return Field<S_vector>(LS3D_OFFSET(0x224, 0x264)); }
+    const S_vector &GetLightDir() const { return Field<S_vector>(LS3D_OFFSET(0x230, 0x270)); }
     // Attenuation: constant, linear, quadratic (+0x244, the light's Direct3D copy).
-    float GetAttenuation(int index) const { return (&Field<float>(0x244))[index]; }
+    float GetAttenuation(int index) const { return (&Field<float>(LS3D_OFFSET(0x244, 0x284)))[index]; }
 #endif
     // ... as SetAttenuation set it (+0x17C).
-    float GetOwnAttenuation(int index) const { return (&Field<float>(0x17C))[index]; }
-    const S_vector &GetColor() const { return Field<S_vector>(0x130); }   // SetColor
-    float GetPower() const { return Field<float>(0x168); }      // SetPower
+    float GetOwnAttenuation(int index) const { return (&Field<float>(LS3D_OFFSET(0x17C, 0x1BC)))[index]; }
+    const S_vector &GetColor() const { return Field<S_vector>(LS3D_OFFSET(0x130, 0x170)); }   // SetColor
+    float GetPower() const { return Field<float>(LS3D_OFFSET(0x168, 0x1A8)); }      // SetPower
     // Sectors the light was added to (I3D_sector::AddLight()).
-    int NumSectors() const { return Field<int>(0x128); }
-    I3D_sector *GetSector(int i) const { return Field<I3D_sector **>(0x120)[i]; }
-    I3D_sector *const *GetSectors() const { return Field<I3D_sector **>(0x120); }
+    int NumSectors() const { return Field<int>(LS3D_OFFSET(0x128, 0x164)); }
+    I3D_sector *GetSector(int i) const { return Field<I3D_sector **>(LS3D_OFFSET(0x120, 0x158))[i]; }
+    I3D_sector *const *GetSectors() const { return Field<I3D_sector **>(LS3D_OFFSET(0x120, 0x158)); }
 };
 enum : int {
     I3DLIGHT_POINT = 1,                                     // (inferred)
@@ -1235,18 +1264,18 @@ public:
     I3DMETHOD(void, SetEnvironment)(int id) = 0;              // 0x94
 
     // Drawn this frame (+0x160 bit 0; LS3DF: SCTF_VISIBLE, the volumetrics' test).
-    bool IsVisible() const { return (Field<uint32_t>(0x160) & 1) != 0; }
+    bool IsVisible() const { return (Field<uint32_t>(LS3D_OFFSET(0x160, 0x198)) & 1) != 0; }
     // Portals of this sector (leading to GetConnected()).
-    int NumPortals() const { return Field<int>(0x254); }
-    I3D_portal *GetPortal(int i) const { return Field<I3D_portal **>(0x24C)[i]; }
+    int NumPortals() const { return Field<int>(LS3D_OFFSET(0x254, 0x2B4)); }
+    I3D_portal *GetPortal(int i) const { return Field<I3D_portal **>(LS3D_OFFSET(0x24C, 0x2A8))[i]; }
     // Portals of other sectors leading into this one (from GetOwner()).
-    int NumIncomingPortals() const { return Field<int>(0x264); }
-    I3D_portal *GetIncomingPortal(int i) const { return Field<I3D_portal **>(0x25C)[i]; }
-    void *GetUserData() const { return Field<void *>(0xEC); }
-    void SetUserData(void *data) { Field<void *>(0xEC) = data; }
+    int NumIncomingPortals() const { return Field<int>(LS3D_OFFSET(0x264, 0x2CC)); }
+    I3D_portal *GetIncomingPortal(int i) const { return Field<I3D_portal **>(LS3D_OFFSET(0x25C, 0x2C0))[i]; }
+    void *GetUserData() const { return Field<void *>(LS3D_OFFSET(0xEC, 0xF8)); }
+    void SetUserData(void *data) { Field<void *>(LS3D_OFFSET(0xEC, 0xF8)) = data; }
     // Lights shining in the sector (AddLight).
-    int NumLights() const { return Field<int>(0x1AC); }
-    I3D_light *GetLight(int i) const { return Field<I3D_light **>(0x1A4)[i]; }
+    int NumLights() const { return Field<int>(LS3D_OFFSET(0x1AC, 0x1F4)); }
+    I3D_light *GetLight(int i) const { return Field<I3D_light **>(LS3D_OFFSET(0x1A4, 0x1E8))[i]; }
 };
 
 // Projected shadow of a model (FRAME_SHADOW), loaded from its own file.
@@ -1268,7 +1297,7 @@ public:
 
     // How close to the camera it is drawn (LS3DF: range; the effects module sets 100, the
     // humans' shadows 20 in C_HumanVisual::RebuildShadow).
-    void SetUnknown1FC(float value) { Field<float>(0x1FC) = value; }
+    void SetUnknown1FC(float value) { Field<float>(LS3D_OFFSET(0x1FC, LS3D_ENGINE(0x270, 0x260))) = value; }
 };
 
 class I3D_camera : public I3D_frame {
@@ -1287,16 +1316,16 @@ public:
     I3DMETHOD(void, SetOrthogonal)(bool on) = 0;              // 0x88
     I3DMETHOD(void, SetAspectRatio)(float aspect) = 0;        // 0x8C (field +0x138)
 
-    float GetFOV() const { return Field<float>(0x120); }
-    float GetNearSectorFOV() const { return Field<float>(0x12C); }
+    float GetFOV() const { return Field<float>(LS3D_OFFSET(0x120, 0x158)); }
+    float GetNearSectorFOV() const { return Field<float>(LS3D_OFFSET(0x12C, 0x164)); }
     void GetRange(float &nearRange, float &farRange) const
     {
-        nearRange = Field<float>(0x124);
-        farRange = Field<float>(0x128);
+        nearRange = Field<float>(LS3D_OFFSET(0x124, 0x15C));
+        farRange = Field<float>(LS3D_OFFSET(0x128, 0x160));
     }
-    float GetAspectRatio() const { return Field<float>(0x138); }
+    float GetAspectRatio() const { return Field<float>(LS3D_OFFSET(0x138, 0x170)); }
     // World -> view space transform.
-    const S_matrix &GetViewMatrix() const { return Field<S_matrix>(0x150); }
+    const S_matrix &GetViewMatrix() const { return Field<S_matrix>(LS3D_OFFSET(0x150, 0x188)); }
 };
 
 class I3D_scene {
@@ -1427,37 +1456,37 @@ public:
     I3DMETHOD(void, SetViewport)(int left, int top, int right, int bottom) = 0;   // 0x148
 
     // Number of the frame being rendered; visuals drawn in it carry the same stamp.
-    int GetRenderStamp() const { return Field<int>(0x11C); }
+    int GetRenderStamp() const { return Field<int>(LS3D_OFFSET(0x11C, 0x150)); }
 #ifdef HD2_DEDICATED
     // The dedicated server's LS3DRF.dll scene (0x420 bytes): no render fields before these, so
     // each is 0x20 lower than LS3DF's; no sound listener.
-    const int *GetViewportRect() const { return &Field<int>(0x224); }
-    I3D_camera *GetActiveCamera() const { return Field<I3D_camera *>(0x13C); }   // 0x0041d550 (DS 0x0043de70)
-    I3D_sector *GetPrimarySector() const { return Field<I3D_sector *>(0x1D8); }  // 0x0041d560 (DS 0x0043de90)
-    I3D_sector *GetBackdropSector() const { return Field<I3D_sector *>(0x1DC); }
-    I3D_sector *GetOmniSector() const { return Field<I3D_sector *>(0x1E0); }
-    I3D_frame *GetDynamicRoot() const { return Field<I3D_frame *>(0x1E0); }
-    I3D_frame *GetFirstPersonRoot() const { return Field<I3D_frame *>(0x1E4); }
-    void SetUnknown210(const S_vector &v) { MutableField<S_vector>(0x1F0) = v; }
+    const int *GetViewportRect() const { return &Field<int>(LS3D_OFFSET(0x224, 0x298)); }
+    I3D_camera *GetActiveCamera() const { return Field<I3D_camera *>(LS3D_OFFSET(0x13C, 0x188)); }   // 0x0041d550 (DS 0x0043de70)
+    I3D_sector *GetPrimarySector() const { return Field<I3D_sector *>(LS3D_OFFSET(0x1D8, 0x228)); }  // 0x0041d560 (DS 0x0043de90)
+    I3D_sector *GetBackdropSector() const { return Field<I3D_sector *>(LS3D_OFFSET(0x1DC, 0x230)); }
+    I3D_sector *GetOmniSector() const { return Field<I3D_sector *>(LS3D_OFFSET(0x1E0, 0x238)); }
+    I3D_frame *GetDynamicRoot() const { return Field<I3D_frame *>(LS3D_OFFSET(0x1E0, 0x238)); }
+    I3D_frame *GetFirstPersonRoot() const { return Field<I3D_frame *>(LS3D_OFFSET(0x1E4, 0x240)); }
+    void SetUnknown210(const S_vector &v) { MutableField<S_vector>(LS3D_OFFSET(0x1F0, 0x250)) = v; }
 #else
     // The viewport set with SetViewport (left, top, right, bottom; +0x244).
-    const int *GetViewportRect() const { return &Field<int>(0x244); }
-    I3D_camera *GetActiveCamera() const { return Field<I3D_camera *>(0x15C); }   // 0x0041d550
+    const int *GetViewportRect() const { return &Field<int>(LS3D_OFFSET(0x244, 0x2C8)); }
+    I3D_camera *GetActiveCamera() const { return Field<I3D_camera *>(LS3D_OFFSET(0x15C, 0x1B8)); }   // 0x0041d550
     // The outdoor sector everything else is inside of.
-    I3D_sector *GetPrimarySector() const { return Field<I3D_sector *>(0x1F8); }  // 0x0041d560
+    I3D_sector *GetPrimarySector() const { return Field<I3D_sector *>(LS3D_OFFSET(0x1F8, 0x258)); }  // 0x0041d560
     // The sector drawn behind everything with its own projection (the sky's).
-    I3D_sector *GetBackdropSector() const { return Field<I3D_sector *>(0x1FC); }
+    I3D_sector *GetBackdropSector() const { return Field<I3D_sector *>(LS3D_OFFSET(0x1FC, 0x260)); }
     // The "Omni sector" (the frame GetDynamicRoot() returns).
-    I3D_sector *GetOmniSector() const { return Field<I3D_sector *>(0x200); }
+    I3D_sector *GetOmniSector() const { return Field<I3D_sector *>(LS3D_OFFSET(0x200, 0x268)); }
     // Frame flying shots, shells and the hit zone model are linked to (+0x200).
-    I3D_frame *GetDynamicRoot() const { return Field<I3D_frame *>(0x200); }
+    I3D_frame *GetDynamicRoot() const { return Field<I3D_frame *>(LS3D_OFFSET(0x200, 0x268)); }
     // Frame of the first-person weapon view (+0x204; the player's own shells go there).
-    I3D_frame *GetFirstPersonRoot() const { return Field<I3D_frame *>(0x204); }
+    I3D_frame *GetFirstPersonRoot() const { return Field<I3D_frame *>(LS3D_OFFSET(0x204, 0x270)); }
     // Listener of the 3D sound (moves with the camera).
-    class I3D_sound_listener *GetSoundListener() const { return Field<class I3D_sound_listener *>(0x28C); }
+    class I3D_sound_listener *GetSoundListener() const { return Field<class I3D_sound_listener *>(LS3D_OFFSET(0x28C, 0x328)); }
     // +0x210: scene2.bin's chunk 0x3200, three floats (meaning not identified; the original also
     // writes +0x21C from its stack).
-    void SetUnknown210(const S_vector &v) { MutableField<S_vector>(0x210) = v; }
+    void SetUnknown210(const S_vector &v) { MutableField<S_vector>(LS3D_OFFSET(0x210, 0x280)) = v; }
 #endif
 
 private:

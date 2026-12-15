@@ -211,8 +211,7 @@ This is the smallest step that can be run, and it can be tested with tools that 
       (`dtaOpen`, same ordinals). The engines' C++ exports take x64's names: their build matches each x86 name in
       the `.def` to the object symbol with the same undecorated form.
     - `targets.json`'s per-arch link values: x86 keeps the XP subsystem (5.01) and `/SAFESEH:NO`; x64 has neither.
-    - **The x64 game starts** (2026-12-15) and plays the intro movie, through SDL3, OpenAL Soft and FFmpeg. Not
-      yet tried past it: the menus, a mission, the server.
+    - **The x64 game starts** (2026-12-15) and plays the intro movie, through SDL3, OpenAL Soft and FFmpeg.
       - Its dependencies, built 64-bit into `deps\<name>-x64` the way the x86 ones were: SDL 3.4.20 and OpenAL Soft
         1.24.3 (CMake, static C runtime), FFmpeg 7.1.1 (the x86 options; Nim's 64-bit MinGW, no assembly), and
         libogg 1.3.6 with libvorbis 1.3.7 (CMake, static C runtime). The game's `ogg.dll`, `vorbis.dll` and
@@ -224,7 +223,23 @@ This is the smallest step that can be run, and it can be tested with tools that 
       - Fixed on the way: the portable video device was null until the first `IShow::Open`, but `IShow`'s
         constructor already asks it for the video's size. It now starts as a "no video" device, which FFmpeg
         replaces (or which stays without FFmpeg).
-    - MSVC x64 warns at 22 narrowing conversions in the game (`T_ActorArg` and `uintptr_t` arguments to `int`
+    - **The x64 server hosts, and clients join it** (2026-12-15). The x64 server loads Africa1 and runs it; the
+      port's 32-bit client and the x64 client join it on LAN and reach the player setup. Not tried yet: playing
+      a round, the original 32-bit client, an x64 client on the original server, the single-player missions.
+      - The game reads some engine fields by offset (`src/ls3d/i3d.h`'s `Field<T>` and the like): the original's
+        32-bit ones. Each is now `LS3D_OFFSET(x86, x64)`, and `LS3D_ENGINE(client, server)` where LS3DF's and
+        LS3DRF's 64-bit classes differ. `_re/tools/engine_layout.py` finds each offset's engine field in MSVC's
+        class layouts of the engines' headers, x86 and x64, and checks the mirror's own members too (`--write`
+        writes the x64 offsets; CI's x64 job checks them). `I3D_frame`'s 4-byte packing is now 32-bit only.
+      - Fixed on the way: `DPN_APPLICATION_DESC` is 0x60 bytes for 64-bit DirectPlay (its size was the constant
+        0x48), and the spawn message read `S_PendingSpawn` as 4-byte slots. The crowd read a car's box at a raw
+        offset that the port's own `C_Car` puts elsewhere, also in the 32-bit build: it now reads the vehicle's
+        body box by name (the original's field; the 32-bit build changes there, and only there).
+      - DirectPlay binds to IPv4 only for the programs listed in `HKLM\SOFTWARE\Microsoft\DirectPlay8\
+        IPAddressFamilySettings` (value 2). The 32-bit view (`WOW6432Node`) lists the original programs; a 64-bit
+        program reads the 64-bit view, where `HD2DS_Port` is not listed. Unlisted, the x64 server bound an IPv6
+        link-local address only and no client reached it. The test above ran it under a listed name.
+ in the game (`T_ActorArg` and `uintptr_t` arguments to `int`
       parameters): small ids, to check with `check64`.
 - **Milestone.** On Windows, the x64 game plays the README's test list and the x64 server hosts.
   An **original** 32-bit client joins the x64 server, and an x64 client joins the original

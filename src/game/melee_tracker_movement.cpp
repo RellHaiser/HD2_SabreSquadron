@@ -170,9 +170,9 @@ float SafeLength(float sq)
 // internals: clears frame flags 0x120, sets 0x40000000).
 void ResetAnimFrame(I3D_frame *frame)
 {
-    uint32_t &flags = *reinterpret_cast<uint32_t *>(reinterpret_cast<char *>(frame) + 0xE0);
+    uint32_t &flags = frame->MutableFrameFlags();                  // +0xE0
     if ((flags & 0x80) == 0) {
-        float *row3 = reinterpret_cast<float *>(reinterpret_cast<char *>(frame) + 0xB0);
+        float *row3 = &frame->MutableLocalMatrix()(3).x;            // +0xB0
         row3[0] = 0.0f;
         row3[1] = 0.0f;
         row3[2] = 0.0f;
