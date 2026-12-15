@@ -32,7 +32,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: rw_data.dll
-        run: python _re/tools/build_rw_data.py
+        run: python _re/tools/build_rw_data.py --test
       - name: Game (compile)
         run: python _re/tools/build_game.py --compile-only
       - name: Dedicated server (compile)
@@ -97,7 +97,7 @@ jobs:
         run: python _re/tools/build_check.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }}
       - name: rw_data
         if: ${{ !cancelled() }}
-        run: python _re/tools/build_rw_data.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }}
+        run: python _re/tools/build_rw_data.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }} --test
       - name: Game
         if: ${{ !cancelled() }}
         run: python _re/tools/build_game.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }}
@@ -139,7 +139,7 @@ jobs:
             status=0
             eval "$(sh tools/build/engine_headers.sh /tmp/engine-headers | sed 's/^/export /')" || status=1
             python3 _re/tools/build_check.py --toolchain clang --arch x64 || status=1
-            python3 _re/tools/build_rw_data.py --toolchain clang --arch x64 || status=1
+            python3 _re/tools/build_rw_data.py --toolchain clang --arch x64 --test || status=1
             python3 _re/tools/build_game.py --toolchain clang --arch x64 || status=1
             python3 hd2ds_sabresquadron/build.py --toolchain clang --arch x64 || status=1
             CXX=c++ python3 ls3df/build.py gcc || status=1
