@@ -6,6 +6,7 @@
 #include <cstring>
 
 #include "core/c_vector.h"
+#include "core/layout.h"
 #include "i3d/i3d.h"
 
 class I3D_scene;
@@ -131,7 +132,7 @@ private:
     // 0x100163c0: a material textured with a bitmap resource of LS3DF.dll.
     I3D_material *LoadResourceMaterial(const char *id);
 };
-static_assert(sizeof(I3D_driver) == 0x4C, "I3D_driver layout");
+LS3D_LAYOUT32(sizeof(I3D_driver) == 0x4C, "I3D_driver layout");
 
 namespace ls3d::i3d {
 

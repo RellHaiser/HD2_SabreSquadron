@@ -1,8 +1,10 @@
 """Builds the LS3DF.dll port (x86, MSVC).
 
-Usage: python build.py [dll] [check] [test] [--debug] [--only SUBSTR]
+Usage: python build.py [dll] [check] [check64] [test] [--debug] [--only SUBSTR]
   dll    (default) compile everything and link build/msvc/LS3DF.dll with ls3df.def
   check  compile every translation unit, no link (fast syntax/type check while porting)
+  check64  compile every source and header for x86-64 with Clang (%CLANG%, PATH or LLVM's install),
+         syntax only: the 64-bit build's own layouts (src/core/layout.h)
   test   build tests/*.cpp into build/<name>.exe
 Intermediate files go to %TEMP%\\ls3df_build: a synced source folder (Google Drive, OneDrive) locks
 freshly written files while it uploads them, which breaks cl and link.
@@ -400,6 +402,88 @@ def build_tests(debug, only=None):
     return ok
 
 
+# ---------------------------------------------------------------- the 64-bit compile check
+
+CLANG_PATHS = [r"C:\Program Files\LLVM\bin\clang++.exe"]
+
+# The backends of the 32-bit reference build only: Direct3D 8, DirectSound with EAX, DirectInput, and
+# Bink with DirectShow (the 64-bit builds have the portable ones; Bink 1 has no 64-bit library).
+REFERENCE_ONLY = ("gfx/d3d8/", "audio/dsound/", "input/dinput/", "video/win32/", "dshow/", "dx/dinput_types.h")
+# The Win32 platform: the POSIX pass leaves it out too.
+WINDOWS_ONLY = ("platform/win32/",)
+
+
+def optional_includes():
+    """The optional backends' include folders that exist here, and the source folders that need a
+    missing one (check64 leaves those out rather than stopping)."""
+    found, missing = [], []
+    for name, folder, probe, needers in (
+            ("OpenAL Soft", OPENAL_DIR, os.path.join("AL", "alext.h"), ("audio/openal/",)),
+            ("FFmpeg", FFMPEG_DIR, os.path.join("libavformat", "avformat.h"), ("video/ffmpeg/",)),
+            ("SDL3", SDL3_DIR, os.path.join("SDL3", "SDL.h"),
+             ("platform/sdl3/", "input/sdl3/", "gfx/sdlgpu/", "gfx/fixed/", "gfx/opengl/"))):
+        inc = os.path.join(folder, "include")
+        if os.path.exists(os.path.join(inc, probe)):
+            found.append(inc)
+        else:
+            print("check64: %s not found (%s): leaving out %s" % (name, folder, ", ".join(needers)))
+            missing += needers
+    return found, tuple(missing)
+
+
+def check64():
+    """Compiles (syntax only, Clang) every source and every header on its own for x86-64: the build
+    that has its own layouts (core/layout.h), without the 32-bit reference build's backends. On
+    Windows two passes: the Win32 platform, and the POSIX types (LS3D_FORCE_POSIX) without it.
+    Elsewhere one pass, the POSIX side. Errors only: whether the 64-bit build runs is not checked
+    here."""
+    clang = (os.environ.get("CLANG") or shutil.which("clang++")
+             or next((p for p in CLANG_PATHS if os.path.exists(p)), None))
+    if not clang:
+        sys.exit("check64: clang++ not found (set CLANG)")
+    if not build_shaders():
+        print("shaders: ERRORS")
+        return False
+    includes, missing = optional_includes()
+    base = ["-std=c++17", "-fsyntax-only", "-ferror-limit=0", "-Wno-everything", "-DLS3D_API=", "-I" + SRC,
+            "-I" + os.path.join(ROOT, "include"), "-I" + GENERATED] + ["-I" + i for i in includes]
+    if os.name == "nt":
+        win = base + ["--target=x86_64-pc-windows-msvc", "-fms-extensions", "-DNOMINMAX", "-DWIN32_LEAN_AND_MEAN",
+                      "-D_CRT_SECURE_NO_WARNINGS"]
+        passes = [("win32", win, False), ("posix types", win + ["-DLS3D_FORCE_POSIX"], True)]
+    else:
+        passes = [("posix", base + ["-m64"], True)]
+
+    def files(posix):
+        out = []
+        for d, _, names in os.walk(SRC):
+            for f in names:
+                rel = os.path.relpath(os.path.join(d, f), SRC).replace("\\", "/")
+                if not f.endswith((".cpp", ".h")) or rel.startswith(missing + REFERENCE_ONLY):
+                    continue
+                if posix and rel.startswith(WINDOWS_ONLY):
+                    continue
+                out.append(os.path.join(d, f))
+        return sorted(out)
+
+    ok = True
+    for name, flags, posix in passes:
+        def one(path):
+            r = subprocess.run([clang, *flags, "-x", "c++", path], capture_output=True, text=True)
+            return r.returncode == 0, (r.stdout + r.stderr).strip()
+
+        paths = files(posix)
+        errors = 0
+        with ThreadPoolExecutor(max(2, os.cpu_count() or 4)) as ex:
+            for good, text in ex.map(one, paths):
+                if not good:
+                    errors += 1
+                    print(text)
+        print("check64 (%s): %d files, %s" % (name, len(paths), "ok" if not errors else "%d with errors" % errors))
+        ok &= not errors
+    return ok
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     debug = "--debug" in sys.argv
@@ -417,6 +501,8 @@ def main():
         ok &= good and link(objs, debug)
     if "test" in targets:
         ok &= build_tests(debug, only)
+    if "check64" in targets:
+        ok &= check64()
     sys.exit(0 if ok else 1)
 
 

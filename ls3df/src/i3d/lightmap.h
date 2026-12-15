@@ -13,6 +13,7 @@
 #include <cstdint>
 
 #include "core/c_vector.h"
+#include "core/layout.h"
 
 class I3D_frame;
 class ITexture;
@@ -37,7 +38,7 @@ struct S_lightmapPart {
 
     bool IsUniform() const { return width == 3 && height == 3; }
 };
-static_assert(sizeof(S_lightmapPart) == 0x1C, "S_lightmapPart layout");
+LS3D_LAYOUT32(sizeof(S_lightmapPart) == 0x1C, "S_lightmapPart layout");
 
 // A patch's place in an atlas texture (12 bytes).
 struct S_lmPlacement {
@@ -68,7 +69,7 @@ public:
     C_vector<uint16_t> order;               // +0x18 (grow 0x40) the placed parts, largest first
     int totalArea;                          // +0x28 their area
 };
-static_assert(sizeof(C_lightmap) == 0x2C, "C_lightmap layout");
+LS3D_LAYOUT32(sizeof(C_lightmap) == 0x2C, "C_lightmap layout");
 
 // The atlas texture format's texels of a patch (0x10059eb0): BGR copied (24 / 32-bit and L8
 // textures), or 1-5-5-5 (16-bit; dithered with driver state DRVSTATE_LM_DITHER); `out` a new

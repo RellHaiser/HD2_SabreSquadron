@@ -19,7 +19,7 @@
 #define LS3D_POSIX 1
 #endif
 
-// A function the shared library exports (the Windows build also lists its exports in ls3drf.def).
+// A function the shared library exports (the Windows build also lists its exports in its .def file).
 #if defined(_WIN32)
 #define LS3D_EXPORT __declspec(dllexport)
 #else

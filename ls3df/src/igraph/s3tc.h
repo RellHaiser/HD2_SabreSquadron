@@ -5,6 +5,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "core/layout.h"
+
 namespace ls3d::s3tc {
 
 // The DDSURFACEDESC fields the encoder uses (0x6C bytes, DirectDraw layout).
@@ -29,7 +31,7 @@ struct S_surfaceDesc {
     uint32_t mask[4];               // +0x58 red, green, blue, alpha
     uint32_t caps;                  // +0x68
 };
-static_assert(sizeof(S_surfaceDesc) == 0x6C, "DDSURFACEDESC layout");
+LS3D_LAYOUT32(sizeof(S_surfaceDesc) == 0x6C, "DDSURFACEDESC layout");
 
 // Encode types: the low byte selects the colour blocks' transparency, the high byte an alpha block.
 enum : uint32_t {
