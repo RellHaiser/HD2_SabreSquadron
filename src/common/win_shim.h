@@ -6,7 +6,7 @@
 // code calls with the C++ library and POSIX: clocks, sleeping, debug output, critical sections,
 // threads and events, the last error, the executable's path, INI integers, message boxes (written to
 // standard error, answered with the default button, as the dedicated server's), the code pages'
-// conversions (UTF-8; Latin-1 for the ANSI page), the registry (common/registry.h: the settings store, a file, which
+// conversions (UTF-8; Windows-1252 for the ANSI page), the registry (common/registry.h: the settings store, a file, which
 // a 64-bit Windows build uses too). Windows-only
 // parts of the game (the window, DirectPlay, the firewall, the crash reporter's dbghelp) stay behind
 // `#if !LS3D_POSIX` in their own files instead.
@@ -430,8 +430,34 @@ inline BOOL MessageBeep(UINT) { return TRUE; }
 #define CP_UTF8 65001u
 
 namespace win_shim {
+// The ANSI page off Windows is Windows-1252, the page of every language the game ships with a byte font (English,
+// French, German, Italian, Spanish; Russian and Japanese use the UTF-8 font). It is Latin-1 but for 0x80-0x9F, whose
+// characters are these; the five bytes Windows-1252 leaves undefined are the control characters of the same number,
+// as Windows' own conversion makes them.
+constexpr uint16_t kWindows1252High[32] = {
+    0x20AC, 0x0081, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021,   // 0x80
+    0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x008D, 0x017D, 0x008F,   // 0x88
+    0x0090, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014,   // 0x90
+    0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x009D, 0x017E, 0x0178};  // 0x98
+
+// A Windows-1252 byte's character.
+inline unsigned AnsiChar(unsigned char byte)
+{
+    return byte >= 0x80 && byte < 0xA0 ? kWindows1252High[byte - 0x80] : byte;
+}
+// A character's Windows-1252 byte; -1: the page has none.
+inline int AnsiByte(unsigned long c)
+{
+    if (c < 0x80 || (c >= 0xA0 && c <= 0xFF))
+        return static_cast<int>(c);
+    for (int i = 0; i < 32; ++i)
+        if (kWindows1252High[i] == c)
+            return 0x80 + i;
+    return -1;
+}
+
 // The characters of `text` (`length` bytes, -1: terminated, the terminator counted) in `page`: CP_UTF8 decoded (a
-// malformed byte is U+FFFD), any other page as Latin-1 (a byte is the character of the same number).
+// malformed byte is U+FFFD), any other page as the ANSI page (Windows-1252).
 inline std::wstring Decode(UINT page, const char *text, int length)
 {
     const size_t count = length < 0 ? std::strlen(text) + 1 : static_cast<size_t>(length);
@@ -449,13 +475,15 @@ inline std::wstring Decode(UINT page, const char *text, int length)
             }
             if (!ok)
                 c = 0xFFFD;
+        } else if (page != CP_UTF8) {
+            c = AnsiChar(static_cast<unsigned char>(c));
         }
         out += static_cast<wchar_t>(c);
     }
     return out;
 }
-// `text`'s characters as bytes of `page`: CP_UTF8 encoded, any other page as Latin-1 (a character above it is
-// `fallback`, '?' without one).
+// `text`'s characters as bytes of `page`: CP_UTF8 encoded, any other page as the ANSI page (Windows-1252; a
+// character it lacks is `fallback`, '?' without one).
 inline std::string Encode(UINT page, const wchar_t *text, int length, const char *fallback, BOOL *usedFallback)
 {
     const size_t count = length < 0 ? std::wcslen(text) + 1 : static_cast<size_t>(length);
@@ -463,8 +491,9 @@ inline std::string Encode(UINT page, const wchar_t *text, int length, const char
     for (size_t i = 0; i < count; ++i) {
         const unsigned long c = static_cast<unsigned long>(text[i]);
         if (page != CP_UTF8) {
-            if (c <= 0xFF) {
-                out += static_cast<char>(c);
+            const int byte = AnsiByte(c);
+            if (byte >= 0) {
+                out += static_cast<char>(byte);
             } else {
                 out += fallback ? *fallback : '?';
                 if (usedFallback)

@@ -15,7 +15,7 @@ Written 2026-12-14 from a survey of `devel64` at `d2bf31b6`.
 | **LS3DRF** | `win_types.h` and `platform/posix`. `LS3D_LAYOUT32` gates layout checks. Parameters that carry pointers are `uintptr_t`. The animation table is widened for 64-bit. `check64` compiles clean under Clang's 64-bit warnings, and `build.py gcc` exists. | Never run as 64-bit, never built on Linux. |
 | **Game and DS** (`src/`, 463 files, about 240k lines) | No inline assembly and no SEH. The MSVC `printf` and `sort` behaviours are already re-implemented (`msvc_printf.h`, `msvc_sort.h`). `uintptr_t` is already used in about 70 files. | DirectPlay 8 and DirectPlay Voice are used for all multiplayer. Winsock is used in 15 net files. The registry is used in 4 places. `windows.h` is included in 46 files. Explicit calling conventions appear about 700 times. `_controlfp(_PC_24)` (x87). `std::rand` is called 224 times and must keep MSVC's sequence. Layout `static_assert`s are in about 40 files. Pointers are squeezed into `uint32_t` (collision, car effects, controls). `long` appears 152 times and `wchar_t` 33 times. The XP firewall goes through COM. The crash report uses `dbghelp`. `build_game.py` is MSVC x86 only (`/arch:IA32`). |
 | **rw_data** | Small. A POSIX side (2026-12-15, stream D): files over POSIX descriptors, a recursive mutex, the case-insensitive path layer; `build_rw_data.py --toolchain gcc` links `librw_data.so`, and `--test` checks it against the original DLL's log. | Never built on Linux, macOS or FreeBSD (only by MinGW in POSIX mode). |
-| **IJoy** | Optional. The game runs without it. | Built on DirectInput 7 with force-feedback effects. |
+| **IJoy** | Optional. The game runs without it. *(2026-12-16: no build of the game calls it, the original's included; it stays a 32-bit Windows DLL, see phase 2.)* | Built on DirectInput 7 with force-feedback effects. |
 
 ## Decisions (taken 2026-12-14)
 
@@ -535,14 +535,45 @@ the existing Windows test tools before any other OS is involved.
 - **Voice.** Off in every port build (decision 2). `net_voice.cpp` is compiled out or stubbed.
   The native transport refuses or ignores the voice traffic of original peers, and a test with an
   original client that has voice switched on confirms the game session is unaffected.
+    - **Done** (2026-12-16). The native transport refuses a voice connection as a server hosting no voice session
+      does (`DVERR_NOTHOSTING`, [MC-DPLVP]), and a native server tells its clients the session has no voice
+      (`TransportCarriesVoice`), so they start none. Tested with `voicechat gsm` in the server's config both ways:
+      the original 32-bit server hosted with it and a POSIX-mode client joined, spawned and moved; a POSIX-mode
+      server hosted with it and the original 32-bit client joined, spawned and moved. Windows 11's DirectPlay has
+      no DirectPlay Voice (`dpnet.dll` only, no `dpvoice.dll`): the original's voice server and client fail to
+      start there and the game goes on without them, so an original peer that really opens a voice session needs
+      an older Windows.
 - **Text and characters.** DirectPlay's strings are UTF-16: use `char16_t` there, not `wchar_t`
   (which is 4 bytes on POSIX). SDL's UTF-8 text input is converted to the game's code page, which
   the SDL3 backend already does for Windows' ANSI code page. That conversion needs its own table
   off Windows.
+    - **Done** (2026-12-16). The game keeps `wchar_t` inside; the only place it meets the wire is the transport,
+      and the native one converts to UTF-16LE and back there (`ToUtf16`, surrogate pairs for a 4-byte
+      `wchar_t`). The ANSI page off Windows is Windows-1252 (it was Latin-1), the page of every language the game
+      ships with a byte font (English, French, German, Italian, Spanish); Russian and Japanese use the UTF-8 font,
+      and Russian typing off Windows would need Windows-1251 (no such version is installed here). The game's
+      `MultiByteToWideChar`/`WideCharToMultiByte` (`common/win_shim.h`) and LS3DF's SDL3 backends in POSIX mode
+      (`platform/sdl3/ansi_page.h`: the typed characters, the window's title, the key names, which were copied
+      byte by byte) use it. Both match Windows' own Windows-1252 conversion for all 255 bytes and both
+      directions, and refuse the same characters. The 32-bit objects are unchanged.
 - **Crash report.** `dbghelp` on Windows. Elsewhere, a signal handler with a `backtrace()` /
   libunwind stack in the same `.RPT` format.
+    - **Done** (2026-12-16). The signal handler (SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT; on a stack of its own,
+      so a stack overflow is reported) writes the Windows report's parts: the machine and build line, the signal as
+      the exception it stands for (`C0000005 ACCESS_VIOLATION`, ...) and the signal itself, the fault's module and
+      offset, PC/SP/FP from the signal's context (Linux, FreeBSD and macOS, x86-64 and arm64), and the call stack
+      from `_Unwind_Backtrace` with `dladdr`'s modules, offsets and exported symbols (lines come from `addr2line`).
+      Fixed on the way: `OnFatalError` named the file from a backslashed path with no extension, which off Windows
+      would have written a file named with backslashes into the working folder; it is `<exe>.RPT` beside the
+      executable now. `_re/tools/test_crash_report.py` crashes a child three ways (a null write, `abort()`, a stack
+      overflow) and checks its report; CI runs it in the Linux, macOS and FreeBSD jobs (on Windows it only builds).
 - **IJoy.** An SDL3 joystick and haptic backend behind IJoy's interface, or IJoy left out on
   non-Windows systems. It is optional today.
+    - **Left out** (2026-12-16), everywhere but the 32-bit Windows folder it ships in. The original 1.12 executable
+      imports `CreateJoyBase` but never calls it, and the joysticks' list the controls read is never filled (the
+      options' joystick page is hidden), so no build of the game uses a joystick; the port does not import IJoy at
+      all. A joystick for the port would be a new feature (SDL3's gamepad API over the controls' bindings), not a
+      port of IJoy.
 - **First run in POSIX mode** (2026-12-16). The game, the server, LS3DF and LS3DRF built by MinGW-w64 g++ 11
   (x64) with `LS3D_FORCE_POSIX`; LS3DF loads SDL3, OpenAL Soft and FFmpeg under their Linux names (Windows DLLs
   copied to those names, which the MinGW `dlopen` shim opens). The game plays: intro movie, main menu, a resumed
@@ -583,7 +614,8 @@ the existing Windows test tools before any other OS is involved.
       (UDP 31567 and 31568); an MSVC x64 client on `dpnet.dll` joins it, and a POSIX-mode client joins it, spawns
       and walks.
 - **Milestone.** On Windows, the whole program set built in POSIX mode plays and hosts. The native
-  DirectPlay transport interoperates with `dpnet.dll`.
+  DirectPlay transport interoperates with `dpnet.dll`. *(Reached 2026-12-16, with every item above done or
+  decided. Nothing of it has run off Windows yet: that is phase 3.)*
 
 ### Phase 3: Linux (x86_64, then arm64)
 

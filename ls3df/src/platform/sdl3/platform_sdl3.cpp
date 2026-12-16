@@ -25,6 +25,9 @@
 #include "core/enhance.h"
 #include "dx/dinput_types.h"
 #include "platform/sdl3/sdl3_api.h"
+#if LS3D_POSIX
+#include "platform/sdl3/ansi_page.h"   // (the ANSI page off Windows)
+#endif
 
 namespace ls3d::platform {
 
@@ -43,7 +46,7 @@ std::string Utf8(const char *text)
     char utf8[1536];
     return WideCharToMultiByte(CP_UTF8, 0, wide, -1, utf8, sizeof utf8, nullptr, nullptr) > 0 ? utf8 : text;
 #else
-    return text;
+    return ansi_page::ToUtf8(text);
 #endif
 }
 
@@ -60,7 +63,7 @@ int Ansi(uint32_t codepoint)
         return 0;
     return static_cast<unsigned char>(ch);
 #else
-    return codepoint < 256 ? static_cast<int>(codepoint) : 0;
+    return ansi_page::Byte(codepoint);
 #endif
 }
 

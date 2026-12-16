@@ -7,7 +7,14 @@
 #include <tlhelp32.h>
 #elif !defined(_WIN32)   // (a LS3D_FORCE_POSIX check build on Windows: no signal handler)
 #include <csignal>
+#include <ctime>
+#include <cxxabi.h>
+#include <dlfcn.h>
 #include <unistd.h>
+#include <unwind.h>
+#if !defined(__APPLE__)
+#include <sys/ucontext.h>
+#endif
 #endif
 
 #include <cstdarg>
@@ -26,8 +33,8 @@ namespace {
 
 const size_t REPORT_SIZE = 0x10000;
 char s_report[REPORT_SIZE];                             // 0x008af0c0
-char s_exceptionText[0x200];                            // 0x008bf128
 #if !LS3D_POSIX
+char s_exceptionText[0x200];                            // 0x008bf128
 LPTOP_LEVEL_EXCEPTION_FILTER s_previousFilter;          // 0x008bf0c0
 #endif
 
@@ -365,22 +372,241 @@ struct S_FilterInstaller {
 };
 S_FilterInstaller s_filterInstaller;                    // 0x008bf0e0
 #elif !defined(_WIN32)
-void ReportSignal(int signal, siginfo_t *info, void *);
+void ReportSignal(int signal, siginfo_t *info, void *context);
+
+// The stack the handler runs on: the main thread's own may be what overflowed.
+alignas(16) char s_signalStack[0x20000];
 
 // The crash signals' handler, installed before main as the filter is; the signal's default action is
 // put back first, so that raising it again ends the process.
 struct S_SignalInstaller {
     S_SignalInstaller()
     {
+        stack_t stack = {};
+        stack.ss_sp = s_signalStack;
+        stack.ss_size = sizeof(s_signalStack);
+        sigaltstack(&stack, nullptr);
         struct sigaction action = {};
         action.sa_sigaction = ReportSignal;
-        action.sa_flags = SA_SIGINFO | SA_RESETHAND;
+        action.sa_flags = SA_SIGINFO | SA_RESETHAND | SA_ONSTACK;
         sigemptyset(&action.sa_mask);
         for (int signal : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT})
             sigaction(signal, &action, nullptr);
     }
 };
 S_SignalInstaller s_signalInstaller;
+
+// The faulting thread's registers: the instruction, the stack and the frame pointer (0 where unknown).
+struct S_Registers {
+    unsigned long long pc = 0, sp = 0, fp = 0;
+};
+S_Registers RegistersOf(void *context)
+{
+    S_Registers r;
+    const auto *uc = static_cast<const ucontext_t *>(context);
+    if (!uc)
+        return r;
+#if defined(__linux__) && defined(__x86_64__)
+    r.pc = uc->uc_mcontext.gregs[REG_RIP];
+    r.sp = uc->uc_mcontext.gregs[REG_RSP];
+    r.fp = uc->uc_mcontext.gregs[REG_RBP];
+#elif defined(__linux__) && defined(__i386__)
+    r.pc = uc->uc_mcontext.gregs[REG_EIP];
+    r.sp = uc->uc_mcontext.gregs[REG_ESP];
+    r.fp = uc->uc_mcontext.gregs[REG_EBP];
+#elif defined(__linux__) && defined(__aarch64__)
+    r.pc = uc->uc_mcontext.pc;
+    r.sp = uc->uc_mcontext.sp;
+    r.fp = uc->uc_mcontext.regs[29];
+#elif defined(__FreeBSD__) && defined(__x86_64__)
+    r.pc = uc->uc_mcontext.mc_rip;
+    r.sp = uc->uc_mcontext.mc_rsp;
+    r.fp = uc->uc_mcontext.mc_rbp;
+#elif defined(__FreeBSD__) && defined(__aarch64__)
+    r.pc = uc->uc_mcontext.mc_gpregs.gp_elr;
+    r.sp = uc->uc_mcontext.mc_gpregs.gp_sp;
+    r.fp = uc->uc_mcontext.mc_gpregs.gp_x[29];
+#elif defined(__APPLE__) && defined(__x86_64__)
+    r.pc = uc->uc_mcontext->__ss.__rip;
+    r.sp = uc->uc_mcontext->__ss.__rsp;
+    r.fp = uc->uc_mcontext->__ss.__rbp;
+#elif defined(__APPLE__) && defined(__aarch64__)
+    r.pc = __darwin_arm_thread_state64_get_pc(uc->uc_mcontext->__ss);
+    r.sp = __darwin_arm_thread_state64_get_sp(uc->uc_mcontext->__ss);
+    r.fp = __darwin_arm_thread_state64_get_fp(uc->uc_mcontext->__ss);
+#endif
+    return r;
+}
+
+// The Windows exception a signal stands for, as its code and name in the report's "Exception code" line.
+void ExceptionOfSignal(int signal, int code, unsigned *exception, const char **name)
+{
+    *exception = 0;
+    *name = "";
+    switch (signal) {
+    case SIGSEGV:
+    case SIGBUS:
+        *exception = 0xC0000005;
+        *name = "ACCESS_VIOLATION";
+        break;
+    case SIGILL:
+        *exception = 0xC000001D;
+        *name = "ILLEGAL_INSTRUCTION";
+        break;
+    case SIGFPE:
+        if (code == FPE_INTDIV) {
+            *exception = 0xC0000094;
+            *name = "INT_DIVIDE_BY_ZERO";
+        } else if (code == FPE_INTOVF) {
+            *exception = 0xC0000095;
+            *name = "INT_OVERFLOW";
+        } else if (code == FPE_FLTDIV) {
+            *exception = 0xC000008E;
+            *name = "FLT_DIVIDE_BY_ZERO";
+        } else if (code == FPE_FLTOVF) {
+            *exception = 0xC0000091;
+            *name = "FLT_OVERFLOW";
+        } else if (code == FPE_FLTUND) {
+            *exception = 0xC0000093;
+            *name = "FLT_UNDERFLOW";
+        } else if (code == FPE_FLTRES) {
+            *exception = 0xC000008F;
+            *name = "FLT_INEXACT_RESULT";
+        } else {
+            *exception = 0xC0000090;
+            *name = "FLT_INVALID_OPERATION";
+        }
+        break;
+    case SIGABRT:
+        *exception = 0x40000015;   // STATUS_FATAL_APP_EXIT: what abort() raises on Windows
+        *name = "FATAL_APP_EXIT";
+        break;
+    default:
+        break;
+    }
+}
+
+// An address's module and its offset in it (dladdr: the module's start, not a section); its symbol when the module
+// exports one, demangled into `symbol`, with the displacement.
+bool DescribeAddress(unsigned long long address, char *module, size_t moduleSize, unsigned long long *offset,
+                     char *symbol, size_t symbolSize, unsigned long long *displacement)
+{
+    std::strcpy(module, UNKNOWN_NAME);
+    symbol[0] = 0;
+    Dl_info info = {};
+    if (!dladdr(reinterpret_cast<void *>(static_cast<uintptr_t>(address)), &info) || !info.dli_fbase)
+        return false;
+    if (info.dli_fname)
+        std::snprintf(module, moduleSize, "%s", info.dli_fname);
+    *offset = address - reinterpret_cast<uintptr_t>(info.dli_fbase);
+    if (info.dli_sname && info.dli_saddr) {
+        int status = -1;
+        char *demangled = abi::__cxa_demangle(info.dli_sname, nullptr, nullptr, &status);
+        std::snprintf(symbol, symbolSize, "%s", status == 0 && demangled ? demangled : info.dli_sname);
+        std::free(demangled);
+        *displacement = address - reinterpret_cast<uintptr_t>(info.dli_saddr);
+    }
+    return true;
+}
+
+// The return addresses of the handler's stack, up to `max` (the unwinder crosses the signal's frame into the
+// faulting code).
+struct S_Frames {
+    unsigned long long pc[64];
+    int count = 0;
+};
+_Unwind_Reason_Code CollectFrame(_Unwind_Context *context, void *argument)
+{
+    auto *frames = static_cast<S_Frames *>(argument);
+    if (frames->count >= 64)
+        return _URC_END_OF_STACK;
+    int beforeInstruction = 0;
+    const uintptr_t pc = _Unwind_GetIPInfo(context, &beforeInstruction);
+    if (!pc)
+        return _URC_END_OF_STACK;
+    frames->pc[frames->count++] = pc;
+    return _URC_NO_REASON;
+}
+
+// The call stack, from the faulting instruction outwards: each frame's address, its symbol when known (only
+// exported ones are: the line is "???", as without a .pdb on Windows), and its module with the offset there
+// (addr2line -e <module> <offset> finds the line).
+void ReportCallStack(unsigned long long faultPc)
+{
+    static S_Frames frames;
+    frames.count = 0;
+    _Unwind_Backtrace(CollectFrame, &frames);
+    // The handler's own frames come first: start at the faulting instruction (a return address is past its call,
+    // the fault's is exact).
+    int first = 0;
+    for (int i = 0; i < frames.count; ++i)
+        if (frames.pc[i] == faultPc) {
+            first = i;
+            break;
+        }
+    ReportLine("\nCall stack:\n");
+    if (faultPc && (frames.count == 0 || frames.pc[first] != faultPc)) {
+        // (The unwinder did not reach it: the fault's own frame alone, then what it did find.)
+        frames.pc[0] = faultPc;
+        frames.count = frames.count ? frames.count : 1;
+        first = 0;
+    }
+    static char module[0x1000];
+    static char symbol[0x200];
+    for (int i = first; i < frames.count; ++i) {
+        const unsigned long long pc = frames.pc[i];
+        unsigned long long offset = 0, displacement = 0;
+        if (!DescribeAddress(pc, module, sizeof(module), &offset, symbol, sizeof(symbol), &displacement)) {
+            ReportLine("  [0x%016llX] (%s)\n", pc, module);
+            continue;
+        }
+        if (symbol[0])
+            ReportLine("  [0x%016llX] %s()+0x%llX[line:???]  (%s+0x%llX)\n", pc, symbol, displacement, module, offset);
+        else
+            ReportLine("  [0x%016llX] (%s+0x%llX)\n", pc, module, offset);
+    }
+}
+
+// The report's first part, as ReportException writes it on Windows: the machine, the build, the time, the exception
+// (the signal's Windows code and name, then the signal itself), the faulting address and the registers.
+void ReportSignalException(int signal, siginfo_t *info, void *context)
+{
+    char machine[0x1000];
+    std::strcpy(machine, UNKNOWN_NAME);
+    DWORD machineSize = sizeof(machine);
+    GetComputerNameA(machine, &machineSize);
+
+    const std::time_t now = std::time(nullptr);
+    std::tm local = {};
+    localtime_r(&now, &local);
+    char date[0x40];
+    std::snprintf(date, sizeof(date), "%2.2d.%2.2d.%4.4d  (%2.2d:%2.2d:%2.2d)", local.tm_mday, local.tm_mon + 1,
+                  local.tm_year + 1900, local.tm_hour, local.tm_min, local.tm_sec);
+#ifdef HD2_DEDICATED
+    const char *const buildTime = "16:45:07";
+#else
+    const char *const buildTime = "16:38:15";
+#endif
+    unsigned exception = 0;
+    const char *name = "";
+    ExceptionOfSignal(signal, info ? info->si_code : 0, &exception, &name);
+    ReportLine("Machine: \"%s\"  LS3DVer: %d  BuildID: [%s %s]  Date: %s \nException code: %08X %s\n", machine,
+               GetEngineVersion(), "Aug 18 2004", buildTime, date, exception, name);
+    ReportLine("Signal: %d (%s)  code %d  address %p\n", signal, strsignal(signal), info ? info->si_code : 0,
+               info ? info->si_addr : nullptr);
+
+    const S_Registers registers = RegistersOf(context);
+    static char module[0x1000];
+    static char symbol[0x200];
+    unsigned long long offset = 0, displacement = 0;
+    if (registers.pc && DescribeAddress(registers.pc, module, sizeof(module), &offset, symbol, sizeof(symbol), &displacement))
+        ReportLine("Fault address:  %016llX 00:%08llX %s\n", registers.pc, offset, module);
+    else
+        ReportLine("Fault address:  %016llX ??:???????? %s\n", registers.pc, UNKNOWN_NAME);
+    ReportLine("\n[PC=%016llX] [SP=%016llX] [FP=%016llX]\n", registers.pc, registers.sp, registers.fp);
+    ReportCallStack(registers.pc);
+    ReportLine("\n");
+}
 #endif
 
 // Adds one copy of the report to a file (the ends of OnFatalError).
@@ -528,8 +754,9 @@ LONG WINAPI ReportUnhandledException(EXCEPTION_POINTERS *exception)   // 0x006e3
 }
 #elif !defined(_WIN32)
 namespace {
-// The crash signals' report: the filter's frame, the signal and its address in place of dbghelp's pages.
-void ReportSignal(int signal, siginfo_t *info, void *)
+// The crash signals' report: the filter's, with the signal's registers and the unwinder's call stack in place of
+// dbghelp's.
+void ReportSignal(int signal, siginfo_t *info, void *context)
 {
     if (void (*restore)() = g_crashRestoreHandler) {
         g_crashRestoreHandler = nullptr;
@@ -537,9 +764,9 @@ void ReportSignal(int signal, siginfo_t *info, void *)
     }
     ClearCrashReport();
     ReportLine("\n%s", LINE_OF_HASHES);
-    ReportLine("ReportSignal() : signal raised\n");
+    ReportLine("C_ExceptionHandler::UnhandledExceptionFilter() : exception raised\n");
     ReportLine("%s", LINE_OF_HASHES);
-    ReportLine("Signal %d (%s) at address %p\n", signal, strsignal(signal), info ? info->si_addr : nullptr);
+    ReportSignalException(signal, info, context);
     ReportLine("%s", LINE_OF_HASHES);
     if (g_fatalErrorHandler)
         g_fatalErrorHandler(s_report);
@@ -571,6 +798,17 @@ void OnFatalError(const char *report)
     char *dot = std::strrchr(fileName, '.');
     if (dot && std::strlen(dot + 1) >= 3)
         std::strcpy(dot + 1, "RPT");
+#if LS3D_POSIX
+    // Off Windows the executable has no extension (HD2_Port.RPT beside it then), and the path is the file system's
+    // again (GetModuleFileNameA gives it with backslashes).
+    else if (std::strlen(s_path) + 4 < sizeof(s_path))
+        std::strcat(s_path, ".RPT");
+#if !defined(_WIN32)
+    for (char *c = s_path; *c; ++c)
+        if (*c == '\\')
+            *c = '/';
+#endif
+#endif
     AppendToFile(s_path, s_buffer);
     // Left out: the second copy, to \\Intra\HD2_graf\CRASH_REPORTS\<file name>, the developer's own network share.
 }
