@@ -1305,6 +1305,10 @@ private:
             RECT r = {};
             if (GetClientRect(p.hDeviceWindow, &r))
                 w = r.right - r.left, h = r.bottom - r.top;
+#else
+            // (The window's handle is its SDL window off Windows. Without this a windowed game drew into 1 x 1.)
+            if (p.hDeviceWindow)
+                api.SDL_GetWindowSizeInPixels(reinterpret_cast<SDL_Window *>(p.hDeviceWindow), &w, &h);
 #endif
             present.BackBufferWidth = static_cast<UINT>(std::max(w, 1));
             present.BackBufferHeight = static_cast<UINT>(std::max(h, 1));
