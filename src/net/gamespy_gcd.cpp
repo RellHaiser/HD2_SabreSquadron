@@ -421,7 +421,12 @@ bool ValidateCDKey(const char *key)
     std::strncpy(hex + 9, key + 0xB, 3);
     hex[12] = 0;
     long long number = 0;
+#if defined(_WIN32)
     std::sscanf(hex, "%I64x", &number);
+#else
+    // (C's size: %I64x is Microsoft's, which glibc does not know: the number stayed 0 and every key was refused.)
+    std::sscanf(hex, "%llx", &number);
+#endif
     std::strncpy(hex + 2, key + 0xF, 4);
     hex[6] = 0;
     unsigned check = 0;
