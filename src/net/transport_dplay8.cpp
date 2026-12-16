@@ -47,18 +47,18 @@ DWORD SendFlags(net::SendMode mode)
 namespace net {
 
 // (C_NetGame::Process 0x0072c9a0, C_NetGame::UpdateLags 0x0072cde0.)
-bool Transport::HostOpen() const
+bool DirectPlay8Transport::HostOpen() const
 {
     return m_net.m_server != nullptr;
 }
 
-bool Transport::ClientOpen() const
+bool DirectPlay8Transport::ClientOpen() const
 {
     return m_net.m_client != nullptr;
 }
 
 // (C_NetGame::Shutdown 0x0072e830's.)
-void Transport::CloseHost()
+void DirectPlay8Transport::CloseHost()
 {
     IDirectPlay8Server *&server = m_net.m_server;
     if (server) {
@@ -71,8 +71,8 @@ void Transport::CloseHost()
     }
 }
 
-// (C_NetGame::Shutdown 0x0072e830's; LanDiscovery::Query's failure, C_NetGame::EnumHosts 0x00723e80.)
-void Transport::CloseClient()
+// (C_NetGame::Shutdown 0x0072e830's; DirectPlay8Discovery::Query's failure, C_NetGame::EnumHosts 0x00723e80.)
+void DirectPlay8Transport::CloseClient()
 {
     IDirectPlay8Client *&client = m_net.m_client;
     if (client) {
@@ -86,13 +86,13 @@ void Transport::CloseClient()
 }
 
 // (C_NetGame::UpdateLags 0x0072cde0, C_NetGame::Command 0x0072d680.)
-long Transport::Disconnect(ConnectionId connection)
+long DirectPlay8Transport::Disconnect(ConnectionId connection)
 {
     return m_net.m_server->DestroyClient(static_cast<DPNID>(connection), nullptr, 0, 0);
 }
 
 // (C_NetGame::WriteScores 0x0072fc50, C_NetGame::TakeBandwidth 0x00724d30.)
-void Transport::GetConnectionInfo(ConnectionId connection, ConnectionInfo *info)
+void DirectPlay8Transport::GetConnectionInfo(ConnectionId connection, ConnectionInfo *info)
 {
     DPN_CONNECTION_INFO dp;
     ToDirectPlay(*info, &dp);
@@ -101,7 +101,7 @@ void Transport::GetConnectionInfo(ConnectionId connection, ConnectionInfo *info)
 }
 
 // (C_NetGame::TakeBandwidth 0x00724d30.)
-void Transport::GetServerConnectionInfo(ConnectionInfo *info)
+void DirectPlay8Transport::GetServerConnectionInfo(ConnectionInfo *info)
 {
     DPN_CONNECTION_INFO dp;
     ToDirectPlay(*info, &dp);
@@ -110,14 +110,14 @@ void Transport::GetServerConnectionInfo(ConnectionInfo *info)
 }
 
 // (Not in the original: the game sends nothing through DirectPlay.)
-long Transport::SendTo(ConnectionId connection, const void *data, uint32_t size, SendMode mode)
+long DirectPlay8Transport::SendTo(ConnectionId connection, const void *data, uint32_t size, SendMode mode)
 {
     S_BufferDesc buffer = {size, data};
     DPNHANDLE handle = 0;
     return m_net.m_server->SendTo(static_cast<DPNID>(connection), &buffer, 1, 0, nullptr, &handle, SendFlags(mode));
 }
 
-long Transport::SendToServer(const void *data, uint32_t size, SendMode mode)
+long DirectPlay8Transport::SendToServer(const void *data, uint32_t size, SendMode mode)
 {
     S_BufferDesc buffer = {size, data};
     DPNHANDLE handle = 0;
@@ -125,7 +125,7 @@ long Transport::SendToServer(const void *data, uint32_t size, SendMode mode)
 }
 
 // (DirectPlay calls the handlers on its own threads.)
-void Transport::Poll()
+void DirectPlay8Transport::Poll()
 {
 }
 

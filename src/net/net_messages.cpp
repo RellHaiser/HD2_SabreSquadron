@@ -30,6 +30,7 @@
 #include "ls3d/i3d.h"
 #include "net/net_channel.h"
 #include "net/net_transport.h"
+#include "net/transport_backends.h"
 
 namespace {
 
@@ -320,7 +321,12 @@ long C_NetGame::OnHostsQuery(const void *data, uint32_t size, void **response, u
     stream.WriteBits(static_cast<uint32_t>(net->CountPlayers()), 6);
     stream.WriteBits(settings.password.Size() != 0, 1);
     stream.WriteBits(static_cast<uint32_t>(settings.unknown174 == 1 ? settings.port : 0x7B4F), 16);
+#if NET_TRANSPORT_NATIVE
+    // (No voice over the native transport: none offered.)
+    stream.WriteBits(settings.unknown178 != 0 && net::TransportCarriesVoice(), 1);
+#else
     stream.WriteBits(settings.unknown178 != 0, 1);
+#endif
     stream.WriteBits(2, 2);
     if (request == 1) {
         S_ServerStatus status;
