@@ -6,7 +6,8 @@
 // code calls with the C++ library and POSIX: clocks, sleeping, debug output, critical sections,
 // threads and events, the last error, the executable's path, INI integers, message boxes (written to
 // standard error, answered with the default button, as the dedicated server's), the code pages'
-// conversions (UTF-8; Latin-1 for the ANSI page), the registry (common/registry.h: a file). Windows-only
+// conversions (UTF-8; Latin-1 for the ANSI page), the registry (common/registry.h: the settings store, a file, which
+// a 64-bit Windows build uses too). Windows-only
 // parts of the game (the window, DirectPlay, the firewall, the crash reporter's dbghelp) stay behind
 // `#if !LS3D_POSIX` in their own files instead.
 //
@@ -20,29 +21,11 @@
 
 #if !LS3D_POSIX
 #include <windows.h>
-#if defined(_WIN64)
-// The game's settings (HKEY_LOCAL_MACHINE\Software\Illusion Softworks\Hidden & Dangerous 2: the CD key, the language,
-// LS3D_setup) are where the 32-bit installer and setup.exe write them, in the registry's 32-bit view: a 64-bit build
-// opens that view too. (RegOpenKeyA asks for the access the key allows, as Windows' own does.)
-namespace win_shim {
-inline LSTATUS RegOpenKeyEx32(HKEY root, LPCSTR subKey, DWORD options, REGSAM access, PHKEY result)
-{
-    return ::RegOpenKeyExA(root, subKey, options, access | KEY_WOW64_32KEY, result);
-}
-inline LSTATUS RegOpenKey32(HKEY root, LPCSTR subKey, PHKEY result)
-{
-    return ::RegOpenKeyExA(root, subKey, 0, MAXIMUM_ALLOWED | KEY_WOW64_32KEY, result);
-}
-inline LSTATUS RegCreateKeyEx32(HKEY root, LPCSTR subKey, DWORD reserved, LPSTR keyClass, DWORD options, REGSAM access,
-                                const LPSECURITY_ATTRIBUTES security, PHKEY result, LPDWORD disposition)
-{
-    return ::RegCreateKeyExA(root, subKey, reserved, keyClass, options, access | KEY_WOW64_32KEY, security, result,
-                             disposition);
-}
-}  // namespace win_shim
-#define RegOpenKeyExA win_shim::RegOpenKeyEx32
-#define RegOpenKeyA win_shim::RegOpenKey32
-#define RegCreateKeyExA win_shim::RegCreateKeyEx32
+#if LS3D_PORTABLE
+// A 64-bit build keeps its settings in the settings store too, as the portable builds do: common/registry.h sends the
+// game's registry calls there (its first run imports the registry's values, from the 32-bit view where the installer
+// and setup.exe write them). The 32-bit reference build calls the registry itself.
+#include "common/registry.h"
 #endif
 #else
 #include <cerrno>
@@ -400,7 +383,7 @@ inline BOOL GetComputerNameA(char *name, DWORD *size)
     return TRUE;
 }
 
-// ---------------------------------------------------------------- the registry (a file)
+// ---------------------------------------------------------------- the registry (the settings store)
 
 #include "common/registry.h"
 

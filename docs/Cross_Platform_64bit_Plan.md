@@ -138,9 +138,10 @@ test machinery keeps working the whole way.
       makes with the C++ library and POSIX: clocks, `Sleep`, critical sections, threads and events, `GetLastError`,
       the executable's path (with backslashes, as the game's paths), the command line, `GetPrivateProfileIntA`
       (LS3DF's INI reader), message boxes (standard error, the default button), UTF-8 and Latin-1 conversions.
-    - `common/registry.h`: the registry off Windows is `registry.ini` beside the executable, a section per key
-      (`[HKEY_LOCAL_MACHINE\Software\Illusion Softworks\Hidden & Dangerous 2]`), `name=text` or `name=hex:..`: the
-      CD key, the language, `LS3D_setup` (without it the defaults: there is no setup.exe) and GameSpy's id.
+    - `common/registry.h`: the registry off Windows is the settings store (see **Registry** below), `settings.ini` in
+      the user data directory, a section per key (`[HKEY_LOCAL_MACHINE\Software\Illusion Softworks\Hidden & Dangerous 2]`),
+      `name=text` or `name=hex:..`: the CD key, the language, `LS3D_setup` (without it the defaults: there is no
+      setup.exe) and GameSpy's id.
     - `common/crt.h`: `_aligned_malloc`, `_stricmp`, `_strnicmp` off Windows. `net/sockets.h`: Winsock's names over
       BSD sockets (`socklen_t` for the address lengths, `int` on Windows; `select` counts the descriptor).
     - The shared `win_types.h` has a named guard too: the engine's copy and the game's mirror meet in one file.
@@ -432,14 +433,78 @@ the existing Windows test tools before any other OS is involved.
       `net_console_commands.cpp` and `net_autorestart.cpp` (a named pipe). They need
       `ci_path::Resolve` or `os_files` calls. In the engines: `debug.cpp` (both),
       `igraph_image.cpp`, `fixed_device.cpp`, `gfx_recorder.cpp`, and the texture folders' listing.
-    - User data in XDG / Application Support when the game folder is not writable (decision 5):
-      nothing yet; `os_files` and rw_data take the paths they are given.
+    - User data in XDG / Application Support when the game folder is not writable (decision 5): the directory is
+      chosen (2026-12-16); only `settings.ini` uses it so far.
+      - `common/user_data.h` (portable builds, header-only): `user_data::Directory()` is the executable's folder when a
+        file can be made there (tried, not guessed from permissions). Otherwise it is `$XDG_DATA_HOME/HD2SabreSquadron/`,
+        or `~/.local/share/HD2SabreSquadron/` when `XDG_DATA_HOME` is unset or relative, on Linux and FreeBSD;
+        `~/Library/Application Support/HD2SabreSquadron/` on macOS; and `%APPDATA%\HD2SabreSquadron\` on 64-bit
+        Windows. The fallback is created when first needed. `user_data::Path(name)` gives a file in it.
+      - The other writers, none moved yet. Each still writes relative to the working directory (the game folder) or
+        beside the executable or DLL:
+        - **Profiles and saves** (`PlayersProfiles\...`): `profile.sav` and `Options.bin` (`player_profile.cpp`),
+          saved games and quicksaves (`game_app.cpp` through `C_GameProfile::GetProfileDirectory`), `usernames.sav`,
+          the loadout presets, `MPSetings.sav` and `ServerList.bin` (`mp_game_setup.cpp`). The folder's name is a
+          literal in three files (`player_profile.cpp`, `profile.cpp`, `mp_game_setup.cpp`), and its directory work
+          (make, rename, delete, list) goes through `SetWorkingDirectory` (`config_file.cpp`), which changes into
+          the game folder plus `PlayersProfiles`. To move them: one `ProfilesDirectory()` from
+          `user_data::Path("PlayersProfiles")` for the three literals and `SetWorkingDirectory`. Readers and
+          writers share those names, so the readers follow. `SetWorkingDirectory(nullptr)` must still return to the
+          game folder, because the assets load from the working directory. Existing players need a one-time copy
+          from `<game>\PlayersProfiles`.
+        - **`game.cfg`** (`profile_misc.cpp`): it is read from the game folder's absolute path but written as a
+          relative name. Both sides would use `user_data::Path` (one line each).
+        - **`window.cfg`** (`app.cpp`, Windows-only): both its reader and its writer are in one function.
+        - **Screenshots** (`<computer name>[NNNN].tga`, `app.cpp`, written by LS3DF's `SaveShot`): one prefix,
+          including the probe for a free name.
+        - **Crash reports** (`<exe>.RPT` beside the executable, `crash_report.cpp`): one line. The directory must be
+          chosen before a crash, so `Directory()` should be called at start-up.
+        - **`log.txt`** (LS3DF `core/debug.cpp`, LS3DRF `core/debug.cpp` through `platform::LogDirectory`): the
+          engines cannot include the game's header. The game would pass the directory to them, or their platform
+          layers would get their own copy of the choice.
+        - **The server's description file** (`XDServer_<port>.txt` or `mpdesc.txt`, `mp_settings.cpp`): its writer,
+          the `-exec` reader (`net_console_commands.cpp`), the `-autorestart` watchdog's command line
+          (`net_autorestart.cpp`) and its deletion (`net_game.cpp`) must all agree on the path.
+        - Left where they are: LS3DF's texture caches under `Maps\` and `Missions\<mission>\items.dat`, which
+          sit in the install's asset tree and are read back from there. Also the opt-in diagnostics
+          (`HD2_events.csv`, `LS3DF_*`, frame captures, `LS3DF_render.log`), written beside the module.
     - `dtaGetPackDirectAccess` returns a handle only rw_data's own POSIX functions understand (no
       caller in the port uses it).
     - Case folding is ASCII only: names with letters of the game's code page (cp1250) outside A–Z
       must match their case exactly.
 - **Registry.** Put the four registry users behind a settings store: an INI file in the user data
   directory. On Windows, its first run imports the existing registry values.
+  - **Done** (2026-12-16). The portable builds (`LS3D_PORTABLE`: 64-bit Windows and POSIX) keep the game's registry
+    values in `settings.ini` in the user data directory; the 32-bit reference build calls the registry as before.
+    - `common/settings_store.h`: the store. One section per registry key, named as its full path
+      (`[HKEY_LOCAL_MACHINE\Software\Illusion Softworks\Hidden & Dangerous 2]`), one line per value as `.reg` files
+      write them: `name=text` for a one-line `REG_SZ`, `name=hex:..` for `REG_BINARY`, `name=hex(<type>):..` for any
+      other type (and a string with a line break), `@=` for a key's default value. Names ignore case; a section or
+      value named twice is merged; setting a value rewrites the file. Its users: the CD key (`net_console.cpp`
+      `GetCDKey`, the client's and the server's), the language (`profile.cpp`, which off Windows read English
+      before: it now reads the store), `LS3D_setup` (`app.cpp`) and GameSpy's id (`gamespy_util.cpp` `GetUniqueId`,
+      `HKCU\Software\GameSpy\GameSpy 3D\Registration`). `hd2ds_sabresquadron/` has no registry users of its own.
+    - On Windows the first run (no `settings.ini` yet) imports
+      `HKLM\Software\Illusion Softworks\Hidden & Dangerous 2` and `HKCU\Software\GameSpy\GameSpy 3D\Registration`
+      whole, in the registry's 32-bit view (`KEY_WOW64_32KEY`, where the 32-bit installer and setup.exe write). Later
+      a key or value the file lacks is still looked up in the registry and kept (setup.exe, which the game runs when
+      `LS3D_setup` is missing, writes it after the first run). The file wins over the registry, and the store never
+      writes to the registry: a 64-bit build no longer writes GameSpy's id to HKCU. A setup.exe run by hand after
+      `LS3D_setup` is in the file is not seen: delete that line to import it again.
+    - `common/registry.h` keeps the callers unchanged: in a portable build function-like macros send
+      `RegOpenKeyExA`, `RegOpenKeyA`, `RegCreateKeyExA`, `RegCloseKey`, `RegQueryValueExA` and `RegSetValueExA` to
+      the store, with Windows' semantics for the sizes (`ERROR_MORE_DATA`, a string's terminator). `common/win_shim.h`
+      includes it for 64-bit Windows (it replaces the `KEY_WOW64_32KEY` wrappers) and off Windows.
+    - **Checked:** `_re/tools/test_settings_store.py` builds `test_settings_store.cpp` and runs it: with MSVC x64
+      (106 checks: the file's text, the store, the user data directory, the game's registry calls, and the import of a
+      test key made under `HKCU\Software\HD2SettingsStoreTest` and deleted after: the first run, the file winning,
+      missing keys and values found later), and with MinGW g++ and `LS3D_FORCE_POSIX` (73 checks, no registry). The
+      32-bit game's and server's objects (277 and 272) have the same instructions and code relocations as before
+      (`dumpbin /disasm /relocations`, MSVC's anonymous-namespace hashes normalised, the section-size summary and the
+      debug sections' `SECREL`/`SECTION` relocations left out). MSVC x64 builds the game (linked) and the server;
+      MinGW's POSIX compile fails only in the 19 files of the socket header, as before. The x64 game in
+      `H:\HD2_PortRun64` imported both keys on its first run and started; with a wrong key put in `settings.ini` only
+      it stopped with "Wrong CDKey" (-3000); with the imported key back it started again.
 - **Sockets.** A thin layer over Winsock and BSD sockets (`closesocket`, error codes, `ioctlsocket`,
   `WSAStartup`) for GameSpy and the net code. **In POSIX mode on Windows** (2026-12-16) `src/net/sockets.h`
   declares Winsock itself (`<winsock2.h>` brings `windows.h`'s types, which clash with `win_types.h`) and links
