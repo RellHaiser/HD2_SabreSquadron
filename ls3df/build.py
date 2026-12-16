@@ -209,6 +209,8 @@ def sources(only=None, platform="win32"):
     skip = POSIX_ONLY if platform == "win32" else WINDOWS_ONLY + REFERENCE_ONLY
     if ARCH != "x86":
         skip += REFERENCE_ONLY
+    elif platform == "win32":
+        skip += PORTABLE_ONLY
     out = []
     for d, _, files in os.walk(SRC):
         for f in files:
@@ -536,6 +538,9 @@ REFERENCE_ONLY = ("gfx/d3d8/", "audio/dsound/", "input/dinput/", "video/win32/",
 WINDOWS_ONLY = ("platform/win32/",)
 # The POSIX platform: needs a POSIX system's headers (the Windows passes leave it out).
 POSIX_ONLY = ("platform/posix/",)
+# The portable builds' threads, locks and events (the standard library's): the reference build has
+# Windows' (platform/win32), which its DirectSound backend needs.
+PORTABLE_ONLY = ("platform/std/",)
 
 
 def optional_includes():

@@ -13,7 +13,7 @@
 //
 // Usage: test_audio_openal.exe (soft_oal.dll next to it: build.py copies it)
 //
-// test-sources: src/audio/openal/audio_openal.cpp src/platform/*.cpp src/platform/win32/*.cpp src/platform/sdl3/*.cpp
+// test-sources: src/audio/openal/audio_openal.cpp src/platform/*.cpp src/platform/win32/*.cpp src/platform/std/*.cpp src/platform/sdl3/*.cpp
 // test-sources: src/core/enhance.cpp src/core/debug.cpp
 #include <windows.h>
 
@@ -27,10 +27,24 @@
 #include "../src/audio/backends.h"
 #include "../src/audio/openal/openal_device.h"
 #include "../src/isnd/eax.h"
+#include "../src/platform/platform.h"
 
 using namespace ls3d::audio;
 
 namespace {
+
+// The notifications' events: Windows' in the 32-bit build (the reference, whose DirectSound sets
+// them), the platform's in the portable ones (platform/std), which is what the backend sets there.
+#if LS3D_PORTABLE
+HANDLE NewNotifyEvent() { return ls3d::platform::NativeEvent(ls3d::platform::NewEvent()); }
+// (Waits 10 ms for it: not set, if it has not come by then.)
+bool NotifyEventSet(HANDLE e) { return ls3d::platform::WaitEvent(ls3d::platform::EventFromNative(e)); }
+void DeleteNotifyEvent(HANDLE e) { ls3d::platform::DeleteEvent(ls3d::platform::EventFromNative(e)); }
+#else
+HANDLE NewNotifyEvent() { return CreateEventA(nullptr, FALSE, FALSE, nullptr); }
+bool NotifyEventSet(HANDLE e) { return WaitForSingleObject(e, 0) == WAIT_OBJECT_0; }
+void DeleteNotifyEvent(HANDLE e) { CloseHandle(e); }
+#endif
 
 const int kRate = 44100;
 Device *dev;
@@ -282,7 +296,7 @@ void TestNotifications(System *system)
     DSBPOSITIONNOTIFY positions[count];
     HANDLE events[count];
     for (int i = 0; i < count; ++i) {
-        events[i] = CreateEventA(nullptr, FALSE, FALSE, nullptr);
+        events[i] = NewNotifyEvent();
         positions[i].dwOffset = i < 11 ? block * static_cast<DWORD>(i + 1) - 1 : 64 * 1024 * 4 + lead;
         positions[i].hEventNotify = events[i];
     }
@@ -299,7 +313,7 @@ void TestNotifications(System *system)
         for (int i = 0; i < count; ++i) {
             const DWORD o = positions[i].dwOffset;
             const bool expected = before <= after ? (o >= before && o < after) : (o >= before || o < after);
-            const bool set = WaitForSingleObject(events[i], 0) == WAIT_OBJECT_0;
+            const bool set = NotifyEventSet(events[i]);
             fired += set;
             wrong += set != expected;
         }
@@ -323,7 +337,7 @@ void TestNotifications(System *system)
     dev->Release(notify);
     Check(dev->Release(b) == 0, "the last reference frees the buffer");
     for (HANDLE e : events)
-        CloseHandle(e);
+        DeleteNotifyEvent(e);
 }
 
 // A one-shot buffer, Stop and Play, SetCurrentPosition, the frequency, a duplicate.
@@ -334,7 +348,7 @@ void TestPlayback(System *system)
     Write16(b, std::vector<int16_t>(4410, 8192));
     Notify *notify;
     dev->Query(b, &notify);
-    HANDLE stopped = CreateEventA(nullptr, FALSE, FALSE, nullptr);
+    HANDLE stopped = NewNotifyEvent();
     DSBPOSITIONNOTIFY stop = {DSBPN_OFFSETSTOP, stopped};
     dev->SetNotificationPositions(notify, 1, &stop);
     dev->Play(b, 0, 0, 0);
@@ -347,15 +361,15 @@ void TestPlayback(System *system)
     dev->GetStatus(b, &status);
     Check(status == 0, "one-shot status at the end: %lx", status);
     Check(Cursor(b) == 0, "one-shot cursor at the end: %lu", Cursor(b));
-    Check(WaitForSingleObject(stopped, 0) == WAIT_OBJECT_0, "the stop notification at the end");
+    Check(NotifyEventSet(stopped), "the stop notification at the end");
     // Played again from the start (DirectSound's way to replay a sound).
     dev->Play(b, 0, 0, 0);
     Check(Near(Level(Render(2000), 1000).left, 0.25, 1e-4), "one-shot replays");
     dev->Stop(b);
-    Check(WaitForSingleObject(stopped, 0) == WAIT_OBJECT_0, "the stop notification on Stop");
+    Check(NotifyEventSet(stopped), "the stop notification on Stop");
     dev->Release(notify);
     dev->Release(b);
-    CloseHandle(stopped);
+    DeleteNotifyEvent(stopped);
 
     // A ramp: sample i is i / frames (16-bit), so the output tells where the cursor is.
     const int frames = kRate;

@@ -3,6 +3,9 @@
 #include <cstdio>
 
 #include "platform/win_types.h"
+#if LS3D_POSIX
+#include "platform/platform.h"
+#endif
 
 namespace {
 
@@ -28,9 +31,8 @@ extern "C" LS3D_EXPORT uint32_t TEV(const char *who, int version)
 #if !LS3D_POSIX
     return static_cast<uint32_t>(MessageBoxA(nullptr, text, who, MB_ICONHAND | MB_SYSTEMMODAL)) & 0xFFFFFF00u;
 #else
-    // (No message box without a window system: the text goes to the error output; IDOK's result.)
-    std::fprintf(stderr, "%s: %s\n", who ? who : "", text);
-    return 0;
+    // (SDL's message box, or the error output without SDL3.)
+    return static_cast<uint32_t>(ls3d::platform::StopMessage(who, text)) & 0xFFFFFF00u;
 #endif
 }
 

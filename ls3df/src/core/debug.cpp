@@ -14,6 +14,9 @@
 #include <string>
 
 #include "platform/module.h"
+#if LS3D_POSIX
+#include "platform/platform.h"
+#endif
 
 namespace ls3d {
 
@@ -38,11 +41,17 @@ const char *LogPath()
 {
     if (g_logPath.empty()) {
 #if LS3D_POSIX
-        // (Elsewhere: next to the engine's library, which sits beside the game.)
-        char path[1024];
-        g_logPath = platform::ModuleFilePath(reinterpret_cast<const void *>(&LogPath), "log.txt", path, sizeof path)
-                        ? path
-                        : "log.txt";
+        // (Elsewhere the executable's directory, as the system tells it; else next to the engine's
+        // library, else the current directory.)
+        g_logPath = platform::ExecutableDirectory();
+        if (!g_logPath.empty()) {
+            g_logPath += "log.txt";
+        } else {
+            char path[1024];
+            g_logPath = platform::ModuleFilePath(reinterpret_cast<const void *>(&LogPath), "log.txt", path, sizeof path)
+                            ? path
+                            : "log.txt";
+        }
 #else
         char drive[_MAX_DRIVE] = {}, dir[_MAX_DIR] = {};
         const char *cmd = GetCommandLineA();

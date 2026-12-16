@@ -124,10 +124,16 @@ void RampTexels(const D3DGAMMARAMP &ramp, uint8_t *bgra)
 void *EngineWindow(HWND hwnd, bool opengl, bool *own)
 {
     *own = false;
+#if !LS3D_POSIX
     if (sdl3::g_window &&
         api.SDL_GetPointerProperty(api.SDL_GetWindowProperties(sdl3::g_window), SDL_PROP_WINDOW_WIN32_HWND_POINTER,
                                    nullptr) == hwnd)
         return sdl3::g_window;
+#else
+    // (Off Windows the engine's window handle is the SDL window.)
+    if (sdl3::g_window && reinterpret_cast<HWND>(sdl3::g_window) == hwnd)
+        return sdl3::g_window;
+#endif
     const SDL_PropertiesID props = api.SDL_CreateProperties();
     api.SDL_SetPointerProperty(props, SDL_PROP_WINDOW_CREATE_WIN32_HWND_POINTER, hwnd);
     if (opengl)

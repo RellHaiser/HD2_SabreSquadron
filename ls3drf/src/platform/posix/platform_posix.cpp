@@ -13,6 +13,9 @@
 #include <unistd.h>
 #elif defined(__APPLE__)
 #include <mach-o/dyld.h>
+#elif defined(__FreeBSD__)
+#include <sys/types.h>
+#include <sys/sysctl.h>
 #endif
 #if __has_include(<sys/utsname.h>)
 #include <sys/utsname.h>
@@ -56,7 +59,8 @@ void ReleaseCursorClip() {}
 
 // ---------------------------------------------------------------- the process
 
-// The executable's directory where the system tells it; otherwise the current directory.
+// The executable's directory where the system tells it (Linux, macOS, FreeBSD); otherwise the
+// current directory (and in a LS3D_FORCE_POSIX check build on Windows, which makes no Windows call).
 std::string LogDirectory()
 {
     std::string path;
@@ -70,6 +74,12 @@ std::string LogDirectory()
     uint32_t size = sizeof buffer;
     if (_NSGetExecutablePath(buffer, &size) == 0)
         path = buffer;
+#elif defined(__FreeBSD__)
+    char buffer[4096];
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PATHNAME, -1};
+    size_t size = sizeof buffer;
+    if (sysctl(mib, 4, buffer, &size, nullptr, 0) == 0 && size)
+        path.assign(buffer, size - 1);
 #endif
     const size_t slash = path.find_last_of('/');
     return slash == std::string::npos ? std::string() : path.substr(0, slash + 1);

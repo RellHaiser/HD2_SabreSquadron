@@ -61,19 +61,23 @@ HWND CreateMainWindow(HINSTANCE instance, bool fullscreen, int x, int y, int wid
 {
     return Chosen().CreateMainWindow(instance, fullscreen, x, y, width, height, withMenu, menu);
 }
+#if !LS3D_POSIX
 HWND CreateChildWindow(HINSTANCE instance, HWND parent, int x, int y, int width, int height)
 {
     return Chosen().CreateChildWindow(instance, parent, x, y, width, height);
 }
 HMENU LoadDefaultMenu() { return Chosen().LoadDefaultMenu(); }
+#endif
 void Refresh(HWND window) { Chosen().Refresh(window); }
 void Focus(HWND window) { Chosen().Focus(window); }
 void Minimize(HWND window) { Chosen().Minimize(window); }
 bool SetTitle(HWND window, const char *title) { return Chosen().SetTitle(window, title); }
 bool ForegroundIsOwn(HWND window) { return Chosen().ForegroundIsOwn(window); }
 POINT ClientOrigin(HWND window, bool framed, bool withMenu) { return Chosen().ClientOrigin(window, framed, withMenu); }
+#if !LS3D_POSIX
 bool AddDialog(HWND dialog) { return Chosen().AddDialog(dialog); }
 bool RemoveDialog(HWND dialog) { return Chosen().RemoveDialog(dialog); }
+#endif
 void PumpMessages() { Chosen().PumpMessages(); }
 bool SetCursorPosition(int x, int y) { return Chosen().SetCursorPosition(x, y); }
 // (IGraph's destructor calls it, possibly from DllMain: it does not choose.)

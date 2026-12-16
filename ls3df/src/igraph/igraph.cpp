@@ -352,13 +352,23 @@ const char *__stdcall IGraph::GetAppName()
 // 0x1006a340
 bool __stdcall IGraph::AddDlg(HWND dialog)
 {
+#if !LS3D_POSIX
     return platform::AddDialog(dialog);
+#else
+    (void)dialog;               // (the editors' dialogs are Windows')
+    return false;
+#endif
 }
 
 // 0x1006a3d0
 bool __stdcall IGraph::DelDlg(HWND dialog)
 {
+#if !LS3D_POSIX
     return platform::RemoveDialog(dialog);
+#else
+    (void)dialog;
+    return false;
+#endif
 }
 
 // 0x1006a470
@@ -1073,6 +1083,13 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
         dbgPrintf("ERROR! DirectX version is lower than 8.1 !");
         return I3DERR_UNSUPPORTED;
     }
+#else
+    // (No COM here. What every window and render device needs, in place of DirectX 8.1: SDL3.)
+    const char *missing = "";
+    if (!platform::SystemReady(&missing)) {
+        dbgPrintf("ERROR! %s is missing !", missing);
+        return I3DERR_UNSUPPORTED;
+    }
 #endif
     if (!init)
         return I3DERR_INVALIDPARAMS;
@@ -1087,10 +1104,20 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
         return I3DERR_GENERIC;
     }
 
+#if LS3D_POSIX
+    // The editors' windows (a menu, a child window to draw in) are Windows' only.
+    if (g_init.flags & (IG_MENU | IG_CHILD_WINDOW)) {
+        dbgPrintf("IGraph::Init() - IG_MENU and IG_CHILD_WINDOW are Windows only, ignored");
+        g_init.flags &= ~(IG_MENU | IG_CHILD_WINDOW);
+        g_init.menu = nullptr;
+    }
+#endif
     if (!(g_init.flags & IG_FULLSCREEN)) {
         const bool withMenu = (g_init.flags & IG_MENU) != 0;
+#if !LS3D_POSIX
         if (withMenu && !g_init.menu)
             g_init.menu = platform::LoadDefaultMenu();
+#endif
         g_mainWnd = platform::CreateMainWindow(g_init.instance, false, g_init.x, g_init.y, g_init.width,
                                                g_init.height, withMenu, g_init.menu);
         if (!g_mainWnd) {
@@ -1098,6 +1125,7 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
             return I3DERR_GENERIC;
         }
         platform::Refresh(g_mainWnd);
+#if !LS3D_POSIX
         if (g_init.flags & IG_CHILD_WINDOW) {
             g_childWnd = platform::CreateChildWindow(g_init.instance, g_mainWnd, g_init.childX, g_init.childY,
                                                      g_init.childWidth, g_init.childHeight);
@@ -1107,6 +1135,7 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
             }
             platform::Refresh(g_childWnd);
         }
+#endif
     } else {
         g_init.flags &= ~IG_CHILD_WINDOW;
         SetRect(reinterpret_cast<RECT *>(&g_init.childX), 0, 0, 0, 0);
@@ -1595,6 +1624,11 @@ HRESULT __stdcall IGraph::Close()
         g_textureThreadRun = false;
         platform::Join(g_textureThread);
         platform::Release(g_textureThread);
+#if LS3D_PORTABLE
+        // (The standard library's thread is gone with its handle: the Terminate below must not see it.
+        // Windows' TerminateThread fails on the closed handle.)
+        g_textureThread = nullptr;
+#endif
     }
     SetSwapMouseButtons(false);
     platform::RestoreAccessibilityKeys();

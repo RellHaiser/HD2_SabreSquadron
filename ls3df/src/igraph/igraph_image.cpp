@@ -9,6 +9,8 @@
 #include "platform/win_types.h"
 #if !LS3D_POSIX
 #include <direct.h>
+#else
+#include "platform/platform.h"
 #endif
 
 #include "core/c_vector.h"
@@ -73,12 +75,14 @@ HRESULT AddNameToList(C_vector<char *> &list, const char *dir, bool recursive)
         } while (FindNextFileA(find, &fd));
         FindClose(find);
 #else
-        // (The same walk; the game's paths and their separators are the file layer's, phase 3.)
+        // (The same walk. The game names the folders the Windows way, '\\' and any case: the
+        // case-insensitive path layer finds them. The list keeps the game's names, which rw_data
+        // resolves the same way when it opens the textures.)
         (void)pattern;
         std::error_code error;
-        std::filesystem::directory_iterator it(dir, error);
+        std::filesystem::directory_iterator it(platform::FileSystemPath(dir), error);
         if (error) {
-            std::filesystem::create_directory(copy, error);
+            std::filesystem::create_directory(platform::FileSystemPath(copy), error);
             return 0;
         }
         for (const std::filesystem::directory_entry &entry : it) {

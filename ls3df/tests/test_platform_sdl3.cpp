@@ -23,7 +23,7 @@
 //
 // Usage: test_platform_sdl3.exe (SDL3.dll next to it: build.py copies it)
 //
-// test-sources: src/platform/*.cpp src/platform/win32/*.cpp src/platform/sdl3/*.cpp
+// test-sources: src/platform/*.cpp src/platform/win32/*.cpp src/platform/std/*.cpp src/platform/sdl3/*.cpp
 // test-sources: src/input/input.cpp src/input/sdl3/input_sdl3.cpp src/input/dinput/input_dinput.cpp
 // test-sources: src/core/enhance.cpp src/core/debug.cpp
 #include <windows.h>

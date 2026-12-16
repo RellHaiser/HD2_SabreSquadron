@@ -1,7 +1,9 @@
 // The Win32 platform (platform/platform.h): the window class and procedure, the message loop and
 // the other Windows calls IGraph made itself (IGraph.cpp), moved here unchanged. The window, cursor
-// and clock functions are the Win32 implementation of platform/windowing.h; the threads, locks,
-// events and libraries are every implementation's.
+// and clock functions are the Win32 implementation of platform/windowing.h; the libraries are every
+// implementation's. The threads, locks and events are Windows' in the 32-bit build, the reference,
+// whose DirectSound backend sets the events itself; the portable builds (64-bit Windows) have the
+// standard library's (platform/std).
 #include "platform/windowing.h"
 
 #include <mmsystem.h>
@@ -95,6 +97,7 @@ void KeyFromMessage(const MSG &msg)
 
 // ---------------------------------------------------------------- threads and locks
 
+#if !LS3D_PORTABLE
 // The handles are the Windows thread handles and critical sections.
 Thread *StartThread(ThreadProc proc, void *param)
 {
@@ -135,6 +138,7 @@ bool WaitEvent(Event *event)
 }
 HANDLE NativeEvent(Event *event) { return reinterpret_cast<HANDLE>(event); }
 Event *EventFromNative(HANDLE handle) { return reinterpret_cast<Event *>(handle); }
+#endif  // !LS3D_PORTABLE
 
 Library *OpenLibrary(const char *name) { return reinterpret_cast<Library *>(LoadLibraryA(name)); }
 void *LibrarySymbol(Library *library, const char *name)

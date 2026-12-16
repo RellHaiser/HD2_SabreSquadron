@@ -14,6 +14,7 @@
 //   reads timeGetTime itself and may compare.
 // - What SDL has no notion of stays Windows': the editors' child windows, their menu and modeless
 //   dialogs (SDL's message hook gives the dialogs their messages first), the accessibility keys.
+//   The POSIX builds have no editors' windows. Their window handles are the SDL windows.
 //   SDL handles the screen saver and the window menu's keys itself, and reports the mouse buttons
 //   as the user set them up (so no swapping is asked of IGraph).
 #include "platform/windowing.h"
@@ -99,8 +100,12 @@ public:
     void Pause(uint32_t ms) override { api.SDL_Delay(ms); }
 
     // ---- the window
+#if !LS3D_POSIX
     // (The engine's window class is still registered: the editors' child windows are Windows'.)
     bool RegisterWindowClass(HINSTANCE instance) override { return DefaultWindowing()->RegisterWindowClass(instance); }
+#else
+    bool RegisterWindowClass(HINSTANCE) override { return true; }       // (no window class here)
+#endif
     HWND CreateMainWindow(HINSTANCE, bool fullscreen, int x, int y, int width, int height, bool, HMENU menu) override
     {
         const SDL_WindowFlags flags =
@@ -115,8 +120,12 @@ public:
         if (!window)
             return nullptr;
         api.SDL_SetWindowPosition(window, x, y);
+#if !LS3D_POSIX
         main = static_cast<HWND>(
             api.SDL_GetPointerProperty(api.SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+#else
+        main = reinterpret_cast<HWND>(window);      // (off Windows the handle is the SDL window)
+#endif
 #if !LS3D_POSIX
         if (menu && main) {
             SetMenu(main, menu);
@@ -128,11 +137,13 @@ public:
         sdl3::g_window = window;
         return main;
     }
+#if !LS3D_POSIX
     HWND CreateChildWindow(HINSTANCE instance, HWND parent, int x, int y, int width, int height) override
     {
         return DefaultWindowing()->CreateChildWindow(instance, parent, x, y, width, height);
     }
     HMENU LoadDefaultMenu() override { return DefaultWindowing()->LoadDefaultMenu(); }
+#endif
     void Refresh(HWND window) override
     {
         if (window != main)
@@ -173,8 +184,10 @@ public:
         api.SDL_GetWindowPosition(sdl3::g_window, &x, &y);
         return {x, y};
     }
+#if !LS3D_POSIX
     bool AddDialog(HWND dialog) override { return DefaultWindowing()->AddDialog(dialog); }
     bool RemoveDialog(HWND dialog) override { return DefaultWindowing()->RemoveDialog(dialog); }
+#endif
     void PumpMessages() override
     {
         SDL_Event e;
@@ -303,5 +316,12 @@ Windowing *Sdl3Windowing()
     }
     return windowing;
 }
+
+#if LS3D_POSIX
+bool Sdl3StopMessage(const char *caption, const char *text)
+{
+    return sdl3::Start() && api.SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, caption, text, sdl3::g_window);
+}
+#endif
 
 }  // namespace ls3d::platform

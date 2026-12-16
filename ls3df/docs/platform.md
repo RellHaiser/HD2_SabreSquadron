@@ -17,8 +17,10 @@ functions go to a `platform::Windowing` object
 `SDL3.dll` loads. The choice is made on the first window call (IGraph's Init, on the game's
 thread), never from `DllMain`, where loading SDL is not allowed. The engine reads the clock from
 static initialisers too (IGraph's FPS counter); until the choice, the clock is Win32's. Threads,
-locks, events and libraries stay plain Win32 functions for both: DirectSound sets the events
-itself, so they have to be Windows events while it is in use.
+locks, events and libraries are plain functions, chosen when the DLL is built: in the 32-bit
+Windows build, the reference, Windows' own, because DirectSound sets the events itself; in the
+portable builds (64-bit Windows, POSIX), which have no DirectSound, the standard library's
+([below](#threads-locks-and-events-in-the-portable-builds)).
 
 **IGraph keeps its decisions.** The backend does the operating system's part: it registers the
 window class, creates the main and child windows with their frames, runs the window procedure and
@@ -39,10 +41,11 @@ The backend's own policy stays with it. It swallows background erases, the F10 a
 would open the window menu, and the screen saver and monitor power-off.
 
 **Handles.** Windows, menus and instances are the native handles (`HWND`, `HMENU`, `HINSTANCE`),
-because IGraph's interface hands them to the game. Threads, locks and events are opaque
-(`platform::Thread`, `platform::Mutex`, `platform::Event`); with Win32 they are thread handles,
-critical sections and auto-reset events. IShow's Ogg stream thread waits on an event that
-DirectSound sets, so `NativeEvent` gives the sound device the handle.
+because IGraph's interface hands them to the game; off Windows a window's handle is its
+`SDL_Window`. Threads, locks and events are opaque (`platform::Thread`, `platform::Mutex`,
+`platform::Event`); with Win32 they are thread handles, critical sections and auto-reset events.
+IShow's Ogg stream thread waits on an event that DirectSound sets, so `NativeEvent` gives the sound
+device the handle (the OpenAL backend sets it through `EventFromNative`).
 
 **Time.** `Milliseconds()` is the engine's clock (`timeGetTime`), and every module reads it through
 the platform now. `TickCount()` is `GetTickCount`, which the voice manager reads in one place, as
@@ -105,26 +108,61 @@ includes SDL's headers or calls an SDL function.
 
 ## Outside the seam
 
-Some Windows calls are not part of this seam, because they are small. Since December 2026 each has
-a POSIX branch beside the Windows code, which is unchanged (`LS3D_POSIX`, `platform/win_types.h`):
+Some Windows calls are not part of this seam, because they are small. Each has a POSIX branch
+beside the Windows code, which is unchanged (`LS3D_POSIX`, `platform/win_types.h`); where the POSIX
+side needs the system, it goes through the platform's process functions (`platform.h`:
+`ExecutableDirectory`, `StopMessage`, `FileSystemPath`, `SystemReady`, POSIX builds only):
 
-- the DirectX 8.1 check (`dpnhpast.dll`): Windows only; the OS name in the log: the system's name;
-- COM start-up (DirectShow and EAX need it): Windows only;
+- the DirectX 8.1 check (`dpnhpast.dll`): off Windows IGraph's Init checks for SDL3 instead, which
+  every window and render device there needs (`SystemReady`: "ERROR! SDL3 (or SDL's video) is
+  missing !", `I3DERR_UNSUPPORTED`); the OS name in the log: the system's name;
+- COM start-up (DirectShow and EAX need it): Windows only; nothing off Windows uses COM;
 - `RECT` helpers: `win_types.h` declares `CopyRect`, `EqualRect`, `IntersectRect` and the rest;
-- the texture directories' enumeration (`FindFirstFile`): `std::filesystem`;
+- the texture directories' enumeration (`FindFirstFile`): `std::filesystem`, the folders' names
+  found through the case-insensitive path layer (`FileSystemPath`: `platform/posix/ci_path.h`, a
+  copy of rw_data's): the game names them the Windows way, `\` and any case;
 - the engine's bitmap resource: elsewhere, as in the port's DLL (which has no resources), not
   found;
-- `MessageBox` for a bad engine version: the error output;
-- the log's path from the command line: next to the engine's library.
+- `MessageBox` for a bad engine version: SDL's message box (`StopMessage`), or the error output when
+  SDL3 cannot be loaded;
+- the log's path from the command line: the executable's directory as the system tells it
+  (`/proc/self/exe`, `_NSGetExecutablePath`, FreeBSD's `KERN_PROC_PATHNAME`), else next to the
+  engine's library;
+- LS3DF.ini: next to the engine's library on every system (`platform/module.h`).
+
+**The editors are Windows only.** Their child window (`IG_CHILD_WINDOW`), the window menu
+(`IG_MENU`) and their modeless dialogs (`AddDlg`, `DelDlg`) are Win32 windows, which SDL has no
+notion of. The POSIX builds compile them out: the platform has no `CreateChildWindow`,
+`LoadDefaultMenu`, `AddDialog` or `RemoveDialog` there, IGraph's Init clears the two flags (and
+says so in the log), and `AddDlg` and `DelDlg` return false. SDL3's window needs no window class
+there, so `RegisterWindowClass` succeeds.
 
 ## The POSIX implementation
 
-`src/platform/posix` (December 2026), built by `build.py gcc` instead of `platform/win32`: threads
-(pthreads), locks (recursive, as critical sections), events (auto-reset), shared libraries
-(`dlopen`), and a window-less implementation that keeps the clock until a window call chooses SDL3,
-which off Windows is the only window system. Suspend and Resume do nothing (IGraph's texture thread
-keeps streaming while the game is inactive); Terminate cancels the thread and waits for it;
-WaitEvent wakes after 10 ms without the event, as Windows' does for window messages.
+`src/platform/posix` (December 2026), built by `build.py gcc` instead of `platform/win32`: shared
+libraries (`dlopen`), the process functions above, and a window-less implementation that keeps the
+clock until a window call chooses SDL3, which off Windows is the only window system. A
+`LS3D_FORCE_POSIX` check build on Windows (MinGW) has no `dlopen` and no executable path of its
+own: kernel32's `LoadLibraryA`, `GetProcAddress`, `FreeLibrary` and `GetModuleFileNameA` stand in,
+declared there, and are the only Windows calls of that build outside the Windows backends. It loads
+`SDL3.dll`, so its SDL3 parts can run under the Windows test tools.
+
+## Threads, locks and events in the portable builds
+
+`src/platform/std` (December 2026): the standard library's threads (`std::thread`), locks
+(`std::recursive_mutex`, as critical sections) and events (auto-reset, a condition variable), in
+every build but 32-bit Windows (`LS3D_PORTABLE`; `build.py` leaves the folder out of the reference
+build, whose Windows events DirectSound sets). Where they differ from Windows':
+
+- SetPriority, Suspend and Resume do nothing: IGraph's texture thread keeps streaming while the
+  game is inactive.
+- Terminate asks the thread to end and waits for it: the thread ends at its next WaitEvent (an
+  exception caught where the thread started). The engine terminates only threads that loop on an
+  event (IShow's Ogg stream). A thread that does not get there within two seconds is detached.
+  IGraph's Close forgets its texture thread once it has joined it, so the Terminate that follows
+  sees none (Windows' fails on the closed handle).
+- WaitEvent wakes after 10 ms without the event (false), as Windows' does for window messages.
+- An event's native handle is the event itself.
 
 `platform/module.h` is a header-only part of the platform, because the game includes LS3DF's
 diagnostics (`diag/events.h`) in its own code and does not link the engine's platform functions:

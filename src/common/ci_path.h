@@ -16,8 +16,9 @@
 // On Windows (LS3D_POSIX 0) Resolve returns the name unchanged: the file system already does all this.
 // The Resolver itself is portable and takes its file system as an interface, which the tests use.
 //
-// Shared copies, kept identical (_re/tools/check_shared.py): rw_data/src/platform/ci_path.h and
-// src/common/ci_path.h. Header-only, so each library has its own cache.
+// Shared copies, kept identical (_re/tools/check_shared.py): rw_data/src/platform/ci_path.h,
+// src/common/ci_path.h and ls3df/src/platform/posix/ci_path.h. Header-only, so each library has its
+// own cache.
 #pragma once
 
 #include <cstdint>

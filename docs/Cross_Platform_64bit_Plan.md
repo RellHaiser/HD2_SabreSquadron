@@ -11,7 +11,7 @@ Written 2026-12-14 from a survey of `devel64` at `d2bf31b6`.
 
 | Part | Ready | Not ready |
 |---|---|---|
-| **LS3DF** | Seams for rendering, sound, input, window and video, each with a portable backend that works in the game: SDL3, OpenAL Soft, FFmpeg, SDL_GPU (D3D12/Vulkan) and OpenGL 3.3, all chosen in LS3DF.ini. | Still 32-bit only. No `win_types.h`, POSIX platform, `LS3D_LAYOUT32` or `check64` (that work exists only in LS3DRF). Win32 is still used for threads, locks, events, COM, `FindFirstFile`, `MessageBox`, the INI path, the command line, the editors' windows and the DX 8.1 check. About 25 files outside the backends include `<windows.h>`. Shaders are built as DXIL and SPIR-V only, with no MSL for Metal. |
+| **LS3DF** | Seams for rendering, sound, input, window and video, each with a portable backend that works in the game: SDL3, OpenAL Soft, FFmpeg, SDL_GPU (D3D12/Vulkan) and OpenGL 3.3, all chosen in LS3DF.ini. | Still 32-bit only. No `win_types.h`, POSIX platform, `LS3D_LAYOUT32` or `check64` (that work exists only in LS3DRF). Win32 is still used for threads, locks, events, COM, `FindFirstFile`, `MessageBox`, the INI path, the command line, the editors' windows and the DX 8.1 check. About 25 files outside the backends include `<windows.h>`. *(2026-12-16: all of these have POSIX sides, and the POSIX build makes no Windows call outside the Windows backends: phase 2, "LS3DF's leftovers".)* Shaders are built as DXIL and SPIR-V only, with no MSL for Metal. |
 | **LS3DRF** | `win_types.h` and `platform/posix`. `LS3D_LAYOUT32` gates layout checks. Parameters that carry pointers are `uintptr_t`. The animation table is widened for 64-bit. `check64` compiles clean under Clang's 64-bit warnings, and `build.py gcc` exists. | Never run as 64-bit, never built on Linux. |
 | **Game and DS** (`src/`, 463 files, about 240k lines) | No inline assembly and no SEH. The MSVC `printf` and `sort` behaviours are already re-implemented (`msvc_printf.h`, `msvc_sort.h`). `uintptr_t` is already used in about 70 files. | DirectPlay 8 and DirectPlay Voice are used for all multiplayer. Winsock is used in 15 net files. The registry is used in 4 places. `windows.h` is included in 46 files. Explicit calling conventions appear about 700 times. `_controlfp(_PC_24)` (x87). `std::rand` is called 224 times and must keep MSVC's sequence. Layout `static_assert`s are in about 40 files. Pointers are squeezed into `uint32_t` (collision, car effects, controls). `long` appears 152 times and `wchar_t` 33 times. The XP firewall goes through COM. The crash report uses `dbghelp`. `build_game.py` is MSVC x86 only (`/arch:IA32`). |
 | **rw_data** | Small. A POSIX side (2026-12-15, stream D): files over POSIX descriptors, a recursive mutex, the case-insensitive path layer; `build_rw_data.py --toolchain gcc` links `librw_data.so`, and `--test` checks it against the original DLL's log. | Never built on Linux, macOS or FreeBSD (only by MinGW in POSIX mode). |
@@ -79,7 +79,7 @@ test machinery keeps working the whole way.
   LS3DF.ini reader and the animation loader.
 - **LS3DF's `build.py gcc`. Done** (2026-12-14), as LS3DRF's: the POSIX platform
   (`platform/posix`: threads, locks, events, `dlopen`, a window-less clock until SDL3 takes the
-  window) and the portable backends only, which off Windows are the defaults (OpenGL 3.3 unless
+  window; the threads, locks and events are `platform/std`'s since 2026-12-16) and the portable backends only, which off Windows are the defaults (OpenGL 3.3 unless
   LS3DF.ini asks for SDL_GPU, OpenAL Soft, FFmpeg, SDL3's input), loading the systems' library
   names. With MinGW it is a check of the POSIX side that refuses MSVC's own C library names (GCC's
   poison): `_stricmp`, `_itoa`, `_mkdir`, `_strdate` and `_aligned_malloc` went behind
@@ -336,6 +336,45 @@ the existing Windows test tools before any other OS is involved.
 - **LS3DF's leftovers.** Threads, locks and events move to SDL3 or `std::`. Win32 events stay only
   inside the DirectSound backend. Also cover COM start-up, texture directory listing,
   `MessageBox`, the INI path, the command line and the DX 8.1 check. The editors are compiled out.
+  **Done** (2026-12-16; details in `ls3df/docs/platform.md`, "Outside the seam" and "Threads, locks
+  and events in the portable builds"):
+  - Measured first: in POSIX mode only `platform/win_types.h` could include `<windows.h>`, and every
+    item above already had a `!LS3D_POSIX` branch (the POSIX-types pass); what was left were stubs
+    and gaps behind them.
+  - **Threads, locks and events** are the standard library's (`src/platform/std`, new) in every
+    portable build: POSIX and 64-bit Windows, which has no DirectSound. `platform/posix` lost its
+    pthreads. Windows' stay in `platform/win32` for the 32-bit reference only (`build.py` leaves
+    `platform/std` out of it), where DirectSound sets the events. Terminate is cooperative: the
+    thread ends at its next WaitEvent (IShow's Ogg stream is the only one terminated). Fixed on the
+    way: IGraph's Close terminated its texture thread after releasing it, a use after free with any
+    thread object that is not a Windows handle.
+  - **The process** (`platform.h`, POSIX only): `ExecutableDirectory` for the log (the command line's
+    directory on Windows; `/proc/self/exe`, `_NSGetExecutablePath`, FreeBSD's `KERN_PROC_PATHNAME`),
+    `StopMessage` for the version check (SDL's message box, else the error output; SDL3 is loaded
+    as `SDL3.dll` in a MinGW check build too), `SystemReady` in place of the DirectX 8.1 check
+    (SDL3, which every window and render device off Windows needs), `FileSystemPath` for the texture
+    folders (a third copy of `ci_path.h`, `ls3df/src/platform/posix/`, in `check_shared.py`). COM:
+    nothing off Windows uses it. The INI path stays next to the library (`platform/module.h`).
+  - **The editors** (child window, window menu, modeless dialogs) are compiled out of POSIX builds:
+    IGraph's Init drops `IG_MENU` and `IG_CHILD_WINDOW` there (with a log line), `AddDlg` and
+    `DelDlg` return false. Fixed on the way: off Windows SDL3's `RegisterWindowClass` failed (Init
+    could never succeed), and the window handle was SDL's Win32 property, null on Linux; it is now
+    the `SDL_Window`.
+  - **Checked:** `build.py gcc` (MinGW 64-bit, `LS3D_FORCE_POSIX`) compiles; the objects' undefined
+    symbols are the C runtime, rw_data, vorbisfile and kernel32's `LoadLibraryA`, `GetProcAddress`,
+    `FreeLibrary` and `GetModuleFileNameA`, the MinGW check build's stand-ins for `dlopen` and the
+    executable path (declared in `platform/posix` only). LS3DRF's POSIX build likewise (it also had
+    MSVC's `_aligned_malloc`: LS3DF's branch carried over; FreeBSD's executable path added). The
+    32-bit MSVC objects of both DLLs have the same code as before (every function's instructions
+    and code relocations); `check64` passes for both; the x86 tests of both pass. In x64,
+    `test_audio_openal` (now given the platform's events where the build has no Windows ones) and
+    `test_enhance` pass; LS3DF's other tests need the reference backends or the 32-bit original. The
+    standard threads were also tried alone (wake-ups, the 10 ms timeouts, Terminate, the recursive
+    lock), built with MSVC x64 and with MinGW.
+  - **Not done:** the link of the POSIX-mode DLLs (rw_data and Vorbis built by MinGW: another
+    stream). Nothing of this has run off Windows yet. `ls3drf/build.py check` still lists LS3DF
+    files changed since `LS3DF_CARRIED` (`d8ced1c`): that predates this work (the 64-bit pass), and
+    what applies to LS3DRF of this pass is carried over.
 - **Files (rw_data and `os_files`).** Replace Win32 file I/O with POSIX/stdio. Add one
   **case-insensitive path layer** that accepts backslashes, because game data and scripts name
   files in mixed case with `\`. Linux and FreeBSD are case-sensitive, and macOS can be.
