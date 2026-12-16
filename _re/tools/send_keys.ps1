@@ -1,4 +1,5 @@
 # Presses keys in the running game (DirectInput: by scan code). Usage: send_keys.ps1 <process name> <scan code in hex>[,<scan code>...] [-Hold ms]
+# A chord: codes joined by "+", held together.
 # Also mouse: "click:x:y" clicks at the game's cursor coordinates; "click:x:y:move" only moves there; "rclick:x:y", "rclick2:x:y": a right click, a double one.
 # "wheel:n" turns the wheel n notches down (negative: up) where the cursor is.
 # In the game: "fire[:ms]" / "rfire[:ms]" hold the left / right button where the mouse is; "look:dx:dy" moves the mouse by (dx, dy).
@@ -77,6 +78,13 @@ foreach ($key in $Keys.Split(',')) {
         [K]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
         Start-Sleep -Milliseconds $Hold
         [K]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    } elseif ($key.Contains('+')) {
+        # "a+b+...": a chord, each scan code pressed in order and released in reverse (1D+38+2A+31: Ctrl+Alt+Shift+N).
+        $scans = $key.Split('+') | ForEach-Object { [Convert]::ToByte($_, 16) }
+        foreach ($scan in $scans) { [K]::keybd_event(0, $scan, 8, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }
+        Start-Sleep -Milliseconds $Hold
+        [array]::Reverse($scans)
+        foreach ($scan in $scans) { [K]::keybd_event(0, $scan, 10, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }
     } else {
         $scan = [Convert]::ToByte($key, 16)
         [K]::keybd_event(0, $scan, 8, [UIntPtr]::Zero)

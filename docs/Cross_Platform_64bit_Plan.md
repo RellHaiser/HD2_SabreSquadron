@@ -263,8 +263,18 @@ This is the smallest step that can be run, and it can be tested with tools that 
         Tested: in x64, Advance given to the squad and a quick save straight away; the order is in the save as
         the original lays it out, and the squad carries it out after a quick load in x64 and after Resume Game
         in the 32-bit port.
-      - Not done yet: the other missions.
- in the game (`T_ActorArg` and `uintptr_t` arguments to `int`
+      - Missions picked for what they exercise, each saved and loaded in x64, its x64 save resumed by the
+        32-bit port, and (but for Spaghetti Airport) a 32-bit save of it resumed in x64; no exception logged:
+        - Spaghetti Airport (Africa1): the opening cutscene; a fuel tank blown up (explosion, debris, the
+          charred wreck after a load), and a firefight by the parked aircraft.
+        - Iceberg (Arctic4): the guard dogs `pes_1` and `pes_2` and their scripts are in the save; the dogs
+          were not reached (they are by the German camp, across the iceberg), so not saved while chasing.
+        - Birds of Prey (Africa6): saved and loaded aboard the Ju 88 in the canyon, on its rear gun, with an
+          engine burning and the fighters attacking; the scripted flight goes on after every load.
+        - Steam Piping (Norway): saved and loaded at the start, under water, with the SAS craft
+          (`V_Nor_saslod.scr`) in the save; it was not driven.
+      - Not done yet: the dogs saved while chasing; the Norway craft driven, then saved.
+    - MSVC x64 warns at 22 narrowing conversions in the game (`T_ActorArg` and `uintptr_t` arguments to `int`
       parameters): small ids, to check with `check64`.
 - **Milestone.** On Windows, the x64 game plays the README's test list and the x64 server hosts.
   An **original** 32-bit client joins the x64 server, and an x64 client joins the original
