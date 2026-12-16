@@ -38,6 +38,7 @@ extern char **environ;
 #include "net/net_socket.h"
 #include "net/net_track.h"
 #include "net/net_transport.h"
+#include "net/transport_backends.h"
 
 namespace {
 
@@ -523,6 +524,10 @@ void C_NetGame::StartVoiceServer()
     const int codec = g_gameProfile.m_mpSettings->unknown178;
     if (!codec)
         return;
+#if NET_TRANSPORT_NATIVE
+    if (!net::TransportCarriesVoice())              // (the native transport: no voice, net/transport_native.h)
+        return;
+#endif
     m_voiceServer = new C_NetVoice(nullptr, VoiceServerHandler);
     const GUID &guid = codec >= 1 && codec <= 7 ? g_netVoiceCodecs[codec] : g_netVoiceCodecs[0];
 #ifndef HD2_DEDICATED
@@ -534,6 +539,10 @@ void C_NetGame::StartVoiceServer()
 
 void C_NetGame::StartVoiceClient(bool onServer)
 {
+#if NET_TRANSPORT_NATIVE
+    if (!net::TransportCarriesVoice())              // (the native transport: no voice, net/transport_native.h)
+        return;
+#endif
 #ifndef HD2_DEDICATED
     m_voiceClient = new C_NetVoice(VoiceClientHandler, nullptr);
     uint32_t config[8] = {};

@@ -11,6 +11,7 @@
 #include <cstdint>
 
 #include "net/transport.h"
+#include "net/transport_backends.h"
 
 struct IDirectPlay8Address;
 
@@ -24,6 +25,54 @@ bool DirectPlayMissing();                           // 0x00724b20
 uint32_t GetHostAddress(IDirectPlay8Address *address);   // 0x00725190
 
 namespace net {
+
+#if NET_TRANSPORT_NATIVE
+// A build with several transports (net/transport_backends.h): DirectPlay's methods are this backend's, and
+// net::Transport's choose it or the native protocol (net/transport_select.cpp). The same methods as net::Transport.
+class DirectPlay8Transport {
+public:
+    explicit DirectPlay8Transport(C_NetGame &net) : m_net(net) {}
+
+    bool Missing() const;
+    void Startup();
+    long OpenHost(const void *serviceProvider, int port, PendingHost *host, const char **error);
+    void ApplyHostSettings();
+    long StartHost(const wchar_t *sessionName, PendingHost *host, const char **error);
+    void FinishHost(PendingHost *host);
+    bool HostOpen() const;
+    void CloseHost();
+    long Disconnect(ConnectionId connection);
+    void GetConnectionInfo(ConnectionId connection, ConnectionInfo *info);
+    long SendTo(ConnectionId connection, const void *data, uint32_t size, SendMode mode);
+    long OpenClient(const char **error);
+    bool ClientOpen() const;
+    void CancelClient();
+    long SetPlayerName(const wchar_t *name);
+    long Connect(const HostAddress &server, const void *request, uint32_t size);
+    void GetServerConnectionInfo(ConnectionInfo *info);
+    long SendToServer(const void *data, uint32_t size, SendMode mode);
+    void CloseClient();
+    void Poll();
+
+private:
+    C_NetGame &m_net;
+};
+
+class DirectPlay8Discovery {
+public:
+    explicit DirectPlay8Discovery(C_NetGame &net) : m_net(net) {}
+
+    void Startup();
+    bool Query(const HostAddress *server, int request, void *context, uint32_t *operation, long *result);
+
+private:
+    C_NetGame &m_net;
+};
+#else
+// The reference build: DirectPlay is the transport, and its methods are net::Transport's own.
+using DirectPlay8Transport = Transport;
+using DirectPlay8Discovery = LanDiscovery;
+#endif
 
 // DirectPlay's messages turned into the game's events (net/transport.h): the client's (the connection, a host's
 // answer, data, the end) and the server's (players joining and leaving, the hosts' queries, the connections asked

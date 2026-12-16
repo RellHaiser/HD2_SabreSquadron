@@ -27,6 +27,7 @@
 #include "ls3d/igraph.h"
 #include "ls3d/rw_data.h"
 #include "net/net_autorestart.h"
+#include "net/transport_backends.h"
 #include "script/script_module.h"
 
 // The engine's diagnostic event schema (header only: this module keeps its own stream; nothing
@@ -693,6 +694,10 @@ int RunGame()
         }
 #endif
 
+#if NET_TRANSPORT_NATIVE
+        // A polled session transport's events (net/transport.h; DirectPlay's come on its own threads).
+        g_netGame.SessionTransport().Poll();
+#endif
         diag::Mark(diag::EV_NET_RECEIVE_BEGIN, 0, 1);
         g_netGame.ReceiveMessages(timeDelta, true);
         diag::Mark(diag::EV_NET_RECEIVE_END, 0, 1);

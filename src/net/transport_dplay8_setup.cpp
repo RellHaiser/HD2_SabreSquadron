@@ -88,17 +88,17 @@ void CreateAddresses(const HostAddress *server, IDirectPlay8Address **device, ID
 
 // ---- hosting (C_NetGame::Host 0x00722b60 (DS 0x00779880)) -------------------------------------------------------------
 
-bool Transport::Missing() const
+bool DirectPlay8Transport::Missing() const
 {
     return DirectPlayMissing();
 }
 
-void Transport::Startup()
+void DirectPlay8Transport::Startup()
 {
     CoInitialize(nullptr);
 }
 
-long Transport::OpenHost(const void *serviceProvider, int port, PendingHost *host, const char **error)
+long DirectPlay8Transport::OpenHost(const void *serviceProvider, int port, PendingHost *host, const char **error)
 {
     IDirectPlay8Server *&server = m_net.m_server;
     IDirectPlay8Address *address = nullptr;
@@ -167,13 +167,13 @@ long Transport::OpenHost(const void *serviceProvider, int port, PendingHost *hos
     return hr;
 }
 
-void Transport::ApplyHostSettings()
+void DirectPlay8Transport::ApplyHostSettings()
 {
     DPN_CAPS caps = SessionCaps();
     m_net.m_server->SetCaps(&caps, 0);
 }
 
-long Transport::StartHost(const wchar_t *sessionName, PendingHost *host, const char **error)
+long DirectPlay8Transport::StartHost(const wchar_t *sessionName, PendingHost *host, const char **error)
 {
     IDirectPlay8Server *&server = m_net.m_server;
     DPN_APPLICATION_DESC application;
@@ -194,7 +194,7 @@ long Transport::StartHost(const wchar_t *sessionName, PendingHost *host, const c
     return hr;
 }
 
-void Transport::FinishHost(PendingHost *host)
+void DirectPlay8Transport::FinishHost(PendingHost *host)
 {
     if (auto *address = static_cast<IDirectPlay8Address *>(host->state))
         address->Release();
@@ -203,7 +203,7 @@ void Transport::FinishHost(PendingHost *host)
 
 // ---- the client (C_NetGame::CreateClient 0x00723e00, C_NetGame::Connect 0x007240f0) ---------------------------------
 
-long Transport::OpenClient(const char **error)
+long DirectPlay8Transport::OpenClient(const char **error)
 {
     IDirectPlay8Client *&client = m_net.m_client;
     if (client)
@@ -226,12 +226,12 @@ long Transport::OpenClient(const char **error)
     return 0;
 }
 
-void Transport::CancelClient()
+void DirectPlay8Transport::CancelClient()
 {
     m_net.m_client->CancelAsyncOperation(0, DPNCANCEL_ALL_OPERATIONS);
 }
 
-long Transport::SetPlayerName(const wchar_t *name)
+long DirectPlay8Transport::SetPlayerName(const wchar_t *name)
 {
     DPN_PLAYER_INFO info = {};
     info.size = sizeof info;
@@ -240,7 +240,7 @@ long Transport::SetPlayerName(const wchar_t *name)
     return m_net.m_client->SetClientInfo(&info, nullptr, nullptr, DPNSETCLIENTINFO_SYNC);
 }
 
-long Transport::Connect(const HostAddress &server, const void *request, uint32_t size)
+long DirectPlay8Transport::Connect(const HostAddress &server, const void *request, uint32_t size)
 {
     IDirectPlay8Client *client = m_net.m_client;
     DPN_APPLICATION_DESC application;
@@ -263,12 +263,12 @@ long Transport::Connect(const HostAddress &server, const void *request, uint32_t
 
 // ---- the LAN discovery (C_NetGame::EnumHosts 0x00723e80) ----------------------------------------------------------------
 
-void LanDiscovery::Startup()
+void DirectPlay8Discovery::Startup()
 {
     CoInitializeEx(nullptr, 0);
 }
 
-bool LanDiscovery::Query(const HostAddress *server, int request, void *context, uint32_t *operation, long *result)
+bool DirectPlay8Discovery::Query(const HostAddress *server, int request, void *context, uint32_t *operation, long *result)
 {
     IDirectPlay8Address *device = nullptr;
     IDirectPlay8Address *host = nullptr;
