@@ -840,7 +840,12 @@ bool C_MeleeTrackerMovement::SaveGame(C_chunk &chunk)
 {
     if (!chunk.IsOpen() || !chunk.Begin(0x2F59))
         return false;
+#if LS3D_ABI32
     chunk.WriteChunk(0, m_168);
+#else
+    // (The original's 4 bytes: the low half of the pointer, which only a load reads back.)
+    chunk.WriteChunk(0, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(m_168)));
+#endif
     chunk.WriteChunk(1, &m_moveDir, 3 * sizeof(float));
     chunk.WriteChunk(2, &m_facing, 3 * sizeof(float));
     chunk.WriteChunk(3, m_material);
@@ -921,7 +926,16 @@ bool C_MeleeTrackerMovement::LoadGame(C_chunk &chunk)
     while (chunk.HasMore()) {
         chunk.Descend(id);
         switch (id) {
+#if LS3D_ABI32
         case 0: chunk.Read(m_168); break;
+#else
+        case 0: {
+            uint32_t low = 0;
+            chunk.Read(low);
+            m_168 = reinterpret_cast<void *>(static_cast<uintptr_t>(low));
+            break;
+        }
+#endif
         case 1: readVec3(m_moveDir); break;
         case 2: readVec3(m_facing); break;
         case 3: chunk.Read(m_material); break;

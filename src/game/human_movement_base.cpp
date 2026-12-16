@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <new>
@@ -258,9 +259,40 @@ void S_MoveRequest::Reset()
     hitPos = S_vector(0.0f, 0.0f, 0.0f);
 }
 
+#if !LS3D_ABI32
+namespace {
+
+// A 64-bit build's record has wider pointers: it is saved as the original's 0xA0 bytes, the pointers as their
+// low 32 bits (a load clears them) and the rest at the original's offsets.
+constexpr int MOVE_REQUEST_SAVED_SIZE = 0xA0;
+static_assert(offsetof(S_MoveRequest, interaction) + 4 - offsetof(S_MoveRequest, unknown10) == 0x84,
+              "unknown10..interaction as in the original");
+
+void StorePointer(uint8_t *at, const void *pointer)
+{
+    const uint32_t low = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(pointer));
+    std::memcpy(at, &low, 4);
+}
+
+} // namespace
+#endif
+
 bool S_MoveRequest::SaveGame(C_chunk &chunk) const
 {
+#if LS3D_ABI32
     chunk.WriteChunk(0x308, this, sizeof(*this));
+#else
+    uint8_t image[MOVE_REQUEST_SAVED_SIZE] = {};
+    StorePointer(image + 0x00, killer);
+    StorePointer(image + 0x04, workingFrame);
+    StorePointer(image + 0x08, interactTarget);
+    std::memcpy(image + 0x0C, &unknown0C, 4);
+    std::memcpy(image + 0x10, &unknown10, 0x84);
+    const int32_t arg = static_cast<int32_t>(interactArg);
+    std::memcpy(image + 0x94, &arg, 4);
+    std::memcpy(image + 0x98, unknown98, sizeof(unknown98));
+    chunk.WriteChunk(0x308, image, sizeof(image));
+#endif
     return true;
 }
 
@@ -273,8 +305,20 @@ bool S_MoveRequest::LoadGame(C_chunk &chunk)
         chunk.Ascend();
         return false;
     }
+#if LS3D_ABI32
     if (chunk.RemainingSize() >= static_cast<int>(sizeof(*this)))
         chunk.Read(this, sizeof(*this));
+#else
+    uint8_t image[MOVE_REQUEST_SAVED_SIZE];
+    if (chunk.RemainingSize() >= MOVE_REQUEST_SAVED_SIZE && chunk.Read(image, sizeof(image))) {
+        std::memcpy(&unknown0C, image + 0x0C, 4);
+        std::memcpy(&unknown10, image + 0x10, 0x84);
+        int32_t arg;
+        std::memcpy(&arg, image + 0x94, 4);
+        interactArg = arg;
+        std::memcpy(unknown98, image + 0x98, sizeof(unknown98));
+    }
+#endif
     killer = nullptr;
     workingFrame = nullptr;
     interactTarget = nullptr;

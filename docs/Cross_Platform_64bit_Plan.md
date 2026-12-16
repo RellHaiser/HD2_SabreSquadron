@@ -255,7 +255,15 @@ This is the smallest step that can be run, and it can be tested with tools that 
       - A tank driven by script, on Africa5 occupation (a tank stands by the Allied spawn): Space held opens
         the action menu, 1 is the driver's seat; drive and turn; the main gun's seat, a shell fired; out
         again. Every pairing, and the 32-bit port's client on the x64 server too, with no exception logged.
-      - Not done yet: the other missions, saves from 64-bit back to 32-bit.
+      - Saves both ways: the saved records were checked for a 64-bit layout (every type `C_chunk`'s templates
+        write, and each raw `sizeof` write). Two were written as the 64-bit structure: the move request
+        (`S_MoveRequest`, with three pointers; a 32-bit save's was skipped, a 64-bit one's misread) and the
+        squad order still to be carried out (`S_ActionCommand`: 4 bytes past the 0x40-byte record, its fields
+        shifted). Both are now written at the original's offsets in a 64-bit build, the 32-bit code unchanged.
+        Tested: in x64, Advance given to the squad and a quick save straight away; the order is in the save as
+        the original lays it out, and the squad carries it out after a quick load in x64 and after Resume Game
+        in the 32-bit port.
+      - Not done yet: the other missions.
  in the game (`T_ActorArg` and `uintptr_t` arguments to `int`
       parameters): small ids, to check with `check64`.
 - **Milestone.** On Windows, the x64 game plays the README's test list and the x64 server hosts.
