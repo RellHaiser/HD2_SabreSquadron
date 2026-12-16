@@ -45,13 +45,14 @@ namespace ls3d::sdl3 {
     X(SDL_GetKeyName)                                                                                    \
     X(SDL_GetTicks)                                                                                      \
     X(SDL_Delay)                                                                                         \
-    LS3D_SDL_WINDOWS_FUNCTIONS(X)
+    LS3D_SDL_SYSTEM_FUNCTIONS(X)
 
-// (SDL declares its Windows message hook on Windows only.)
+// What only one kind of build calls: SDL's Windows message hook (declared on Windows only), and off
+// Windows the message box (platform::StopMessage; Windows has its own).
 #if !LS3D_POSIX
-#define LS3D_SDL_WINDOWS_FUNCTIONS(X) X(SDL_SetWindowsMessageHook)
+#define LS3D_SDL_SYSTEM_FUNCTIONS(X) X(SDL_SetWindowsMessageHook)
 #else
-#define LS3D_SDL_WINDOWS_FUNCTIONS(X)
+#define LS3D_SDL_SYSTEM_FUNCTIONS(X) X(SDL_ShowSimpleMessageBox)
 #endif
 
 // The render device's (SDL_GPU; loaded by StartGpu).
@@ -141,7 +142,8 @@ bool Start();
 // Start, and SDL_GPU's functions too (SDL 3.2 or later). False when one is missing.
 bool StartGpu();
 
-// The engine's main window (null before it is created).
+// The engine's main window (null before it is created). The handle IGraph and the game get for it is
+// Windows' own on Windows (the game still makes Windows calls on it), the SDL window itself elsewhere.
 extern SDL_Window *g_window;
 // Wheel notches since the input device last read them (the platform's message loop adds them).
 extern float g_wheel;

@@ -16,8 +16,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 SHARED = {
     "win_types.h": ["ls3df/src/platform/win_types.h", "ls3drf/src/platform/win_types.h", "src/ls3d/win_types.h",
                     "rw_data/src/platform/win_types.h"],
-    # The case-insensitive path layer: rw_data's, and the game's (os_files). The engines take a copy when they use it.
-    "ci_path.h": ["rw_data/src/platform/ci_path.h", "src/common/ci_path.h"],
+    # The case-insensitive path layer: rw_data's, the game's (os_files) and LS3DF's POSIX platform's (game paths).
+    # LS3DRF takes a copy when it uses it.
+    "ci_path.h": ["rw_data/src/platform/ci_path.h", "src/common/ci_path.h", "ls3df/src/platform/posix/ci_path.h"],
     # rw_data's public header, and the engines' copies of it.
     "rw_data.h": ["rw_data/include/rw_data.h", "ls3df/src/external/rw_data.h", "ls3drf/src/external/rw_data.h"],
     "layout.h": ["ls3df/src/core/layout.h", "ls3drf/src/core/layout.h", "src/ls3d/layout.h"],
