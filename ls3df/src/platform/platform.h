@@ -74,7 +74,7 @@ Event *EventFromNative(HANDLE handle);
 
 struct Library;                 // opaque: a shared library loaded at run time
 
-// Null when the library cannot be loaded (the system's search order).
+// Null when the library cannot be loaded. A bare name: the executable's folder first, then the system's search order.
 Library *OpenLibrary(const char *name);
 void *LibrarySymbol(Library *library, const char *name);
 void CloseLibrary(Library *library);

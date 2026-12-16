@@ -9,6 +9,7 @@
 
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <thread>
 
 #if !defined(_WIN32)
@@ -44,7 +45,18 @@ namespace ls3d::platform {
 
 // ---------------------------------------------------------------- shared libraries
 
-Library *OpenLibrary(const char *name) { return static_cast<Library *>(dlopen(name, RTLD_NOW | RTLD_LOCAL)); }
+// A bare name is looked for beside the executable first, as Windows looks for a DLL in the program's folder: a
+// package's own copies of SDL3, OpenAL Soft and FFmpeg win over the system's (dlopen alone would not look there,
+// the engine's library having no rpath of its own).
+Library *OpenLibrary(const char *name)
+{
+    if (!std::strchr(name, '/')) {
+        const std::string beside = ExecutableDirectory() + name;
+        if (void *library = dlopen(beside.c_str(), RTLD_NOW | RTLD_LOCAL))
+            return static_cast<Library *>(library);
+    }
+    return static_cast<Library *>(dlopen(name, RTLD_NOW | RTLD_LOCAL));
+}
 void *LibrarySymbol(Library *library, const char *name) { return dlsym(library, name); }
 void CloseLibrary(Library *library) { dlclose(library); }
 

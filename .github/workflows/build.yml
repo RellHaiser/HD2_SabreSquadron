@@ -77,7 +77,7 @@ jobs:
         run: python hd2ds_sabresquadron/build.py --arch x64
 
   portable:
-    name: ${{ matrix.name }} (compile only)
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     continue-on-error: true
     strategy:
@@ -111,20 +111,23 @@ jobs:
         run: python _re/tools/build_check.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }}
       - name: rw_data
         if: ${{ !cancelled() }}
-        run: python _re/tools/build_rw_data.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }} --test
-      # (Compile only: their link needs the engines' shared libraries with rw_data and Vorbis resolved.)
-      - name: Game
-        if: ${{ !cancelled() }}
-        run: python _re/tools/build_game.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }} --compile-only
-      - name: Dedicated server
-        if: ${{ !cancelled() }}
-        run: python hd2ds_sabresquadron/build.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }} --compile-only
+        run: |
+          python _re/tools/build_rw_data.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }} --test
+          python -c "import sys; sys.path.insert(0, 'tools/build'); import toolchain as t; print('RW_DATA_LIB=' + t.Toolchain.select('${{ matrix.toolchain }}', '${{ matrix.arch }}').gnu_lib('rw_data'))" >> "$GITHUB_ENV"
       - name: Crash report (a child crashes; its report is checked)
         if: ${{ !cancelled() }}
         run: python _re/tools/test_crash_report.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }}
       # The engines (build.py gcc: the POSIX platform and the portable backends) build and link their shared
-      # libraries. rw_data's and vorbisfile's functions stay undefined until the game loads them (macOS's linker
-      # must be told so).
+      # libraries. On Linux against rw_data's and the system's libvorbisfile, nothing left undefined; on macOS
+      # (no libvorbisfile here) rw_data's and vorbisfile's functions stay undefined, and the game is only compiled.
+      - name: Linux packages (libvorbis; SDL3's and FFmpeg's build)
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libvorbis-dev cmake nasm libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxi-dev libxss-dev libxfixes-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
+            libdecor-0-dev libegl-dev libgl-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev \
+            libudev-dev > /dev/null
       - name: Engine headers (SDL3, OpenAL Soft, FFmpeg)
         if: ${{ !cancelled() }}
         run: sh tools/build/engine_headers.sh "$RUNNER_TEMP/engine-headers" >> "$GITHUB_ENV"
@@ -133,13 +136,37 @@ jobs:
         env:
           CXX: ${{ matrix.toolchain == 'gcc' && 'g++' || 'clang++' }}
           LDFLAGS: ${{ runner.os == 'macOS' && '-undefined dynamic_lookup' || '' }}
-        run: python ls3df/build.py gcc
+        run: |
+          ${{ runner.os == 'macOS' && 'unset RW_DATA_LIB' || 'true' }}
+          python ls3df/build.py gcc
       - name: LS3DRF
         if: ${{ !cancelled() }}
         env:
           CXX: ${{ matrix.toolchain == 'gcc' && 'g++' || 'clang++' }}
           LDFLAGS: ${{ runner.os == 'macOS' && '-undefined dynamic_lookup' || '' }}
-        run: python ls3drf/build.py gcc
+        run: |
+          ${{ runner.os == 'macOS' && 'unset RW_DATA_LIB' || 'true' }}
+          python ls3drf/build.py gcc
+      - name: Game
+        if: ${{ !cancelled() }}
+        run: python _re/tools/build_game.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }} ${{ runner.os == 'macOS' && '--compile-only' || '' }}
+      - name: Dedicated server
+        if: ${{ !cancelled() }}
+        run: python hd2ds_sabresquadron/build.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }} ${{ runner.os == 'macOS' && '--compile-only' || '' }}
+      # The tarball (GCC's): the game, the server, their libraries, and SDL3 and FFmpeg 7 built here.
+      - name: SDL3 and FFmpeg to bring along
+        if: ${{ runner.os == 'Linux' && matrix.toolchain == 'gcc' }}
+        run: sh tools/build/linux_bundle.sh "$RUNNER_TEMP/bundle"
+      - name: Package
+        if: ${{ runner.os == 'Linux' && matrix.toolchain == 'gcc' }}
+        run: python tools/build/package.py --toolchain gcc --arch ${{ matrix.arch }} --bundle "$RUNNER_TEMP/bundle" --out "$RUNNER_TEMP/package"
+      - name: Upload the package
+        if: ${{ runner.os == 'Linux' && matrix.toolchain == 'gcc' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: hd2-port-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/package/*.tar.gz
+          retention-days: 14
 
   freebsd:
     name: FreeBSD x86_64 Clang (compile only)
