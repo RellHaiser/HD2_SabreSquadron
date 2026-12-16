@@ -15,7 +15,8 @@ Usage: python hd2ds_sabresquadron/build.py [--all] [--link-only] [--compile-only
     --compile-only    compiles, does not link.
     --toolchain, --arch  another compiler (see build_game.py), in %TEMP%\\hd2ds_game_<toolchain>_<arch>: MSVC x64 links against
                       ls3drf/build/msvc_x64 and rw_data/build/msvc_x64 (ls3drf/build.py --arch x64, build_rw_data.py --arch x64);
-                      every other compiler only compiles.
+                      GCC and Clang against LS3DRF's and rw_data's shared libraries (ls3drf/build.py gcc, build_rw_data.py
+                      --toolchain gcc, or LS3DRF_LIB and RW_DATA_LIB): HD2DS_Port off Windows; clang-cl only compiles.
 """
 import argparse
 import glob
@@ -27,7 +28,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "_re", "tools"))
 from build_check import ROOT, SRC, collect                                   # noqa: E402
-from build_game import COMMON, RELEASE, LINK, LAA, dll_lib, run_bat, compile_files, REFERENCE, links, libs_for  # noqa: E402,F401
+from build_game import COMMON, RELEASE, LINK, LAA, dll_lib, run_bat, compile_files, REFERENCE, links, libs_for, link_gnu  # noqa: E402,F401
 import toolchain                                                              # noqa: E402
 from toolchain import Toolchain                                               # noqa: E402
 
@@ -73,7 +74,7 @@ def main():
         tc.require()
         if not links(tc):
             if args.link_only:
-                sys.exit("--link-only: only MSVC links")
+                sys.exit("--link-only: clang-cl does not link")
             args.compile_only = True
     out = tc.work_dir(TARGET)
     os.makedirs(out, exist_ok=True)
@@ -95,6 +96,8 @@ def main():
     if args.compile_only:
         print("compiled (%s), not linked: %s" % (tc.describe(), out))
         return 0
+    if tc.family == "gnu":
+        return link_gnu(tc, out, sorted(known), TARGET, "release", args.copy, args.unresolved)
     exe = os.path.join(out, TARGET["outputs"]["binary"])
     rsp = os.path.join(out, "link.rsp")
     with open(rsp, "w") as fh:

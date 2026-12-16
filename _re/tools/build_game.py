@@ -18,11 +18,16 @@ Usage: python build_game.py [--checked] [--coverage] [--asan] [--all] [--link-on
     --toolchain msvc|clang-cl|gcc|clang|apple-clang, --arch x86|x64|arm64: another compiler, in a folder of its own
                 (%TEMP%\\hd2_game_<toolchain>_<arch>). MSVC x86 (the default) is the reference; MSVC x64 links against
                 ls3df/build/msvc_x64 and rw_data/build/msvc_x64 (ls3df/build.py --arch x64, build_rw_data.py --arch x64);
-                every other compiler only compiles.
+                GCC and Clang link against the engine's and rw_data's shared libraries from their own gnu builds
+                (ls3df/build.py gcc, build_rw_data.py --toolchain gcc; targets.json's gnu_lib, or LS3DF_LIB and
+                RW_DATA_LIB): HD2_Port off Windows; with MinGW, HD2_Port.exe built with CXXFLAGS=-DLS3D_FORCE_POSIX
+                (the POSIX code run on Windows, beside the copies of SDL3, OpenAL Soft and FFmpeg under their Linux
+                names that LS3DF loads). clang-cl only compiles.
 """
 import argparse
 import glob
 import os
+import re
 import shutil
 import struct
 import sys
@@ -138,8 +143,38 @@ def run_bat(path, lines):
 
 def links(tc):
     """Whether `tc` links the game: MSVC, x86 (the reference) and x64 (only the portable backends: LS3DF's and
-    rw_data's x64 DLLs, from ls3df/build.py --arch x64 and build_rw_data.py --arch x64)."""
-    return tc.name == "msvc"
+    rw_data's x64 DLLs, from ls3df/build.py --arch x64 and build_rw_data.py --arch x64), and the gnu family
+    (link_gnu). Not clang-cl."""
+    return tc.name == "msvc" or tc.family == "gnu"
+
+
+def link_gnu(tc, out, objs, target, config="release", copy=None, unresolved=None):
+    """The gnu family's link of `target` (the game or the server) from `objs` into `out`; 0 when it worked.
+    `unresolved`: a file for the undefined symbols, one per line."""
+    missing = tc.missing_gnu_libs(target)
+    for name, path, build in missing:
+        print("%s: %s not found (%s)" % (name, path, build))
+    if missing:
+        return 1
+    exe = os.path.join(out, tc.binary_name(target))
+    r = tc.link_gnu(exe, objs, target, config)
+    text = [l for l in (r.stdout + r.stderr).splitlines() if l.strip()]
+    undefined = sorted({m.group(1) for l in text for m in [re.search(r"undefined reference to [`'](.+?)'", l)] if m})
+    for l in [l for l in text if "undefined reference" not in l][:40]:
+        print(l.replace(out + os.sep, "")[:220])
+    for name in undefined[:20]:
+        print("undefined:", name)
+    print("unresolved symbols", len(undefined))
+    if unresolved:
+        with open(unresolved, "w") as fh:
+            fh.write("\n".join(undefined) + "\n")
+    print("link return code", r.returncode, exe)
+    if r.returncode:
+        return 1
+    if copy:
+        shutil.copy2(exe, copy)
+        print("copied to", copy)
+    return 0
 
 
 def report(tc, r_or_lines, count):
@@ -190,10 +225,10 @@ def main():
         tc.require()
         if not links(tc):
             if not args.compile_only:
-                print("%s: compile only (only MSVC links)" % tc.describe())
+                print("%s: compile only (clang-cl does not link)" % tc.describe())
                 args.compile_only = True
             if args.link_only:
-                sys.exit("--link-only: only MSVC links")
+                sys.exit("--link-only: clang-cl does not link")
     config = "checked" if args.checked else "release"
     if args.asan and tc.family != "msvc":
         sys.exit("--asan: MSVC only")
@@ -230,6 +265,8 @@ def main():
     if args.compile_only:
         print("compiled (%s), not linked: %s" % (tc.describe(), out))
         return 0
+    if tc.family == "gnu":
+        return link_gnu(tc, out, sorted(known), TARGET, config, args.copy)
     exe = os.path.join(out, TARGET["outputs"]["binary"])
     rsp = os.path.join(out, "link.rsp")
     res = build_resources(out)

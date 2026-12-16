@@ -13,8 +13,8 @@ These scripts use the toolchain module:
 
 | Script | Target in `targets.json` | Other toolchains |
 |---|---|---|
-| `_re/tools/build_game.py` | `game` | compile only |
-| `hd2ds_sabresquadron/build.py` | `dedicated_server` (inherits `game`) | compile only |
+| `_re/tools/build_game.py` | `game` | MSVC x64, GCC and Clang link (the gnu family against the engine's and rw_data's shared libraries: each library's `gnu_lib` in `targets.json`); clang-cl compiles only |
+| `hd2ds_sabresquadron/build.py` | `dedicated_server` (inherits `game`) | the same, with LS3DRF |
 | `_re/tools/build_rw_data.py` | `rw_data` | compile only |
 | `_re/tools/build_check.py` | `src_check` | the gnu family checks syntax only |
 | `_re/tools/link_check.py` | `src_check` (its link) | MSVC x86 only |
@@ -114,5 +114,5 @@ source and `targets.json` can be retired.
 | Ubuntu x86_64 GCC and Clang, Ubuntu arm64 GCC, macOS arm64 Apple Clang | `ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-15` | Syntax check, then rw_data, game and server. Compile only, may fail. |
 | FreeBSD x86_64 Clang | `vmactions/freebsd-vm` on `ubuntu-24.04` | The same four steps in a FreeBSD VM. Compile only, may fail. |
 
-LS3DF is not built in CI: it needs SDL3, OpenAL Soft and FFmpeg. That is why the game and the server are
-compiled there but not linked.
+The game and the server are compiled there but not linked (`--compile-only`): their link needs the engines'
+shared libraries with rw_data and Vorbis resolved, which CI does not build yet.

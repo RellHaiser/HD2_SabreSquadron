@@ -8,7 +8,11 @@
     "{arch} is the family's arch flags below, {common} the family's common flags, {options} what the script adds (e.g. --coverage),",
     "and any other name comes from the chosen configuration or the family's per-arch 'values'. '{name}' inside a longer item is a single",
     "value: {machine}, {def_file}, or a per-arch value ({os_version}).",
-    "The order of the msvc templates is the order of the command lines the 32-bit reference build has always used: keep it."
+    "The order of the msvc templates is the order of the command lines the 32-bit reference build has always used: keep it.",
+    "A library's gnu_lib is the shared library its own script's gnu build makes: in 'dir' (x86_dir for x86) of the library's folder,",
+    "or in the work folder of the 'work_target' for the same toolchain and arch; '<os>_name' replaces 'name' on windows (MinGW, the",
+    "LS3D_FORCE_POSIX check) or darwin; the variable named by 'env' names another file; 'build' is the command that makes it.",
+    "A target's gnu link_libs are added after the libraries, per system: windows (MinGW), darwin, or other (Linux, FreeBSD)."
   ],
   "families": {
     "msvc": {
@@ -34,11 +38,18 @@
   },
   "libraries": {
     "ls3df": {"kind": "external", "dir": "ls3df", "sibling": "LS3DF", "msvc_import_lib": "build/msvc/LS3DF.lib",
-              "build": "python ls3df/build.py", "notes": "Built by its own script (needs SDL3, OpenAL Soft and FFmpeg)."},
+              "build": "python ls3df/build.py", "notes": "Built by its own script (needs SDL3, OpenAL Soft and FFmpeg).",
+              "gnu_lib": {"dir": "build/gcc", "x86_dir": "build/gcc32", "name": "libls3df.so", "windows_name": "LS3DF.dll",
+                          "env": "LS3DF_LIB", "build": "python ls3df/build.py gcc"}},
     "ls3drf": {"kind": "external", "dir": "ls3drf", "msvc_import_lib": "build/msvc/LS3DRF.lib",
-               "build": "python ls3drf/build.py"},
+               "build": "python ls3drf/build.py",
+               "gnu_lib": {"dir": "build/gcc", "x86_dir": "build/gcc32", "name": "libls3drf.so", "windows_name": "LS3DRF.dll",
+                           "env": "LS3DRF_LIB", "build": "python ls3drf/build.py gcc"}},
     "rw_data": {"kind": "target", "dir": "rw_data", "sibling": "RW_DATA", "msvc_import_lib": "build/msvc/rw_data.lib",
-                "build": "python _re/tools/build_rw_data.py"},
+                "build": "python _re/tools/build_rw_data.py",
+                "gnu_lib": {"work_target": "rw_data", "name": "librw_data.so", "darwin_name": "librw_data.dylib",
+                            "windows_name": "rw_data.dll", "env": "RW_DATA_LIB",
+                            "build": "python _re/tools/build_rw_data.py --toolchain <gcc|clang> --arch <arch>"}},
     "ijoy": {"kind": "target", "dir": "ijoy", "sibling": "IJOY", "msvc_import_lib": "build/IJoy.lib",
              "build": "python ijoy/build.py"}
   },
@@ -90,7 +101,14 @@
       "gnu": {
         "compile": ["-c", "-std=c++17", "-g", "{config}", "{arch}", "{common}", "-Wall", "-Wno-unknown-pragmas", "-Wno-invalid-offsetof",
                     "{defines}", "{includes}", "{late_defines}", "{options}"],
-        "configs": {"release": {"config": ["-O2"]}, "checked": {"config": ["-O0"]}}
+        "configs": {"release": {"config": ["-O2"]}, "checked": {"config": ["-O0"]}},
+        "link": ["{arch}", "-g"],
+        "link_libs": {
+          "windows": ["-lws2_32", "-static-libgcc", "-static-libstdc++"],
+          "darwin": ["-Wl,-rpath,@executable_path"],
+          "other": ["-pthread", "-Wl,-rpath,$ORIGIN"]
+        },
+        "link_notes": "The engine and rw_data are found beside the executable (rpath), as the DLLs are on Windows."
       }
     },
     "dedicated_server": {

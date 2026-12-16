@@ -457,8 +457,12 @@ the existing Windows test tools before any other OS is involved.
       registry.
   The run folder is `H:\HD2_PortRunPosix` (the game's files linked or copied, the port's binaries and the
   renamed DLLs). The 32-bit objects are unchanged (549, every function's instructions and relocations equal
-  HEAD's). Not done yet: a link step for the gnu toolchains in `build_game.py` (linked by hand for now) and a
-  MinGW rw_data (the MSVC x64 one is used).
+  HEAD's).
+    - **The gnu link** (2026-12-16): `build_game.py` and the server's `build.py` link with GCC and Clang (and MinGW)
+      against the engine's and rw_data's shared libraries, which each library's `gnu_lib` in `targets.json` locates
+      (or `LS3DF_LIB`, `LS3DRF_LIB`, `RW_DATA_LIB`); off Windows the executables find them beside themselves
+      (rpath). In POSIX mode on Windows, rw_data is MinGW's own now (`build_rw_data.py --toolchain gcc` with
+      `LS3D_FORCE_POSIX`): the game reads its archives through it and resumes the save. CI still compiles only.
 - **Milestone.** On Windows, the whole program set built in POSIX mode plays and hosts. The native
   DirectPlay transport interoperates with `dpnet.dll`.
 

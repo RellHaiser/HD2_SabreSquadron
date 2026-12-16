@@ -112,6 +112,13 @@ def import_lib(name, search=None, arch="x86"):
     return candidates[0]
 
 
+def gnu_os():
+    """The system a gnu-family build is for, as targets.json's gnu tables name it: windows (MinGW), darwin, other."""
+    if os.name == "nt":
+        return "windows"
+    return "darwin" if sys.platform == "darwin" else "other"
+
+
 def host_arch():
     m = platform.machine().lower()
     if m in ("arm64", "aarch64"):
@@ -183,7 +190,7 @@ class Toolchain:
 
     @property
     def is_reference(self):
-        """The 32-bit MSVC x87 build: the only one that links, for now, and the one that must not change."""
+        """The 32-bit MSVC x87 build: the one that must not change."""
         return self.name == "msvc" and self.arch == "x86"
 
     def suffix(self):
@@ -336,3 +343,40 @@ class Toolchain:
 
     def describe(self):
         return "%s %s" % (self.name, self.arch)
+
+    # ------------------------------------------------------------------ the gnu family's link
+
+    def binary_name(self, tgt):
+        """The target's executable: targets.json's name, without .exe off Windows."""
+        name = tgt["outputs"]["binary"]
+        return name if os.name == "nt" else os.path.splitext(name)[0]
+
+    def gnu_lib(self, name):
+        """The shared library of `name` (targets.json's libraries) that this toolchain's build made (its gnu_lib):
+        LS3DF's and LS3DRF's own build folder, rw_data's work folder for this toolchain and arch. The library's
+        variable (LS3DF_LIB, LS3DRF_LIB, RW_DATA_LIB) names another."""
+        g = data()["libraries"][name]["gnu_lib"]
+        if os.environ.get(g["env"]):
+            return os.environ[g["env"]]
+        file = g.get(gnu_os() + "_name", g["name"])
+        if "work_target" in g:
+            return os.path.join(self.work_dir(target(g["work_target"])), file)
+        folder = g["x86_dir"] if self.arch == "x86" and "x86_dir" in g else g["dir"]
+        return os.path.join(ROOT, data()["libraries"][name]["dir"], *folder.split("/"), file)
+
+    def missing_gnu_libs(self, tgt):
+        """The dependencies of `tgt` whose shared library is not there: (name, path, the command that builds it)."""
+        return [(d, self.gnu_lib(d), data()["libraries"][d]["gnu_lib"]["build"]) for d in tgt["deps"]
+                if not os.path.exists(self.gnu_lib(d))]
+
+    def link_gnu(self, exe, objs, tgt, config=None):
+        """Links the executable `exe` of `tgt` from `objs`, its dependencies' shared libraries and the system's
+        (targets.json's gnu link and link_libs; $LDFLAGS last), the objects through a response file."""
+        fam = tgt["gnu"]
+        rsp = exe + ".rsp"
+        with open(rsp, "w") as fh:
+            fh.write("\n".join('"%s"' % o.replace("\\", "/") for o in objs) + "\n")
+        cmd = [self.cxx, *self.expand(fam.get("link", []), tgt, config), "-o", exe, "@" + rsp,
+               *[self.gnu_lib(d) for d in tgt["deps"]], *fam.get("link_libs", {}).get(gnu_os(), []),
+               *shlex.split(os.environ.get("LDFLAGS", ""))]
+        return subprocess.run(cmd, capture_output=True, text=True, errors="replace")
