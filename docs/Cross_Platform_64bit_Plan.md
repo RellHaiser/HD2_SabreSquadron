@@ -564,7 +564,8 @@ the existing Windows test tools before any other OS is involved.
     - **In the MinGW build only:** the game's folder (`GetModuleFileNameA`) and the command line
       (`GetCommandLineA`) were empty; they come from the C library's `_pgmptr` and `__argv`.
     - Settings: `registry.ini` beside the executable (`src/common/registry.h`), here exported from this PC's
-      registry.
+      registry. (Since the settings store it is `settings.ini` in the user data directory, in the same format: the
+      run folder's is a copy of `registry.ini`. A POSIX build has no registry to import from.)
   The run folder is `H:\HD2_PortRunPosix` (the game's files linked or copied, the port's binaries and the
   renamed DLLs). The 32-bit objects are unchanged (549, every function's instructions and relocations equal
   HEAD's).
@@ -573,6 +574,14 @@ the existing Windows test tools before any other OS is involved.
       (or `LS3DF_LIB`, `LS3DRF_LIB`, `RW_DATA_LIB`); off Windows the executables find them beside themselves
       (rpath). In POSIX mode on Windows, rw_data is MinGW's own now (`build_rw_data.py --toolchain gcc` with
       `LS3D_FORCE_POSIX`): the game reads its archives through it and resumes the save. CI still compiles only.
+    - **Together** (2026-12-16): the native DirectPlay 8 transport, LS3DF's leftovers and the settings store merged
+      into one branch. The 32-bit objects are unchanged (game 277, server 272, LS3DF 94, LS3DRF 46: instructions and
+      relocations equal the merge base's); the transport's three new files compile to nothing there. MSVC x64: the
+      game imports the registry into `settings.ini` and resumes the save; an x64 client joins an x64 server with
+      `-nettransport=native` on both. POSIX mode (MinGW; the engines with `build.py gcc --arch x64`, which links
+      rw_data's x64 import library): the game resumes the save; the server hosts on the native transport by default
+      (UDP 31567 and 31568); an MSVC x64 client on `dpnet.dll` joins it, and a POSIX-mode client joins it, spawns
+      and walks.
 - **Milestone.** On Windows, the whole program set built in POSIX mode plays and hosts. The native
   DirectPlay transport interoperates with `dpnet.dll`.
 
