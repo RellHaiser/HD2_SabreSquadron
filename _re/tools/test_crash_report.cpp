@@ -79,7 +79,10 @@ std::string ExePath()
 
 }  // namespace
 
-// (Exported, with -rdynamic: the report names them.)
+// (Exported, with -rdynamic: the report names them. The target is read at run time, so that Clang does not make a
+// copy of the function for a null argument, which it names TestCrashWriteNull.specialized.1 and does not export.)
+volatile int *volatile g_crashTarget = nullptr;
+
 extern "C" __attribute__((noinline)) void TestCrashWriteNull(volatile int *target)
 {
     *target = 0x1234;
@@ -98,7 +101,7 @@ int Child(const char *kind)
 {
     g_fatalErrorHandler = OnFatalError;
     if (!std::strcmp(kind, "null"))
-        TestCrashWriteNull(nullptr);
+        TestCrashWriteNull(g_crashTarget);
     else if (!std::strcmp(kind, "abort"))
         std::abort();
     else if (!std::strcmp(kind, "overflow"))
@@ -161,7 +164,8 @@ int main(int argc, char **argv)
     const size_t first = report.find("TestCrashWriteNull", stack == std::string::npos ? 0 : stack);
     Check(stack != std::string::npos && first != std::string::npos && report.find("\n", stack + 12) > first,
           "null: the first frame is the faulting function's", report);
-    Check(Has(report, ("(" + exe + "+0x").c_str()), "null: the frames' module and offset", report);
+    // (By its file name: macOS gives the module's real path, /private/var/... for /var/...)
+    Check(Has(report, ("/" + name + "+0x").c_str()), "null: the frames' module and offset", report);
 
     report = RunChild(exe, "abort", &signal);
     CheckFrame("abort", report);
