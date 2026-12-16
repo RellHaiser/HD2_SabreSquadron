@@ -252,7 +252,10 @@ This is the smallest step that can be run, and it can be tested with tools that 
         added to `ls3df/build.py`'s `cflags`. Still reported, harmless: the projector's `SetColor` reads an
         `S_vector4` from the game's `S_vector` (4 bytes of stack past it, also in 32-bit), and
         `C_NetGame::SetPlayer` copies a name onto itself.
-      - Not done yet: a vehicle driven by script, the other missions, saves from 64-bit back to 32-bit.
+      - A tank driven by script, on Africa5 occupation (a tank stands by the Allied spawn): Space held opens
+        the action menu, 1 is the driver's seat; drive and turn; the main gun's seat, a shell fired; out
+        again. Every pairing, and the 32-bit port's client on the x64 server too, with no exception logged.
+      - Not done yet: the other missions, saves from 64-bit back to 32-bit.
  in the game (`T_ActorArg` and `uintptr_t` arguments to `int`
       parameters): small ids, to check with `check64`.
 - **Milestone.** On Windows, the x64 game plays the README's test list and the x64 server hosts.

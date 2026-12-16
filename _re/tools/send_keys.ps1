@@ -1,7 +1,7 @@
 # Presses keys in the running game (DirectInput: by scan code). Usage: send_keys.ps1 <process name> <scan code in hex>[,<scan code>...] [-Hold ms]
 # Also mouse: "click:x:y" clicks at the game's cursor coordinates; "click:x:y:move" only moves there; "rclick:x:y", "rclick2:x:y": a right click, a double one.
 # "wheel:n" turns the wheel n notches down (negative: up) where the cursor is.
-# In the game: "fire[:ms]" holds the left button where the mouse is; "look:dx:dy" moves the mouse by (dx, dy).
+# In the game: "fire[:ms]" / "rfire[:ms]" hold the left / right button where the mouse is; "look:dx:dy" moves the mouse by (dx, dy).
 param([string]$Name, [string]$Keys, [int]$Hold = 250)
 Add-Type @"
 using System;
@@ -29,6 +29,11 @@ foreach ($key in $Keys.Split(',')) {
         $n = [int]$key.Split(':')[1]
         $delta = if ($n -lt 0) { 120 } else { [uint32]4294967176 }
         for ($i = 0; $i -lt [Math]::Abs($n); ++$i) { [K]::mouse_event(0x800, 0, 0, [uint32]$delta, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60 }
+    } elseif ($key.StartsWith('rfire')) {
+        # "rfire" / "rfire:ms": the right button held where the mouse is: in the game, the actions on what is aimed at.
+        $parts = $key.Split(':'); $ms = if ($parts.Count -gt 1) { [int]$parts[1] } else { $Hold }
+        [K]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds $ms
+        [K]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero)
     } elseif ($key.StartsWith('fire')) {
         # "fire" / "fire:ms": the left button held (ms, default -Hold) where the mouse is: in the game, a shot.
         $parts = $key.Split(':'); $ms = if ($parts.Count -gt 1) { [int]$parts[1] } else { $Hold }
