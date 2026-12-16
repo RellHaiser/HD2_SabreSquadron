@@ -1007,7 +1007,7 @@ char s_uniqueId[0x104];                                 // 0x00982bb8
 }  // namespace
 
 // The id kept in HKCU\Software\GameSpy\GameSpy 3D\Registration "Crypt" (a new one written when it is missing or not 19 long),
-// without its dashes: 16 characters.
+// without its dashes: 16 characters. (A portable build keeps it in the settings store's section of that name: common/registry.h.)
 const char *GetUniqueId()                               // 0x00737fd0 (DS 0x007949e0)
 {
     static const char KEY[] = "Software\\GameSpy\\GameSpy 3D\\Registration";

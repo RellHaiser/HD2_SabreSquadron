@@ -382,7 +382,7 @@ bool InitGame(HINSTANCE instance)                  // 0x006dc390 (DS 0x00725690)
         if (!ReadSetupFromRegistry(setup))
             return false;
 #else
-        // No setup.exe elsewhere: the defaults above, until registry.ini has an LS3D_setup.
+        // No setup.exe elsewhere: the defaults above, until settings.ini (common/settings_store.h) has an LS3D_setup.
         setup = g_setup;
 #endif
     }
