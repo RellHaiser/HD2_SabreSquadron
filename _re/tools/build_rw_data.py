@@ -92,7 +92,10 @@ def build_other(tc):
         rc, lines = tc.compile_gnu(obj, srcs, flags, objname)
         if rc == 0:
             lib = os.path.join(obj, gnu_library_name())
-            r = subprocess.run([tc.cxx, *tc.arch_flags(), "-shared", "-o", lib, *[objname(f) for f in srcs], *gnu_link_flags()],
+            # (Its own name recorded in it, so that what links it needs the bare name: SONAME, Mach-O's install name.)
+            own = ["-Wl,-install_name,@rpath/" + os.path.basename(lib)] if sys.platform == "darwin" else \
+                ["-Wl,-soname," + os.path.basename(lib)] if not lib.endswith(".dll") else []
+            r = subprocess.run([tc.cxx, *tc.arch_flags(), "-shared", "-o", lib, *[objname(f) for f in srcs], *own, *gnu_link_flags()],
                                capture_output=True, text=True, errors="replace")
             rc = r.returncode
             lines += (r.stdout + r.stderr).splitlines()

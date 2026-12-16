@@ -432,6 +432,13 @@ def gcc_flags(debug, m32, windows):
     return flags + shlex.split(os.environ.get("CXXFLAGS", ""))
 
 
+def soname_flags(target):
+    """The library's own name, recorded in it (ELF's SONAME, Mach-O's install name under @rpath): an executable
+    linked against it then needs the bare name, found beside it by its rpath, not the path it was linked from."""
+    name = os.path.basename(target)
+    return ["-Wl,-install_name,@rpath/" + name] if sys.platform == "darwin" else ["-Wl,-soname," + name]
+
+
 def gcc_build(debug, m32):
     """Compiles the port with $CXX (default g++) and the POSIX platform and links the shared library:
     build/gcc/libls3drf.so. A compiler that targets Windows (MinGW) builds the POSIX side as a check
@@ -471,7 +478,9 @@ def gcc_build(debug, m32):
     if windows:
         # (Every symbol exported, as an ELF library's are: a client finds I3DGetDriver and the rest.)
         cmd += [*import_libs(), "-lpthread", "-static-libgcc", "-static-libstdc++", "-Wl,--export-all-symbols"]
-    elif os.environ.get("RW_DATA_LIB"):
+    else:
+        cmd += soname_flags(target)
+    if not windows and os.environ.get("RW_DATA_LIB"):
         # rw_data's port as a shared library: link it and let nothing stay undefined. (Without it the
         # dta* functions stay undefined until the server loads the library next to librw_data.so.)
         cmd += [os.environ["RW_DATA_LIB"], "-Wl,--no-undefined"]

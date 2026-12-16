@@ -675,6 +675,13 @@ def gcc_flags(debug, m32, windows, includes):
     return flags + shlex.split(os.environ.get("CXXFLAGS", ""))
 
 
+def soname_flags(target):
+    """The library's own name, recorded in it (ELF's SONAME, Mach-O's install name under @rpath): an executable
+    linked against it then needs the bare name, found beside it by its rpath, not the path it was linked from."""
+    name = os.path.basename(target)
+    return ["-Wl,-install_name,@rpath/" + name] if sys.platform == "darwin" else ["-Wl,-soname," + name]
+
+
 def gcc_build(debug, m32, only=None):
     """Compiles the engine with $CXX (default g++), the POSIX platform and the portable backends, and
     links the shared library: build/gcc/libls3df.so. A compiler that targets Windows (MinGW) builds the
@@ -725,7 +732,7 @@ def gcc_build(debug, m32, only=None):
         libs = [l for l in import_libs() if os.path.basename(l)[:-4] in ("rw_data", "vorbisfile")]
         cmd += [*libs, "-lpthread", "-static-libgcc", "-static-libstdc++", "-Wl,--export-all-symbols"]
     else:
-        cmd += ["-lpthread", "-ldl"]
+        cmd += [*soname_flags(target), "-lpthread", "-ldl"]
         if os.environ.get("RW_DATA_LIB"):
             # rw_data's port as a shared library, and the system's libvorbisfile: nothing stays undefined.
             cmd += [os.environ["RW_DATA_LIB"], "-lvorbisfile", "-Wl,--no-undefined"]

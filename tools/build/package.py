@@ -59,7 +59,7 @@ def main():
         print("package: not built:", f)
     if missing:
         return 1
-    osname = platform.system().lower()          # linux, darwin, freebsd (gnu_os() calls the first two "other")
+    osname = platform.system().lower()          # linux, darwin, freebsd (gnu_os() calls Linux and FreeBSD "other")
     stem = "hd2-port-%s-%s" % (osname, tc.arch)
     out = args.out or tc.work_dir(toolchain.target("game"))
     folder = os.path.join(out, stem)
