@@ -65,8 +65,7 @@ constexpr uint32_t DN_OBJECT_TYPE_CLIENT = 0x02;
 constexpr uint32_t DNET_VERSION = 8;                // DirectX 9.0 (the EX connect info)
 constexpr uint32_t NAMETABLE_ENTRY_FLAG_HOST = 0x0002;
 constexpr uint32_t NAMETABLE_ENTRY_FLAG_CLIENT = 0x0200;
-constexpr uint32_t NAMETABLE_ENTRY_FLAG_SERVER = 0x0400;
-constexpr uint32_t NAMETABLE_ENTRY_FLAG_AVAILABLE = 0x2000;
+constexpr uint32_t NAMETABLE_ENTRY_FLAG_SERVER = 0x0400;   // (dpnet.dll's server: 0x402, its client 0x200)
 constexpr uint32_t DPNSESSION_CLIENT_SERVER = 0x01;
 constexpr uint32_t DPNSESSION_NODPNSVR = 0x40;
 constexpr uint32_t kApplicationDescSize = 0x50;
@@ -759,7 +758,7 @@ void Engine::Answered(uint32_t generation, uint32_t linkId, long hr, uint8_t rep
     // the server's player
     Put32(b, m_serverDpnid);
     Put32(b, 0);
-    Put32(b, NAMETABLE_ENTRY_FLAG_HOST | NAMETABLE_ENTRY_FLAG_SERVER | NAMETABLE_ENTRY_FLAG_AVAILABLE);
+    Put32(b, NAMETABLE_ENTRY_FLAG_HOST | NAMETABLE_ENTRY_FLAG_SERVER);
     Put32(b, 2);                                    // its version
     Put32(b, 0);
     Put32(b, DNET_VERSION);
@@ -768,7 +767,7 @@ void Engine::Answered(uint32_t generation, uint32_t linkId, long hr, uint8_t rep
     // the client's
     Put32(b, client->dpnid);
     Put32(b, 0);
-    Put32(b, NAMETABLE_ENTRY_FLAG_CLIENT | NAMETABLE_ENTRY_FLAG_AVAILABLE);
+    Put32(b, NAMETABLE_ENTRY_FLAG_CLIENT);
     Put32(b, m_nameTableVersion - 1);
     Put32(b, 0);
     Put32(b, DNET_VERSION);
@@ -1099,9 +1098,10 @@ void Engine::OnEnumResponse(Endpoint &ep, const Address &from, uint16_t key, con
         return;
     const uint8_t *reply = nullptr, *name = nullptr;
     if (!Field(data, size, Get32(data), Get32(data + 4), &reply) ||
-        !Field(data, size, Get32(data + 32), Get32(data + 36), &name))
+        !Field(data, size, Get32(data + 24), Get32(data + 28), &name))
         return;
-    std::wstring sessionName = name ? FromUtf16(name, Get32(data + 36)) : std::wstring();
+    // (From ReplyOffset: ResponseSize, ApplicationDescSize, Flags, MaxPlayers, CurrentPlayers, SessionNameOffset +24.)
+    std::wstring sessionName = name ? FromUtf16(name, Get32(data + 28)) : std::wstring();
     std::vector<uint8_t> answer(reply, reply + (reply ? Get32(data + 4) : 0));
     const uint32_t roundTrip = static_cast<uint32_t>(dp8::Now() - e->sentAt);
     void *context = e->context;

@@ -415,6 +415,12 @@ the existing Windows test tools before any other OS is involved.
     has no LAN enumeration of its own.
   - Then a native implementation of the DirectPlay 8 protocol, built from the Open
     Specifications.
+    - **Done (2026-12-16), x64 tested.** `src/net/transport_native*.{h,cpp}`, chosen with
+      `-nettransport=native|dplay8` (native is the default off Windows). An original 1.12 client
+      joined the x64 DS on the native transport, spawned and played in Africa1, and left cleanly.
+      The x64 game on the native transport found the original DS on the LAN, joined, spawned and
+      played. The 32-bit build's objects are unchanged. Details, the interoperability notes and
+      what is not yet tested are in `src/net/transport.md`.
   - Verify it the way this project verifies everything. Run the port's transport against Windows'
     own DirectPlay, both as host and as client, with the 32-bit game on Windows. Use the existing
     DS packet tools (`ds_packets.py`, `ds_relay.py`, `ds_compare.py`) to compare traffic.

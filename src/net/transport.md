@@ -114,43 +114,79 @@ Two allocations moved slightly. `CREATE_PLAYER`'s player-info buffer is now free
 it was freed inside the players' lock, after the name was copied. Nothing observes the difference. The
 `INDICATE_CONNECT` reply byte is still allocated first, as before.
 
-## Later: the native DirectPlay 8 protocol
+## The native DirectPlay 8 protocol
 
-The native implementation replaces `transport_dplay8*.cpp` (or becomes the second backend behind the same
-methods). It speaks the wire protocol to original 1.12 clients and servers. It is built from Microsoft's Open
-Specifications:
+A second implementation of the same methods. It speaks DirectPlay 8's wire protocol itself, so the game and the DS
+network without `dpnet.dll`. That is needed on Linux, macOS and FreeBSD, and in the POSIX-mode Windows build. It was
+built from Microsoft's Open Specifications:
 
-- **[MC-DPL8CS] DirectPlay 8 Protocol: Core and Service Providers.** Session connect, connect info and its
-  acknowledgement, player and session messages, connect failure with reply data, destroy player, terminate session.
-- **[MC-DPL8R] DirectPlay 8 Protocol: Reliable.** The datagram layer under the core: connection handshake
-  (CONNECT / CONNECTED), sequencing, acknowledgements and retries, keep-alives, disconnect, round-trip measurement.
-- **[MC-DPLHP] DirectPlay 8 Protocol: Host and Port Enumeration.** EnumQuery / EnumResponse with application data
-  (the game's 4-byte request and its bit-stream answer), and the round trip.
-- Voice ([MC-DPLVP]) is out of scope (plan decision 2). The native transport refuses or ignores an original peer's
-  voice traffic without disturbing the session.
+- **[MC-DPL8R] Reliable.** The datagram layer: CONNECT / CONNECTED, sequencing, selective acknowledgements and
+  retries, keep-alives, disconnect, round trip.
+- **[MC-DPL8CS] Core and Service Providers.** Connect info and its acknowledgement, connect failure with reply data,
+  terminate session.
+- **[MC-DPLHP] Host and Port Enumeration.** EnumQuery and EnumResponse with the game's application data.
 
-What the game needs from it, in terms of the seam:
+### Choosing it
 
-1. **Host.** Listen on UDP `p`. Answer enumeration queries through `OnHostsQuery`, only when the game wants to
-   answer (a mission running). Accept connections: hand the connect data (the 0x54-byte `S_JoinRequest`) to
-   `OnConnectRequest`, and send its 1-byte reply in the accept or the refusal. Learn the client's name from its
-   player info (`OnPlayerJoined`). Raise `OnPlayerLeft` on disconnect or timeout, and `OnConnectAborted` when an
-   accepted connection never completes. Report the host's own player (`OnOwnPlayerJoined`, `OnHostIdentified`).
-   `Disconnect` destroys a player.
-2. **Client.** Connect with the same timings `SessionCaps` set: 2 s per attempt, retried for ever, keep-alive after
-   4 s idle. Send the player's name and the join request. Raise `OnConnectComplete` with the result and the reply
-   byte, and `OnSessionTerminated` when the host ends the session or drops the connection.
-3. **Figures.** The round trip for each connection (the scores' ping) and byte counters (the bandwidth display).
-4. **Discovery.** EnumQuery to one host (once, 1 s) or broadcast on the LAN (until cancelled), with the 4-byte
-   request; each EnumResponse becomes `OnHostAnswer` (session name in UTF-16, sender address, data, round trip).
-5. **Not needed.** Groups, peer-to-peer, DPNSVR (the game hosts with `DPNSESSION_NODPNSVR`; clients always name the
-   port), lobbies, data sent through DirectPlay (the game's data uses `C_NetTransport`), and voice.
+`transport_backends.h` defines `NET_TRANSPORT_NATIVE` as `LS3D_PORTABLE` (x64 or POSIX builds). In those builds
+`Transport` and `LanDiscovery` dispatch (`transport_select.cpp`) to `NativeTransport`/`NativeDiscovery` or to
+`DirectPlay8Transport`/`DirectPlay8Discovery`. The choice is made once, from the command line:
+`-nettransport=native` or `-nettransport=dplay8`. The default is native on POSIX and DirectPlay on Windows. The
+32-bit build aliases `DirectPlay8Transport = Transport`, and its code is unchanged: the objects of both programs
+compare equal with the pre-change build (disassembly and data, 277 game and 272 DS objects).
 
-Verification follows the plan: the native transport against Windows' own `dpnet.dll` as host and as client, with
-the 32-bit game, comparing traffic with `_re/tools/ds_packets.py`, `ds_relay.py` and `ds_compare.py`.
+### Files
 
-**Text.** DirectPlay's strings are UTF-16. The seam still passes `wchar_t` (2 bytes on Windows). The plan's
-`char16_t` change belongs with the 64-bit text work.
+| File | What |
+|---|---|
+| `transport_native_protocol.{h,cpp}` | `net::dp8::Endpoint`: one UDP socket, its links (handshake, DFRAMEs, SACKs, retries, fragments of 1024 bytes, keep-alives, disconnect) and enumeration frames. No game knowledge. |
+| `transport_native.{h,cpp}` | The engine: a host endpoint and a client endpoint, the core messages, the name table, enumeration timers, the event queue, the trace. `NativeTransport` and `NativeDiscovery` wrap it. |
+| `_re/tools/dp8_packets.py` | Decodes the native trace (and `ds_relay.py` logs) into frames and core messages. |
+
+### Threads and events
+
+A worker thread runs every 4 ms under one lock: it receives on both endpoints, runs their timers and sends
+enumeration rounds. Events are queued with their side (host or client) and the side's generation. `Poll`, called
+from the game loop (`app.cpp`), runs them on the game's thread. It drops events from an older generation (a host
+closed or a client reconnected since), and applies the role filters DirectPlay's handlers apply. `StartHost` raises
+`OnOwnPlayerJoined` synchronously, as DirectPlay does.
+
+### Interoperability notes
+
+- **Name table.** The server is DPNID index 1 version 2, the client index 2 version 3, as `dpnet.dll` does it
+  (DPNID = ((version << 20) | index) ^ instance.Data1). The entry flags are dpnet's own: server 0x402, client 0x200.
+- **CONNECT_INFO.** The application GUIDs follow 12 dwords after the packet type (instance at +48, application at
+  +64). The client sends the EX form with the 0x54-byte `S_JoinRequest` as its connect data.
+- **Enumeration.** A `dpnet.dll` client sends one query per network adapter, each from its own address, so the same
+  query arrives several times within a few milliseconds. The native host answers a source port and payload once in
+  250 ms; without that, an original client listed the server five times. The native client broadcasts to
+  255.255.255.255 and to each local address's /24 broadcast. 255.255.255.255 leaves through one interface only, and
+  the original DS listens on one address. A host's query (ENTER SERVER IP) is sent once and answered for 1 s; a LAN
+  search repeats every 1.5 s until cancelled.
+- **Voice.** Off (plan decision 2). The native server advertises no voice in its query answer, and the native client
+  starts no voice client. If an original client still sends a voice connect (USER_2 0x51), the host answers
+  CONNECTREFUSE with DVERR_NOTHOSTING. That path has not been exercised: no original client tried voice in the tests.
+- **Trace.** `HD2_NET_TRACE=<file>` writes every datagram as a JSON line. Read it with
+  `python _re/tools/dp8_packets.py <file>`.
+
+### Tested (2026-12-16, x64 MSVC builds, one Windows 11 machine)
+
+| Server | Client | Result |
+|---|---|---|
+| x64 DS, native | original 1.12 client (`dpnet.dll`) | Listed once in the LAN list; joined, player setup, spawned in Africa1 deathmatch, walked and fired through warm-up and into the round, left with EXIT TO MAIN MENU (END_STREAM both ways). |
+| original 1.12 DS (`dpnet.dll`) | x64 game, native | Found by LAN search with its name; joined, spawned, walked and fired, left cleanly. |
+
+The traces matched `dpnet.dll`'s own frames: handshake, keep-alive every 4 s, SACK per reliable frame, the same
+END_STREAM exchange on leaving. Not yet tested: a full round to its end, more than one client, a kick from the
+server, packet loss, a POSIX build, and the 32-bit port's DS as the server.
+
+### Not needed
+
+Groups, peer-to-peer, DPNSVR (the game hosts with `DPNSESSION_NODPNSVR`; clients always name the port), lobbies,
+data sent through DirectPlay (the game's data uses `C_NetTransport`), and voice.
+
+**Text.** DirectPlay's strings are UTF-16. The seam still passes `wchar_t`; the native transport converts
+explicitly, so it is correct with 4-byte `wchar_t` too.
 
 ## Later: GameNetworkingSockets
 
