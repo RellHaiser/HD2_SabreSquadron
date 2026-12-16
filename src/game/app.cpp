@@ -749,7 +749,7 @@ int RunGame()
         }
 #endif
         diag::Mark(diag::EV_LOOP_END, iteration);
-#if !LS3D_POSIX   // (x87's precision: no such control on the other platforms' SSE / NEON)
+#if !LS3D_POSIX && LS3D_ABI32   // (x87's precision: x64's SSE2 and the other platforms' SSE / NEON have no such control)
         _controlfp(_PC_24, _MCW_PC);                // (0x006dd626: Direct3D's single precision, kept)
 #endif
     }

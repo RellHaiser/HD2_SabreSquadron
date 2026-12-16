@@ -43,10 +43,9 @@ struct S_IGraphViewport {
     float minZ, maxZ;
 };
 
-struct S_IGraphInfo {
-    uint8_t unknown00[0x2C];
-    uint32_t flags;              // +0x2C
-};
+// IGraph::GetInfo: the engine's copy of the Init parameters (its flags at +0x2C, +0x30 in a 64-bit build:
+// the instance before them is a pointer).
+using S_IGraphInfo = S_IGraphInit;
 // S_IGraphInfo::flags bit cleared while a mission loads or a saved game is written / read
 // (meaning not identified).
 constexpr uint32_t IGRAPH_FLAG_20 = 0x20;

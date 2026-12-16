@@ -194,10 +194,40 @@ This is the smallest step that can be run, and it can be tested with tools that 
 - **Floating point.** Leave out `_controlfp(_PC_24)` where there is no x87. Use `/fp:precise`
   with SSE2. Record each place where the game's behaviour depended on x87 precision (the reviews
   and `x87cmps.py` already list many) and decide whether to emulate it, for example by rounding
-  to `float` at the same points.
+  to `float` at the same points. **Done** (2026-12-16):
+  - `_controlfp(_PC_24)` is now in the 32-bit x86 build only (`app.cpp`).
+  - Where x64 can differ: at 24-bit precision the x87 rounds every addition, product, quotient and
+    square root to a float's 24 bits, the port's `double` arithmetic included; SSE2 rounds `float`
+    operations the same way, so the port's `float` code gives the same bits. A `double` result
+    rounded once to `float` gives the same bits too when its operands are two floats (53 ≥ 2·24 + 2).
+    What is left: a float with a `double` constant (`0.6`, `1e-6`, `1 / 1.4f`), a `double` truncated to
+    an int, and the x87 transcendentals (FSIN, FPATAN), which the port already works out in `double`.
+  - Every such place in the game was listed (275 lines of `double`) and the ones whose result is an
+    int, a choice or a saved value were tried exhaustively, x87 at 24 bits against SSE2 doing what
+    the x64 code does, in one 32-bit program: the glyph widths (`height * 0.4`), the debriefing's
+    stat factor (every `rand()`), the movement spread, every 32-bit speech code (`code * 1e-6`), the
+    speech timers to 2^28 ms, and `LogRate` (every positive float): the same but for one `LogRate`
+    input of 2.1 billion (x = 2.9e-12, a double rounding no cast can remove). The test is
+    `_re/tools/x87_vs_sse2.cpp` (`x87_vs_sse2.bat`, two minutes).
+  - One real difference, now emulated: the animation delays (`human_anim_player.cpp`,
+    `n * (1 / 1.4f) - 560 * (1 / 1.4f)` and the like) differed in 28% of the delays, by 1 ms. Each
+    step is now rounded through a float where there is no x87 (`FPU24`, nothing on x86): the same
+    as the x87 for every delay from -10^6 to 10^8 ms.
+  - Left at x64's precision: the camera, compass, particles, volumetrics and decorators' `double`
+    paths (seen only, never saved or sent). The harnesses already build the port's code with SSE2
+    and compare it with the original's x87 within their tolerances (`net_quantization`: 1142 of 1142).
+  - `AngleToUnrounded` (`ls3d/math.h`) read LS3DF's `AngleTo` result as `ST0`, which x64 does not
+    have: it read the low half of XMM0 with whatever was above it. It is now worked out in the game
+    where there is no x87, as the engine does, its acos unrounded: on x64 its float equals LS3DF's
+    `AngleTo` for 20 million vector pairs. (On x86 the ported LS3DF, built for SSE2, leaves its
+    rounded float in `ST0`, where the original DLL leaves FPATAN's unrounded value: a difference of up
+    to one float step against the original, in the 32-bit build only, not changed here.)
 - **MSVC library behaviour.** Add `msvc_rand` (MSVC's LCG, per thread as MSVC keeps it) behind
   all 224 `std::rand` calls. Check `msvc_printf` covers every format the game uses, including
-  floats. Put `_stricmp`, `_snprintf` and similar in one compatibility header.
+  floats. Put `_stricmp`, `_snprintf` and similar in one compatibility header. (The x64 build uses
+  MSVC's own library, so its `rand` sequence and formatting are the 32-bit build's: `msvc_rand` and
+  the `msvc_printf` check are needed for GCC and Clang, phase 2 on. The compatibility header is
+  `common/crt.h`.)
 - **Build.** `build_game.py --x64`, LS3DF, LS3DRF and rw_data at x64, and the dependencies (SDL3,
   OpenAL Soft, FFmpeg) built 64-bit.
   - **The x64 game and server link. Done** (2026-12-15), with MSVC, and CI's Windows x64 job builds them. The 32-bit
@@ -274,8 +304,24 @@ This is the smallest step that can be run, and it can be tested with tools that 
         - Steam Piping (Norway): saved and loaded at the start, under water, with the SAS craft
           (`V_Nor_saslod.scr`) in the save; it was not driven.
       - Not done yet: the dogs saved while chasing; the Norway craft driven, then saved.
-    - MSVC x64 warns at 22 narrowing conversions in the game (`T_ActorArg` and `uintptr_t` arguments to `int`
-      parameters): small ids, to check with `check64`.
+    - MSVC x64's 22 narrowing warnings, each checked (2026-12-16) and made explicit: none loses a value. The
+      controls' notification value is a pointer only for the chat's line (`CONTROL_NOTIFY_SEND`), which no
+      equipment or store callback receives; a human's hit zone is a zone index; a door's or seat's
+      interaction argument is a flag or a seat index; the particles' blend is a 32-bit mask. The x64 game and
+      server build without warnings.
+    - Found on the way (2026-12-16): `IGraph::GetInfo`'s flags were read at +0x2C, the 32-bit offset (the
+      engine's copy of `S_IGraphInit`, whose first member is the instance, a pointer: +0x30 on x64). On x64
+      the gamma option was always off, and each mission load and save wrote the bit depth's and refresh rate's
+      bytes back as IGraph's flags. `S_IGraphInfo` is now the mirror's `S_IGraphInit`. `engine_layout.py` now
+      checks every class and structure of `i3d.h` and `igraph.h` that the engine has by the same name, members
+      and sizes, in both builds (it found that one; `S_dummyBox` and `S_IGraphInit` broken on purpose were
+      caught).
+    - Tried again in x64 with these changes: the tank on Africa5 occupation (driven, turned, the gun fired, out
+      again) on the x64 server; in Africa1, a resumed save, a grenade thrown, the inventory, the tactical map,
+      pause, leaving the mission; the gamma slider in full screen. No exception logged. The 32-bit game's and
+      server's code is unchanged: every object's disassembly equals the previous commit's (549 objects).
+    - Not tried in x64: windowed mode; launchers and explosives, fixed machine guns, stealth and disguise
+      (all played in 32-bit, README); the aqualung and the Norway craft.
 - **Milestone.** On Windows, the x64 game plays the README's test list and the x64 server hosts.
   An **original** 32-bit client joins the x64 server, and an x64 client joins the original
   server. This is the first proof that the wire format did not change. Saves move both ways

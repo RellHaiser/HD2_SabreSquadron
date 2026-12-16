@@ -262,7 +262,7 @@ void C_Human::Hit(E_HitType hitType, float amount, const S_vector &pos, const S_
     }
     if (type == HIT_SCRIPT_KILL_EX) {
         m_stats[STAT_HEALTH] = 0;
-        m_controller->OnHit(type, zone, 0, attacker, pos, S_vector(0.0f, 1.0f, 0.0f));
+        m_controller->OnHit(type, static_cast<int>(zone), 0, attacker, pos, S_vector(0.0f, 1.0f, 0.0f));
         m_body.Ragdoll();
         m_body.ResetMovement();
         return;
@@ -403,8 +403,8 @@ void C_Human::Hit(E_HitType hitType, float amount, const S_vector &pos, const S_
             g_netGame.OnPlayerKilled(m_netId, attacker ? attacker->m_netId : -1);
     }
     if (!IsClient() && attacker)
-        ShowHitMessage(type, zone, attacker->m_netId);
-    m_controller->OnHit(type, zone, m_stats[STAT_HEALTH], attacker, pos, hitDir);
+        ShowHitMessage(type, static_cast<int>(zone), attacker->m_netId);
+    m_controller->OnHit(type, static_cast<int>(zone), m_stats[STAT_HEALTH], attacker, pos, hitDir);
     if (type != 10) {
         if (m_stats[STAT_HEALTH] > 0) {
             if (!IsHumanSpeaking(this))

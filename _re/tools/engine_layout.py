@@ -1,11 +1,12 @@
-"""The game's mirror of the engine's classes (src/ls3d/i3d.h) against the engines' own layouts, 32- and 64-bit.
+"""The game's mirror of the engine's classes (src/ls3d/i3d.h, igraph.h) against the engines' own layouts, 32- and 64-bit.
 
 The mirror reads some engine fields by offset: Field<T>(LS3D_OFFSET(x86, x64)) (or "(this) + LS3D_OFFSET(..)", or any
 LS3D_OFFSET), the original's offset and the 64-bit
 build's. This finds each one's engine field (the member at the x86 offset in the engine's class: LS3DF's for the
 client, LS3DRF's for the dedicated server's HD2_DEDICATED parts, both for the rest) and the field's x64 offset, from
 MSVC's class layout reports (/d1reportAllClassLayout) of the engines' headers, x86 and x64. It also checks the
-mirror's own data members (I3D_frame's) sit where the engine's do in both builds.
+mirror's own data members sit where the engine's do in both builds, in every class or structure the engine has by
+the same name, and that a structure of data is the engine's size in both.
 
 Usage: python _re/tools/engine_layout.py [--write] [--table]
     (default) checks every LS3D_OFFSET pair and every plain Field<T>(0x..) offset; exit 1 on a difference.
@@ -35,6 +36,9 @@ ENGINE_NAMES = {"I3D_lensflare_visual": "I3D_lens", "I3D_object_visual": "I3D_ob
                 "I3D_joint_override_set": "I3D_pose_set", "I3D_model_part": "I3D_anim_track"}
 # Classes only the client's engine has (the server's draws nothing): a read of theirs is LS3DF's alone.
 CLIENT_ONLY = {"ITexture", "ISND_source"}
+# Structures the game allocates and the engine only fills: the mirror may be larger (I3D_collision_info: alignas(16)).
+FILLED_BY_ENGINE = {"I3D_collision_info"}
+MIRROR_HEADERS = ("i3d.h", "igraph.h")
 DEPS = os.path.join(os.path.dirname(ROOT), "HD2_SabreSquadron_devel32", "deps")
 
 
@@ -208,17 +212,22 @@ def main():
     for engine in ("ls3df", "ls3drf"):
         headers = sorted(f for f in os.listdir(os.path.join(ROOT, engine, "src", "i3d")) if f.endswith(".h"))
         text = "".join('#include "i3d/%s"\n' % h for h in headers)
-        for extra in ("igraph/itexture.h", "isnd/isnd.h"):
+        for extra in ("igraph/itexture.h", "igraph/igraph.h", "isnd/isnd.h"):
             if os.path.exists(os.path.join(ROOT, engine, "src", extra)):
                 text += '#include "%s"\n' % extra
         layouts[engine] = {arch: report(arch, engine_flags(engine), text, engine) for arch in ("x86", "x64")}
     mirror_flags = ["/I" + os.path.join(ROOT, "src")]
     mirror = {}
     for build, extra in (("client", []), ("ds", ["/DHD2_DEDICATED"])):
-        mirror[build] = {arch: report(arch, mirror_flags + extra, '#include "ls3d/i3d.h"\n', "mirror_" + build)
+        mirror[build] = {arch: report(arch, mirror_flags + extra, '#include "ls3d/i3d.h"\n#include "ls3d/igraph.h"\n',
+                                      "mirror_" + build)
                          for arch in ("x86", "x64")}
 
     text = open(MIRROR, encoding="utf-8").read()
+    declared = set()
+    for header in MIRROR_HEADERS:
+        declared |= set(re.findall(r"^\s*(?:class|struct)\s+(?:LS3D_API\s+)?(?:alignas\(\d+\)\s+)?(\w+)\b[^;]*$",
+                                   open(os.path.join(ROOT, "src", "ls3d", header), encoding="utf-8").read(), re.M))
     problems, edits = [], []
     for start, end, line, cls, build, x86, x64 in mirror_fields(text):
         engines = {"client": ["ls3df"], "ds": ["ls3drf"], "both": ["ls3df", "ls3drf"]}[build]
@@ -249,12 +258,23 @@ def main():
             edits.append((start, end, "LS3D_OFFSET(0x%X, %s)" % (x86, "0x%X" % new if isinstance(new, int)
                                                                else "LS3D_ENGINE(0x%X, 0x%X)" % new)))
 
-    # The mirror's own members: where the engine's member at the same x86 offset is, in both builds.
+    # The mirror's own members: where the engine's member at the same x86 offset is, in both builds; and the sizes
+    # of the structures the two share (arrays of them are read, S_IGraphInit is passed), every class or structure
+    # of the mirror's headers that the engine has by the same name.
     for build, engine in (("client", "ls3df"), ("ds", "ls3drf")):
-        for cls, (_, members) in mirror[build]["x86"].items():
+        for cls, (size86, members) in mirror[build]["x86"].items():
             ecls = ENGINE_NAMES.get(cls, cls)
-            if not cls.startswith("I3D_") or ecls not in layouts[engine]["x86"]:
+            if cls not in declared or ecls not in layouts[engine]["x86"] or cls not in mirror[build]["x64"]:
                 continue
+            size64 = mirror[build]["x64"][cls][0]
+            esize86, esize64 = layouts[engine]["x86"][ecls][0], layouts[engine]["x64"][ecls][0]
+            # (An interface's mirror has only its slots; a class whose mirror stops early is smaller: only a
+            # structure with data members must be the engine's size.)
+            larger = cls in FILLED_BY_ENGINE and size86 >= esize86 and size64 >= esize64
+            if members and not any(n == "{vfptr}" for _, _, n in members) and (size86, size64) != (esize86, esize64) \
+                    and not larger:
+                problems.append("%s (%s): the mirror's size 0x%X / 0x%X (x86 / x64), the engine's 0x%X / 0x%X" % (
+                    cls, build, size86, size64, esize86, esize64))
             m64 = {name: off for off, _, name in mirror[build]["x64"][cls][1]}
             for off86, _, name in members:
                 if name == "{vfptr}" or name.startswith("I3D_SLOT") or re.match(r"slot\w*$", name):

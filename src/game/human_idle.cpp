@@ -335,7 +335,7 @@ void C_HumanIdle::Interact(C_Actor *target, uint32_t interaction, intptr_t arg)
         // Opening (arg 1) or closing a door: from the side the body stands on.
         movement->m_seatMode = 0;
         work->m_blocked2 |= WORK_REQUEST_INTERACT;
-        movement->m_seat = arg;
+        movement->m_seat = static_cast<int>(arg);
         movement->m_interactionTime = MOVE_NO_TIME;
         movement->m_interaction = interaction;
         movement->m_vehicle = target;
@@ -384,7 +384,7 @@ void C_HumanIdle::Interact(C_Actor *target, uint32_t interaction, intptr_t arg)
             movement->m_interactionTime = m_owner->IsLocalPlayer() && IsLocalGame() ? 500 : 5;
         }
         work->m_blocked2 |= WORK_REQUEST_INTERACT;
-        movement->m_seat = arg;
+        movement->m_seat = static_cast<int>(arg);
         movement->m_seatMode = static_cast<int>(target->GetSeatFlags(movement->m_seat));
         movement->m_interaction = interaction;
         movement->m_vehicle = target;
@@ -437,7 +437,7 @@ void C_HumanIdle::Interact(C_Actor *target, uint32_t interaction, intptr_t arg)
             const S_vector4 pos = WorldPos4(m_owner->GetFrame());
             m_owner->SetPosition(XYZ(pos), pos.w);
         }
-        movement->m_seat = arg;
+        movement->m_seat = static_cast<int>(arg);
         movement->m_interaction = interaction;
         m_locomotion->m_fallStartY = 100000.0f;
         if (m_owner->IsLocalPlayer() && IsLocalGame()) {

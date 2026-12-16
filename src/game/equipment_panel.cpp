@@ -267,37 +267,37 @@ void C_EquipmentPanel::BuildDescription(S_ScreenDesc *screen, I3D_frame *model)
 bool C_EquipmentMenuBase::CallItemNotify13(void *menu, void *argument, C_Control *control, uint32_t notification,
                                            uintptr_t value)
 {
-    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify13(argument, control, notification, value);
+    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify13(argument, control, notification, static_cast<uint32_t>(value));
 }
 
 bool C_EquipmentMenuBase::CallItemNotify60(void *menu, void *argument, C_Control *control, uint32_t notification,
                                            uintptr_t value)
 {
-    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify60(argument, control, notification, value);
+    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify60(argument, control, notification, static_cast<uint32_t>(value));
 }
 
 bool C_EquipmentMenuBase::CallItemNotify0A(void *menu, void *argument, C_Control *control, uint32_t notification,
                                            uintptr_t value)
 {
-    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify0A(argument, control, notification, value);
+    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify0A(argument, control, notification, static_cast<uint32_t>(value));
 }
 
 bool C_EquipmentMenuBase::CallItemNotify08(void *menu, void *argument, C_Control *control, uint32_t notification,
                                            uintptr_t value)
 {
-    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify08(argument, control, notification, value);
+    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify08(argument, control, notification, static_cast<uint32_t>(value));
 }
 
 bool C_EquipmentMenuBase::CallItemNotify09(void *menu, void *argument, C_Control *control, uint32_t notification,
                                            uintptr_t value)
 {
-    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify09(argument, control, notification, value);
+    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify09(argument, control, notification, static_cast<uint32_t>(value));
 }
 
 bool C_EquipmentMenuBase::CallItemHover(void *menu, void *argument, C_Control *control, uint32_t notification,
                                         uintptr_t value)
 {
-    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemHover(argument, control, notification, value);
+    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemHover(argument, control, notification, static_cast<uint32_t>(value));
 }
 
 // ---- the menu soldier

@@ -34,6 +34,15 @@
 #include "game/world.h"
 #include "ls3d/i3d.h"
 
+// A delay worked out in double as the x87 holds it at the game's 24-bit precision. The x87 build's FPU rounds
+// each operation so already; on SSE2 or NEON each is rounded here through a float, which gives the x87's
+// delays (checked for every delay from -10^6 to 10^8 ms: without it 28% of n * scale - 560 * scale differ).
+#if (defined(_M_IX86) && _M_IX86_FP == 0) || (defined(__i386__) && !defined(__SSE2_MATH__))
+#define FPU24(x) (x)
+#else
+#define FPU24(x) static_cast<double>(static_cast<float>(x))
+#endif
+
 namespace {
 
 constexpr int ANIM_STAND = 0x2D;
@@ -1270,7 +1279,7 @@ void C_HumanAnimPlayer::OnAnimStarted(const S_HumanAnimRef &anim, const S_HumanA
                 } else {
                     m_animDelay = set->GetEndTime() - pendingBlend;
                 }
-                m_animDelay = static_cast<int>(static_cast<double>(m_animDelay) / MOVE_TIME_SCALE);
+                m_animDelay = static_cast<int>(FPU24(static_cast<double>(m_animDelay) / MOVE_TIME_SCALE));
                 if (anim.anim < HUMAN_ANIM_FIRST_6X && shortDelay)
                     m_animDelay = static_cast<int>(static_cast<float>(m_animDelay) * 0.75f);
                 if (m_movement->m_unknown9AC == 0)
@@ -1427,18 +1436,18 @@ void C_HumanAnimPlayer::OnCarryStarted(const int *carry, const int *old)
             m_movement->m_owner->GetMovement()->m_weaponPose->PauseWeapon(length, specialObject);
 #endif
         if (specialObject)
-            m_movement->m_unknownA24 = static_cast<int>(static_cast<double>(m_carryDelay) / MOVE_TIME_SCALE);
+            m_movement->m_unknownA24 = static_cast<int>(FPU24(static_cast<double>(m_carryDelay) / MOVE_TIME_SCALE));
         // The remote action that replays it (prone).
         const auto remote = [this](int action) {
             S_RemoteAction entry;
-            entry.time = static_cast<int>(static_cast<double>(m_carryDelay) / MOVE_TIME_SCALE);
+            entry.time = static_cast<int>(FPU24(static_cast<double>(m_carryDelay) / MOVE_TIME_SCALE));
             entry.action = action;
             entry.phase = 1;
             m_movement->m_remoteActions.push_back(entry);
         };
         if (fromProne) {
 #ifndef HD2_DEDICATED   // no weapon pose on the server
-            m_movement->m_weaponPose2->PauseHands(static_cast<int>(static_cast<double>(m_carryDelay) / MOVE_TIME_SCALE));
+            m_movement->m_weaponPose2->PauseHands(static_cast<int>(FPU24(static_cast<double>(m_carryDelay) / MOVE_TIME_SCALE)));
 #endif
             if (work->m_request.stance == HUMAN_STANCE_PRONE)
                 remote(0x0E);
@@ -1450,14 +1459,14 @@ void C_HumanAnimPlayer::OnCarryStarted(const int *carry, const int *old)
         int unknownA1C;
         if (m_pendingCarry[0] == CARRY_ANIM_PUT_AWAY) {
             const double scale = 1.0 / MOVE_TIME_SCALE;
-            m_carryDelay = static_cast<int>(static_cast<double>(m_carryDelay) * scale - 420.0 * scale);
+            m_carryDelay = static_cast<int>(FPU24(FPU24(static_cast<double>(m_carryDelay) * scale) - 420.0 * scale));
             unknownA1C = m_carryDelay;
         } else {
             // Less the blend time of the carry animation that follows.
             const float delay = static_cast<float>(m_carryDelay);
             const int reduced = static_cast<int>(delay - table->GetSlot(m_pendingCarry[0], m_pendingCarry[1]).time);
-            m_carryDelay = static_cast<int>(static_cast<double>(reduced) / MOVE_TIME_SCALE);
-            unknownA1C = static_cast<int>(static_cast<double>(delay) / MOVE_TIME_SCALE);
+            m_carryDelay = static_cast<int>(FPU24(static_cast<double>(reduced) / MOVE_TIME_SCALE));
+            unknownA1C = static_cast<int>(FPU24(static_cast<double>(delay) / MOVE_TIME_SCALE));
         }
         if (carry[0] == 0x22 || carry[0] == 0x23 || carry[0] == 0x24)
             m_movement->m_unknownA1C = unknownA1C;
@@ -1594,9 +1603,9 @@ void C_HumanAnimPlayer::OnActivityStarted(const int *activity, const int *old)
     m_activityDelay = length;
     const double scale = 1.0 / MOVE_TIME_SCALE;
     if (m_pendingActivity[0] != 0x41 && activity[0] != 0x49)
-        m_activityDelay = static_cast<int>(static_cast<double>(length) * scale - 560.0 * scale);
+        m_activityDelay = static_cast<int>(FPU24(FPU24(static_cast<double>(length) * scale) - 560.0 * scale));
     else
-        m_activityDelay = static_cast<int>(static_cast<double>(length) / MOVE_TIME_SCALE);
+        m_activityDelay = static_cast<int>(FPU24(static_cast<double>(length) / MOVE_TIME_SCALE));
 }
 
 // ------------------------------------------------------------------ adjusting the requests

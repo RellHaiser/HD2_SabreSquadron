@@ -249,7 +249,7 @@ bool C_StoreList::OnItem(void *object, void *argument, C_Control *control, uint3
         return true;
     switch (notification) {
     case CONTROL_NOTIFY_09:
-        menu->OnItemNotify09(argument, control, notification, value);
+        menu->OnItemNotify09(argument, control, notification, static_cast<uint32_t>(value));
         break;
     case CONTROL_NOTIFY_ENTER:
         if (control) {
@@ -258,19 +258,19 @@ bool C_StoreList::OnItem(void *object, void *argument, C_Control *control, uint3
             list->m_highlight->SetOn(true);
             list->m_highlight->Update();
         }
-        menu->OnItemHover(argument, control, notification, value);
+        menu->OnItemHover(argument, control, notification, static_cast<uint32_t>(value));
         break;
     case CONTROL_NOTIFY_LEAVE:
-        menu->OnItemHover(argument, control, notification, value);
+        menu->OnItemHover(argument, control, notification, static_cast<uint32_t>(value));
         break;
     case CONTROL_NOTIFY_08:
-        menu->OnItemNotify08(argument, control, notification, value);
+        menu->OnItemNotify08(argument, control, notification, static_cast<uint32_t>(value));
         break;
     case CONTROL_NOTIFY_0A:
-        menu->OnItemNotify0A(argument, control, notification, value);
+        menu->OnItemNotify0A(argument, control, notification, static_cast<uint32_t>(value));
         break;
     case CONTROL_NOTIFY_13:
-        menu->OnItemNotify13(argument, control, notification, value);
+        menu->OnItemNotify13(argument, control, notification, static_cast<uint32_t>(value));
         break;
     default:
         break;
