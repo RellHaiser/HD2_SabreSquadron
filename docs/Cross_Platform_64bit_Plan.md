@@ -224,8 +224,7 @@ This is the smallest step that can be run, and it can be tested with tools that 
         constructor already asks it for the video's size. It now starts as a "no video" device, which FFmpeg
         replaces (or which stays without FFmpeg).
     - **The x64 server hosts, and clients join it** (2026-12-15). The x64 server loads Africa1 and runs it; the
-      port's 32-bit client and the x64 client join it on LAN and reach the player setup. Not tried yet: playing
-      a round, the original 32-bit client, an x64 client on the original server, the single-player missions.
+      port's 32-bit client and the x64 client join it on LAN and reach the player setup. (Rounds: below.)
       - The game reads some engine fields by offset (`src/ls3d/i3d.h`'s `Field<T>` and the like): the original's
         32-bit ones. Each is now `LS3D_OFFSET(x86, x64)`, and `LS3D_ENGINE(client, server)` where LS3DF's and
         LS3DRF's 64-bit classes differ. `_re/tools/engine_layout.py` finds each offset's engine field in MSVC's
@@ -239,6 +238,21 @@ This is the smallest step that can be run, and it can be tested with tools that 
         IPAddressFamilySettings` (value 2). The 32-bit view (`WOW6432Node`) lists the original programs; a 64-bit
         program reads the 64-bit view, where `HD2DS_Port` is not listed. Unlisted, the x64 server bound an IPv6
         link-local address only and no client reached it. The test above ran it under a listed name.
+    - **Rounds played, and a single-player save resumed** (2026-12-15), by script (`_re/tools/send_keys.ps1`'s
+      clicks, keys, `fire` and `look`): spawn, walk, turn, fire, reload, and a one-minute round's end into the
+      next round's setup. Every pairing: the x64 client on the x64 server, the x64 client on the original
+      server, the original 2004 client on the x64 server. In single player the x64 game resumed a save the
+      32-bit port had made, Operation Nomad, through its briefing to the squad in their Jeep.
+      - Fixed on the way: the window is SDL3's in every portable build (the x64 Win32 window had no input);
+        LS3DF allocated a shadow's casters as 8 bytes each, 16 on x64 (the heap broke at the first spawn); the
+        stains read the null texture's size at its 32-bit offset (`I3D_texture::GetWidth`, `GetHeight` now);
+        the morph's offset in a visual, and engine signatures that only break in 64-bit (see P8 in
+        `HD2_Known_Bugs_and_Quirks.md`).
+      - AddressSanitizer found the last two: `build_game.py --asan`, with an LS3DF built with `/fsanitize=address`
+        added to `ls3df/build.py`'s `cflags`. Still reported, harmless: the projector's `SetColor` reads an
+        `S_vector4` from the game's `S_vector` (4 bytes of stack past it, also in 32-bit), and
+        `C_NetGame::SetPlayer` copies a name onto itself.
+      - Not done yet: a vehicle driven by script, the other missions, saves from 64-bit back to 32-bit.
  in the game (`T_ActorArg` and `uintptr_t` arguments to `int`
       parameters): small ids, to check with `check64`.
 - **Milestone.** On Windows, the x64 game plays the README's test list and the x64 server hosts.

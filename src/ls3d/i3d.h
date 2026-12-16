@@ -608,6 +608,9 @@ public:
         const char *name = *reinterpret_cast<const char *const *>(reinterpret_cast<const uint8_t *>(this) + LS3D_OFFSET(0x18, 0x28));
         return name ? name : "";
     }
+    // The size in texels (the stains read the null texture's).
+    unsigned GetWidth() const { return *reinterpret_cast<const uint16_t *>(reinterpret_cast<const uint8_t *>(this) + LS3D_OFFSET(0x20, 0x38)); }
+    unsigned GetHeight() const { return *reinterpret_cast<const uint16_t *>(reinterpret_cast<const uint8_t *>(this) + LS3D_OFFSET(0x22, 0x3A)); }
 };
 
 constexpr uint32_t I3DMATERIAL_TEXTURE_PENDING_BIT = 0x04000000;

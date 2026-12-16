@@ -633,9 +633,9 @@ void C_HumanStains::PrepareBuffers()
     IImage *const null = g_stainManager.NullTexture();
     if (!m_level || !null)
         return;
-    const uint8_t *const image = reinterpret_cast<const uint8_t *>(null);
-    const unsigned width = *reinterpret_cast<const uint16_t *>(image + 0x20);
-    const unsigned height = *reinterpret_cast<const uint16_t *>(image + 0x22);
+    const auto *const image = reinterpret_cast<const I3D_texture *>(null);
+    const unsigned width = image->GetWidth();
+    const unsigned height = image->GetHeight();
     m_width = static_cast<int>(width);
     m_height = static_cast<int>(height);
     m_maskX = m_width - 1;
