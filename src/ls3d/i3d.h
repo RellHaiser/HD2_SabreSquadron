@@ -40,6 +40,21 @@ typedef float I3D_float_arg;
 
 #define I3DMETHOD(type, name) virtual type __stdcall name
 #define I3D_SLOT(off) virtual void __stdcall Slot##off() = 0
+// The slot of the engine's virtual destructor: one in MSVC's C++ ABI (the deleting destructor, also clang-cl's), two
+// in the Itanium ABI (the complete and the deleting destructor: GCC's and Clang's, off Windows and in MinGW's
+// POSIX-mode check build). The game never calls it. (_re/tools/engine_vtables.py checks the tables in both ABIs.)
+#ifdef _MSC_VER
+#define I3D_SLOT_DTOR(off) I3D_SLOT(off)
+#else
+#define I3D_SLOT_DTOR(off) I3D_SLOT(off); virtual void __stdcall Slot##off##_deleting() = 0
+#endif
+// The table index of the slot at x86 byte offset `off` of an engine class whose destructor's slot is at x86 offset
+// `dtor`, for a call through the raw table (human_stains.cpp): one more past the destructor in the Itanium ABI.
+#ifdef _MSC_VER
+#define I3D_SLOT_INDEX(off, dtor) ((off) / 4)
+#else
+#define I3D_SLOT_INDEX(off, dtor) ((off) / 4 + ((off) > (dtor) ? 1 : 0))
+#endif
 // Four consecutive placeholder slots.
 #define I3D_SLOTS_4(a, b, c, d) I3D_SLOT(a); I3D_SLOT(b); I3D_SLOT(c); I3D_SLOT(d)
 
@@ -479,7 +494,7 @@ enum : uint32_t {
 // Methods common to all visual types (vtable slots 0x50..0x90).
 class I3D_visual : public I3D_frame {
 public:
-    I3D_SLOT(5C);
+    I3D_SLOT_DTOR(5C);                                        // LS3DF: the destructor
     I3D_SLOTS_4(60, 64, 68, 6C);                              // LS3DF: Init, Uninit, MatrixChanged, Slot6C
     I3D_SLOT(70);                                             // LS3DF: Load
     // Sets the bounds used for culling (particle visuals, whose quads the game
@@ -635,7 +650,7 @@ public:
     I3D_SLOT(28);                                             // LS3DF: SetEnvironment
     I3D_SLOT(2C);                                             // LS3DF: SetEnvTexture
     I3D_SLOTS_4(30, 34, 38, 3C);                              // LS3DF: SetBits8, SetBits12, SetBits0, SetAlpha
-    I3D_SLOT(40);
+    I3D_SLOT_DTOR(40);                                        // LS3DF: the destructor
     // Called before the texture (+0x0C) is read while flag I3DMATERIAL_TEXTURE_PENDING_BIT is set
     // (meaning inferred).
     I3DMETHOD(void, ResolveTexture)() = 0;                    // 0x44
@@ -893,7 +908,7 @@ struct I3D_particle_vertex {
 
 class I3D_projector : public I3D_frame {
 public:
-    I3D_SLOT(5C);
+    I3D_SLOT_DTOR(5C);                                        // LS3DF: the destructor
     I3D_SLOTS_4(60, 64, 68, 6C);                              // LS3DF: Init, Uninit, MatrixChanged, Slot6C
     I3D_SLOTS_4(70, 74, 78, 7C);                              // LS3DF: Load, SetBoundVolume, SetBBox, SetWorldSpace
     I3D_SLOTS_4(80, 84, 88, 8C);                              // LS3DF: SetModeA, GetModeA, SetModeB, GetModeB
@@ -914,7 +929,7 @@ public:
 // Joint of a model's skeleton (FRAME_JOINT).
 class I3D_joint : public I3D_frame {
 public:
-    I3D_SLOT(5C);
+    I3D_SLOT_DTOR(5C);                                        // LS3DF: the destructor
     I3D_SLOTS_4(60, 64, 68, 6C);
     I3D_SLOTS_4(70, 74, 78, 7C);
     I3D_SLOTS_4(80, 84, 88, 8C);
@@ -939,14 +954,14 @@ public:
 // meshes from `numVerts` vertices `stride` bytes apart and their triangles (3 uint16 each).
 class I3D_occluder : public I3D_frame {
 public:
-    I3D_SLOT(5C);
+    I3D_SLOT_DTOR(5C);                                        // LS3DF: the destructor
     I3D_SLOTS_4(60, 64, 68, 6C);
     I3D_SLOT(70);
     I3DMETHOD(HRESULT, Build)(const void *verts, int numVerts, const void *tris, int numTris, uint32_t stride) = 0;   // 0x74
 };
 class I3D_area : public I3D_frame {
 public:
-    I3D_SLOT(5C);
+    I3D_SLOT_DTOR(5C);                                        // LS3DF: the destructor
     I3D_SLOTS_4(60, 64, 68, 6C);
     I3D_SLOT(70);
     I3DMETHOD(HRESULT, Build)(const void *verts, int numVerts, const void *tris, int numTris, uint32_t stride) = 0;   // 0x74
@@ -1030,7 +1045,7 @@ public:
 // Animated model (FRAME_MODEL). Animation stages blend on top of each other.
 class I3D_model : public I3D_frame {
 public:
-    I3D_SLOT(5C);
+    I3D_SLOT_DTOR(5C);                                        // LS3DF: the destructor
     I3D_SLOTS_4(60, 64, 68, 6C);                              // LS3DF: Init, Uninit, MatrixChanged, Slot6C
     I3D_SLOT(70);                                             // LS3DF: Load
     // Loads the model file (hierarchy, meshes, animations) into this frame.
@@ -1088,7 +1103,7 @@ public:
 // Target frame: other frames aim at it (FRM_SetTarget).
 class I3D_target : public I3D_frame {
 public:
-    I3D_SLOT(5C);
+    I3D_SLOT_DTOR(5C);                                        // LS3DF: the destructor
     I3D_SLOTS_4(60, 64, 68, 6C);                              // LS3DF: Init, Uninit, MatrixChanged, Slot6C
     I3D_SLOT(70);                                             // LS3DF: Load
     I3DMETHOD(void, AddFrame)(I3D_frame *frame) = 0;          // 0x74
@@ -1101,7 +1116,7 @@ public:
 
 class I3D_sound : public I3D_frame {
 public:
-    I3D_SLOT(5C);
+    I3D_SLOT_DTOR(5C);                                        // LS3DF: the destructor
     I3D_SLOTS_4(60, 64, 68, 6C);                              // LS3DF: Init, Uninit, MatrixChanged, Slot6C
     I3D_SLOT(70);                                             // LS3DF: Load
     I3DMETHOD(HRESULT, Open)(const char *fileName, uint32_t flags) = 0;   // 0x74
@@ -1200,7 +1215,7 @@ inline I3D_morph *I3D_GetMorph(I3D_frame *visual)
 // mode 0x11, white, power fading from 1, range fading from 4 m).
 class I3D_light : public I3D_frame {
 public:
-    I3D_SLOT(5C);
+    I3D_SLOT_DTOR(5C);                                        // LS3DF: the destructor
     I3D_SLOTS_4(60, 64, 68, 6C);                              // LS3DF: Init, Uninit, MatrixChanged, Slot6C
     I3D_SLOT(70);                                             // LS3DF: Load
     I3DMETHOD(void, SetLightType)(int type) = 0;              // 0x74
@@ -1264,7 +1279,7 @@ constexpr uint32_t I3DLIGHTMODE_WEAPON_FLASH = 0x11;        // mode of muzzle li
 // User data (I3D_frame::GetData()) of sectors is owned by the sound module.
 class I3D_sector : public I3D_frame {
 public:
-    I3D_SLOT(5C);
+    I3D_SLOT_DTOR(5C);                                        // LS3DF: the destructor
     I3D_SLOTS_4(60, 64, 68, 6C);                              // LS3DF: Init, Uninit, MatrixChanged, Slot6C
     I3D_SLOT(70);                                             // LS3DF: Load
     // Makes a light shine in this sector.
@@ -1301,7 +1316,7 @@ public:
 // Projected shadow of a model (FRAME_SHADOW), loaded from its own file.
 class I3D_shadow : public I3D_frame {
 public:
-    I3D_SLOT(5C);
+    I3D_SLOT_DTOR(5C);                                        // LS3DF: the destructor
     I3D_SLOTS_4(60, 64, 68, 6C);                              // LS3DF: Init, Uninit, MatrixChanged, Slot6C
     I3D_SLOT(70);                                             // LS3DF: Load
     I3DMETHOD(HRESULT, Open)(const char *fileName, uint32_t flags) = 0;   // 0x74
@@ -1322,7 +1337,7 @@ public:
 
 class I3D_camera : public I3D_frame {
 public:
-    I3D_SLOT(5C);
+    I3D_SLOT_DTOR(5C);                                        // LS3DF: the destructor
     I3D_SLOTS_4(60, 64, 68, 6C);                              // LS3DF: Init, Uninit, MatrixChanged, Slot6C
     I3D_SLOT(70);                                             // LS3DF: Load
     I3DMETHOD(void, SetFOV)(float radians) = 0;               // 0x74
@@ -1376,7 +1391,7 @@ public:
     I3D_SLOT(50);                                             // LS3DF: SetHierarchyLightLevel
     I3D_SLOT(54);                                             // LS3DF: SetHierarchyAlpha
     I3D_SLOT(58);                                             // LS3DF: UpdateBound
-    I3D_SLOT(5C);
+    I3D_SLOT_DTOR(5C);                                        // LS3DF: the destructor
     I3D_SLOT(60);                                             // LS3DF: Init
     I3D_SLOT(64);                                             // LS3DF: Uninit
     I3D_SLOT(68);                                             // LS3DF: MatrixChanged

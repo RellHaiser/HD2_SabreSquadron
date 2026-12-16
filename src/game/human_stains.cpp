@@ -52,13 +52,15 @@ void LevelSetDetail(I3D_mesh_level *level)
     reinterpret_cast<void(__stdcall *)(I3D_mesh_level *, int, int, int)>(VTable(level)[0x38 / 4])(level, 0, 0, 0);
 }
 // On the visual: its own copy of the mesh (0xA0, the mesh's 0x18), the mesh's positions in the current pose (0xBC), done with changing it (0xC4).
+// (Past the frame's destructor, 0x5C: I3D_SLOT_INDEX gives the Itanium ABI's index. The material's slots and the mesh
+// level's come before any destructor.)
 const float *VisualPositions(I3D_singlemesh_visual *visual)
 {
-    return reinterpret_cast<const float *(__stdcall *)(I3D_singlemesh_visual *, int)>(VTable(visual)[0xBC / 4])(visual, 0);
+    return reinterpret_cast<const float *(__stdcall *)(I3D_singlemesh_visual *, int)>(VTable(visual)[I3D_SLOT_INDEX(0xBC, 0x5C)])(visual, 0);
 }
 void VisualRefresh(I3D_singlemesh_visual *visual)
 {
-    reinterpret_cast<void(__stdcall *)(I3D_singlemesh_visual *)>(VTable(visual)[0xC4 / 4])(visual);
+    reinterpret_cast<void(__stdcall *)(I3D_singlemesh_visual *)>(VTable(visual)[I3D_SLOT_INDEX(0xC4, 0x5C)])(visual);
 }
 
 I3D_mesh_level *LevelOfVisual(I3D_frame *visual)

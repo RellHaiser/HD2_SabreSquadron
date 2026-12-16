@@ -158,6 +158,11 @@ public:
     uint32_t flags;                             // +0x10 ISNDF_*
     float frequency;                            // +0x14 ratio set by SetFrequency
     float volume;                               // +0x18 last SetVolume / SetVolumeLinear value
+#if !LS3D_ABI32
+    // (64-bit: the 4 bytes MSVC leaves after the last member, named. The Itanium C++ ABI, GCC's and Clang's,
+    // would put a subclass's first member in them, not where the game reads it: _re/tools/engine_layout.py.)
+    uint32_t paddingTail;
+#endif
 };
 
 // A sound with a 3D buffer (vtable 0x1009dd40, 0x24 bytes).

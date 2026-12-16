@@ -99,8 +99,17 @@ public:
     void Pause(uint32_t ms) override { api.SDL_Delay(ms); }
 
     // ---- the window
-    // (The engine's window class is still registered: the editors' child windows are Windows'.)
-    bool RegisterWindowClass(HINSTANCE instance) override { return DefaultWindowing()->RegisterWindowClass(instance); }
+    // (On Windows the engine's window class is still registered: the editors' child windows are Windows'. Elsewhere
+    // SDL's window needs no class, and the default windowing, the headless one, would refuse it.)
+    bool RegisterWindowClass(HINSTANCE instance) override
+    {
+#if LS3D_POSIX
+        (void)instance;
+        return true;
+#else
+        return DefaultWindowing()->RegisterWindowClass(instance);
+#endif
+    }
     HWND CreateMainWindow(HINSTANCE, bool fullscreen, int x, int y, int width, int height, bool, HMENU menu) override
     {
         const SDL_WindowFlags flags =

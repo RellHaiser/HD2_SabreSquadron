@@ -92,6 +92,11 @@ public:
 protected:
     // The texture flags (ITC_*) the material's flags and the driver states ask for.
     uint32_t TextureFlags();
+#if !LS3D_ABI32
+    // (64-bit: the 4 bytes MSVC leaves after the last member, named. The Itanium C++ ABI, GCC's and Clang's,
+    // would put a subclass's first member in them, not where the game reads it: _re/tools/engine_layout.py.)
+    uint32_t paddingTail;
+#endif
 };
 LS3D_LAYOUT32(sizeof(I3D_material) == 0x60, "I3D_material layout");
 LS3D_LAYOUT32(offsetof(I3D_material, diffuse) == 0x14, "I3D_material layout");

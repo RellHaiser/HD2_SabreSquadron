@@ -294,7 +294,7 @@ inline BOOL SetThreadPriority(HANDLE, int) { return TRUE; }
 // ---------------------------------------------------------------- the executable and its INI files
 
 // The executable's path (hModule must be null: the game asks for nothing else), with backslashes; the
-// length written, or 0. (A LS3D_FORCE_POSIX check build on Windows finds none.)
+// length written, or 0. (A LS3D_FORCE_POSIX check build on Windows asks the C library: _pgmptr.)
 inline DWORD GetModuleFileNameA(HMODULE module, char *path, DWORD size)
 {
     if (module || !size)
@@ -320,6 +320,10 @@ inline DWORD GetModuleFileNameA(HMODULE module, char *path, DWORD size)
     if (length <= 0)
         return 0;
     found.assign(buffer, static_cast<size_t>(length));
+#else
+    if (!_pgmptr)
+        return 0;
+    found = _pgmptr;
 #endif
     if (found.empty() || found.size() >= size)
         return 0;
@@ -365,6 +369,9 @@ inline const char *GetCommandLineA()
             for (size_t i = 0; i < all.size(); i += std::strlen(all.c_str() + i) + 1)
                 add(all.c_str() + i);
         }
+#else   // (a LS3D_FORCE_POSIX check build on Windows: the C library's arguments)
+        for (int i = 0; i < __argc; ++i)
+            add(__argv[i]);
 #endif
         return joined;
     }();

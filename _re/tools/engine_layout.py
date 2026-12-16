@@ -14,12 +14,16 @@ Usage: python _re/tools/engine_layout.py [--write] [--table]
     --table   prints every field: line, class, offsets, the engine member.
 A read of a subclass's field through a base class says which engine class has it: "(engine class X)" in a comment on
 its line or the line before.
-The x64 offsets are MSVC's (Windows' LLP64). The engines' classes have no long or wchar_t member, so an LP64 build
-(Linux, macOS, FreeBSD) lays them out the same way.
+The x64 offsets are MSVC's (Windows' LLP64). The engines' classes have no long or wchar_t member, but GCC's and Clang's
+C++ ABI (Itanium's: Linux, macOS, FreeBSD, MinGW) lays some classes out otherwise: a class with virtual functions lets
+its subclass use its tail padding. So a third layout, Clang's for x86-64 Itanium (-fdump-record-layouts-complete), must
+put every member the mirror reads, and the mirror's own members, at the MSVC x64 offset too. (Needs Clang and
+MinGW-w64's headers: engine_vtables.py finds them.) engine_vtables.py checks the virtual tables.
 """
 import argparse
 import os
 import re
+import subprocess
 import sys
 import tempfile
 
@@ -39,6 +43,9 @@ CLIENT_ONLY = {"ITexture", "ISND_source"}
 # Structures the game allocates and the engine only fills: the mirror may be larger (I3D_collision_info: alignas(16)).
 FILLED_BY_ENGINE = {"I3D_collision_info"}
 MIRROR_HEADERS = ("i3d.h", "igraph.h")
+# A 64-bit build's named tail padding (an engine class's last 4 bytes, which the Itanium ABI would give a subclass): not
+# a member of the layouts compared.
+TAIL_PADDING = "paddingTail"
 DEPS = os.path.join(os.path.dirname(ROOT), "HD2_SabreSquadron_devel32", "deps")
 
 
@@ -88,7 +95,59 @@ def report(arch, flags, text, name):
             continue
         parts = body.rsplit(" ", 1)
         typ, member = (parts[0], parts[1]) if len(parts) == 2 else ("", parts[0])
-        current[1].append((int(m.group(1)), typ, member))
+        if member != TAIL_PADDING:
+            current[1].append((int(m.group(1)), typ, member))
+    return classes
+
+
+def itanium_report(flags, text, name):
+    """Clang's class layouts for x86-64 in the Itanium ABI, in report()'s form: {class: (size, [(offset, type, name),
+    ...])}, the bases' members flattened at their offsets, a member of class type one entry."""
+    from engine_vtables import TARGET, env_with_mingw, find_clang
+    work = os.path.join(tempfile.gettempdir(), "engine_layout")
+    os.makedirs(work, exist_ok=True)
+    cpp = os.path.join(work, "%s_itanium.cpp" % name)
+    open(cpp, "w").write(text)
+    gnu = [re.sub(r"^/([DI])", r"-\1", f) for f in flags]
+    r = subprocess.run([find_clang(None), TARGET, "-std=c++17", "-fms-extensions", "-w", "-DLS3D_FORCE_POSIX", *gnu,
+                        "-fsyntax-only", "-Xclang", "-fdump-record-layouts-complete", cpp],
+                       capture_output=True, text=True, errors="replace", env=env_with_mingw())
+    if r.returncode:
+        sys.exit("%s (Itanium): the probe does not compile:\n%s" % (name, "\n".join(
+            l for l in (r.stdout + r.stderr).splitlines() if "error" in l)[:3000]))
+    classes, current, kinds = {}, None, {}
+    for line in r.stdout.splitlines():
+        m = re.match(r"^\s*([\d:-]*) \| (\s*)(.*)$", line)
+        if not m:
+            current = None if line.startswith("*** Dumping") else current
+            continue
+        offset, depth, body = m.group(1), len(m.group(2)) // 2, m.group(3)
+        if not offset:
+            size = re.match(r"\[sizeof=(\d+)", body.strip())
+            if size and current is not None:
+                classes[current[0]] = (int(size.group(1)), current[1])
+                current = None
+            continue
+        if depth == 0:
+            cls = re.sub(r"^(class|struct|union) ", "", body)
+            current, kinds = (cls, []), {}
+            continue
+        if current is None:
+            continue
+        kinds = {d: k for d, k in kinds.items() if d < depth}
+        if any(kinds.get(d) != "base" for d in range(1, depth)):
+            continue
+        off = int(offset.split(":")[0])
+        if body.endswith(("(primary base)", "(base)", "(virtual base)")) or body.endswith("(empty)"):
+            kinds[depth] = "base"
+        elif body.endswith("vtable pointer)"):
+            kinds[depth] = "field"
+            current[1].append((off, "", "{vfptr}"))
+        else:
+            kinds[depth] = "field"
+            typ, _, member = body.rpartition(" ")
+            if member != TAIL_PADDING:
+                current[1].append((off, re.sub(r"^(class|struct|union|enum) ", "", typ), member))
     return classes
 
 
@@ -216,12 +275,15 @@ def main():
             if os.path.exists(os.path.join(ROOT, engine, "src", extra)):
                 text += '#include "%s"\n' % extra
         layouts[engine] = {arch: report(arch, engine_flags(engine), text, engine) for arch in ("x86", "x64")}
+        layouts[engine]["itanium"] = itanium_report(engine_flags(engine) + ["/Dfinal="], text, engine)
     mirror_flags = ["/I" + os.path.join(ROOT, "src")]
     mirror = {}
     for build, extra in (("client", []), ("ds", ["/DHD2_DEDICATED"])):
         mirror[build] = {arch: report(arch, mirror_flags + extra, '#include "ls3d/i3d.h"\n#include "ls3d/igraph.h"\n',
                                       "mirror_" + build)
                          for arch in ("x86", "x64")}
+        mirror[build]["itanium"] = itanium_report(mirror_flags + extra, '#include "ls3d/i3d.h"\n#include "ls3d/igraph.h"\n',
+                                                  "mirror_" + build)
 
     text = open(MIRROR, encoding="utf-8").read()
     declared = set()
@@ -241,6 +303,11 @@ def main():
             if problem:
                 problems.append("i3d.h(%d): %s 0x%X (%s): %s" % (line, cls, x86, engine, problem))
             else:
+                # (One x64 offset for both ABIs: the Itanium one's must be MSVC's.)
+                got_it, _, problem_it = locate(layouts[engine]["x86"], layouts[engine]["itanium"], ecls, x86)
+                if problem_it or got_it != got:
+                    problems.append("i3d.h(%d): %s 0x%X (%s, %s): x64 0x%X in MSVC's ABI, %s in the Itanium ABI" % (
+                        line, cls, x86, engine, desc, got, problem_it or "0x%X" % got_it))
                 found[engine] = got
                 descs.append("%s %s" % (engine, desc))
         if len(found) != len(engines):
@@ -275,7 +342,13 @@ def main():
                     and not larger:
                 problems.append("%s (%s): the mirror's size 0x%X / 0x%X (x86 / x64), the engine's 0x%X / 0x%X" % (
                     cls, build, size86, size64, esize86, esize64))
+            if members and not any(n == "{vfptr}" for _, _, n in members) and cls in mirror[build]["itanium"] \
+                    and ecls in layouts[engine]["itanium"] and not larger \
+                    and mirror[build]["itanium"][cls][0] != layouts[engine]["itanium"][ecls][0]:
+                problems.append("%s (%s): the mirror's size 0x%X in the Itanium ABI, the engine's 0x%X" % (
+                    cls, build, mirror[build]["itanium"][cls][0], layouts[engine]["itanium"][ecls][0]))
             m64 = {name: off for off, _, name in mirror[build]["x64"][cls][1]}
+            m_it = {name: off for off, _, name in mirror[build]["itanium"].get(cls, (0, []))[1]}
             for off86, _, name in members:
                 if name == "{vfptr}" or name.startswith("I3D_SLOT") or re.match(r"slot\w*$", name):
                     continue
@@ -285,6 +358,12 @@ def main():
                 elif m64.get(name) != want:
                     problems.append("%s::%s (%s): the mirror's x64 offset 0x%X, the engine's (%s) 0x%X" % (
                         cls, name, build, m64.get(name, -1), desc, want))
+                else:
+                    want_it, _, problem_it = locate(layouts[engine]["x86"], layouts[engine]["itanium"], ecls, off86)
+                    if problem_it or m_it.get(name) != want_it:
+                        problems.append("%s::%s (%s): in the Itanium ABI the mirror's offset 0x%X, the engine's (%s) %s"
+                                        % (cls, name, build, m_it.get(name, -1), desc,
+                                           problem_it or "0x%X" % want_it))
 
     if args.write and edits:
         for start, end, new in sorted(edits, reverse=True):

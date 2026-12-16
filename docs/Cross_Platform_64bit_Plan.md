@@ -402,7 +402,9 @@ the existing Windows test tools before any other OS is involved.
 - **Registry.** Put the four registry users behind a settings store: an INI file in the user data
   directory. On Windows, its first run imports the existing registry values.
 - **Sockets.** A thin layer over Winsock and BSD sockets (`closesocket`, error codes, `ioctlsocket`,
-  `WSAStartup`) for GameSpy and the net code.
+  `WSAStartup`) for GameSpy and the net code. **In POSIX mode on Windows** (2026-12-16) `src/net/sockets.h`
+  declares Winsock itself (`<winsock2.h>` brings `windows.h`'s types, which clash with `win_types.h`) and links
+  `ws2_32`; on the other systems it is BSD sockets.
 - **DirectPlay 8 (the largest item and the highest risk; can start right away).**
   - A `net::Transport` seam over the roughly 15 DirectPlay calls in `net_session` and `net_game`
     (`Host`, `Connect`, `EnumHosts`, `SendTo`, `GetConnectionInfo`, `DestroyClient`, and so on),
@@ -431,6 +433,32 @@ the existing Windows test tools before any other OS is involved.
   libunwind stack in the same `.RPT` format.
 - **IJoy.** An SDL3 joystick and haptic backend behind IJoy's interface, or IJoy left out on
   non-Windows systems. It is optional today.
+- **First run in POSIX mode** (2026-12-16). The game, the server, LS3DF and LS3DRF built by MinGW-w64 g++ 11
+  (x64) with `LS3D_FORCE_POSIX`; LS3DF loads SDL3, OpenAL Soft and FFmpeg under their Linux names (Windows DLLs
+  copied to those names, which the MinGW `dlopen` shim opens). The game plays: intro movie, main menu, a resumed
+  single-player save (Africa1), and quits cleanly. The server starts from its command line and takes console
+  commands from stdin, and stops at "DirectX 8 not installed": no transport yet in POSIX mode (DirectPlay above).
+  What running it found, all fixed:
+    - **The engine's virtual destructor.** The Itanium C++ ABI (GCC's and Clang's, every system but Windows)
+      gives a virtual destructor two table slots, MSVC one, so every slot after the frame's and the material's
+      destructor moved by one. `src/ls3d/i3d.h`'s `I3D_SLOT_DTOR` adds the second slot outside MSVC, and
+      `I3D_SLOT_INDEX` does the same for the slots `human_stains.cpp` calls through the raw table.
+      `_re/tools/engine_vtables.py` compares the mirror's tables with the engines' (client and server) in both
+      ABIs: Clang's `-fdump-vtable-layouts` against MSVC x64's class report.
+    - **Tail padding.** The Itanium ABI puts a subclass's first member in its base's tail padding, where MSVC
+      starts after the padding. The engine classes the game reads past (`I3D_frame`, `I3D_material`,
+      `I3D_object`, `I3D_singlemesh`, `C_morph`, `ISND_sound`) name their 4 bytes of 64-bit tail padding
+      (`paddingTail`, not in a 32-bit build); `_re/tools/engine_layout.py` checks the Itanium offsets too.
+    - **No window** on any POSIX system: the SDL3 window's `RegisterWindowClass` asked the headless default,
+      which refuses. It succeeds in POSIX mode now.
+    - **In the MinGW build only:** the game's folder (`GetModuleFileNameA`) and the command line
+      (`GetCommandLineA`) were empty; they come from the C library's `_pgmptr` and `__argv`.
+    - Settings: `registry.ini` beside the executable (`src/common/registry.h`), here exported from this PC's
+      registry.
+  The run folder is `H:\HD2_PortRunPosix` (the game's files linked or copied, the port's binaries and the
+  renamed DLLs). The 32-bit objects are unchanged (549, every function's instructions and relocations equal
+  HEAD's). Not done yet: a link step for the gnu toolchains in `build_game.py` (linked by hand for now) and a
+  MinGW rw_data (the MSVC x64 one is used).
 - **Milestone.** On Windows, the whole program set built in POSIX mode plays and hosts. The native
   DirectPlay transport interoperates with `dpnet.dll`.
 
