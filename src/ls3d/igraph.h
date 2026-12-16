@@ -63,7 +63,7 @@ public:
     I3D_SLOT(0C);
     I3D_SLOT(10);
     // The pixels (32-bit ARGB; null: none). (The GDI fonts pass 0, a pitch out, 0.)
-    I3DMETHOD(void *, Lock)(int unknown1, int *pitch, int unknown2) = 0;   // 0x14
+    I3DMETHOD(void *, Lock)(const void *rect, int *pitch, int level) = 0;   // 0x14
     I3DMETHOD(void, Unlock)() = 0;                                       // 0x18
     I3D_SLOT(1C);
     // The whole image `color` (the GDI fonts: 0, 0xFFFFFF, 0).
@@ -87,7 +87,7 @@ public:
     I3D_SLOT(2C);                                             // LS3DF: GetFormatName
     I3D_SLOT(30);                                             // LS3DF: GetImageInfo
     // Saves the back buffer to an image file.
-    I3DMETHOD(bool, SaveShot)(const char *fileName, int x, int y, int flags) = 0;   // 0x34
+    I3DMETHOD(bool, SaveShot)(const char *fileName, const void *rect, uint32_t flags, void *depthBuffer) = 0;   // 0x34
     // New (closed) streamed sound, used for music.
     I3DMETHOD(class ISND_stream *, CreateStream)() = 0;                 // 0x38
     // Loads a texture file (and an optional alpha mask file) into an image object (0 on

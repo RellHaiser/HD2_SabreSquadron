@@ -100,7 +100,7 @@ def mirror_fields(text):
     conds = []          # per #if: "ds", "client" or ""
     pos = 0
     pattern = re.compile(r"(?:(?:Mutable)?Field<.*?>\(|uint8_t \*>\(this\) \+ |(?=LS3D_OFFSET\())(LS3D_OFFSET\((0x[0-9A-Fa-f]+),\s*(?:(0x[0-9A-Fa-f]+)|"
-                         r"LS3D_ENGINE\((0x[0-9A-Fa-f]+),\s*(0x[0-9A-Fa-f]+)\))\)|0x[0-9A-Fa-f]+)\)")
+                         r"LS3D_ENGINE\((0x[0-9A-Fa-f]+),\s*(0x[0-9A-Fa-f]+)\))\)|0x[0-9A-Fa-f]+)(?=\s*[),+])")
     previous = ""
     for n, line in enumerate(text.splitlines(True), 1):
         # (A read of a subclass's field through a base: "(engine class X)" on the line or the one before names X.)

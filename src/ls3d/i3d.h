@@ -30,6 +30,13 @@
 #else
 #define LS3D_ENGINE(client, server) (client)
 #endif
+// An engine method's float argument that the original game passes as its bits (an integer on the stack: the same bytes
+// in 32-bit). In 64-bit a float, which goes in another register than an integer.
+#if LS3D_ABI32
+typedef uint32_t I3D_float_arg;
+#else
+typedef float I3D_float_arg;
+#endif
 
 #define I3DMETHOD(type, name) virtual type __stdcall name
 #define I3D_SLOT(off) virtual void __stdcall Slot##off() = 0
@@ -757,7 +764,7 @@ public:
     I3DMETHOD(void, SetProjectionMode)(int value) = 0;   // 0xB4 LS3DF: SetMode
     I3DMETHOD(void, SetBuffered)(int mode) = 0;                   // 0xB8
     // Projects the texture onto the geometry under it again (footprints call it with 0, 0).
-    I3DMETHOD(void, Reproject)(int unknown1, int unknown2) = 0;   // 0xBC
+    I3DMETHOD(void, Reproject)(uint32_t flags, I3D_frame *root) = 0;   // 0xBC (LS3DF: Build)
 
     // Set to 22 on footprints (meaning not identified).
     void SetRange(float value) { Field<float>(LS3D_OFFSET(0x1E4, 0x224)) = value; }
@@ -778,8 +785,9 @@ public:
     I3D_SLOTS_4(A0, A4, A8, AC);                              // LS3DF: DuplicateMesh, SetLightLevel, SetAlpha, RefreshLevel
     I3D_SLOT(B0);                                             // LS3DF: RefreshLevels
     // Recomputes the lighting of the visual in `scene`.
-    I3DMETHOD(void, Relight)(I3D_scene *scene, const S_vector &up, uint32_t param, int quality,
-                             int unknown1, int unknown2) = 0;     // 0xB4
+    // (LS3DF: Construct(scene, planeNormal, resolution, flags, progress, context).)
+    I3DMETHOD(void, Relight)(I3D_scene *scene, const S_vector &up, I3D_float_arg resolution, uint32_t flags,
+                             void *progress, void *context) = 0;  // 0xB4
     I3D_SLOT(B8);                                             // LS3DF: FreeLightmaps
     // The lightmap sets from `file`, a dta file handle (scene2.bin's chunk 0x40A0; LS3DF's
     // name; the current set freed first).
@@ -788,11 +796,19 @@ public:
     I3DMETHOD(void, LoadLightmap)(uint32_t lightmapId) = 0;  // 0xC4
     I3DMETHOD(void, SelectLightmap)(int index) = 0;          // 0xC8
 
-    // Lightmap records (0x38 bytes each) and the selected one.
+    // The lightmap sets (LS3DF's S_lightmapSet: 0x38 bytes, 0x60 in 64-bit, for its ten level pointers) and the selected
+    // one; of a set its flags (+4), resolution (+8) and smoothing angle (+0xC).
+    static constexpr int LIGHTMAP_SET_SIZE = LS3D_ABI32 ? 0x38 : 0x60;
     int GetLightmapIndex() const { return Field<int>(LS3D_OFFSET(0x210, 0x258)); }
-    uint32_t &LightmapId(int index) { return Field<uint32_t>(0x218 + index * 0x38); }
-    uint32_t &LightmapParam1(int index) { return Field<uint32_t>(0x21C + index * 0x38); }
-    uint32_t &LightmapParam2(int index) { return Field<uint32_t>(0x220 + index * 0x38); }
+    uint32_t &LightmapId(int index) { return Field<uint32_t>(LS3D_OFFSET(0x214, 0x260) + 0x4 + index * LIGHTMAP_SET_SIZE); }
+    I3D_float_arg &LightmapParam1(int index)
+    {
+        return Field<I3D_float_arg>(LS3D_OFFSET(0x214, 0x260) + 0x8 + index * LIGHTMAP_SET_SIZE);
+    }
+    I3D_float_arg &LightmapParam2(int index)
+    {
+        return Field<I3D_float_arg>(LS3D_OFFSET(0x214, 0x260) + 0xC + index * LIGHTMAP_SET_SIZE);
+    }
 };
 
 // A texture key of an I3D_particle_visual as the car effects pass it to AddKey (0x34 bytes; the
@@ -889,7 +905,7 @@ public:
     I3D_SLOT(B4);                                             // LS3DF: SetMode
     I3D_SLOT(B8);                                             // LS3DF: SetBuffered
     // Re-projects onto the geometry around it (after the target changed).
-    I3DMETHOD(void, Reproject)(int unknown1, int unknown2) = 0;   // 0xBC
+    I3DMETHOD(void, Reproject)(uint32_t flags, I3D_frame *root) = 0;   // 0xBC (LS3DF: Build)
 };
 
 // Joint of a model's skeleton (FRAME_JOINT).
@@ -1046,7 +1062,7 @@ public:
     I3D_SLOT(BC);                                             // LS3DF: SetPose
     I3D_SLOT(C0);                                             // LS3DF: SetPoseSetWeight
     // (C_HumanAnimMixer::Init passes 0.)
-    I3DMETHOD(void, SetPoseWeight)(int value) = 0;             // 0xC4
+    I3DMETHOD(void, SetPoseWeight)(I3D_float_arg weight) = 0;  // 0xC4
     I3D_SLOT(C8);                                             // LS3DF: GetPoseWeight
     I3D_SLOT(CC);                                             // LS3DF: ClearPoses
     // Objects of the model that C_HumanAnimMixer::NotifyFrames tells about a stage: their
@@ -1173,7 +1189,8 @@ public:
 };
 inline I3D_morph *I3D_GetMorph(I3D_frame *visual)
 {
-    return reinterpret_cast<I3D_morph *>(reinterpret_cast<uint8_t *>(visual) + 0x120);
+    // I3D_visual's second base, I3D_visual_morph (engine class I3D_visual)
+    return reinterpret_cast<I3D_morph *>(reinterpret_cast<uint8_t *>(visual) + LS3D_OFFSET(0x120, 0x158));
 }
 
 // Light frame (FRAME_LIGHT). Slot meanings inferred from the muzzle flash lights (type 1,
@@ -1377,8 +1394,8 @@ public:
     I3D_SLOT(88);                                             // LS3DF: SetLightsColor
     // Brightness of the light falling on `pos` (in `sector`, null: found from `pos`); the
     // flags are 1/0 for decals and 0/0 for blood splats (meanings not identified).
-    I3DMETHOD(float, GetLightIntensity)(const S_vector &pos, I3D_sector *sector, int flags1,
-                                        int flags2) = 0;      // 0x8C
+    I3DMETHOD(float, GetLightIntensity)(const S_vector &pos, I3D_sector *sector, uint32_t flags,
+                                        I3D_frame *excluded) = 0;   // 0x8C
     I3DMETHOD(void, SetActiveCamera)(I3D_camera *camera) = 0; // 0x90
     // The ray from the active camera through the screen pixel (x, y): its start and unit
     // direction (the command map's picking).
@@ -1419,15 +1436,15 @@ public:
     // The frame a ray from `from` along `dir` hits first, null: none (the interface's visual
     // under its cursor: flags 0x4040000, the rest 0; the arguments' meanings inferred).
     I3DMETHOD(I3D_frame *, PickFrame)(const S_vector4 &from, const S_vector &dir, uint32_t flags,
-                                      int unknown1, int unknown2, int unknown3, int unknown4,
-                                      int unknown5, int unknown6) = 0;   // 0xFC
+                                      S_vector4 *outPoint, S_vector4 *outNormal, void *hitCb, void *user,
+                                      void *filter, int lodLevel) = 0;   // 0xFC
     I3D_SLOT(100);                                            // LS3DF: TestRay
     // Ray from `from` along `dir` (its length is the reach) against the geometry of
     // `frame` and its children; returns the frame hit (null: none) and fills `info`.
     // `flags`: I3DCOL_* (meanings inferred from the callers).
     I3DMETHOD(I3D_frame *, IntersectFrame)(const S_vector &from, const S_vector &dir, I3D_frame *frame,
                                            struct I3D_collision_info *info, uint32_t flags,
-                                           int unknown1, int unknown2, int unknown3) = 0;   // 0x104
+                                           I3D_frame *queryFrame, int lodLevel, void *hitCb) = 0;   // 0x104
     I3D_SLOT(108);                                            // LS3DF: MoveSphere
     I3D_SLOT(10C);                                            // LS3DF: MoveSphereFrame
     I3D_SLOT(110);                                            // LS3DF: MoveSphereVisual
@@ -1557,7 +1574,7 @@ enum E_WeatherParam {
 
 class I3D_driver {
 public:
-    I3DMETHOD(HRESULT, Init)(uint32_t flags) = 0;                         // 0x00
+    I3DMETHOD(HRESULT, Init)(const void *init) = 0;                       // 0x00
     I3DMETHOD(void, Close)() = 0;                                         // 0x04
     I3D_SLOT(08);                                             // LS3DF: FreeUnusedResources
     I3DMETHOD(void, Tick)(int timeDelta) = 0;                             // 0x0C

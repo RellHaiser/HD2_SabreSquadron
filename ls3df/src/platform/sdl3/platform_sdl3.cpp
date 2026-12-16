@@ -105,7 +105,12 @@ public:
     {
         const SDL_WindowFlags flags =
             SDL_WINDOW_HIDDEN | (fullscreen ? SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP : 0) |
+#if LS3D_PORTABLE
+            // (OpenGL draws in it: the portable builds' default, which SDL_GPU replaces.)
+            (Enhancements().openGl || !Enhancements().sdlGpu ? SDL_WINDOW_OPENGL : 0);
+#else
             (Enhancements().openGl ? SDL_WINDOW_OPENGL : 0);
+#endif
         SDL_Window *window = api.SDL_CreateWindow("LS3D engine", width, height, flags);
         if (!window)
             return nullptr;

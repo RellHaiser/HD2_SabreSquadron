@@ -12,7 +12,10 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 GAME = [os.path.join(ROOT, "src", "ls3d", n) for n in ("i3d.h", "igraph.h")]
-ENGINE = sorted(glob.glob(os.path.join(os.path.dirname(ROOT), "LS3DF", "src", "**", "*.h"), recursive=True))
+# (The engine's subtree, ls3df/; before it, a checkout beside this one.)
+_ENGINE_SRC = next(p for p in (os.path.join(ROOT, "ls3df", "src"), os.path.join(os.path.dirname(ROOT), "LS3DF", "src"))
+                   if os.path.isdir(p))
+ENGINE = sorted(glob.glob(os.path.join(_ENGINE_SRC, "**", "*.h"), recursive=True))
 
 
 # The game's names (inferred from its uses) of the engine's classes.
@@ -33,6 +36,7 @@ ALIASES = {
     "I3D_joint_override_set": "I3D_pose_set",
     "I3D_sound_listener": "ISND_3Dlistener",
     "I3D_morph": "I3D_visual_morph",
+    "I3D_model_part": "I3D_anim_track",
 }
 
 
@@ -84,7 +88,9 @@ def arg_bytes(params):
 
 
 def kinds(params):
-    """f for a float by value, x for anything else, per 4 bytes' argument (the floats are what a wrong type would break silently)."""
+    """Per argument: f for a float by value, p for a pointer or reference, x for anything else (these are what a wrong type
+    breaks silently: a float goes in another register than an integer, and in 64-bit a 32-bit integer where a pointer is
+    expected leaves the upper half of its stack slot as it was)."""
     params = params.strip()
     if not params or params == "void":
         return ""
@@ -99,7 +105,12 @@ def kinds(params):
             parts.append("")
         else:
             parts[-1] += c
-    return "".join("f" if re.match(r"(const\s+)?float\b(?!\s*[*&])", re.sub(r"=.*$", "", p).strip()) and "*" not in p and "&" not in p else "x" for p in parts)
+    def kind(p):
+        p = re.sub(r"=.*$", "", p).strip()
+        if "*" in p or "&" in p or re.match(r"(const\s+)?(PI3D_\w+|HWND|HANDLE|HINSTANCE|LP\w+)\b", p):
+            return "p"
+        return "f" if re.match(r"(const\s+)?(float|I3D_float_arg)\b", p) else "x"
+    return "".join(kind(p) for p in parts)
 
 
 def classes(paths):
@@ -195,7 +206,7 @@ def main():
                 print("%-24s +0x%03X %s returns %s; engine %s returns %s" % (name, i * 4, method, "float" if ours_float else "no float", other, "float" if other_float else "no float"))
                 bad += 1
             elif ours_kinds != other_kinds:
-                print("%-24s +0x%03X %s arguments %s; engine %s %s (f: a float)" % (name, i * 4, method, ours_kinds, other, other_kinds))
+                print("%-24s +0x%03X %s arguments %s; engine %s %s (f: a float, p: a pointer)" % (name, i * 4, method, ours_kinds, other, other_kinds))
                 bad += 1
             elif verbose:
                 print("%-24s +0x%03X %s = %s, %d" % (name, i * 4, method, other, size))

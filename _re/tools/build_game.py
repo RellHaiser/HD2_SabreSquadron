@@ -4,9 +4,12 @@ Unlike build_check.py (default SSE2, only diagnostics) this is the build that is
 (G: is synced; see the Google Drive build locks). Only sources newer than their object, or all after a header change (--all), are compiled.
 The sources, flags and libraries are the "game" target of tools/build/targets.json; tools/build/toolchain.py runs the compiler.
 
-Usage: python build_game.py [--checked] [--coverage] [--all] [--link-only] [--compile-only] [--no-laa] [--copy DIR] [--toolchain T] [--arch A]
+Usage: python build_game.py [--checked] [--coverage] [--asan] [--all] [--link-only] [--compile-only] [--no-laa] [--copy DIR] [--toolchain T] [--arch A]
     --no-laa    links without large address awareness (2 GB, as the original).
     --checked   /Od /MTd /RTC1: slower, finds more (a call with the wrong arguments shows as a stack check, memory is filled, the heap is checked).
+    --asan      MSVC's AddressSanitizer (/fsanitize=address): a write past an allocation stops there, with both stacks.
+                Its own folder (%TEMP%\\hd2_game_asan); run it with clang_rt.asan_dynamic-<arch>.dll on the PATH (MSVC's bin
+                folder) and ASAN_OPTIONS=windows_hook_rtl_allocators=true to see the engine's allocations too.
     --coverage  function-entry coverage: every source with /Gh, linked with _re/coverage/penter.cpp (built without it), which
                 records each function entered in HD2_Port.cov beside the exe (_re/tools/client_coverage.py reads it). Its own
                 folder (%TEMP%\\hd2_game_cov[_checked]); the code is the same build's but for the _penter call in each prologue.
@@ -174,6 +177,7 @@ def main():
     ap.add_argument("--stack", default=TARGET["outputs"]["stack"])
     ap.add_argument("--no-laa", action="store_true")
     ap.add_argument("--coverage", action="store_true")
+    ap.add_argument("--asan", action="store_true")
     toolchain.add_options(ap)
     args = ap.parse_args()
 
@@ -191,7 +195,10 @@ def main():
             if args.link_only:
                 sys.exit("--link-only: only MSVC links")
     config = "checked" if args.checked else "release"
-    out = tc.work_dir(TARGET, ("_cov" if args.coverage else "") + ("_checked" if args.checked else ""))
+    if args.asan and tc.family != "msvc":
+        sys.exit("--asan: MSVC only")
+    out = tc.work_dir(TARGET, ("_cov" if args.coverage else "") + ("_asan" if args.asan else "") +
+                      ("_checked" if args.checked else ""))
     os.makedirs(out, exist_ok=True)
     files = collect([])
     objname = lambda f: os.path.join(out, os.path.splitext(os.path.basename(f))[0] + tc.obj_ext())
@@ -211,7 +218,8 @@ def main():
     if not args.link_only:
         stale = [f for f in files if args.all or not os.path.exists(objname(f)) or os.path.getmtime(f) > os.path.getmtime(objname(f))]
         if stale:
-            flags = tc.compile_flags(TARGET, config, ["coverage"] if args.coverage else [])
+            flags = tc.compile_flags(TARGET, config, ["coverage"] if args.coverage else []) + (
+                ["/fsanitize=address"] if args.asan else [])
             if not compile_files(tc, out, stale, flags, objname):
                 print("compile failed")
                 return 1

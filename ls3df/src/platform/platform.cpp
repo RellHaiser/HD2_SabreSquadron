@@ -12,19 +12,21 @@ Windowing *s_current;
 WindowEvents *s_events;
 
 // The implementation, chosen now if it was not yet: LS3DF.ini [Platform] SDL3, Win32 otherwise.
-// Off Windows SDL3 always (there is nothing else to draw a window with).
+// With only the portable backends (off Windows, and a 64-bit Windows build) SDL3 always: off Windows there is nothing
+// else to draw a window with, and the only input device there is SDL3's, which reads SDL's window.
 Windowing &Chosen()
 {
-#if LS3D_POSIX
+#if LS3D_PORTABLE
     if (!s_current) {
         s_current = Sdl3Windowing();
         if (!s_current) {
             s_current = DefaultWindowing();
-            EnhancementLog("SDL3 not found (or SDL's video did not start): no window");
+            EnhancementLog(LS3D_POSIX ? "SDL3 not found (or SDL's video did not start): no window"
+                                      : "SDL3 not found (or SDL's video did not start): the window through Win32, "
+                                        "without input");
         }
     }
-    return *s_current;
-#endif
+#else
     if (!s_current) {
         s_current = Win32Windowing();
         if (Enhancements().sdl3) {
@@ -37,6 +39,7 @@ Windowing &Chosen()
             }
         }
     }
+#endif
     return *s_current;
 }
 
