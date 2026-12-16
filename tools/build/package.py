@@ -15,6 +15,7 @@ Usage: python tools/build/package.py [--toolchain T] [--arch A] [--bundle DIR] [
 import argparse
 import glob
 import os
+import platform
 import shutil
 import sys
 import tarfile
@@ -58,7 +59,7 @@ def main():
         print("package: not built:", f)
     if missing:
         return 1
-    osname = toolchain.gnu_os()
+    osname = platform.system().lower()          # linux, darwin, freebsd (gnu_os() calls the first two "other")
     stem = "hd2-port-%s-%s" % (osname, tc.arch)
     out = args.out or tc.work_dir(toolchain.target("game"))
     folder = os.path.join(out, stem)
