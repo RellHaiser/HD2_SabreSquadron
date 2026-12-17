@@ -43,16 +43,16 @@ using dp8::Put32;
 // The port the game uses without GameSpy's listing (the LAN's broadcast goes there).
 constexpr uint16_t kDefaultPort = 0x7B4F;
 
-// DirectPlay's results the game sees.
+// DirectPlay's results the game sees (HRESULTs: negative also where long has 64 bits).
 constexpr long DPNSUCCESS_PENDING = 0x0015800E;
-constexpr long DPNERR_GENERIC = static_cast<long>(0x80004005);
-constexpr long DPNERR_HOSTREJECTEDCONNECTION = static_cast<long>(0x80158260);
-constexpr long DPNERR_INVALIDAPPLICATION = static_cast<long>(0x80158300);
-constexpr long DPNERR_INVALIDINSTANCE = static_cast<long>(0x80158380);
-constexpr long DPNERR_INVALIDINTERFACE = static_cast<long>(0x80158390);
-constexpr long DPNERR_INVALIDPLAYER = static_cast<long>(0x80158420);
-constexpr long DPNERR_NOCONNECTION = static_cast<long>(0x801585A0);
-constexpr long DPNERR_NORESPONSE = static_cast<long>(0x80158590);
+constexpr long DPNERR_GENERIC = static_cast<HRESULT>(0x80004005U);
+constexpr long DPNERR_HOSTREJECTEDCONNECTION = static_cast<HRESULT>(0x80158260U);
+constexpr long DPNERR_INVALIDAPPLICATION = static_cast<HRESULT>(0x80158300U);
+constexpr long DPNERR_INVALIDINSTANCE = static_cast<HRESULT>(0x80158380U);
+constexpr long DPNERR_INVALIDINTERFACE = static_cast<HRESULT>(0x80158390U);
+constexpr long DPNERR_INVALIDPLAYER = static_cast<HRESULT>(0x80158420U);
+constexpr long DPNERR_NOCONNECTION = static_cast<HRESULT>(0x801585A0U);
+constexpr long DPNERR_NORESPONSE = static_cast<HRESULT>(0x80158590U);
 
 // [MC-DPL8CS] 2.2: the core messages' dwPacketType (USER_1 DFRAMEs).
 constexpr uint32_t DN_MSG_INTERNAL_PLAYER_CONNECT_INFO = 0xC1;
