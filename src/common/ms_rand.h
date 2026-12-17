@@ -14,8 +14,9 @@
 #include <cstdlib>
 
 #if defined(_WIN32)
-inline int MsRand() { return std::rand(); }
-inline void MsSrand(unsigned seed) { std::srand(seed); }
+// (Macros, not functions: the reference build does not inline, and its calls stay rand()'s and srand()'s.)
+#define MsRand() std::rand()
+#define MsSrand(seed) std::srand(seed)
 #else
 inline unsigned &MsRandState()
 {
