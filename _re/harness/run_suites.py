@@ -27,6 +27,13 @@ kept) so a runaway test cannot exhaust memory.
 
 The manifest (SUITES below) is the inventory of the harnesses: build script, executable, inputs,
 how a result is judged. Add an entry with every new build script; `--list` prints it.
+
+On Linux, macOS and FreeBSD the same manifest runs natively (64-bit): each build script is translated by
+posix_bat.py (its set/cd/g++/run lines; Windows libraries and link options dropped) and built with the
+host's g++ (env CXX). The suites that call the original 32-bit executable in-process (needs original_exe)
+and the MSVC build cannot run there: they report missing-prerequisite. --portable chooses the others.
+Defaults there: --work $TEMP/hd2_suites (TEMP else the system's temporary folder plus hd2_harness),
+--data $HD2_UNPACKED else ~/HD2_Unpacked.
 """
 import argparse
 import concurrent.futures
@@ -44,8 +51,18 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
-TEMP = os.environ.get("TEMP", os.environ.get("TMP", r"C:\Temp"))
-MINGW = r"C:\nim-2.2.6\dist\mingw32\bin\g++.exe"
+POSIX = os.name != "nt"
+if POSIX:
+    import signal
+    import tempfile
+    TEMP = os.environ.get("TEMP") or os.path.join(tempfile.gettempdir(), "hd2_harness")
+    os.makedirs(TEMP, exist_ok=True)
+    os.environ["TEMP"] = TEMP           # (the build scripts' %TEMP%, and the tests' own)
+    MINGW = shutil.which(os.environ.get("CXX", "g++")) or "g++"
+else:
+    TEMP = os.environ.get("TEMP", os.environ.get("TMP", r"C:\Temp"))
+    MINGW = r"C:\nim-2.2.6\dist\mingw32\bin\g++.exe"
+DEFAULT_DATA = os.environ.get("HD2_UNPACKED", os.path.expanduser("~/HD2_Unpacked") if POSIX else r"H:\HD2_Unpacked")
 VCVARS = r"T:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars32.bat"
 TAIL = 256 * 1024
 
@@ -608,6 +625,8 @@ SUITES = [
 
 def expand(path):
     path = path.replace("%TEMP%", TEMP)
+    if POSIX:
+        path = path.replace("\\", "/")
     return path if os.path.isabs(path) else os.path.join(HERE, path)
 
 
@@ -623,7 +642,8 @@ def run_bounded(cmd, log, cwd=None, timeout=600, env=None):
     """Runs cmd, writing the output's tail (TAIL bytes) to log. Returns (exit code or 'timeout', tail text)."""
     with open(log, "wb") as out:
         p = subprocess.Popen(cmd, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env,
-                             creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
+                             creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+                             start_new_session=POSIX)
         tail = bytearray()
         start = time.time()
         timed_out = False
@@ -640,7 +660,13 @@ def run_bounded(cmd, log, cwd=None, timeout=600, env=None):
         while p.poll() is None:
             if time.time() - start > timeout:
                 timed_out = True
-                subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+                if POSIX:
+                    try:
+                        os.killpg(p.pid, signal.SIGKILL)
+                    except OSError:
+                        pass
+                else:
+                    subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
                 break
             time.sleep(0.2)
         p.wait()
@@ -651,6 +677,8 @@ def run_bounded(cmd, log, cwd=None, timeout=600, env=None):
 
 
 def bat_cmd(bat, *args):
+    if POSIX:
+        return [sys.executable, os.path.join(HERE, "posix_bat.py"), expand(bat), *args]
     return ["cmd", "/d", "/c", "call", expand(bat), *args]
 
 
@@ -716,7 +744,7 @@ def gather_coverage(s, ctx):
     notes = glob.glob(os.path.join(cov["notes"], "*.gcno"))
     runs = sorted(glob.glob(os.path.join(cov["dir"], "runs", "*")))
     cwd = os.path.dirname(expand(s["bat"]))
-    gcov = os.path.join(os.path.dirname(MINGW), "gcov.exe")
+    gcov = (shutil.which("gcov") or "gcov") if POSIX else os.path.join(os.path.dirname(MINGW), "gcov.exe")
     total = {}
     for run in runs:
         for n in notes:
@@ -1035,6 +1063,9 @@ def identity(ctx):
             return None
 
     gxx = out([MINGW, "--version"]) if os.path.exists(MINGW) else None
+    if POSIX:
+        u = os.uname()
+        gxx = "%s (%s %s %s)" % ((gxx or "none").splitlines()[0], u.sysname, u.release, u.machine)
     return dict(
         date=datetime.datetime.now().isoformat(timespec="seconds"),
         revision=out(["git", "rev-parse", "HEAD"], cwd=ROOT),
@@ -1046,13 +1077,15 @@ def identity(ctx):
 
 
 def missing(s, ctx):
-    have = dict(mingw=os.path.exists(MINGW), msvc=os.path.exists(VCVARS),
+    have = dict(mingw=os.path.exists(MINGW), msvc=not POSIX and os.path.exists(VCVARS),
                 data=os.path.isdir(os.path.join(ctx["data"], "MISSIONS")),
                 mp_data=bool(ctx["mp_data"]) and os.path.isdir(ctx["mp_data"] or ""),
                 cars=CARS in ctx, missions=MISSIONS in ctx, carbins=CARBINS in ctx, equipment_save=os.path.isfile(EQUIPMENT_SAVE), items_sav=os.path.isfile(ITEMS_SAV),
-                original_exe=os.path.isfile(ORIGINAL_EXE))
+                original_exe=not POSIX and os.path.isfile(ORIGINAL_EXE))
     lost = [n for n in s["needs"] if not have.get(n, False)]
-    if s.get("hardcoded_data") and os.path.normcase(os.path.normpath(ctx["data"])) != os.path.normcase(r"H:\HD2_Unpacked"):
+    if POSIX:
+        lost = [n + " (Windows only)" if n in ("original_exe", "msvc") else n for n in lost]
+    elif s.get("hardcoded_data") and os.path.normcase(os.path.normpath(ctx["data"])) != os.path.normcase(r"H:\HD2_Unpacked"):
         lost.append("data at H:\\HD2_Unpacked (hard-coded in %s)" % s["bat"])
     return lost
 
@@ -1066,7 +1099,8 @@ def write_report(ctx, ident, results):
     lines = ["# Harness baseline", "",
              "- Revision: `%s`%s" % (ident["revision"],
                                      " plus %d uncommitted changes" % len(ident["uncommitted"]) if ident["uncommitted"] else ""),
-             "- Date: %s; MinGW: %s; MSVC: %s" % (ident["date"], ident["mingw"], "yes" if ident["msvc"] else "no"),
+             "- Date: %s; %s: %s; MSVC: %s" % (ident["date"], "g++" if POSIX else "MinGW", ident["mingw"],
+                                               "yes" if ident["msvc"] else "no"),
              "- Game data: %s; mp_setup data: %s" % (ident["data"], ident["mp_data"] or "none"),
              "- Totals: " + ", ".join("%s %d" % kv for kv in sorted(by.items())), "",
              "| Suite | Status | Result | Seconds | Note |", "|---|---|---|---:|---|"]
@@ -1085,14 +1119,21 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("names", nargs="*")
     p.add_argument("--work", default=os.path.join(TEMP, "hd2_suites"))
-    p.add_argument("--data", default=os.environ.get("HD2_UNPACKED", r"H:\HD2_Unpacked"))
+    p.add_argument("--data", default=DEFAULT_DATA)
     p.add_argument("--mp-data")
     p.add_argument("--jobs", type=int, default=12)
     p.add_argument("--list", action="store_true")
     p.add_argument("--coverage", action="store_true")
+    p.add_argument("--portable", action="store_true", help="only the suites that need neither the original "
+                   "executable nor MSVC (those that also run natively on Linux, macOS and FreeBSD)")
     a = p.parse_args()
+    if POSIX:
+        a.data = os.path.abspath(os.path.expanduser(a.data))
+        os.environ["HD2_UNPACKED"] = a.data     # (posix_bat.py's H:\\HD2_Unpacked; the tests' data folder)
 
     chosen = [s for s in SUITES if not a.names or any(fnmatch.fnmatch(s["name"], n) for n in a.names)]
+    if a.portable:
+        chosen = [s for s in chosen if not {"original_exe", "msvc"} & set(s["needs"])]
     if a.list:
         for s in chosen:
             print("%-22s %-14s %-40s needs %s" % (s["name"], s["kind"], s["bat"], ", ".join(s["needs"])))
