@@ -28,6 +28,7 @@
 #include "game/improved_options.h"
 #include "ls3d/i3d.h"
 #include "ls3d/rw_data.h"                               // dtaOpen (LoadAnimTable)
+#include "common/ms_rand.h"
 
 namespace {
 // The meleeTracker's sighting pool (the composite pool's second sub-pool, 0x008ac938). Filled 16 at a time.
@@ -423,7 +424,7 @@ void C_MeleeTracker::SetLookBehaviour(const S_vector4 &target, uint32_t request,
         m_lookActive = true;
         m_lookReached = false;
         m_lookReturn = false;
-        m_lookSpeed = static_cast<float>(std::rand() % 30) * 0.01f + (fast ? 1.0f : 0.6f);
+        m_lookSpeed = static_cast<float>(MsRand() % 30) * 0.01f + (fast ? 1.0f : 0.6f);
     };
     bool noRepeats;
     switch (state) {
@@ -441,7 +442,7 @@ void C_MeleeTracker::SetLookBehaviour(const S_vector4 &target, uint32_t request,
         startLooking();
         return;
     case 8: {                                           // look around `param` times
-        const int r = std::rand();
+        const int r = MsRand();
         m_lookRepeats = static_cast<int>(param);
         m_lookParam = r % 1500;
         if (param > 2) {
@@ -457,7 +458,7 @@ void C_MeleeTracker::SetLookBehaviour(const S_vector4 &target, uint32_t request,
     default:
         return;
     }
-    m_lookTimer = noRepeats ? 0 : static_cast<int>(static_cast<uint32_t>(std::rand()) % static_cast<uint32_t>(m_lookRepeats * 2000))
+    m_lookTimer = noRepeats ? 0 : static_cast<int>(static_cast<uint32_t>(MsRand()) % static_cast<uint32_t>(m_lookRepeats * 2000))
                                       + m_lookRepeats * 1000;
 }
 
@@ -470,7 +471,7 @@ void C_MeleeTracker::UpdateLookBehaviour(int timeDelta) // 0x005d82b0
     auto reschedule = [this]() {
         m_lookTimer = m_lookRepeats == 0
                           ? 0
-                          : static_cast<int>(static_cast<uint32_t>(std::rand()) %
+                          : static_cast<int>(static_cast<uint32_t>(MsRand()) %
                                              static_cast<uint32_t>(m_lookRepeats * 2000)) +
                                 m_lookRepeats * 1000;
     };
@@ -513,8 +514,8 @@ void C_MeleeTracker::UpdateLookBehaviour(int timeDelta) // 0x005d82b0
                 S_vector dir = world(2);
                 NormalizeYZX(dir);
                 // (The original's 1/11: 0x3DBA2E8C, 0.09090909f.)
-                float angle = static_cast<float>(std::rand() % 10) * 0.09090909f + 0.22f;
-                if (std::rand() % 2 != 0)
+                float angle = static_cast<float>(MsRand() % 10) * 0.09090909f + 0.22f;
+                if (MsRand() % 2 != 0)
                     angle = -angle;
                 RotateAboutY(dir, angle);
                 const S_vector &pos = GetFrame()->GetMatrix()(3);

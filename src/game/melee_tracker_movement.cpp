@@ -29,6 +29,7 @@
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"                              // the mouse (the player's tracker)
 #include "ls3d/math.h"
+#include "common/ms_rand.h"
 
 // Shared math helpers (game/human_movement.cpp).
 float AngleBetween2D(const float *a, const float *b);   // 0x00788a10
@@ -1947,12 +1948,12 @@ void C_MeleeTrackerMovement::BuildSequence()
             break;
         case 5: {
             if (GetSeqAnimC() == 7) {
-                int r = std::rand() & static_cast<int>(0x80000001);
+                int r = MsRand() & static_cast<int>(0x80000001);
                 if (r < 0)
                     r = ((r - 1) | static_cast<int>(0xFFFFFFFE)) + 1;
                 SeqPush(slot, r + 0xD);
             } else {
-                SeqPush(slot, std::rand() % 3 + 0xF);
+                SeqPush(slot, MsRand() % 3 + 0xF);
             }
             mouthSound(1, 2);
             chosen = 0xD;

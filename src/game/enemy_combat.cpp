@@ -16,6 +16,7 @@
 #include "game/item_defs.h"
 #include "game/items.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -749,7 +750,7 @@ int C_EnemyController::FindApproachPoint(const S_Checkpoint *from, C_Human *targ
     // target is.
     if (!target)
         return CHECKPOINT_NONE;
-    const int r = std::rand();
+    const int r = MsRand();
     const S_vector &own = m_human->GetFrame()->GetWorldPos();
     const S_vector &pos = target->GetFrame()->GetWorldPos();
     const S_vector away(own.x - pos.x, own.y - pos.y, own.z - pos.z);
@@ -784,7 +785,7 @@ int C_EnemyController::FindApproachPoint(const S_Checkpoint *from, C_Human *targ
         return CHECKPOINT_NONE;
     if (points.size() == 1)
         return points[0];
-    return points[static_cast<unsigned>(std::rand()) % points.size()];
+    return points[static_cast<unsigned>(MsRand()) % points.size()];
 }
 
 int C_EnemyController::FindFlankPoint(const S_vector4 &pos)
@@ -891,7 +892,7 @@ int C_EnemyController::FindLauncherPoint(C_Human *target)
     }
     if (points.empty())
         return CHECKPOINT_NONE;
-    return points[static_cast<unsigned>(std::rand()) % points.size()];
+    return points[static_cast<unsigned>(MsRand()) % points.size()];
 }
 
 int C_EnemyController::FindPointBesideVehicle(C_Human *target)
@@ -957,7 +958,7 @@ int C_EnemyController::FindPointBesideVehicle(C_Human *target)
     }
     if (points.empty())
         return CHECKPOINT_NONE;
-    return points[static_cast<unsigned>(std::rand()) % points.size()];
+    return points[static_cast<unsigned>(MsRand()) % points.size()];
 }
 
 int C_EnemyController::PickCoverAwayFrom(C_Human *target)
@@ -990,5 +991,5 @@ int C_EnemyController::PickCoverAwayFrom(C_Human *target)
     }
     if (points.empty())
         return CHECKPOINT_NONE;
-    return points[static_cast<unsigned>(std::rand()) % points.size()];
+    return points[static_cast<unsigned>(MsRand()) % points.size()];
 }

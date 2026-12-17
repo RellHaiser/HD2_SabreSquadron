@@ -26,6 +26,7 @@
 #include "igraph/igraph.h"
 #include "igraph/igraph_state.h"
 #include "igraph/itexture.h"
+#include "platform/ms_rand.h"
 
 using namespace ls3d;
 using namespace ls3d::i3d;
@@ -636,7 +637,7 @@ void I3D_emitor::Tick(int time)
                 active.PushBack(slot);
             }
             if (fixedGroup == -1)
-                p->group = numGroups > 1 ? std::rand() % numGroups : 0;
+                p->group = numGroups > 1 ? MsRand() % numGroups : 0;
             else
                 p->group = fixedGroup;
             p->scale = startScale;

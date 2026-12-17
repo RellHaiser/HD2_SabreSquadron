@@ -18,6 +18,7 @@
 #include "igraph/igraph_state.h"
 #include "igraph/itexture.h"
 #include "platform/platform.h"
+#include "platform/ms_rand.h"
 
 using namespace ls3d;
 using namespace ls3d::i3d;
@@ -242,7 +243,7 @@ void I3D_lens::DrawFlare(bool seen)
     if (!seen) {
         target = 0.0f;
     } else if (now - testTime >= testInterval) {
-        testTime = now + static_cast<uint32_t>(std::rand() % 100);
+        testTime = now + static_cast<uint32_t>(MsRand() % 100);
         target = 1.0f;
         transmit.x = transmit.y = transmit.z = 1.0f;
         I3D_scene *scene = g_renderScene;

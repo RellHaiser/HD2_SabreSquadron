@@ -3,6 +3,7 @@
 // gamespy_internal.h.
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include "net/gamespy_internal.h"
+#include "common/ms_rand.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -145,7 +146,7 @@ int InitWithSocket(S_Qr2Record **out, SOCKET socket, int port, const char *gameN
         record = static_cast<S_Qr2Record *>(std::malloc(sizeof(S_Qr2Record)));
         *out = record;
     }
-    std::srand(GetTickCount());
+    MsSrand(GetTickCount());
     std::strcpy(record->gameName, gameName);
     std::strcpy(record->secretKey, secretKey);
     record->queryPort = port;
@@ -167,7 +168,7 @@ int InitWithSocket(S_Qr2Record **out, SOCKET socket, int port, const char *gameN
     record->readSocket = 0;
     record->natNegotiate = natNegotiate;
     for (uint8_t &byte : record->instanceKey)
-        byte = static_cast<uint8_t>(std::rand() % 0xFF);
+        byte = static_cast<uint8_t>(MsRand() % 0xFF);
     for (int &key : record->clientMessageKeys)
         key = -1;
     record->nextMessageKey = 0;

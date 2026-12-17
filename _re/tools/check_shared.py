@@ -22,6 +22,8 @@ SHARED = {
     # rw_data's public header, and the engines' copies of it.
     "rw_data.h": ["rw_data/include/rw_data.h", "ls3df/src/external/rw_data.h", "ls3drf/src/external/rw_data.h"],
     "layout.h": ["ls3df/src/core/layout.h", "ls3drf/src/core/layout.h", "src/ls3d/layout.h"],
+    # Microsoft's rand() on every platform (rw_data has its own, DtaRand).
+    "ms_rand.h": ["src/common/ms_rand.h", "ls3df/src/platform/ms_rand.h", "ls3drf/src/platform/ms_rand.h"],
 }
 
 

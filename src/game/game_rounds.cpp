@@ -24,6 +24,7 @@
 #include "game/world.h"
 #include "ls3d/i3d.h"
 #include "script/script_module.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -770,7 +771,7 @@ void C_game::ChooseVip()                            // 0x00699950
     g_netGame.CountTeams(&axis, &allied, true, true);
     const int defenders = attackers == 1 ? axis : allied;
     const int range = defenders + 1;
-    int pick = static_cast<int>(std::floor(static_cast<double>(static_cast<float>(std::rand()) * 3.051851e-05f *
+    int pick = static_cast<int>(std::floor(static_cast<double>(static_cast<float>(MsRand()) * 3.051851e-05f *
                                                                static_cast<float>(range))));
     if (range < pick)
         pick = range;

@@ -4,6 +4,7 @@
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include "common/crt.h"
 #include "net/gamespy_internal.h"
+#include "common/ms_rand.h"
 
 #include <cctype>
 #include <cstdio>
@@ -799,7 +800,7 @@ void ListInit(S_SbServerList *list, const char *queryForGame, const char *queryF
     list->sortKey = "";
     list->sourceIp = 0;
     list->queryFromVersion = queryFromVersion;
-    std::srand(GetTickCount());
+    MsSrand(GetTickCount());
     SocketStartUp();
 }
 
@@ -836,7 +837,7 @@ int ConnectToMaster(S_SbServerList *list)               // 0x0073b6d0
 void MakeChallenge(S_SbServerList *list)                // 0x0073b8f0
 {
     auto *const challenge = reinterpret_cast<uint8_t *>(list->challenge);
-    challenge[0] = static_cast<uint8_t>(std::rand() % 0x5D + 0x21);
+    challenge[0] = static_cast<uint8_t>(MsRand() % 0x5D + 0x21);
     uint32_t parity = 0;
     for (int i = 1; i < 8; ++i) {
         const uint8_t first = challenge[0];
@@ -844,7 +845,7 @@ void MakeChallenge(S_SbServerList *list)                // 0x0073b8f0
         parity ^= ((previous ^ first) & 1u) ^ (static_cast<uint32_t>(i) & 1u) ^
                   static_cast<uint32_t>(static_cast<int8_t>(previous) < static_cast<int8_t>(first)) ^
                   static_cast<uint32_t>(static_cast<int8_t>(first) < 'O');
-        const int digit = std::rand() % 0x5D;
+        const int digit = MsRand() % 0x5D;
         const auto character = static_cast<uint8_t>(digit + 0x21);
         const bool bump = parity == 0 ? (character & 1) == 1 : (character & 1) == 0;
         challenge[i] = bump ? static_cast<uint8_t>(digit + 0x22) : character;

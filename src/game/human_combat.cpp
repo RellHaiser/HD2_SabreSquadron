@@ -22,6 +22,7 @@
 #include "game/surface_marks.h"
 #include "game/world.h"
 #include "script/script.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -285,7 +286,7 @@ void C_Human::Hit(E_HitType hitType, float amount, const S_vector &pos, const S_
     }
 #ifndef HD2_DEDICATED   // the server has no integrity check here
     else if (attacker && attacker->IsLocalPlayer() && !CopyProtectionIntact() &&
-             static_cast<float>(std::rand()) < 327.67f) {
+             static_cast<float>(MsRand()) < 327.67f) {
         // A failed integrity check (copy protection, inferred): now and then (1%) the
         // player's own shots hurt him.
         const S_vector back = -attacker->GetViewDir();
@@ -1013,7 +1014,7 @@ float C_Human::GetVisibility() const
 const S_vector &C_Human::GetRandomBonePos() const
 {
     const auto *body = static_cast<I3D_singlemesh_visual *>(m_frame->FindChildFrame("a", FRAME_MASK_VISUAL));
-    I3D_frame *bone = body->GetJoints()[RANDOM_BONES[std::rand() % 17]];
+    I3D_frame *bone = body->GetJoints()[RANDOM_BONES[MsRand() % 17]];
     return bone->GetWorldPos();
 }
 
@@ -1075,7 +1076,7 @@ const S_vector &C_Human::GetAimPoint(const C_Human *shooter) const
     // Fix: the original divides by zero when only other part bits are set.
     if (count == 0)
         return GetRandomBonePos();
-    return joints[static_cast<int>(bones[std::rand() % count])]->GetWorldPos();
+    return joints[static_cast<int>(bones[MsRand() % count])]->GetWorldPos();
 }
 
 void C_Human::GetBoxCorners(S_vector4 corners[8])

@@ -27,6 +27,7 @@
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"
 #include "ls3d/layout.h"
+#include "common/ms_rand.h"
 
 C_CameraModule g_cameraModule(MODULE_CAMERA, "CameraModule");   // 0x0089afb0 (static init 0x00464dc0)
 
@@ -1990,7 +1991,7 @@ void C_CameraModule::SpecialMode(int mode, bool on, bool value, I3D_frame *frame
         int count = 0;
         while (GetGame()->GetScene()->FindFrame(C_fstr("spectator%d", count), FRAME_MASK_CAMERA))
             ++count;
-        const int roll = std::rand();
+        const int roll = MsRand();
         m_spectator = static_cast<int>(std::floor(static_cast<double>(static_cast<float>(
             static_cast<float>(roll) * 3.051851e-05f * static_cast<float>(count)))));
         if (I3D_frame *spectator = GetGame()->GetScene()->FindFrame(C_fstr("spectator%d", m_spectator), FRAME_MASK_CAMERA))

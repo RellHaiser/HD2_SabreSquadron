@@ -31,6 +31,7 @@
 #include "game/surface_marks.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -506,10 +507,10 @@ void C_HumanMovement::InitBase()
     m_morph.Init(m_owner);
     m_morph.SetBlinking(true);
     SetXYZ(m_unknown740, XYZ(m_stanceSpheres[2]) - m_owner->GetPosition());
-    m_timer200 = std::rand() % 200;
-    m_timer300 = std::rand() % 300;
-    m_timer400 = std::rand() % 400;
-    m_timer600 = std::rand() % 600;
+    m_timer200 = MsRand() % 200;
+    m_timer300 = MsRand() % 300;
+    m_timer400 = MsRand() % 400;
+    m_timer600 = MsRand() % 600;
     ++g_movementBases;
 }
 
@@ -575,10 +576,10 @@ void C_HumanMovement::RestartBase()
             g_collisionWorld.AddVolume(m_hitVolumes[i]);
         }
     }
-    m_timer200 = std::rand() % 200;
-    m_timer300 = std::rand() % 300;
-    m_timer400 = std::rand() % 400;
-    m_timer600 = std::rand() % 600;
+    m_timer200 = MsRand() % 200;
+    m_timer300 = MsRand() % 300;
+    m_timer400 = MsRand() % 400;
+    m_timer600 = MsRand() % 600;
 }
 
 // ------------------------------------------------------------------ dummies and volumes
@@ -1411,7 +1412,7 @@ void C_HumanMovement::UpdateBreath(int time, bool underWater)
                      S_vector(0.0f, 0.0f, 0.0f), nullptr, 0);
     }
     if (m_owner->IsLocalPlayer() && (m_gaspTime < 1 || m_owner->GetHealth() < 1)) {
-        m_gaspTime = std::rand() % 1900 + 2000;
+        m_gaspTime = MsRand() % 1900 + 2000;
         PlaySound(MOVE_SOUND_DROWNING);
     }
     m_breathTime = 30000;
@@ -1823,10 +1824,10 @@ bool C_HumanMovement::LoadBase(C_chunk &chunk)
     for (int i = 0; i < m_hitVolumeCount; ++i)
         g_collisionWorld.RemoveVolume(m_hitVolumes[i]);
     UpdateSounds(true);
-    m_timer200 = std::rand() % 200;
-    m_timer300 = std::rand() % 300;
-    m_timer400 = std::rand() % 400;
-    m_timer600 = std::rand() % 600;
+    m_timer200 = MsRand() % 200;
+    m_timer300 = MsRand() % 300;
+    m_timer400 = MsRand() % 400;
+    m_timer600 = MsRand() % 600;
 
     char name[1000];
     while (!chunk.AtEnd() && chunk.Descend(id)) {

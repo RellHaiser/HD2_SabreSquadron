@@ -19,6 +19,7 @@
 #include "game/sound_table.h"
 #include "ls3d/i3d.h"
 #include "net/bitstream.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -134,7 +135,7 @@ void C_FowlGenerator::StartMission(bool server)         // 0x005ba670
         CreateBirds();
     if (server)
         m_listener = GetSoundModule()->AddListener(m_frame, &C_FowlGenerator::OnSoundHeard);
-    m_checkTime = std::rand() % CHECK_INTERVAL;
+    m_checkTime = MsRand() % CHECK_INTERVAL;
     m_flown = false;
     // Without birds to take over there is nothing to set off.
     if (m_mode == FOWL_MISSION_BIRDS && m_birds.empty())

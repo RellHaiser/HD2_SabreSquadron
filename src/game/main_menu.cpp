@@ -24,6 +24,7 @@
 #include "game/session_menu.h"
 #include "game/text_style.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 int g_gameInfoStyles[GAME_INFO_STYLES] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 S_ServerStatus *g_gameInfoStatus;
@@ -3425,10 +3426,10 @@ const char *RandomLetters(int minLength, int maxLength)     // 0x00636b80 (DS 0x
     static char s_text[100];
     if (minLength < 100 && maxLength < 100) {
         const float toUnit = 3.0518509e-05f;              // 1 / RAND_MAX
-        const int count = static_cast<int>(static_cast<float>(std::rand()) * toUnit * static_cast<float>(maxLength - minLength) +
+        const int count = static_cast<int>(static_cast<float>(MsRand()) * toUnit * static_cast<float>(maxLength - minLength) +
                                            static_cast<float>(minLength));
         for (int i = 0; i < count; ++i)
-            s_text[i] = static_cast<char>(static_cast<int>(static_cast<float>(std::rand()) * toUnit * 57.0f + 65.0f));
+            s_text[i] = static_cast<char>(static_cast<int>(static_cast<float>(MsRand()) * toUnit * 57.0f + 65.0f));
         s_text[count] = 0;
     }
     return s_text;

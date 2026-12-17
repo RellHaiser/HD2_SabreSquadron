@@ -22,6 +22,7 @@
 #include "ls3d/igraph.h"                                // ISndGetDriver
 #include "script/script.h"
 #include "script/script_module.h"                       // g_scriptModule
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -138,7 +139,7 @@ I3D_sound *LoadPlaneSound(I3D_frame *frame, const char *file, float farRange, in
     sound->SetLoop(true);
     sound->SetRange(20.0f, farRange, 0.3f, 0.3f);
     sound->SetOn(false);
-    sound->Play(std::rand() % positions);
+    sound->Play(MsRand() % positions);
     return sound;
 }
 
@@ -158,7 +159,7 @@ I3D_sound *PlayPooledSound(std::vector<I3D_sound *> &pool, const S_vector &pos, 
         }
     }
     auto *sound = static_cast<I3D_sound *>(I3DGetDriver()->CreateFrame(FRAME_SOUND));
-    const C_fstr file(pattern, std::rand() % 5 + 1);
+    const C_fstr file(pattern, MsRand() % 5 + 1);
     // (Not loaded: kept all the same.)
     g_soundCache.OpenInto(sound, file.c_str());
     sound->LinkTo(Scene()->GetPrimarySector(), 0);
@@ -522,7 +523,7 @@ void C_AirAttack::Update(int frameTime)                 // 0x005e5960 (DS 0x0060
         m_propeller->Update();
     }
     if (!m_motorSound) {
-        m_motorSound = m_motorSounds[std::rand() % 4];
+        m_motorSound = m_motorSounds[MsRand() % 4];
         if (m_motorSound)
             StartMotor(m_motorSound);
     }
@@ -552,7 +553,7 @@ void C_AirAttack::Update(int frameTime)                 // 0x005e5960 (DS 0x0060
                     m_motorSound->SetOn(false);
                     m_motorSound->Update();
                 }
-                m_motorSound = m_motorSounds[std::rand() & 3];
+                m_motorSound = m_motorSounds[MsRand() & 3];
                 if (m_motorSound)
                     StartMotor(m_motorSound);
             }
@@ -582,7 +583,7 @@ void C_AirAttack::Update(int frameTime)                 // 0x005e5960 (DS 0x0060
             m_targetInSight = false;
             if (flat > PASSED_SQUARE) {
                 m_state = AIR_ATTACK_LEAVING;
-                if ((std::rand() & 3) == 0)
+                if ((MsRand() & 3) == 0)
                     m_rolling = true;
             }
             break;
@@ -707,7 +708,7 @@ void C_AirAttack::Update(int frameTime)                 // 0x005e5960 (DS 0x0060
                 const S_FrameData *data = m_target->GetData();
                 C_Actor *actor = data ? data->actor : nullptr;
                 if (actor && actor->GetType() == ACTOR_HUMAN && actor->GetSector() == Scene()->GetPrimarySector()) {
-                    m_gunSound = m_gunSounds[std::rand() % 5];
+                    m_gunSound = m_gunSounds[MsRand() % 5];
                     if (m_gunSound) {
                         m_gunSound->SetOn(true);
                         m_gunSound->SetVolume(1.0f);
@@ -739,12 +740,12 @@ void C_AirAttack::Update(int frameTime)                 // 0x005e5960 (DS 0x0060
         g_particlesModule.CreateAt(EFFECT_BULLET, pos, S_vector(0.0f, 1.0f, 0.0f), nullptr, true, false);
 #endif
         BulletHit(pos, Vec(m_bullets[i]->shot));
-        if ((std::rand() & 3) == 0)
+        if ((MsRand() & 3) == 0)
             PlayImpactSound(pos);
         delete m_bullets[i];
         m_bullets[i] = m_bullets.back();
         m_bullets.pop_back();
-        if ((std::rand() & 3) == 0) {
+        if ((MsRand() & 3) == 0) {
             S_vector4 camera;
             GetGame()->GetCameraModule()->GetCameraPos(2, &camera);
             const float dx = pos.x - camera.x, dy = pos.y - camera.y, dz = pos.z - camera.z;
@@ -820,7 +821,7 @@ void C_AirAttack::BulletHit(const S_vector &pos, const S_vector &shot)   // 0x00
         hit->actor->Hit(HIT_BULLET, m_damage, hitPos, hitNormal, nullptr, 0);
     // (Then a gun sound starts if none plays.)
     if (!m_gunSound) {
-        m_gunSound = m_gunSounds[std::rand() % 5];
+        m_gunSound = m_gunSounds[MsRand() % 5];
         if (m_gunSound) {
             m_gunSound->SetOn(true);
             m_gunSound->SetVolume(1.0f);
@@ -845,7 +846,7 @@ void C_AirAttack::Fire(int frameTime)                   // 0x005e81c0
         m_fireTime += SHOT_INTERVAL;
         // A flash (Fix: none without flashes; the original divides by their count).
         if (!m_flashes.empty()) {
-            S_Flash *flash = m_flashes[static_cast<uint32_t>(std::rand()) % m_flashes.size()];
+            S_Flash *flash = m_flashes[static_cast<uint32_t>(MsRand()) % m_flashes.size()];
             flash->time = FLASH_TIME;
             flash->frame->SetOn(true);
             flash->frame->Update();

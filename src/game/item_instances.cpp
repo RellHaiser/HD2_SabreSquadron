@@ -18,6 +18,7 @@
 #include "game/shots.h"
 #include "game/sound_table.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -688,7 +689,7 @@ void C_WeaponItem::PlayShotSound(C_Actor *shooter, I3D_frame *where, bool quiet)
         return;
 #ifndef HD2_DEDICATED   // no sounds on the server: only the AI's noise
     if (IsClient()) {
-        if (I3D_frame *frame = GetShotSoundFrame(std::rand() % m_shotSoundCount)) {
+        if (I3D_frame *frame = GetShotSoundFrame(MsRand() % m_shotSoundCount)) {
             I3D_sound *sound = static_cast<I3D_sound *>(frame);
             sound->LinkTo(where, 0);
             sound->Play(0);

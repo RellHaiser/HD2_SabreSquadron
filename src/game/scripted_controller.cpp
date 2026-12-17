@@ -32,6 +32,7 @@
 #include "game/world.h"
 #include "ls3d/i3d.h"
 #include "script/script.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -112,7 +113,7 @@ void SeeRandomEnemy(C_HumanController *controller, const C_Human *human)
     const std::vector<C_Human *> &enemies = human->GetSeenEnemies();
     if (enemies.empty())
         return;
-    controller->OnEnemySeen(enemies[static_cast<unsigned>(std::rand()) % enemies.size()]);
+    controller->OnEnemySeen(enemies[static_cast<unsigned>(MsRand()) % enemies.size()]);
 }
 
 }  // namespace
@@ -285,7 +286,7 @@ void C_ScriptedController::OnFriendHeard(C_Actor *source)
     if (enemies.empty())
         frame = source->GetFrame();
     else
-        frame = enemies[std::rand() % static_cast<int>(enemies.size())]->GetFrame();
+        frame = enemies[MsRand() % static_cast<int>(enemies.size())]->GetFrame();
     RaiseAlarm(ALARM_FRIEND_HEARD, WorldPos4Of(frame));
 }
 

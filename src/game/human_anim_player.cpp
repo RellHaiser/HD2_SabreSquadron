@@ -33,6 +33,7 @@
 #include "game/sound_table.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 // A delay worked out in double as the x87 holds it at the game's 24-bit precision. The x87 build's FPU rounds
 // each operation so already; on SSE2 or NEON each is rounded here through a float, which gives the x87's
@@ -767,7 +768,7 @@ void C_HumanAnimPlayer::UpdateActivityTrack()
         equipment->OnAnimationEvent(10);
     } else if (mixer.CheckTrackFinished(2, 0x54)) {
         // The idle activity again in 10..20 s.
-        m_unknown58 = std::rand() % 10000 + 10000;
+        m_unknown58 = MsRand() % 10000 + 10000;
     }
 
     bool play = true;

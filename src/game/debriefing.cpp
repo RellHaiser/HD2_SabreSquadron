@@ -9,6 +9,7 @@
 #include "game/profile.h"
 #include "game/screen.h"
 #include "game/soldier.h"
+#include "common/ms_rand.h"
 
 const int g_rankExperience[7] = {10000, 25000, 50000, 80000, 115000, 160000, 210000};
 
@@ -381,7 +382,7 @@ void C_DebriefingMenu::StoreProgress()
     sum.lockpick = share * sum.lockpick;
     // A random 60 .. 140 % of it (the factor in the original's FPU precision: a float).
     const auto factor = []() {
-        const float r = static_cast<float>(std::rand()) * RAND_SCALE * 0.8f;
+        const float r = static_cast<float>(MsRand()) * RAND_SCALE * 0.8f;
         return static_cast<float>(static_cast<double>(r) + 0.6);
     };
     for (int i = 0; i < store->GetCount() && i < ROSTER_LIMIT; ++i) {

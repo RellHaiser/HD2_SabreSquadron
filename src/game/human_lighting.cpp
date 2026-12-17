@@ -9,6 +9,7 @@
 #include "game/human.h"
 #include "game/pending.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -22,7 +23,7 @@ void C_HumanLighting::Init()
     m_level = 1.0f;
     m_shownLevel = 1.0f;
     // The first samples of the humans are spread over a second.
-    m_time = std::rand() % 1000 + 250;
+    m_time = MsRand() % 1000 + 250;
 }
 
 void C_HumanLighting::Update(I3D_frame *model, int time, int mode)

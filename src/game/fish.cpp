@@ -12,6 +12,7 @@
 #include "game/pending.h"                               // RandomFloat
 #include "game/resource_cache.h"                        // g_modelCache
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -245,7 +246,7 @@ void C_Fish::StartMission(bool server)                  // 0x005dd900
     m_state = FISH_PAUSE;
     SetXYZ(m_dir, dir);
     m_time = 0;
-    m_pause = std::rand() % 1000 + 1000;
+    m_pause = MsRand() % 1000 + 1000;
     SetXYZ(m_velocity, S_vector(0.0f, 0.0f, 0.0f));
     model->Release();
 }
@@ -313,7 +314,7 @@ void C_Fish::Tick(int timeDelta)                        // 0x005dbec0
         if (m_speed < slow) {
             m_speed = slow;
             m_state = FISH_PAUSE;
-            m_pause = std::rand() % 2000 + 3000;
+            m_pause = MsRand() % 2000 + 3000;
         }
         break;
     }

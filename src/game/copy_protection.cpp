@@ -7,10 +7,11 @@
 
 #include "game/pending.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 void InitProtectionTables()
 {
-    std::srand(GetTickCount());
+    MsSrand(GetTickCount());
 }
 
 // ---- a frame's game data -------------------------------------------------------------------------------------------------

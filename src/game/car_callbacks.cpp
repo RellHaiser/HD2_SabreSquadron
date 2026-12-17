@@ -21,6 +21,7 @@
 #include "game/world.h"                                 // C_Debris, C_Mine
 #include "ls3d/i3d.h"
 #include "net/bitstream.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -473,7 +474,7 @@ S_CollisionVolume *__fastcall CarOnWheelGround(void *context, S_CollisionVolume 
         const S_vector pos = XYZ(car->m_vehicle.m_wheels[wheel]->unknown050);
         g_shotManager.Explode(car->GetDriver(), pos, 3.0f, 5000.0f, 3);
         static const int EFFECTS[3] = {0x2B, 0x30, 0x31};
-        const int effect = EFFECTS[std::rand() % 3];
+        const int effect = EFFECTS[MsRand() % 3];
         g_shotManager.PlayExplosion(pos, S_vector(0.0f, 1.0f, 0.0f), effect, material, 3);
     }
     return ground;

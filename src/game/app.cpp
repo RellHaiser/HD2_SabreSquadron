@@ -33,6 +33,7 @@
 // The engine's diagnostic event schema (header only: this module keeps its own stream; nothing
 // crosses the DLL boundary). Off unless LS3DF.ini [Diagnostics] Events=1.
 #include "../../ls3df/src/diag/events.h"
+#include "common/ms_rand.h"
 namespace diag = ls3d::diag;
 
 static void LoadStringResource(HINSTANCE module, UINT id, LPSTR buffer, int size)    // 0x006ed840 (DS 0x00738bd0)
@@ -266,9 +267,9 @@ void MountDataArchives()
 
     // The random masks of the keys below. The numbers drawn matter to the modules started later
     // (the generator is seeded at the end of InitGame).
-    uint32_t maskHigh = std::rand() & 0xFFFF;
-    uint32_t maskLow = static_cast<uint32_t>(std::rand()) << 16;
-    maskLow |= std::rand() & 0xFFFF;
+    uint32_t maskHigh = MsRand() & 0xFFFF;
+    uint32_t maskLow = static_cast<uint32_t>(MsRand()) << 16;
+    maskLow |= MsRand() & 0xFFFF;
 
     const C_str language = g_gameProfile.GetLanguage();
     const C_fstr languageArchive("Lang%s.dta", static_cast<const char *>(language));
@@ -297,7 +298,7 @@ void MountDataArchives()
         if (C_DtaArchive *archive = g_archives[i]) {
             // The key is applied in two steps with a random mask in between; the resulting key is exactly keys[i].
             maskHigh = maskHigh << 16 | maskLow >> 16;
-            maskLow = maskLow << 16 | (std::rand() & 0xFFFF);
+            maskLow = maskLow << 16 | (MsRand() & 0xFFFF);
             archive->XorKey(keys[i].low ^ maskLow, keys[i].high ^ maskHigh);
             const uint64_t current = archive->GetKey();
             archive->XorKey(static_cast<uint32_t>(current) ^ keys[i].low,
@@ -417,7 +418,7 @@ bool InitGame(HINSTANCE instance)                  // 0x006dc390 (DS 0x00725690)
     InitUnknown8CA4C8();
 #endif
     InitHumanAnimTables();
-    std::srand(static_cast<unsigned>(std::time(nullptr)));
+    MsSrand(static_cast<unsigned>(std::time(nullptr)));
     return true;
 }
 

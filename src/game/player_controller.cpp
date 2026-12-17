@@ -38,6 +38,7 @@
 #include "game/world.h"
 #include "ls3d/i3d.h"
 #include "ls3d/layout.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -1029,7 +1030,7 @@ void C_PlayerController::OnHit(int type, int zone, int health, C_Actor *attacker
         C_ItemContainer *head = m_human->GetContainer(ITEM_CONTAINER_HEAD);
         if (C_Item *helmet = head ? head->GetItem() : nullptr)
             m_human->DropItem(helmet->GetUid(), away);
-    } else if (!seated && zone == HIT_ZONE_WEAPON && std::rand() % 20 == 0) {
+    } else if (!seated && zone == HIT_ZONE_WEAPON && MsRand() % 20 == 0) {
         // Sometimes the weapon falls out of the hands.
         UpdateHandsItem();
         if (m_handsItem) {

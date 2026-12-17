@@ -23,6 +23,7 @@
 #include "game/pending.h"
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"
+#include "common/ms_rand.h"
 
 uint32_t g_surfaceMarksEnabled = 1;
 
@@ -424,7 +425,7 @@ void SurfaceMarks_Tick(int timeDelta)
 
     g_detailCheckTime += timeDelta;
     if (g_detailCheckTime > DETAIL_CHECK_TIME) {
-        g_detailCheckTime += -DETAIL_CHECK_TIME - std::rand() % 200;
+        g_detailCheckTime += -DETAIL_CHECK_TIME - MsRand() % 200;
         g_surfaceMarksEnabled = g_gameProfile.GetDetailSettings()->IsEnabled(DETAIL_DECALS);
         // The oldest footprints of humans with too many.
         for (auto it = g_footprints.begin(); it != g_footprints.end();) {

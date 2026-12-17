@@ -25,6 +25,7 @@
 #include "game/world.h"
 #include "ls3d/igraph.h"
 #include "script/script.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -752,7 +753,7 @@ void C_Human::Setup(S_SoldierState &state, int role, int group, const int *stats
         }
         int speechSet = state.speechSet;
         if (speechSet < 1 || speechSet > 4)
-            speechSet = std::rand() % 4 + 1;
+            speechSet = MsRand() % 4 + 1;
         m_speechSet = GetSpeechSets()->Acquire(speechSet);
     }
     if (!stats) {

@@ -19,6 +19,7 @@
 #include "game/human.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -643,7 +644,7 @@ void S_AIMoveOrder::Wait()
 {
     flags |= FLAG_WAIT;
     // 5 .. 10 s.
-    unknown34 = static_cast<int>((static_cast<float>(std::rand()) * (1.0f / 32767.0f) + 1.0f) * 5000.0f);
+    unknown34 = static_cast<int>((static_cast<float>(MsRand()) * (1.0f / 32767.0f) + 1.0f) * 5000.0f);
 }
 
 bool S_AIMoveOrder::SaveGame(C_chunk &chunk) const

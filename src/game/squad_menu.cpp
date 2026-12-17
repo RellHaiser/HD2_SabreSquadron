@@ -15,6 +15,7 @@
 #include "game/screen.h"
 #include "game/soldier.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 const int g_operationMedalSoldiers[8][10] = {
     {-1},
@@ -1166,7 +1167,7 @@ bool C_SquadMenu::OnAutoSelect(void *menu, void *, C_Control *, uint32_t, uintpt
             int pick;
             do {
                 do
-                    pick = std::rand() % ROSTER_LIMIT;
+                    pick = MsRand() % ROSTER_LIMIT;
                 while (!store->Get(pick) || store->Get(pick)->dead);   // (Fix: and a short roster's gaps.)
             } while (self->IsInSlots(pick));
             Post(ROSTER_CONTROLS, CONTROL_MSG_HIDE_ITEM, RosterPicture(pick));
@@ -1198,7 +1199,7 @@ bool C_SquadMenu::OnAutoSelect(void *menu, void *, C_Control *, uint32_t, uintpt
         }
         if (count <= 0)
             continue;
-        const int pick = ids[std::rand() % count];
+        const int pick = ids[MsRand() % count];
         Post(ROSTER_CONTROLS, CONTROL_MSG_HIDE_ITEM, RosterPicture(pick));
         slots[slot].SetSoldier(pick, true);
     }

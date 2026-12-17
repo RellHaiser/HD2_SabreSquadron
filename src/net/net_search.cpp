@@ -19,6 +19,7 @@
 #include "game/perf_timer.h"
 #include "game/profile.h"
 #include "net/gamespy.h"
+#include "common/ms_rand.h"
 
 char g_randomName[33];                               // 0x0097d048
 
@@ -366,7 +367,7 @@ const char *RandomName(int length)
         length = 32;
     g_randomName[length] = 0;
     for (; length != 0; --length)
-        g_randomName[length - 1] = static_cast<char>(std::rand() % 26 + 'a');
+        g_randomName[length - 1] = static_cast<char>(MsRand() % 26 + 'a');
     return g_randomName;
 }
 

@@ -10,6 +10,7 @@
 #include "script/script.h"
 #include "script/script_expression.h"
 #include "script/script_module.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -133,7 +134,7 @@ int C_Script::CallFunction(int function, const int * /*argTypes*/, const int *ar
         return g_gameProfile.IsLanguage(StringVar(args[0]));
 
     case SFUNC_RANDOM_INT:
-        return number(0) != 0 ? std::rand() % number(0) : 0;
+        return number(0) != 0 ? MsRand() % number(0) : 0;
 
     case SFUNC_LOAD_GAME_VALUE: {
         const int index = number(0);

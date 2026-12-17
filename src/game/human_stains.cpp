@@ -15,6 +15,7 @@
 #include "ls3d/igraph.h"
 
 #include "game/stain_images.inc"
+#include "common/ms_rand.h"
 
 extern int g_missionVariant;                           // 0x0098a6b0
 
@@ -241,7 +242,7 @@ const S_StainVertex *WalkToNearest(const float *point, const float *positions, c
 {
     const S_StainVertex *current = start;
     if (!current)
-        current = group.vertices[static_cast<unsigned>(std::rand()) % group.vertices.size()];
+        current = group.vertices[static_cast<unsigned>(MsRand()) % group.vertices.size()];
     ++visited[current->index];
     float best = SquaredDistance(positions + current->index * 4u, point);
     for (;;) {
@@ -907,7 +908,7 @@ void C_HumanStains::PaintHit(const S_StainVertex &vertex, const S_vector &point,
         else
             return;                         // (Kept: another pitch leaves it locked and paints nothing.)
     }
-    const uint16_t *const splat = STAIN_SPLATS[std::rand() % 11];
+    const uint16_t *const splat = STAIN_SPLATS[MsRand() % 11];
     const int16_t y = static_cast<int16_t>(static_cast<int>(static_cast<float>(m_height) * v));
     const int16_t x = static_cast<int16_t>(static_cast<int>(static_cast<float>(m_width) * u));
     PaintSplat(m_buffers[group], pixels, x, y, splat, 16, 16);

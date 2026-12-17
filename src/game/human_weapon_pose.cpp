@@ -25,6 +25,7 @@
 #include "game/sound_module.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 // The joint names of the human models, by E_PoseBone.
 const char g_poseBoneNames[POSE_BONE_COUNT][12] = {"u", "q", "t", "p", "e", "f1", "f", "d1", "d", "b", "s", "o",
@@ -212,7 +213,7 @@ void C_HumanWeaponPose::Attach(I3D_frame *model, C_Human *owner, bool reload)
         m_weapon = nullptr;
         m_aimLength = 0;
         m_aimTime = 0;
-        m_updateCount = std::rand() + 1;
+        m_updateCount = MsRand() + 1;
         m_updateSeen = 0;
         m_visible = true;
         m_stance = 0;

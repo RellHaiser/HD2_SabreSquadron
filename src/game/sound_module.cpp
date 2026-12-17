@@ -16,6 +16,7 @@
 #include "game/world.h"
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"
+#include "common/ms_rand.h"
 
 // Constructed by the static initializer 0x00433580.
 C_SoundModule g_soundModule(MODULE_SOUND, "Sound");
@@ -730,7 +731,7 @@ int C_SoundModule::Play(const S_SoundRequest &request)
         group = chapter->groups[request.group];
         if (!group || group->samples.empty())
             return -1;
-        sample = group->samples[std::rand() % static_cast<int>(group->samples.size())];
+        sample = group->samples[MsRand() % static_cast<int>(group->samples.size())];
         slot->sample = sample;
         if (!sample)
             return -1;
@@ -896,7 +897,7 @@ int C_SoundModule::PlayTableSound(I3D_scene *scene, const S_SoundRequest &reques
         return -1;
 
     // Samples are chosen by their cumulative probability.
-    const int roll = std::rand() % 100;
+    const int roll = MsRand() % 100;
     const S_SoundGroup *group = chapter->groups[request.group];
     if (!group)
         return -1;
@@ -1262,7 +1263,7 @@ void C_SoundModule::SetBackgroundMusic(int track, int position)
     const S_SoundGroup *group = g_soundTable.GetGroup(SOUND_CHAPTER_MUSIC, track);
     if (!group || group->samples.empty())
         return;
-    const unsigned pick = static_cast<unsigned>(std::rand()) % group->samples.size();
+    const unsigned pick = static_cast<unsigned>(MsRand()) % group->samples.size();
     m_musicFadeTarget = 1.0f;
     m_musicFade = 0.0f;
     OpenStream(m_music, group->samples[pick]->fileName, m_musicVolume * m_musicFade, true);
@@ -1312,7 +1313,7 @@ void C_SoundModule::PlayMusic(int track)
     const S_SoundGroup *group = g_soundTable.GetGroup(SOUND_CHAPTER_MUSIC, track);
     if (!group || group->samples.empty())
         return;
-    const unsigned pick = static_cast<unsigned>(std::rand()) % group->samples.size();
+    const unsigned pick = static_cast<unsigned>(MsRand()) % group->samples.size();
     const bool ok = OpenStream(m_overlay, group->samples[pick]->fileName, 0.0f, false);
     m_overlayFade = 0.0f;
     if (ok) {

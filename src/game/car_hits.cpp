@@ -23,6 +23,7 @@
 #include "ls3d/i3d.h"
 #include "net/bitstream.h"
 #include "script/script.h"
+#include "common/ms_rand.h"
 
 std::vector<C_Actor *> g_blastActors;                   // 0x0089b4cc
 
@@ -359,7 +360,7 @@ void C_Car::Wreck(bool told)                            // 0x004dbf00
     for (int i = 0; i < m_vehicle.m_wheelCount && i < 6; ++i) {
         S_VehicleWheel *wheel = m_vehicle.m_wheels[i];
         // Fix: a missing wheel is skipped (the original reads through it).
-        if (!wheel || (wheel->flags & WHEEL_DETACHED) || !(std::rand() & 1) || m_vehicle.m_unknown550)
+        if (!wheel || (wheel->flags & WHEEL_DETACHED) || !(MsRand() & 1) || m_vehicle.m_unknown550)
             continue;
         ThrowWheel(i);
     }

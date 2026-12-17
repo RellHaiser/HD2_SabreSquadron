@@ -10,6 +10,7 @@
 #include <cstdlib>
 
 #include "math/ls3d_math.h"
+#include "platform/ms_rand.h"
 
 using ls3d::kEpsilon;
 using ls3d::MagnitudeOfSquare;
@@ -102,7 +103,7 @@ S_vector Normalized(const S_vector &v, float sq)
 // 0x1002c450
 extern "C" float RandFloat()
 {
-    return static_cast<float>(std::rand()) * 3.05185094e-05f;
+    return static_cast<float>(MsRand()) * 3.05185094e-05f;
 }
 
 // 0x1002c470

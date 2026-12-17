@@ -16,6 +16,7 @@
 #include "game/squad_commander.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 C_TeamManager g_teamManager(MODULE_TEAM, "TeamMgr");    // 0x0089ae78 (static init 0x00460a50)
 
@@ -635,7 +636,7 @@ I3D_frame *C_Team::GetRandomVolume(int index) const     // 0x0045d6d0
 {
     // (The member's model has to have a volume.)
     const std::vector<I3D_frame *> &list = *m_volumes[index];
-    return list[static_cast<unsigned>(std::rand()) % list.size()];
+    return list[static_cast<unsigned>(MsRand()) % list.size()];
 }
 
 void C_Team::OnMemberDied(C_Human *human)               // 0x0045e790 (DS 0x00479a40)
@@ -816,7 +817,7 @@ C_Human *C_Team::GetEnemySeenNearby(const C_Human *human) const   // 0x0045f280
             continue;
         const std::vector<C_Human *> &seen = member->GetSeenEnemies();
         if (Distance2(member, human) <= NEARBY_DISTANCE * NEARBY_DISTANCE && !seen.empty())
-            return seen[static_cast<unsigned>(std::rand()) % seen.size()];
+            return seen[static_cast<unsigned>(MsRand()) % seen.size()];
     }
     return nullptr;
 }
@@ -847,7 +848,7 @@ C_Human *C_Team::GetEnemyUnseenBy(const C_Human *human, bool skipCarCrew) const 
     }
     if (candidates.empty())
         return nullptr;
-    return candidates[static_cast<unsigned>(std::rand()) % candidates.size()];
+    return candidates[static_cast<unsigned>(MsRand()) % candidates.size()];
 }
 
 void C_Team::AddSeenMeleeTracker(C_MeleeTracker *meleeTracker)                     // 0x0045d4a0

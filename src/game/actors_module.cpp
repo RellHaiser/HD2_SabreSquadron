@@ -18,6 +18,7 @@
 #include "game/resource_cache.h"
 #include "game/world.h"
 #include "net/bitstream.h"
+#include "common/ms_rand.h"
 
 C_ActorsModule g_actorsModule(MODULE_ACTORS, "Actors");  // constructed by 0x00475150 (DS 0x00491290)
 C_TemporaryActorsList g_temporaryActors(MODULE_TEMP_ACTORS, "Temp. Actors");
@@ -289,7 +290,7 @@ C_Actor *C_ActorsModule::FindRandomSpawnPoint(int team, int kind) const
     for (const C_Actor *actor : m_actors)
         count += matches(actor);
     // (rand() == RAND_MAX picks one past the last match: no spawn point.)
-    const int pick = static_cast<int>(std::rand() * (1.0f / 32767.0f) * count);
+    const int pick = static_cast<int>(MsRand() * (1.0f / 32767.0f) * count);
     int n = 0;
     for (C_Actor *actor : m_actors) {
         if (matches(actor) && n++ == pick)
