@@ -686,7 +686,7 @@ compiling the engine and the game for FreeBSD meanwhile.)*
 *(2026-12-17: the dedicated server runs on FreeBSD 14.5 (x86_64, a VM, base clang 21). `rw_data`, `LS3DRF` and
 the server built and linked with no change; `ldd` shows only the two libraries and the base system's. In a run
 folder copied from the original install it loads Africa5 (occupation), listens on UDP 31567/31568, answers
-`help` and `listplayers` on stdin, and the Linux client on Mint joined it and was sent the game's state. `quit`,
+`help` and `listplayers` on stdin, and the Linux client on Mint joined it and was sent the game's state; the original client on Windows joined and played on it (by hand). `quit`,
 SIGTERM and SIGINT each end it within a second, with no crash report; with stdin at `/dev/null` it keeps running.
 CI now links the server in its FreeBSD job. The client remains untested there.)*
 
