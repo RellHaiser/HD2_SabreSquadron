@@ -1145,18 +1145,21 @@ def main():
     ctx = dict(work=a.work, data=a.data, mp_data=a.mp_data, jobs=a.jobs)
     ident = identity(ctx)
     if os.path.isdir(os.path.join(a.data, "MISSIONS")):
-        try:
-            if any(CARS in s["needs"] for s in chosen):
-                ctx[CARS] = prepare_cars(a.work, a.data)
-                os.environ["HD2_SW_CARS"] = ctx[CARS]      # (sw_diff.exe's real rigs)
-                os.environ["HD2_VH_CARS"] = ctx[CARS]      # (vh_diff.exe's)
-            if any(CARBINS in s["needs"] for s in chosen):
-                ctx[CARBINS] = prepare_carbins(a.work)
-                os.environ["HD2_VH_PARAMS"] = ctx[CARBINS]
-            if any(MISSIONS in s["needs"] for s in chosen):
-                ctx[MISSIONS] = prepare_missions(a.work, a.data)
-        except Exception as e:  # an input set that cannot be made: its suites report it
-            print("input preparation failed:", e)
+        # (Each set apart: one that cannot be made is reported by its own suites, not by the others'.)
+        def make(name, fn, *args):
+            if any(name in s["needs"] for s in chosen):
+                try:
+                    ctx[name] = fn(*args)
+                except Exception as e:
+                    print("input preparation failed (%s): %s" % (name, e))
+        make(CARS, prepare_cars, a.work, a.data)
+        if CARS in ctx:
+            os.environ["HD2_SW_CARS"] = ctx[CARS]      # (sw_diff.exe's real rigs)
+            os.environ["HD2_VH_CARS"] = ctx[CARS]      # (vh_diff.exe's)
+        make(CARBINS, prepare_carbins, a.work)
+        if CARBINS in ctx:
+            os.environ["HD2_VH_PARAMS"] = ctx[CARBINS]
+        make(MISSIONS, prepare_missions, a.work, a.data)
     results = []
     per_suite, merged = {}, {}
     if a.coverage:

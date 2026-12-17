@@ -16,7 +16,7 @@ Anything else is an error: a script that needs more must say so, not be half-run
 %~dp0 is the script's folder (with a trailing /), %1..%9 the arguments, %NAME% the variables (the
 environment's first). Backslashes become slashes; H:\\HD2_Unpacked (the unpacked game data, hard-coded
 in some scripts) becomes $HD2_UNPACKED when that is set. The exit code is that of the last command, as
-`cmd /c call` gives it.
+`cmd /c call` gives it. POSIX_BAT_CXXFLAGS adds options to every compiler line (-g, -fsanitize=address).
 """
 import os
 import re
@@ -31,6 +31,10 @@ WINDOWS_LIBS = {"ws2_32", "winmm", "dbghelp", "ole32", "oleaut32", "uuid", "gdi3
                 "psapi", "shlwapi", "setupapi", "mswsock", "comctl32"}
 DROP_PREFIXES = ("-Wl,--image-base", "-Wl,--enable-auto-image-base", "-Wl,--large-address-aware", "-static",
                  "-mwindows", "-mconsole", "-municode")
+
+# What MinGW's compiler predefines and the tests' stubs rely on: the calling-convention keywords (empty here, as
+# ls3d/win_types.h makes them; x86-64 has one convention).
+MINGW_PREDEFINED = ["-D__stdcall=", "-D__cdecl=", "-D__thiscall=", "-D__fastcall="]
 
 
 class BatError(Exception):
@@ -246,13 +250,16 @@ class Script:
         exe = toks[0]
         if exe in ("g++", "gcc", "c++", "clang++", "clang"):
             compiler = os.environ.get("CXX" if exe.endswith("++") else "CC", exe)
-            toks = shlex.split(compiler) + compiler_args(toks[1:])
+            toks = shlex.split(compiler) + MINGW_PREDEFINED + compiler_args(toks[1:]) + \
+                shlex.split(self.env.get("POSIX_BAT_CXXFLAGS", ""))
         elif "/" in exe:
             toks[0] = self.path(exe)
         self.out.flush()
         try:
             r = subprocess.run(toks, cwd=self.cwd, env=self.env)
             self.code = r.returncode
+            if r.returncode < 0:
+                self.say("posix_bat: %s ended by signal %d" % (os.path.basename(toks[0]), -r.returncode))
         except OSError as e:
             self.say("%s: %s" % (toks[0], e))
             self.code = 9009

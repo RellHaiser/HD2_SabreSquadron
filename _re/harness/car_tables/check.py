@@ -2,8 +2,12 @@
 
 python check.py <game folder> <harness output>
 """
+import os
 import struct
 import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
+import ci_path  # noqa: E402
 
 
 def f32(x):
@@ -86,8 +90,8 @@ def surfaces_lines(label, rows, map_before):
 
 def main():
     game, output = sys.argv[1], sys.argv[2]
-    tyres = open(game + r"\tables\tyres.bin", "rb").read()
-    materials = open(game + r"\tables\hdmaterials.def", "rb").read()
+    tyres = open(ci_path.resolve(game + r"\tables\tyres.bin"), "rb").read()
+    materials = open(ci_path.resolve(game + r"\tables\hdmaterials.def"), "rb").read()
     real = parse_tyres(tyres)
     want = ["load real: 1 open 0"] + tyres_lines("real", real)
     want += ["load again: 1", f"again types {len(real)} fresh tables 1"]
