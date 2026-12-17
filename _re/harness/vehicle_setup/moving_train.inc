@@ -242,7 +242,7 @@
                         if (dummy)
                             continue;
                         const float r0 = rnd(0.3f, 0.7f);
-                        I3D_bbox &b = static_cast<I3D_visual *>(wh)->Field<I3D_bound_volume>(0x1A0).bbox;
+                        I3D_bbox &b = static_cast<I3D_visual *>(wh)->Field<I3D_bound_volume>(LS3D_OFFSET(0x1A0, 0x1DC)).bbox;
                         b.min = S_vector(-0.1f, -r0 + rnd(-0.05f, 0.05f), -r0);
                         b.max = S_vector(0.1f, r0, r0);
                         static_cast<I3D_visual *>(wh)->VisualFlags() |= VISFLAGS_BOUND_VALID;
@@ -846,7 +846,7 @@
                     }
                     e.brakeTimer -= static_cast<int>(time);
                     if (e.brakeTimer <= 0) {
-                        e.brakeTimer += std::rand() % 2000 + 1500;
+                        e.brakeTimer += MsRand() % 2000 + 1500;
                         if (a->m_brake) {
                             e.sounds.push_back({a->m_brake, 'P'});
                             e.sounds.push_back({a->m_brake, 'O'});
@@ -854,7 +854,7 @@
                     }
                     e.jarTimer -= static_cast<int>(time);
                     if (e.jarTimer <= 0) {
-                        e.jarTimer += std::rand() % 4000 + 6000;
+                        e.jarTimer += MsRand() % 4000 + 6000;
                         if (a->m_jar) {
                             e.sounds.push_back({a->m_jar, 'P'});
                             e.sounds.push_back({a->m_jar, 'O'});
@@ -962,9 +962,9 @@
         // A move with its oracle (the rand() calls replayed); the crossheads' state carried on.
         const auto checkedMove = [&](C_Train *a, uint32_t time, bool force) {
             const unsigned seedNow = static_cast<unsigned>(rnd(0, 30000));
-            std::srand(seedNow);
+            MsSrand(seedNow);
             const S_MaMove e = expectMove(a, time, force);
-            std::srand(seedNow);
+            MsSrand(seedNow);
             reset();
             a->Move(time, force);
             const bool ok = moveOk(a, e);
@@ -1022,7 +1022,7 @@
             t->BuildPath();
             const std::vector<S_Checkpoint *> path = t->m_path;
             const unsigned seedNow = static_cast<unsigned>(rnd(0, 30000));
-            std::srand(seedNow);
+            MsSrand(seedNow);
             S_MaMove e = expectMove(t, 1000, false);
             front->m_localMatrix = frontLocal;
             front->m_frameFlags = frontFlags;
@@ -1030,7 +1030,7 @@
             t->m_player.SetKeyIndex(key0);
             t->m_path.clear();
             e.log.insert(e.log.begin(), place.log.begin(), place.log.end());
-            std::srand(seedNow);
+            MsSrand(seedNow);
             reset();
             t->m_running = false;
             t->SetTrack(true, name);
@@ -1053,10 +1053,10 @@
             const uint32_t time0 = a->m_time;
             const unsigned seedNow = static_cast<unsigned>(rnd(0, 30000));
             a->m_time += static_cast<uint32_t>(frameTime);
-            std::srand(seedNow);
+            MsSrand(seedNow);
             const S_MaMove e = expectMove(a, static_cast<uint32_t>(frameTime), false);
             a->m_time = time0;
-            std::srand(seedNow);
+            MsSrand(seedNow);
             reset();
             a->Update(frameTime);
             const bool ok = moveOk(a, e) && a->m_time == time0 + static_cast<uint32_t>(frameTime);
@@ -1244,9 +1244,9 @@
             I3D_frame *frame2 = t->m_wagons[2]->frame;
             t->m_wagons[2]->frame = nullptr;
             const unsigned seedNow = static_cast<unsigned>(rnd(0, 30000));
-            std::srand(seedNow);
+            MsSrand(seedNow);
             S_MaMove e = expectMove(t, 400, false);
-            std::srand(seedNow);
+            MsSrand(seedNow);
             reset();
             const float speed0 = t->m_speed;
             const int set0 = t->m_chuffSet;
@@ -1297,9 +1297,9 @@
         // one; nothing without a scene, a camera or the whistle.
         {
             uint8_t *scene = reinterpret_cast<uint8_t *>(g_carScene);
-            I3D_frame *const camera0 = *reinterpret_cast<I3D_frame **>(scene + 0x15C);
+            I3D_frame *const camera0 = *reinterpret_cast<I3D_frame **>(scene + LS3D_OFFSET(0x15C, 0x1B8));
             I3D_frame *camera = AnFrame(FRAME_CAMERA, "ma.camera", nullptr);
-            *reinterpret_cast<I3D_frame **>(scene + 0x15C) = camera;
+            *reinterpret_cast<I3D_frame **>(scene + LS3D_OFFSET(0x15C, 0x1B8)) = camera;
             const S_vector at = model->GetWorldPos();
             const float distances[] = {10.0f, 47.99f, 48.0f, 48.01f, 300.0f};
             for (int c = 0; c < 8; ++c) {
@@ -1309,7 +1309,7 @@
                 if (c == 7)
                     t->m_whistleNear = nullptr;
                 if (c == 6)
-                    *reinterpret_cast<I3D_frame **>(scene + 0x15C) = nullptr;
+                    *reinterpret_cast<I3D_frame **>(scene + LS3D_OFFSET(0x15C, 0x1B8)) = nullptr;
                 if (c == 5)
                     GetGame()->m_scene = nullptr;
                 const S_vector v = camera->GetWorldPos() - at;
@@ -1324,9 +1324,9 @@
                                         : g_soundLog.empty());
                 t->m_whistleNear = near0;
                 GetGame()->m_scene = g_carScene;
-                *reinterpret_cast<I3D_frame **>(scene + 0x15C) = camera;
+                *reinterpret_cast<I3D_frame **>(scene + LS3D_OFFSET(0x15C, 0x1B8)) = camera;
             }
-            *reinterpret_cast<I3D_frame **>(scene + 0x15C) = camera0;
+            *reinterpret_cast<I3D_frame **>(scene + LS3D_OFFSET(0x15C, 0x1B8)) = camera0;
         }
 
         // PlayChuff: the current set's next sound (from the one after the last, round its count); none

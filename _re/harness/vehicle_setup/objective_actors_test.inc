@@ -15,7 +15,9 @@
 #include "game/spawn_point.h"
 #include "game/ts_explosion.h"
 
+#if defined(_WIN32)
 extern "C" __declspec(dllimport) unsigned long __stdcall timeGetTime();   // (winmm; the soldiers' activity)
+#endif
 
 // --- the game's side the actors call ---------------------------------------------------------------
 
@@ -154,7 +156,7 @@ const void *g_obZone;                                   // the zone the spawns s
 // (The real zone is linked since part 7d: the spawn point's calls reach this fake through ld's
 // --wrap, build_item.bat; the zone's test calls the real one as __real_.)
 bool __attribute__((thiscall)) ObPickSpawnPosition(C_MPZone *self, S_vector4 *pos, S_vector4 *dir, bool cycle)
-    __asm__("___wrap__ZN8C_MPZone17PickSpawnPositionEP9S_vector4S1_b");
+    __asm__(HARNESS_ASM_NAME("__wrap__ZN8C_MPZone17PickSpawnPositionEP9S_vector4S1_b"));
 bool __attribute__((thiscall)) ObPickSpawnPosition(C_MPZone *self, S_vector4 *pos, S_vector4 *dir, bool cycle)
 {
     ItLog("pickspawn %d %s", cycle, self == g_obZone ? "zone" : "?");
@@ -352,7 +354,7 @@ void ObjectiveActorsTest()
     const int frameSlots[] = {0x00, 0x08, 0x0C, 0x1C, 0x24, 0x30, 0x34, 0x38, 0x3C, 0x4C};
     void *oldFrame[10];
     for (int i = 0; i < 10; ++i)
-        oldFrame[i] = g_frameVtable[frameSlots[i] / 4];
+        oldFrame[i] = g_frameVtable[I3D_SLOT_INDEX(frameSlots[i], 0x5C)];
     g_frameVtable[0x00 / 4] = reinterpret_cast<void *>(&F_ItRelease);
     g_frameVtable[0x08 / 4] = reinterpret_cast<void *>(&F_ObSetPos);
     g_frameVtable[0x0C / 4] = reinterpret_cast<void *>(&F_ObSetDir);
@@ -366,25 +368,25 @@ void ObjectiveActorsTest()
     const int projSlots[] = {0x00, 0x08, 0x0C, 0x24, 0x30, 0x38, 0x9C, 0xA4, 0xB4, 0xB8};
     void *oldProj[10];
     for (int i = 0; i < 10; ++i)
-        oldProj[i] = g_projectorVtable[projSlots[i] / 4];
+        oldProj[i] = g_projectorVtable[I3D_SLOT_INDEX(projSlots[i], 0x5C)];
     g_projectorVtable[0x00 / 4] = reinterpret_cast<void *>(&F_ItRelease);
     g_projectorVtable[0x08 / 4] = reinterpret_cast<void *>(&F_ObSetPos);
     g_projectorVtable[0x0C / 4] = reinterpret_cast<void *>(&F_ObSetDir);
     g_projectorVtable[0x24 / 4] = reinterpret_cast<void *>(&F_ItUpdate);
     g_projectorVtable[0x30 / 4] = reinterpret_cast<void *>(&F_ItSetOn);
     g_projectorVtable[0x38 / 4] = reinterpret_cast<void *>(&F_ItLinkTo);
-    g_projectorVtable[0x9C / 4] = reinterpret_cast<void *>(&F_ObProjTexture);
-    g_projectorVtable[0xA4 / 4] = reinterpret_cast<void *>(&F_ObProjA4);
-    g_projectorVtable[0xB4 / 4] = reinterpret_cast<void *>(&F_ObProjB4);
-    g_projectorVtable[0xB8 / 4] = reinterpret_cast<void *>(&F_ObProjMode);
+    g_projectorVtable[I3D_SLOT_INDEX(0x9C, 0x5C)] = reinterpret_cast<void *>(&F_ObProjTexture);
+    g_projectorVtable[I3D_SLOT_INDEX(0xA4, 0x5C)] = reinterpret_cast<void *>(&F_ObProjA4);
+    g_projectorVtable[I3D_SLOT_INDEX(0xB4, 0x5C)] = reinterpret_cast<void *>(&F_ObProjB4);
+    g_projectorVtable[I3D_SLOT_INDEX(0xB8, 0x5C)] = reinterpret_cast<void *>(&F_ObProjMode);
     const int sceneSlots[] = {0x80, 0x84, 0xE0, 0xEC};
     void *oldScene[4];
     for (int i = 0; i < 4; ++i)
-        oldScene[i] = g_sceneVtable[sceneSlots[i] / 4];
-    g_sceneVtable[0x80 / 4] = reinterpret_cast<void *>(&F_ObAddFrame);
-    g_sceneVtable[0x84 / 4] = reinterpret_cast<void *>(&F_ObRemoveFrame);
-    g_sceneVtable[0xE0 / 4] = reinterpret_cast<void *>(&F_ItGetSector);
-    g_sceneVtable[0xEC / 4] = reinterpret_cast<void *>(&F_ItUpdateFrameSector);
+        oldScene[i] = g_sceneVtable[I3D_SLOT_INDEX(sceneSlots[i], 0x5C)];
+    g_sceneVtable[I3D_SLOT_INDEX(0x80, 0x5C)] = reinterpret_cast<void *>(&F_ObAddFrame);
+    g_sceneVtable[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(&F_ObRemoveFrame);
+    g_sceneVtable[I3D_SLOT_INDEX(0xE0, 0x5C)] = reinterpret_cast<void *>(&F_ItGetSector);
+    g_sceneVtable[I3D_SLOT_INDEX(0xEC, 0x5C)] = reinterpret_cast<void *>(&F_ItUpdateFrameSector);
     void *const oldLoadTexture = g_igraphVtable[0x3C / 4];
     g_igraphVtable[0x3C / 4] = reinterpret_cast<void *>(&F_ObLoadTexture);
     I3D_scene *const oldScenePtr = GetGame()->m_scene;
@@ -476,11 +478,11 @@ void ObjectiveActorsTest()
     g_reliableActorStreams = false;
     GetGame()->m_scene = oldScenePtr;
     for (int i = 0; i < 10; ++i)
-        g_frameVtable[frameSlots[i] / 4] = oldFrame[i];
+        g_frameVtable[I3D_SLOT_INDEX(frameSlots[i], 0x5C)] = oldFrame[i];
     for (int i = 0; i < 10; ++i)
-        g_projectorVtable[projSlots[i] / 4] = oldProj[i];
+        g_projectorVtable[I3D_SLOT_INDEX(projSlots[i], 0x5C)] = oldProj[i];
     for (int i = 0; i < 4; ++i)
-        g_sceneVtable[sceneSlots[i] / 4] = oldScene[i];
+        g_sceneVtable[I3D_SLOT_INDEX(sceneSlots[i], 0x5C)] = oldScene[i];
     g_igraphVtable[0x3C / 4] = oldLoadTexture;
     reset();
     std::printf("objective: radio %d radioUse %d radioSave %d doc %d docState %d docNet %d docSave %d mine %d mineArm %d "

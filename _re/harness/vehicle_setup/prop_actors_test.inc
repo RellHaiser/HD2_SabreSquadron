@@ -92,8 +92,8 @@ void __stdcall F_PrDuplicateMesh(I3D_frame *self)
 
 struct S_PrLevel {
     void **vtable;
-    uint8_t unknown04[0x50];
-    int count;                                          // +0x54
+    uint8_t unknown04[LS3D_OFFSET(0x54, 0x74) - sizeof(void *)];
+    int count;                                          // +0x54 (64-bit +0x74)
     std::vector<float> vertices;
 };
 struct S_PrMesh {
@@ -130,7 +130,7 @@ S_PrMesh *PrMesh(I3D_frame *visual, const std::vector<S_vector> &points)
         level->vertices.insert(level->vertices.end(), v, v + 8);
     }
     auto *mesh = new S_PrMesh{g_prMeshVtable, level};
-    *reinterpret_cast<S_PrMesh **>(reinterpret_cast<uint8_t *>(visual) + 0x1E0) = mesh;
+    *reinterpret_cast<S_PrMesh **>(reinterpret_cast<uint8_t *>(visual) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
     return mesh;
 }
 
@@ -145,18 +145,20 @@ void __stdcall F_PrPortalSetOn(I3D_portal *self, bool on)
 I3D_portal *PrPortal(const std::string &name, const S_vector &center, float radius)
 {
     g_prPortalVtable[0] = reinterpret_cast<void *>(&F_PrPortalSetOn);
-    auto *mem = static_cast<uint8_t *>(::operator new(0x1A0));
-    std::memset(mem, 0, 0x1A0);
+    // (Room to the opposite portal's pointer: +0x19C / +0x1A8, 8 bytes on 64-bit.)
+    constexpr size_t size = LS3D_OFFSET(0x1A0, 0x1B0);
+    auto *mem = static_cast<uint8_t *>(::operator new(size));
+    std::memset(mem, 0, size);
     *reinterpret_cast<void ***>(mem) = g_prPortalVtable;
-    std::memcpy(mem + 0x180, &center, sizeof center);
-    std::memcpy(mem + 0x190, &radius, sizeof radius);
+    std::memcpy(mem + LS3D_OFFSET(0x180, 0x184), &center, sizeof center);
+    std::memcpy(mem + LS3D_OFFSET(0x190, 0x194), &radius, sizeof radius);
     auto *portal = reinterpret_cast<I3D_portal *>(mem);
     g_prPortalNames[portal] = name;
     return portal;
 }
 void PrSetOpposite(I3D_portal *portal, I3D_portal *opposite)
 {
-    std::memcpy(reinterpret_cast<uint8_t *>(portal) + 0x19C, &opposite, sizeof opposite);
+    std::memcpy(reinterpret_cast<uint8_t *>(portal) + LS3D_OFFSET(0x19C, 0x1A8), &opposite, sizeof opposite);
 }
 // The sector's own portals (+0x24C / +0x254) and incoming ones (+0x25C / +0x264).
 void PrSetPortals(I3D_frame *sector, std::vector<I3D_portal *> *own, std::vector<I3D_portal *> *incoming)
@@ -165,10 +167,10 @@ void PrSetPortals(I3D_frame *sector, std::vector<I3D_portal *> *own, std::vector
     I3D_portal **ownData = own->data();
     I3D_portal **inData = incoming->data();
     const int ownCount = static_cast<int>(own->size()), inCount = static_cast<int>(incoming->size());
-    std::memcpy(base + 0x24C, &ownData, sizeof ownData);
-    std::memcpy(base + 0x254, &ownCount, sizeof ownCount);
-    std::memcpy(base + 0x25C, &inData, sizeof inData);
-    std::memcpy(base + 0x264, &inCount, sizeof inCount);
+    std::memcpy(base + LS3D_OFFSET(0x24C, 0x2A8), &ownData, sizeof ownData);
+    std::memcpy(base + LS3D_OFFSET(0x254, 0x2B4), &ownCount, sizeof ownCount);
+    std::memcpy(base + LS3D_OFFSET(0x25C, 0x2C0), &inData, sizeof inData);
+    std::memcpy(base + LS3D_OFFSET(0x264, 0x2CC), &inCount, sizeof inCount);
 }
 
 // --- the test ----------------------------------------------------------------------------------------------
@@ -216,12 +218,16 @@ std::vector<std::pair<uint32_t, int>> PrBits(size_t index)
     return index < g_streams.size() ? g_streams[index]->bits : std::vector<std::pair<uint32_t, int>>{};
 }
 // (Debugging: two values with a tag, on stderr.)
+// (stdout flushed first: a pipe's buffered stdout would otherwise be cut mid-line by it, and the checkers miss
+// the line; Linux's stdout pipe flushes at other places than MinGW's.)
 void PrShow(const char *what, double a, double b)
 {
+    std::fflush(stdout);
     std::fprintf(stderr, "%s %.9g %.9g\n", what, a, b);
 }
 void PrDump(const char *what)
 {
+    std::fflush(stdout);
     std::fprintf(stderr, "%s:", what);
     for (const std::string &x : g_itLog)
         std::fprintf(stderr, " [%s]", x.c_str());
@@ -241,7 +247,7 @@ void PropActorsTest()
     constexpr int FRAME_SLOTS = sizeof frameSlots / sizeof frameSlots[0];
     void *oldFrame[FRAME_SLOTS];
     for (int i = 0; i < FRAME_SLOTS; ++i)
-        oldFrame[i] = g_frameVtable[frameSlots[i] / 4];
+        oldFrame[i] = g_frameVtable[I3D_SLOT_INDEX(frameSlots[i], 0x5C)];
     g_frameVtable[0x00 / 4] = reinterpret_cast<void *>(&F_ItRelease);
     g_frameVtable[0x08 / 4] = reinterpret_cast<void *>(&F_ObSetPos);
     g_frameVtable[0x0C / 4] = reinterpret_cast<void *>(&F_ObSetDir);
@@ -253,28 +259,28 @@ void PropActorsTest()
     g_frameVtable[0x38 / 4] = reinterpret_cast<void *>(&F_ItLinkTo);
     g_frameVtable[0x3C / 4] = reinterpret_cast<void *>(&F_AnNumChildren);
     g_frameVtable[0x58 / 4] = reinterpret_cast<void *>(&F_WaUpdateBound);
-    g_frameVtable[0x84 / 4] = reinterpret_cast<void *>(&F_SeSetAnimation);
-    g_frameVtable[0x8C / 4] = reinterpret_cast<void *>(&F_PrStopAnimation);
-    g_frameVtable[0x90 / 4] = reinterpret_cast<void *>(&F_SeLocalBound);
-    g_frameVtable[0x94 / 4] = reinterpret_cast<void *>(&F_PrAnimWeight);
-    g_frameVtable[0x9C / 4] = reinterpret_cast<void *>(&F_Se9C);
-    g_frameVtable[0xA0 / 4] = reinterpret_cast<void *>(&F_PrAnimTime);
-    g_frameVtable[0xAC / 4] = reinterpret_cast<void *>(&F_PrAnimActive);
+    g_frameVtable[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(&F_SeSetAnimation);
+    g_frameVtable[I3D_SLOT_INDEX(0x8C, 0x5C)] = reinterpret_cast<void *>(&F_PrStopAnimation);
+    g_frameVtable[I3D_SLOT_INDEX(0x90, 0x5C)] = reinterpret_cast<void *>(&F_SeLocalBound);
+    g_frameVtable[I3D_SLOT_INDEX(0x94, 0x5C)] = reinterpret_cast<void *>(&F_PrAnimWeight);
+    g_frameVtable[I3D_SLOT_INDEX(0x9C, 0x5C)] = reinterpret_cast<void *>(&F_Se9C);
+    g_frameVtable[I3D_SLOT_INDEX(0xA0, 0x5C)] = reinterpret_cast<void *>(&F_PrAnimTime);
+    g_frameVtable[I3D_SLOT_INDEX(0xAC, 0x5C)] = reinterpret_cast<void *>(&F_PrAnimActive);
     std::memcpy(g_prVisualVtable, g_frameVtable, sizeof g_prVisualVtable);
-    g_prVisualVtable[0xA0 / 4] = reinterpret_cast<void *>(&F_PrDuplicateMesh);
+    g_prVisualVtable[I3D_SLOT_INDEX(0xA0, 0x5C)] = reinterpret_cast<void *>(&F_PrDuplicateMesh);
     void *const oldCreateFrame = g_driverVtable[0x54 / 4];
     g_driverVtable[0x54 / 4] = reinterpret_cast<void *>(&F_ObCreateFrame);
     I3D_scene *const oldScenePtr = GetGame()->m_scene;
     GetGame()->m_scene = g_carScene;
-    void *const oldFind = g_sceneVtable[0x7C / 4];
-    void *const oldSector = g_sceneVtable[0xEC / 4];
-    void *const oldGetSector = g_sceneVtable[0xE0 / 4];
-    g_sceneVtable[0x7C / 4] = reinterpret_cast<void *>(&F_MaFindFrame);
-    g_sceneVtable[0xEC / 4] = reinterpret_cast<void *>(&F_ItUpdateFrameSector);
-    g_sceneVtable[0xE0 / 4] = reinterpret_cast<void *>(&F_ItGetSector);
+    void *const oldFind = g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)];
+    void *const oldSector = g_sceneVtable[I3D_SLOT_INDEX(0xEC, 0x5C)];
+    void *const oldGetSector = g_sceneVtable[I3D_SLOT_INDEX(0xE0, 0x5C)];
+    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_MaFindFrame);
+    g_sceneVtable[I3D_SLOT_INDEX(0xEC, 0x5C)] = reinterpret_cast<void *>(&F_ItUpdateFrameSector);
+    g_sceneVtable[I3D_SLOT_INDEX(0xE0, 0x5C)] = reinterpret_cast<void *>(&F_ItGetSector);
     auto *sceneBase = reinterpret_cast<uint8_t *>(g_carScene);
-    I3D_frame *const oldDynamicRoot = *reinterpret_cast<I3D_frame **>(sceneBase + 0x200);
-    const int oldStamp = *reinterpret_cast<int *>(sceneBase + 0x11C);
+    I3D_frame *const oldDynamicRoot = *reinterpret_cast<I3D_frame **>(sceneBase + LS3D_OFFSET(0x200, 0x268));
+    const int oldStamp = *reinterpret_cast<int *>(sceneBase + LS3D_OFFSET(0x11C, 0x150));
     const uint8_t oldRole = g_gameRole;
     const bool oldTextIds = g_textIds, oldReliable = g_reliableActorStreams;
     const int oldSoundSlot = g_soundSlot, oldSoundStep = g_soundSlotStep;
@@ -322,19 +328,19 @@ void PropActorsTest()
     g_flatGround = false;
     g_rayTestHook = nullptr;
     g_sphereTestHook = nullptr;
-    *reinterpret_cast<I3D_frame **>(sceneBase + 0x200) = oldDynamicRoot;
-    *reinterpret_cast<int *>(sceneBase + 0x11C) = oldStamp;
+    *reinterpret_cast<I3D_frame **>(sceneBase + LS3D_OFFSET(0x200, 0x268)) = oldDynamicRoot;
+    *reinterpret_cast<int *>(sceneBase + LS3D_OFFSET(0x11C, 0x150)) = oldStamp;
     // (The next model frees this one's frames: none left in the primary sector's children, none of
     // their names kept for the addresses.)
     g_sector->m_firstChild = nullptr;
     for (S_StubFrame *stub : g_frames)
         g_itNames.erase(stub->frame);
     GetGame()->m_scene = oldScenePtr;
-    g_sceneVtable[0x7C / 4] = oldFind;
-    g_sceneVtable[0xEC / 4] = oldSector;
-    g_sceneVtable[0xE0 / 4] = oldGetSector;
+    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = oldFind;
+    g_sceneVtable[I3D_SLOT_INDEX(0xEC, 0x5C)] = oldSector;
+    g_sceneVtable[I3D_SLOT_INDEX(0xE0, 0x5C)] = oldGetSector;
     for (int i = 0; i < FRAME_SLOTS; ++i)
-        g_frameVtable[frameSlots[i] / 4] = oldFrame[i];
+        g_frameVtable[I3D_SLOT_INDEX(frameSlots[i], 0x5C)] = oldFrame[i];
     g_driverVtable[0x54 / 4] = oldCreateFrame;
     reset();
     std::printf("prop: door %d doorProps %d doorStart %d doorState %d doorMove %d doorSlide %d doorNet %d "

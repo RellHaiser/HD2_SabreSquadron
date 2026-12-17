@@ -959,12 +959,12 @@ void EquipmentPanelTest(I3D_scene *)
         g_igraphVtable[0x18 / 4] = reinterpret_cast<void *>(&MrScrnX);
         g_igraphVtable[0x1C / 4] = reinterpret_cast<void *>(&MrScrnY);
         S_MrObj *area = MsFrame("area");
-        auto *bound = reinterpret_cast<float *>(reinterpret_cast<uint8_t *>(area) + 0x170);
+        auto *bound = reinterpret_cast<float *>(reinterpret_cast<uint8_t *>(area) + LS3D_OFFSET(0x170, 0x1AC));
         bound[0] = 0.25f;
         bound[1] = -0.6f;
         bound[4] = 0.75f;
         bound[5] = -0.15f;
-        reinterpret_cast<uint32_t *>(reinterpret_cast<uint8_t *>(area) + 0x1D0)[0] = 0x40000;
+        reinterpret_cast<uint32_t *>(reinterpret_cast<uint8_t *>(area) + LS3D_OFFSET(0x1D0, 0x20C))[0] = 0x40000;
         g_mrMade.clear();
         I3D_scene *const oldGameScene = GetGame()->m_scene;
         GetGame()->m_scene = nullptr;
@@ -976,7 +976,7 @@ void EquipmentPanelTest(I3D_scene *)
         delete p.m_soldier;
         p.m_soldier = nullptr;
         S_MrObj *scene = MrObj("ss", g_msSceneVt), *sector = MrObj("ssec", g_msSectorVt);
-        *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(scene) + 0x1F8) = sector;
+        *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(scene) + LS3D_OFFSET(0x1F8, 0x258)) = sector;
         g_mrMade[FRAME_SCENE] = {scene};
         g_gfLog.clear();
         p.CreateSoldier(As<I3D_visual>(area));

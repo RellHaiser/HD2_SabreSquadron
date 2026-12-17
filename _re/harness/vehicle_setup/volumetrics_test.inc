@@ -139,10 +139,10 @@ void VolumetricsTest()
     g_driverVtable[0x1C / 4] = reinterpret_cast<void *>(&F_VlGetState);
     void *sceneSlots[SCENE_SLOTS];
     std::memcpy(sceneSlots, g_sceneVtable, sizeof sceneSlots);
-    g_sceneVtable[0x7C / 4] = reinterpret_cast<void *>(&F_GfSceneFind);
+    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_GfSceneFind);
     uint8_t *scene = reinterpret_cast<uint8_t *>(GetGame()->GetScene());
     I3D_frame *cam = GfFrame(FRAME_CAMERA, "vcam");
-    WmField<I3D_frame *>(scene, 0x15C) = cam;
+    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x15C, 0x1B8)) = cam;
     GetGame()->m_missionName = "GFX";
     const char *const VL_FILE = "missions\\GFX\\volumetrics.bin";
     g_files.erase(VL_FILE);
@@ -305,9 +305,9 @@ void VolumetricsTest()
     GfPlace(light, S_vector(3.0f, 4.0f, 0.0f));
     g_gfScene = {{"lamp", light}};
     {
-        std::srand(5);
+        MsSrand(5);
         const float rf = RandFloat();
-        std::srand(5);
+        MsSrand(5);
         S_Volumetric v(nullptr);
         WM(r.vlShaft, !v.frame && v.cones.empty() && v.distance == 0.0f && v.depthDistance == 10.0f && v.fadeInEnd == 0.0f &&
                           v.fadeInStart == 0.0f && !v.visible && v.distanceTurn == 0.0f && v.viewTurn == 0.0f &&
@@ -457,7 +457,7 @@ void VolumetricsTest()
     {
         C_Volumetrics list;
         GfPlace(cam, S_vector(0.0f, 0.0f, 0.0f));
-        WmField<uint32_t>(sector, 0x160) = 1;
+        WmField<uint32_t>(sector, LS3D_OFFSET(0x160, 0x198)) = 1;
         I3D_frame *l2 = GfFrame(FRAME_LIGHT, "lamp2", sector), *l3 = GfFrame(FRAME_LIGHT, "lamp3", sector);
         I3D_frame *l4 = GfFrame(FRAME_LIGHT, "lamp4", sector), *orphan = GfFrame(FRAME_LIGHT, "orphan");
         for (I3D_frame *f : {light, l2, l3, l4, orphan})
@@ -505,13 +505,13 @@ void VolumetricsTest()
         cam->m_localMatrix(2) = S_vector(1.0f, 0.0f, 0.0f);
         cam->m_localMatrix(0) = S_vector(0.0f, 0.0f, -1.0f);
         cam->m_frameFlags &= ~FRMFLAGS_WMATRIX_VALID;
-        WmField<uint32_t>(sector, 0x160) = 0;
+        WmField<uint32_t>(sector, LS3D_OFFSET(0x160, 0x198)) = 0;
         list.Render(77);
         const float zdir[2] = {0.0f, 1.0f}, xdir[2] = {1.0f, 0.0f};
         WM(r.vlListRender, VlNear(list.m_yaw, AngleBetween2D(zdir, xdir)) && list.m_viewDir.x == 1.0f && !s1->visible &&
                                !s2->visible);
         // A shaft in no sector: not visible.
-        WmField<uint32_t>(sector, 0x160) = 1;
+        WmField<uint32_t>(sector, LS3D_OFFSET(0x160, 0x198)) = 1;
         I3D_frame *dummy = GfFrame(FRAME_DUMMY, "vdummy");
         I3D_frame *l6 = GfFrame(FRAME_LIGHT, "lamp6", dummy);
         GfPlace(l6, S_vector(5.0f, 0.0f, 0.0f));
@@ -711,7 +711,7 @@ void VolumetricsTest()
         };
         const S_vector C(100.0f, 0.0f, 200.0f);
         setCam(C, S_vector(0, 0, 1), S_vector(1, 0, 0));
-        WmField<uint32_t>(sector, 0x160) = 1;
+        WmField<uint32_t>(sector, LS3D_OFFSET(0x160, 0x198)) = 1;
         auto make = [&](const std::string &name, const S_vector &off) {
             I3D_frame *f = GfFrame(FRAME_LIGHT, name, sector);
             f->m_frameFlags |= 1u;
@@ -902,12 +902,12 @@ void VolumetricsTest()
         cam->m_frameFlags &= ~FRMFLAGS_WMATRIX_VALID;
     }
 
-    WmField<uint32_t>(sector, 0x160) = 0;
+    WmField<uint32_t>(sector, LS3D_OFFSET(0x160, 0x198)) = 0;
     g_gfScene.clear();
     std::memcpy(g_igraphVtable, igraphSlots, sizeof igraphSlots);
     std::memcpy(g_driverVtable, driverSlots, sizeof driverSlots);
     std::memcpy(g_sceneVtable, sceneSlots, sizeof sceneSlots);
-    WmField<I3D_frame *>(scene, 0x15C) = nullptr;
+    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x15C, 0x1B8)) = nullptr;
     std::printf("volumetrics: vlCone %d vlConeLoad %d vlBuild %d vlBuildCone %d vlTexture %d vlRender %d vlRenderCone %d "
                 "vlShaft %d vlShaftLoad %d vlRefresh %d vlDraw %d vlFade %d vlList %d vlPrune %d vlListRender %d vlSort %d "
                 "vlClouds %d vlCloudDraw %d vlModule %d\n",

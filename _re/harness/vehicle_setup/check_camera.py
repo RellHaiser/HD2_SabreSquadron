@@ -47,6 +47,8 @@ def main():
         diffs = []
         for line, checks in LINES.items():
             m = re.search(rf"{line}: (.*)", blocks.get(name, ""))
+            if m and line == "gdi" and m.group(1).startswith("skipped off Windows"):
+                continue                                # (no GDI fonts off Windows: the test says so)
             if not m:
                 diffs.append((line, "missing"))
             elif m.group(1).strip() != " ".join(f"{c} 1" for c in checks):

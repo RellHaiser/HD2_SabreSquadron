@@ -9,7 +9,7 @@
 #include "script/script_module.h"
 
 // (The scripts' module as bytes: the decorators read its cutscene flags.)
-alignas(8) uint8_t g_dmScriptModule[sizeof(C_ScriptModule)] __asm__("_g_scriptModule");
+alignas(8) uint8_t g_dmScriptModule[sizeof(C_ScriptModule)] __asm__(HARNESS_ASM_NAME("g_scriptModule"));
 
 namespace {
 
@@ -25,7 +25,7 @@ void __stdcall F_DmDir(I3D_frame *self, const S_vector &dir, float roll)
 void __stdcall F_DmBound(I3D_frame *self)
 {
     GfLog("bound %s", GfName(self));
-    WmField<uint32_t>(self, 0x1D0) |= VISFLAGS_BOUND_VALID;
+    WmField<uint32_t>(self, LS3D_OFFSET(0x1D0, 0x20C)) |= VISFLAGS_BOUND_VALID;
 }
 void __stdcall F_DmRefresh(I3D_frame *self, int level) { GfLog("refresh %s %d", GfName(self), level); }
 void __stdcall F_DmDuplicate(I3D_frame *self, I3D_frame *source) { GfLog("dup %s %s", GfName(self), GfName(source)); }
@@ -75,10 +75,10 @@ I3D_frame *DmVisual(const std::string &name, I3D_frame *parent, S_GfMesh *mesh, 
 {
     I3D_frame *v = F_GfNewFrame(FRAME_VISUAL, name, parent, g_dmVt);
     g_gfVisualTypes[v] = I3DVISUAL_OBJECT;
-    WmField<uint32_t>(v, 0x1D0) = valid ? VISFLAGS_BOUND_VALID : 0;
-    WmField<S_GfMesh *>(v, 0x1E0) = mesh;
-    WmField<S_vector>(v, 0x1A0) = min;
-    WmField<S_vector>(v, 0x1B0) = max;
+    WmField<uint32_t>(v, LS3D_OFFSET(0x1D0, 0x20C)) = valid ? VISFLAGS_BOUND_VALID : 0;
+    WmField<S_GfMesh *>(v, LS3D_OFFSET(0x1E0, 0x220)) = mesh;
+    WmField<S_vector>(v, LS3D_OFFSET(0x1A0, 0x1DC)) = min;
+    WmField<S_vector>(v, LS3D_OFFSET(0x1B0, 0x1EC)) = max;
     return v;
 }
 S_GfMaterial *DmMaterial(const std::string &id)
@@ -158,9 +158,9 @@ void Decorators2Test()
             g_dmMatVt[i] = g_gfMaterialVt[i];
         }
         g_dmVt[0x1C / 4] = reinterpret_cast<void *>(&F_DmDir);
-        g_dmVt[0x90 / 4] = reinterpret_cast<void *>(&F_DmBound);
-        g_dmVt[0xAC / 4] = reinterpret_cast<void *>(&F_DmRefresh);
-        g_dmVt[0xD8 / 4] = reinterpret_cast<void *>(&F_DmDuplicate);
+        g_dmVt[I3D_SLOT_INDEX(0x90, 0x5C)] = reinterpret_cast<void *>(&F_DmBound);
+        g_dmVt[I3D_SLOT_INDEX(0xAC, 0x5C)] = reinterpret_cast<void *>(&F_DmRefresh);
+        g_dmVt[I3D_SLOT_INDEX(0xD8, 0x5C)] = reinterpret_cast<void *>(&F_DmDuplicate);
         g_dmMatVt[0x04 / 4] = reinterpret_cast<void *>(&F_DmMat04);
         g_dmMatVt[0x0C / 4] = reinterpret_cast<void *>(&F_DmMat0C);
         g_dmMatVt[0x10 / 4] = reinterpret_cast<void *>(&F_DmMat10);
@@ -172,9 +172,9 @@ void Decorators2Test()
     g_rayTestHook = &DmRay;
     C_Decorators *const oldGlobal = g_decorators;
     uint8_t *scene = reinterpret_cast<uint8_t *>(GetGame()->GetScene());
-    I3D_frame *const oldPrimary = WmField<I3D_frame *>(scene, 0x1F8);
+    I3D_frame *const oldPrimary = WmField<I3D_frame *>(scene, LS3D_OFFSET(0x1F8, 0x258));
     I3D_frame *primary = GfFrame(FRAME_SECTOR, "primary");
-    WmField<I3D_frame *>(scene, 0x1F8) = primary;
+    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x1F8, 0x258)) = primary;
     S_DetailSettings &details = *g_gameProfile.GetDetailSettings();
     const bool oldSwitch = details.switches[DETAIL_DECORATORS];
     g_gfRandoms.clear();
@@ -258,7 +258,7 @@ void Decorators2Test()
         g_gfLog.clear();
         loaded = d.TakeModel(1, 0, &index, &rr, &height, &align);
         S_GfMaterial *mata = loaded ? reinterpret_cast<S_GfMaterial *>(
-                                          WmField<S_GfMesh *>(loaded->GetChild(0), 0x1E0)->levels[0]->groups[0]->material) : nullptr;
+                                          WmField<S_GfMesh *>(loaded->GetChild(0), LS3D_OFFSET(0x1E0, 0x220))->levels[0]->groups[0]->material) : nullptr;
         WM(r.dmTake, loaded && GfName(loaded) == std::string("new0") && index == 0 && !rr && align && height == 1.5f &&
                          g_cacheLoads == std::vector<std::string>({"grassA"}) && loaded->GetParent() == primary &&
                          GfLogIs({"rand 100.0", "create 9", "link new0 primary 0", "mat0c mata 1.0 1.0 1.0", "mat04 mata 0.0 0.0 0.0",
@@ -313,12 +313,12 @@ void Decorators2Test()
                             anim->vertices.size() == 1);
         // Already with its mesh: not again.
         S_GfMesh *had = reinterpret_cast<S_GfMesh *>(anim->mesh);
-        const int refs = WmField<int>(had, 0x40);
+        const int refs = WmField<int>(had, LS3D_OFFSET(0x40, 0x44));
         anim->pool->models.clear();
         g_gfRandoms = {99.0f};
         g_gfLog.clear();
         d.TakeModel(1, 0, &index, &rr, &height, &align);
-        WM(r.dmPrepare, reinterpret_cast<S_GfMesh *>(anim->mesh) == had && WmField<int>(had, 0x40) == refs &&
+        WM(r.dmPrepare, reinterpret_cast<S_GfMesh *>(anim->mesh) == had && WmField<int>(had, LS3D_OFFSET(0x40, 0x44)) == refs &&
                             anim->vertices.size() == 1 && !GfHas({"lockverts 0"}));
         g_cacheFill = nullptr;
         anim->mesh = nullptr;
@@ -335,11 +335,11 @@ void Decorators2Test()
                                                    S_vector(1, 1, 0.1f), S_vector(3, 1, -0.02f)})});
         I3D_frame *v = DmVisual("pv", m, mesh, S_vector(0, 0, 0), S_vector(2, 1, 0), false);
         (void)v;
-        const int refs = WmField<int>(mesh, 0x40);
+        const int refs = WmField<int>(mesh, LS3D_OFFSET(0x40, 0x44));
         g_gfLog.clear();
         dec.PrepareAnimated(m);
         S_GfLevel *l1 = mesh->levels[1];
-        WM(r.dmPrepare, dec.mesh == reinterpret_cast<I3D_mesh *>(mesh) && WmField<int>(mesh, 0x40) == refs + 1 &&
+        WM(r.dmPrepare, dec.mesh == reinterpret_cast<I3D_mesh *>(mesh) && WmField<int>(mesh, LS3D_OFFSET(0x40, 0x44)) == refs + 1 &&
                             dec.vertices == std::vector<float *>({&l1->vertices[4].pos.x, &l1->vertices[1].pos.x,
                                                                   &l1->vertices[0].pos.x}) &&
                             dec.restPositions.size() == 3 && dec.restPositions[0].x == 3.0f && dec.restPositions[0].z == -0.02f &&
@@ -420,10 +420,10 @@ void Decorators2Test()
         // Cell (z 1, x 2): the world's (11, 21), the array's [3][3].
         const float hash = std::sin(static_cast<float>(21)) * static_cast<float>(11);
         const int seed = static_cast<int>(std::cos(hash + 1.0f) * 10000.0f + 123456.0f);
-        std::srand(static_cast<unsigned>(seed));
-        const int wantRand = std::rand();
+        MsSrand(static_cast<unsigned>(seed));
+        const int wantRand = MsRand();
         g.Refill(1, 2);
-        const int gotRand = std::rand();
+        const int gotRand = MsRand();
         S_DecoratorCell &cell = g.m_cells[3][3];
         I3D_frame *m = cell.model;
         const float px = ((0.9f - 0.5f) * 0.75f + 11.0f) * 1.0f, pz = ((0.2f - 0.5f) * 0.75f + 21.0f) * 1.0f;
@@ -498,11 +498,11 @@ void Decorators2Test()
             // worldX = 1 - 2 + 0 + x = -1 + x: x 1 -> 0; baseZ = 20 - 2 + 2 = 20.
             const float h = std::sin(static_cast<float>(20 - 1 + 1)) * static_cast<float>(-1 - 1 + 1);
             const int s = static_cast<int>(std::cos(h + 1.0f) * 10000.0f + 123456.0f);
-            std::srand(static_cast<unsigned>(s));
-            const int want = std::rand();
+            MsSrand(static_cast<unsigned>(s));
+            const int want = MsRand();
             g_gfRandoms = {0.5f, 0.5f, 95.0f};
             g.Refill(1, 1);
-            WM(r.dmRefillSeed, std::rand() == want);
+            WM(r.dmRefillSeed, MsRand() == want);
         }
         g.m_originX = 10;
         g.m_originZ = -1;
@@ -511,12 +511,12 @@ void Decorators2Test()
             // baseZ = -1 - 2 + 3 = 0: z 0; baseX = 10 - 2 + 0 = 8.
             const float h = std::sin(static_cast<float>(0 - 3 + 0)) * static_cast<float>(8 - 0 + 3);
             const int s = static_cast<int>(std::cos(h + 1.0f) * 10000.0f + 123456.0f);
-            std::srand(static_cast<unsigned>(s));
-            const int want = std::rand();
+            MsSrand(static_cast<unsigned>(s));
+            const int want = MsRand();
             g_gfRandoms = {0.5f, 0.5f, 95.0f};
             g.Refill(0, 3);
             // (The array's cell: column 3, row 0 + 3.)
-            WM(r.dmRefillSeed, std::rand() == want && g_dmRays.back().from.x == 11.0f && g_dmRays.back().from.z == 0.0f);
+            WM(r.dmRefillSeed, MsRand() == want && g_dmRays.back().from.x == 11.0f && g_dmRays.back().from.z == 0.0f);
         }
         set->decorators.erase(set->decorators.begin());
         delete plain;
@@ -1115,7 +1115,7 @@ void Decorators2Test()
         g.m_cellSize = 1.0f;
         g.Init();
         I3D_frame *cam = GfFrame(FRAME_CAMERA, "dcam");
-        WmField<I3D_frame *>(scene, 0x15C) = cam;
+        WmField<I3D_frame *>(scene, LS3D_OFFSET(0x15C, 0x1B8)) = cam;
         GfPlace(cam, S_vector(30.5f, 5.0f, -20.5f));
         I3D_frame *cm = DmModel("cm");
         g.m_cells[0][0].model = cm;
@@ -1242,7 +1242,7 @@ void Decorators2Test()
         sw.vertices.clear();
         sw.restPositions.clear();
         sw.animation = 0;
-        WmField<I3D_frame *>(scene, 0x15C) = nullptr;
+        WmField<I3D_frame *>(scene, LS3D_OFFSET(0x15C, 0x1B8)) = nullptr;
         g_dmNoHit = false;
         GetGame()->m_time = 0;
     }
@@ -1621,10 +1621,10 @@ void Decorators2Test()
             g.m_shiftZ = 0;
             const float hh = std::sin(static_cast<float>(-1 - 2 + 1)) * static_cast<float>(8 - 1 + 2);
             const int seed = static_cast<int>(std::cos(hh + 1.0f) * 10000.0f + 123456.0f);
-            std::srand(static_cast<unsigned>(seed));
-            const int want = std::rand();
+            MsSrand(static_cast<unsigned>(seed));
+            const int want = MsRand();
             g.Refill(1, 2);
-            WM(r.dmRefillSeed, std::rand() == want);
+            WM(r.dmRefillSeed, MsRand() == want);
             // The cell's bend first in the list: found; one not in the list: left.
             auto *b0 = new S_DecoratorBend(), *b1 = new S_DecoratorBend(), *stray = new S_DecoratorBend();
             S_DecoratorCell &cell = g.m_cells[1][2];
@@ -1654,7 +1654,7 @@ void Decorators2Test()
     g_decorators = oldGlobal;
     g_driverVtable[0x54 / 4] = oldCreate;
     g_rayTestHook = oldHook;
-    WmField<I3D_frame *>(scene, 0x1F8) = oldPrimary;
+    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x1F8, 0x258)) = oldPrimary;
     details.switches[DETAIL_DECORATORS] = oldSwitch;
     g_decoratorsEnabled = false;
     g_firstPerson = false;

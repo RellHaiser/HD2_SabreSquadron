@@ -12,9 +12,9 @@ namespace {
 
 struct S_GfTexture {
     void *vtable;
-    uint8_t unknown04[0x10];
-    int refs;                                           // +0x14
-    const char *name;                                   // +0x18
+    uint8_t unknown04[LS3D_OFFSET(0x14, 0x24) - sizeof(void *)];
+    int refs;                                           // +0x14 (64-bit +0x24)
+    const char *name;                                   // +0x18 (64-bit +0x28)
 };
 struct S_GfMaterial {
     void **vtable;
@@ -36,8 +36,8 @@ struct S_GfVertex {
 };
 struct S_GfLevel {
     void **vtable;
-    uint8_t unknown04[0x50];
-    int numVertices;                                    // +0x54
+    uint8_t unknown04[LS3D_OFFSET(0x54, 0x74) - sizeof(void *)];
+    int numVertices;                                    // +0x54 (64-bit +0x74, +0x78, +0x80)
     int numGroups;                                      // +0x58
     S_GfGroup *firstGroup;                              // +0x5C the list's head (LS3DF: faceGroups)
     std::vector<S_GfGroup *> groups;
@@ -45,8 +45,8 @@ struct S_GfLevel {
 };
 struct S_GfMesh {
     void **vtable;
-    uint8_t unknown04[0x40];
-    uint32_t numLevels;                                 // +0x44
+    uint8_t unknown04[LS3D_OFFSET(0x44, 0x48) - sizeof(void *)];
+    uint32_t numLevels;                                 // +0x44 (64-bit +0x48)
     std::vector<S_GfLevel *> levels;
     std::string id;
 };
@@ -86,6 +86,7 @@ uint16_t *__stdcall F_GfLockFaces(S_GfGroup *self, uint32_t flags)
     GfLog("lockfaces %s %u", self->id.c_str(), flags);
     return self->faces.data();
 }
+void __stdcall F_GfUnlockFaces(S_GfGroup *self) { GfLog("unlockfaces %s", self->id.c_str()); }
 void __stdcall F_GfDupMaterial(S_GfGroup *self)
 {
     GfLog("dupmat %s", self->id.c_str());
@@ -169,8 +170,8 @@ I3D_frame *GfSkinned(const std::string &name, S_GfMesh *mesh, I3D_frame *parent,
                      bool objectParams = true)
 {
     I3D_frame *f = GfVisual(name, type, parent);
-    WmField<uint32_t>(f, 0x1D0) = objectParams ? VISFLAGS_OBJECT_PARAMS : 0;
-    WmField<S_GfMesh *>(f, 0x1E0) = mesh;
+    WmField<uint32_t>(f, LS3D_OFFSET(0x1D0, 0x20C)) = objectParams ? VISFLAGS_OBJECT_PARAMS : 0;
+    WmField<S_GfMesh *>(f, LS3D_OFFSET(0x1E0, 0x220)) = mesh;
     return f;
 }
 
@@ -272,7 +273,7 @@ void __stdcall F_GfSetPos(I3D_frame *self, const S_vector &pos)
 void __stdcall F_GfSetMesh(I3D_frame *self, S_GfMesh *mesh, int unknown)
 {
     GfLog("setmesh %s %s %d", GfName(self), mesh ? mesh->id.c_str() : "0", unknown);
-    WmField<S_GfMesh *>(self, 0x1E0) = mesh;
+    WmField<S_GfMesh *>(self, LS3D_OFFSET(0x1E0, 0x220)) = mesh;
 }
 void __stdcall F_GfRefresh(I3D_frame *self) { GfLog("refresh %s", GfName(self)); }
 std::vector<I3D_frame *> g_gfShards;
@@ -319,20 +320,23 @@ struct S_GfItemDef {
     int behaviour;
 };
 std::map<int, C_ItemDef *> g_gfItemDefs;
+constexpr size_t GF_DEF_BEHAVIOUR = LS3D_OFFSET(0x1F0, 0x3F0);
 void *g_gfItemDefVt[SLOTS];
 int __thiscall F_GfBehaviour(S_GfItemDef *self) { return self->behaviour; }
 C_ItemDef *GfItemDef(int behaviour, const char *model)
 {
     // (Big enough for the real class's fields; every slot answers its behaviour.)
-    auto *mem = static_cast<uint8_t *>(::operator new(0x200));
-    std::memset(mem, 0, 0x200);
+    // (The behaviour past the class: +0x1F0, 64-bit +0x3F0.)
+    static_assert(sizeof(C_ItemDef) <= GF_DEF_BEHAVIOUR, "the item definition's fake behaviour");
+    auto *mem = static_cast<uint8_t *>(::operator new(GF_DEF_BEHAVIOUR + 0x10));
+    std::memset(mem, 0, GF_DEF_BEHAVIOUR + 0x10);
     auto *def = reinterpret_cast<C_ItemDef *>(mem);
     reinterpret_cast<S_GfItemDef *>(mem)->vtable = g_gfItemDefVt;
     def->m_modelName = const_cast<char *>(model);
-    *reinterpret_cast<int *>(mem + 0x1F0) = behaviour;
+    *reinterpret_cast<int *>(mem + GF_DEF_BEHAVIOUR) = behaviour;
     return def;
 }
-int __thiscall F_GfDefBehaviour(uint8_t *self) { return *reinterpret_cast<int *>(self + 0x1F0); }
+int __thiscall F_GfDefBehaviour(uint8_t *self) { return *reinterpret_cast<int *>(self + GF_DEF_BEHAVIOUR); }
 
 void GfInitVtables2()
 {
@@ -342,10 +346,11 @@ void GfInitVtables2()
     }
     g_gfMaterialVt[0x00 / 4] = reinterpret_cast<void *>(&F_GfMatRelease);
     g_gfMaterialVt[0x1C / 4] = reinterpret_cast<void *>(&F_GfMatTexture);
-    g_gfMaterialVt[0x44 / 4] = reinterpret_cast<void *>(&F_GfMatResolve);
+    g_gfMaterialVt[I3D_SLOT_INDEX(0x44, 0x40)] = reinterpret_cast<void *>(&F_GfMatResolve);
     g_gfGroupVt[0x00 / 4] = reinterpret_cast<void *>(&F_GfGroupMaterial);
     g_gfGroupVt[0x08 / 4] = reinterpret_cast<void *>(&F_GfAllocFaces);
     g_gfGroupVt[0x0C / 4] = reinterpret_cast<void *>(&F_GfLockFaces);
+    g_gfGroupVt[0x10 / 4] = reinterpret_cast<void *>(&F_GfUnlockFaces);
     g_gfGroupVt[0x18 / 4] = reinterpret_cast<void *>(&F_GfDupMaterial);
     g_gfLevelVt[0x00 / 4] = reinterpret_cast<void *>(&F_GfLevelRelease);
     g_gfLevelVt[0x04 / 4] = reinterpret_cast<void *>(&F_GfLockVertices);
@@ -363,27 +368,27 @@ void GfInitVtables2()
     for (int i = 0; i < SLOTS; ++i)
         g_gfShadowVt[i] = g_gfTargetVt[i] = g_gfShardVt[i] = g_gfFrameVt[i];
     g_gfShadowVt[0x4C / 4] = reinterpret_cast<void *>(&F_GfDuplicate);
-    g_gfShadowVt[0x7C / 4] = reinterpret_cast<void *>(&F_GfShadowSize);
-    g_gfShadowVt[0x80 / 4] = reinterpret_cast<void *>(&F_GfShadowDepth);
-    g_gfShadowVt[0x84 / 4] = reinterpret_cast<void *>(&F_GfShadowMaxHeight);
-    g_gfShadowVt[0x8C / 4] = reinterpret_cast<void *>(&F_GfShadowOpacity);
-    g_gfShadowVt[0x90 / 4] = reinterpret_cast<void *>(&F_GfShadowColor);
-    g_gfTargetVt[0x74 / 4] = reinterpret_cast<void *>(&F_GfTargetAdd);
-    g_gfModelVt[0x7C / 4] = reinterpret_cast<void *>(&F_GfAddModelFrame);
-    g_gfModelVt[0x80 / 4] = reinterpret_cast<void *>(&F_GfRemoveModelFrame);
-    g_gfModelVt[0x84 / 4] = reinterpret_cast<void *>(&F_GfSetAnim);
-    g_gfModelVt[0x8C / 4] = reinterpret_cast<void *>(&F_GfStopAnim);
-    g_gfModelVt[0x94 / 4] = reinterpret_cast<void *>(&F_GfSetWeight);
-    g_gfModelVt[0x98 / 4] = reinterpret_cast<void *>(&F_GfGetWeight);
-    g_gfModelVt[0x9C / 4] = reinterpret_cast<void *>(&F_GfSetTime);
-    g_gfModelVt[0xA4 / 4] = reinterpret_cast<void *>(&F_GfSetFlags);
-    g_gfModelVt[0xA8 / 4] = reinterpret_cast<void *>(&F_GfGetFlags);
-    g_gfModelVt[0xAC / 4] = reinterpret_cast<void *>(&F_GfIsActive);
-    g_gfModelVt[0x88 / 4] = reinterpret_cast<void *>(&F_Gf2GetAnimation);
-    g_gfModelVt[0xA0 / 4] = reinterpret_cast<void *>(&F_Gf2AnimTime);
+    g_gfShadowVt[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_GfShadowSize);
+    g_gfShadowVt[I3D_SLOT_INDEX(0x80, 0x5C)] = reinterpret_cast<void *>(&F_GfShadowDepth);
+    g_gfShadowVt[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(&F_GfShadowMaxHeight);
+    g_gfShadowVt[I3D_SLOT_INDEX(0x8C, 0x5C)] = reinterpret_cast<void *>(&F_GfShadowOpacity);
+    g_gfShadowVt[I3D_SLOT_INDEX(0x90, 0x5C)] = reinterpret_cast<void *>(&F_GfShadowColor);
+    g_gfTargetVt[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&F_GfTargetAdd);
+    g_gfModelVt[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_GfAddModelFrame);
+    g_gfModelVt[I3D_SLOT_INDEX(0x80, 0x5C)] = reinterpret_cast<void *>(&F_GfRemoveModelFrame);
+    g_gfModelVt[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(&F_GfSetAnim);
+    g_gfModelVt[I3D_SLOT_INDEX(0x8C, 0x5C)] = reinterpret_cast<void *>(&F_GfStopAnim);
+    g_gfModelVt[I3D_SLOT_INDEX(0x94, 0x5C)] = reinterpret_cast<void *>(&F_GfSetWeight);
+    g_gfModelVt[I3D_SLOT_INDEX(0x98, 0x5C)] = reinterpret_cast<void *>(&F_GfGetWeight);
+    g_gfModelVt[I3D_SLOT_INDEX(0x9C, 0x5C)] = reinterpret_cast<void *>(&F_GfSetTime);
+    g_gfModelVt[I3D_SLOT_INDEX(0xA4, 0x5C)] = reinterpret_cast<void *>(&F_GfSetFlags);
+    g_gfModelVt[I3D_SLOT_INDEX(0xA8, 0x5C)] = reinterpret_cast<void *>(&F_GfGetFlags);
+    g_gfModelVt[I3D_SLOT_INDEX(0xAC, 0x5C)] = reinterpret_cast<void *>(&F_GfIsActive);
+    g_gfModelVt[I3D_SLOT_INDEX(0x88, 0x5C)] = reinterpret_cast<void *>(&F_Gf2GetAnimation);
+    g_gfModelVt[I3D_SLOT_INDEX(0xA0, 0x5C)] = reinterpret_cast<void *>(&F_Gf2AnimTime);
     g_gfShardVt[0x08 / 4] = reinterpret_cast<void *>(&F_GfSetPos);
-    g_gfShardVt[0x9C / 4] = reinterpret_cast<void *>(&F_GfSetMesh);
-    g_gfShardVt[0xB0 / 4] = reinterpret_cast<void *>(&F_GfRefresh);
+    g_gfShardVt[I3D_SLOT_INDEX(0x9C, 0x5C)] = reinterpret_cast<void *>(&F_GfSetMesh);
+    g_gfShardVt[I3D_SLOT_INDEX(0xB0, 0x5C)] = reinterpret_cast<void *>(&F_GfRefresh);
 }
 
 // The lines of `expected` in this order among the log's (others between them allowed).
@@ -413,7 +418,8 @@ struct S_Gf2Results {
 }  // namespace
 
 // The fakes of what DressUniform calls besides the engine.
-alignas(16) unsigned char g_gfShadowCacheStorage[0x80] __asm__("_g_shadowCache");
+alignas(16) unsigned char g_gfShadowCacheStorage[sizeof(C_ShadowCache) > 0x80 ? sizeof(C_ShadowCache) : 0x80] __asm__(
+    HARNESS_ASM_NAME("g_shadowCache"));
 template <>
 HRESULT C_ResourceCache<I3D_shadow>::Get(const char *fileName, I3D_shadow **out, T_CacheErrorProc, void *)
 {
@@ -468,9 +474,9 @@ void GEffects2Test()
     g_driverVtable[0x6C / 4] = reinterpret_cast<void *>(&F_GfCreateMesh);
     g_igraphVtable[0x3C / 4] = reinterpret_cast<void *>(&F_GfLoadTexture);
     uint8_t *scene = reinterpret_cast<uint8_t *>(GetGame()->GetScene());
-    I3D_frame *const oldPrimary = WmField<I3D_frame *>(scene, 0x1F8);
+    I3D_frame *const oldPrimary = WmField<I3D_frame *>(scene, LS3D_OFFSET(0x1F8, 0x258));
     I3D_frame *primary = GfFrame(FRAME_SECTOR, "primary");
-    WmField<I3D_frame *>(scene, 0x1F8) = primary;
+    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x1F8, 0x258)) = primary;
     g_gameRole = GAME_ROLE_LOCAL;
     GfClear(m);
 
@@ -478,7 +484,7 @@ void GEffects2Test()
     {
         I3D_frame *model = GfFrame(FRAME_MODEL, "tank");
         static const char *file = "models\\Tank.i3d";
-        WmField<const char *>(model, 0x134) = file;
+        WmField<const char *>(model, LS3D_OFFSET(0x134, 0x178)) = file;
         I3D_frame *body = GfFrame(FRAME_DUMMY, "a", model);
         body->m_ownerModel = model;
         I3D_frame *cached = F_GfNewFrame(static_cast<E_I3D_FRAME_TYPE>(14), "cached", nullptr, g_gfShadowVt);
@@ -495,7 +501,7 @@ void GEffects2Test()
         g_gfCreated.clear();
         I3D_frame *shadow = m.CreateShadow(model);
         WM(r.gfShadow, shadow && shadow == g_gfCreated.back() && shadow->m_parent == body && shadow->m_refCount == 0 &&
-                           cached->m_refCount == 1 && WmField<float>(shadow, 0x1FC) == 50.0f);
+                           cached->m_refCount == 1 && WmField<float>(shadow, LS3D_OFFSET(0x1FC, LS3D_ENGINE(0x270, 0x260))) == 50.0f);
         WM(r.gfShadow, GfLogIs({"shadowcache sTank", "create 15", "duplicate anim cached", "release cached", "name anim ._shad.tank",
                                 "find tank a ffff", "link anim a 0", "addframe tank anim", "opacity anim 0.03015",
                                 "color anim 0.25 0.50 0.75 1.00", "size anim 32 16", "depth anim 4.000",
@@ -539,7 +545,7 @@ void GEffects2Test()
 
         // The file's name: folders and what follows the first '.' dropped; a human's "shdpuppet".
         auto nameOf = [&](const char *path) {
-            WmField<const char *>(model, 0x134) = path;
+            WmField<const char *>(model, LS3D_OFFSET(0x134, 0x178)) = path;
             g_gfLog.clear();
             m.CreateShadow(model);
             return g_gfLog.empty() ? std::string() : g_gfLog[0];
@@ -561,7 +567,7 @@ void GEffects2Test()
         data.actor = &car;
         WM(r.gfShadowName, nameOf("Tank.i3d") == "shadowcache sTank");
         model->m_data = nullptr;
-        WmField<const char *>(model, 0x134) = file;
+        WmField<const char *>(model, LS3D_OFFSET(0x134, 0x178)) = file;
 
         // GetShadow: the first frame of the search's type owned by the model.
         I3D_frame *m2 = GfFrame(FRAME_MODEL, "m2");
@@ -643,14 +649,14 @@ void GEffects2Test()
         GfSkinned("k2", GfMesh("k2mesh", {GfLevel({GfGroup("k20", GfMaterial("k2m", "e_f0")), GfGroup("k21", GfMaterial("k2n", "x"))})}),
                   root);
         WM(r.gfFaceFind, firstDup(root) == "r0" && !GfHas({"setmat k20 rmcopy"}));
-        WmField<uint32_t>(root, 0x1D0) = 0;
+        WmField<uint32_t>(root, LS3D_OFFSET(0x1D0, 0x20C)) = 0;
         WM(r.gfFaceFind, firstDup(root) == "k20" && !GfHas({"setmat k21 k2mcopy"}) && !GfHas({"setmat k10 k2mcopy"}));
         g_gfVisualTypes[root] = I3DVISUAL_SINGLEMESH;
-        WmField<uint32_t>(root, 0x1D0) = VISFLAGS_OBJECT_PARAMS;
-        WmField<S_GfMesh *>(root, 0x1E0) = nullptr;
+        WmField<uint32_t>(root, LS3D_OFFSET(0x1D0, 0x20C)) = VISFLAGS_OBJECT_PARAMS;
+        WmField<S_GfMesh *>(root, LS3D_OFFSET(0x1E0, 0x220)) = nullptr;
         WM(r.gfFaceFind, firstDup(root) == "k20");
         root->m_type = FRAME_DUMMY;
-        WmField<S_GfMesh *>(root, 0x1E0) = GfMesh("again", {GfLevel({GfGroup("r1", GfMaterial("rm1", "e_f0"))})});
+        WmField<S_GfMesh *>(root, LS3D_OFFSET(0x1E0, 0x220)) = GfMesh("again", {GfLevel({GfGroup("r1", GfMaterial("rm1", "e_f0"))})});
         WM(r.gfFaceFind, firstDup(root) == "k20");
         // Two levels, the matches of both; a visual of no match: the next one.
         I3D_frame *two = GfFrame(FRAME_DUMMY, "two");
@@ -671,8 +677,8 @@ void GEffects2Test()
         firstTarget->m_ownerModel = model;
         static I3D_frame *aimed0[1];
         aimed0[0] = GfFrame(FRAME_DUMMY, "y0");
-        WmField<I3D_frame **>(firstTarget, 0x120) = aimed0;
-        WmField<int>(firstTarget, 0x128) = 1;
+        WmField<I3D_frame **>(firstTarget, LS3D_OFFSET(0x120, 0x158)) = aimed0;
+        WmField<int>(firstTarget, LS3D_OFFSET(0x128, 0x164)) = 1;
         auto own = [](I3D_frame *f, I3D_frame *owner) {
             f->m_ownerModel = owner;
             return f;
@@ -685,8 +691,8 @@ void GEffects2Test()
         nested->m_ownerModel = model;
         static I3D_frame *aimedN[1];
         aimedN[0] = GfFrame(FRAME_DUMMY, "z0");
-        WmField<I3D_frame **>(nested, 0x120) = aimedN;
-        WmField<int>(nested, 0x128) = 1;
+        WmField<I3D_frame **>(nested, LS3D_OFFSET(0x120, 0x158)) = aimedN;
+        WmField<int>(nested, LS3D_OFFSET(0x128, 0x164)) = 1;
         GfPlace(gun, S_vector(0.5f, 0.25f, 0.125f));
         gun->m_rot = S_quat(0.0f, 1.0f, 0.0f, 0.0f);
         gun->m_frameFlags |= FRMFLAGS_ROT_DIRTY;
@@ -695,8 +701,8 @@ void GEffects2Test()
         static I3D_frame *aimed[2];
         aimed[0] = GfFrame(FRAME_DUMMY, "x1");
         aimed[1] = GfFrame(FRAME_DUMMY, "x2");
-        WmField<I3D_frame **>(target, 0x120) = aimed;
-        WmField<int>(target, 0x128) = 2;
+        WmField<I3D_frame **>(target, LS3D_OFFSET(0x120, 0x158)) = aimed;
+        WmField<int>(target, LS3D_OFFSET(0x128, 0x164)) = 2;
         // Stages 6 (active) and 2 (stopped).
         auto *walk = new S_GfAnim{g_gfAnimVt, 1000};
         auto *aim = new S_GfAnim{g_gfAnimVt, 500};
@@ -810,7 +816,7 @@ void GEffects2Test()
         S_GfMaterial *gm = GfMaterial("gm", "glass.bmp");
         S_GfGroup *gg = GfGroup("gg", gm);
         S_GfLevel *gl = GfLevel({gg});
-        WmField<S_GfMesh *>(glass, 0x1E0) = GfMesh("glassmesh", {gl});
+        WmField<S_GfMesh *>(glass, LS3D_OFFSET(0x1E0, 0x220)) = GfMesh("glassmesh", {gl});
         auto setFaces = [&](std::initializer_list<S_GfVertex> verts, std::initializer_list<uint16_t> faces) {
             gl->vertices = verts;
             gg->faces = faces;
@@ -823,23 +829,25 @@ void GEffects2Test()
         g_gfLog.clear();
         m.ShatterGlass(glass, 0.01f);
         WM(r.gfGlass, g_gfLog.empty());
-        WmField<uint32_t>(glass, 0x1D0) = VISFLAGS_OBJECT_PARAMS;
+        WmField<uint32_t>(glass, LS3D_OFFSET(0x1D0, 0x20C)) = VISFLAGS_OBJECT_PARAMS;
         // One small face: one shard, the triangle and its back.
         g_gfLevels.clear();
         g_gfShards.clear();
         g_physicsMade.clear();
         g_physicsPushes.clear();
-        std::srand(5);
+        MsSrand(5);
         float rnd[6];
         for (float &v : rnd)
             v = RandFloat();
-        std::srand(5);
+        MsSrand(5);
         g_gfLog.clear();
         m.ShatterGlass(glass, 0.01f);
-        WM(r.gfGlass, GfLogIs({"lockverts 0", "lockfaces gg 0", "visual 5f4a424f", "mesh", "level", "allocverts 6", "lockverts 0", "unlockverts",
+        // (1.12-improved: each face's lock ended once its indices are read, the glass's vertices' at the end.)
+        WM(r.gfGlass, GfLogIs({"lockverts 0", "lockfaces gg 0", "unlockfaces gg", "visual 5f4a424f", "mesh", "level", "allocverts 6", "lockverts 0", "unlockverts",
                                "group", "setmat group gm", "allocfaces group 2", "addgroup group", "bounds", "setlevel mesh 0",
                                "setmesh shard0 mesh 0", "link shard0 primary 0", "setpos shard0 5.000 6.000 7.000",
-                               "refresh shard0", "update shard0", "release level", "release mesh", "release shard0"}));
+                               "refresh shard0", "update shard0", "release level", "release mesh", "release shard0",
+                               "unlockverts"}));
         {
             const std::vector<S_GfVertex> v = shardVerts(0);
             const float px[6] = {0, 0.1f, 0, 0, 0.1f, 0}, py[6] = {0, 0, 0.1f, 0.1f, 0, 0};
@@ -930,6 +938,7 @@ void GEffects2Test()
         WM(r.gfShardSplit, g_gfLevels.size() == 2 && shardVerts(0)[0].pos.z == 0.05f && shardVerts(0)[0].u == 0.5f &&
                                shardVerts(0)[1].pos.y == 0.1f && shardVerts(0)[2].pos.x == 0.1f && shardVerts(1)[0].pos.x == 0.0f &&
                                std::count(g_gfLog.begin(), g_gfLog.end(), "lockfaces gg 0") == 2 &&
+                               std::count(g_gfLog.begin(), g_gfLog.end(), "unlockfaces gg") == 2 &&
                                // (the glass's vertices once, then each shard's after AllocVertices)
                                std::count(g_gfLog.begin(), g_gfLog.end(), "lockverts 0") == 3);
         // A big face split at its longest edge's middle until each part is at most the area.
@@ -989,7 +998,7 @@ void GEffects2Test()
 
     std::memcpy(g_driverVtable, driverSlots, sizeof driverSlots);
     std::memcpy(g_igraphVtable, igraphSlots, sizeof igraphSlots);
-    WmField<I3D_frame *>(scene, 0x1F8) = oldPrimary;
+    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x1F8, 0x258)) = oldPrimary;
     std::printf("geffects2: gfShadow %d gfShadowName %d gfShadowFind %d gfFace %d gfFaceFind %d gfUniform %d gfUniformFile %d "
                 "gfGlass %d gfShardSplit %d gfShardPhysics %d\n",
                 r.gfShadow, r.gfShadowName, r.gfShadowFind, r.gfFace, r.gfFaceFind, r.gfUniform, r.gfUniformFile, r.gfGlass,

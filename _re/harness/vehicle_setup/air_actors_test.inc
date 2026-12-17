@@ -12,11 +12,11 @@
 // The script module (its cutscene flag at +0x824): bytes under the name (this file does not see
 // C_ScriptModule; a global's name carries no type).
 alignas(16) unsigned char g_scriptModule[0x1000];
-// (The flag: +0x824 in the original, +0x820 as g++ lays the class out here.)
+// (The flag: +0x824 in the original, +0x820 as g++ lays the class out here; +0x838 in g++'s 64-bit layout.)
 void AaCutscene(bool on)
 {
-    g_scriptModule[0x820] = on;
-    g_scriptModule[0x824] = on;
+    g_scriptModule[LS3D_OFFSET(0x820, 0x838)] = on;
+    g_scriptModule[LS3D_OFFSET(0x824, 0x838)] = on;
 }
 int g_aaStartDelay;
 C_SightModule g_sightModule;
@@ -31,7 +31,7 @@ I3D_sector *C_Actor::GetSector() const
 }
 // The camera module (the whizz near the camera): its place.
 S_vector4 g_aaCameraPos = {0.0f, 0.0f, 0.0f, 1.0f};
-alignas(16) uint8_t g_aaCameraModule[0x100];
+alignas(16) uint8_t g_aaCameraModule[sizeof(C_CameraModule) > 0x100 ? sizeof(C_CameraModule) : 0x100];
 C_CameraModule *C_game::GetCameraModule()
 {
     return reinterpret_cast<C_CameraModule *>(g_aaCameraModule);
@@ -206,7 +206,7 @@ void AirActorsTest()
     constexpr int FRAME_SLOTS = sizeof frameSlots / sizeof frameSlots[0];
     void *oldFrame[FRAME_SLOTS];
     for (int i = 0; i < FRAME_SLOTS; ++i)
-        oldFrame[i] = g_frameVtable[frameSlots[i] / 4];
+        oldFrame[i] = g_frameVtable[I3D_SLOT_INDEX(frameSlots[i], 0x5C)];
     g_frameVtable[0x00 / 4] = reinterpret_cast<void *>(&F_ItRelease);
     g_frameVtable[0x08 / 4] = reinterpret_cast<void *>(&F_ObSetPos);
     g_frameVtable[0x0C / 4] = reinterpret_cast<void *>(&F_ObSetDir);
@@ -218,24 +218,24 @@ void AirActorsTest()
     g_frameVtable[0x38 / 4] = reinterpret_cast<void *>(&F_ItLinkTo);
     g_frameVtable[0x3C / 4] = reinterpret_cast<void *>(&F_AnNumChildren);
     g_frameVtable[0x58 / 4] = reinterpret_cast<void *>(&F_WaUpdateBound);
-    g_frameVtable[0x90 / 4] = reinterpret_cast<void *>(&F_SeLocalBound);
+    g_frameVtable[I3D_SLOT_INDEX(0x90, 0x5C)] = reinterpret_cast<void *>(&F_SeLocalBound);
     void *const oldCreate = g_driverVtable[0x54 / 4];
     g_driverVtable[0x54 / 4] = reinterpret_cast<void *>(&F_MaCreateFrame);
     const int soundSlots[] = {0x00, 0x08, 0x24, 0x38, 0xB0};
     void *oldSound[5];
     for (int i = 0; i < 5; ++i)
-        oldSound[i] = g_soundVtable[soundSlots[i] / 4];
+        oldSound[i] = g_soundVtable[I3D_SLOT_INDEX(soundSlots[i], 0x5C)];
     g_soundVtable[0x00 / 4] = reinterpret_cast<void *>(&F_ItRelease);
     g_soundVtable[0x08 / 4] = reinterpret_cast<void *>(&F_ObSetPos);
     g_soundVtable[0x24 / 4] = reinterpret_cast<void *>(&F_ItUpdate);
     g_soundVtable[0x38 / 4] = reinterpret_cast<void *>(&F_ItLinkTo);
-    g_soundVtable[0xB0 / 4] = reinterpret_cast<void *>(&F_AaSoundVelocity);
+    g_soundVtable[I3D_SLOT_INDEX(0xB0, 0x5C)] = reinterpret_cast<void *>(&F_AaSoundVelocity);
     g_rayTestHook = &AaRay;
     const int oldSplashStep = g_rbSplashStep, oldSplashHandle = g_rbSplashHandle;
     g_rbSplashStep = 1;                                 // (the particles told apart)
     g_rbSplashHandle = 300;
-    void *const oldSceneFind = g_sceneVtable[0x7C / 4];
-    g_sceneVtable[0x7C / 4] = reinterpret_cast<void *>(&F_MaFindFrame);
+    void *const oldSceneFind = g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)];
+    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_MaFindFrame);
     const bool oldSoundOn = g_maSoundOn;
     g_maSoundOn = true;
     const uint8_t oldRole = g_gameRole;
@@ -243,11 +243,11 @@ void AirActorsTest()
     I3D_scene *const oldScenePtr = GetGame()->m_scene;
     GetGame()->m_scene = g_carScene;
     auto *sceneBase = reinterpret_cast<uint8_t *>(g_carScene);
-    I3D_sector *const oldPrimary = *reinterpret_cast<I3D_sector **>(sceneBase + 0x1F8);
-    *reinterpret_cast<I3D_sector **>(sceneBase + 0x1F8) = reinterpret_cast<I3D_sector *>(g_sector);
-    I3D_frame *const oldCamera = *reinterpret_cast<I3D_frame **>(sceneBase + 0x15C);
+    I3D_sector *const oldPrimary = *reinterpret_cast<I3D_sector **>(sceneBase + LS3D_OFFSET(0x1F8, 0x258));
+    *reinterpret_cast<I3D_sector **>(sceneBase + LS3D_OFFSET(0x1F8, 0x258)) = reinterpret_cast<I3D_sector *>(g_sector);
+    I3D_frame *const oldCamera = *reinterpret_cast<I3D_frame **>(sceneBase + LS3D_OFFSET(0x15C, 0x1B8));
     I3D_frame *camera = NewFrame(FRAME_DUMMY, "aacamera", nullptr);
-    *reinterpret_cast<I3D_frame **>(sceneBase + 0x15C) = camera;
+    *reinterpret_cast<I3D_frame **>(sceneBase + LS3D_OFFSET(0x15C, 0x1B8)) = camera;
     g_itNames[g_sector] = "sector";
     int seed = static_cast<int>(g_frames.size()) * 17 + 3;
     const auto rnd = [&](float lo, float hi) {
@@ -312,7 +312,7 @@ void AirActorsTest()
     {
         reset();
         g_maSoundsMade = 0;
-        std::srand(5);
+        MsSrand(5);
         const uint32_t random0 = g_waRandom;
         a->StartMission(true);
         const S_matrix &world = plane->GetMatrix();
@@ -341,15 +341,15 @@ void AirActorsTest()
             rr = rr * 1103515245u + 12345u;
             return static_cast<float>((rr >> 8) & 0xFFFF) / 65536.0f * max;
         };
-        std::srand(5);
+        MsSrand(5);
         bool soundsOk = true;
         for (int i = 0; i < 4; ++i) {
             const I3D_sound *snd = a->m_motorSounds[i];
             const S_FakeSound &f = g_sounds[snd];
-            const int at = std::rand() % 5000;
+            const int at = MsRand() % 5000;
             const float pitch = 1.25f - nextR(0.5f);
             uint32_t flags;
-            std::memcpy(&flags, reinterpret_cast<const uint8_t *>(snd) + 0x178, 4);
+            std::memcpy(&flags, reinterpret_cast<const uint8_t *>(snd) + LS3D_OFFSET(0x178, 0x1BC), 4);
             soundsOk = soundsOk && snd && f.file == "motor" + std::to_string(i + 1) + ".wav" && f.type == I3DSOUND_POINT &&
                        f.loop && f.range[0] == 20.0f && f.range[1] == 500.0f && f.range[2] == 0.3f && f.range[3] == 0.3f &&
                        !reinterpret_cast<const I3D_frame *>(snd)->IsOn() && f.playAt == at && f.frequency == pitch &&
@@ -360,7 +360,7 @@ void AirActorsTest()
             const I3D_sound *snd = a->m_gunSounds[i];
             const S_FakeSound &f = g_sounds[snd];
             soundsOk = soundsOk && snd && f.file == "kul_d" + std::to_string(i + 1) + ".wav" && f.loop && f.type == 1 &&
-                       f.range[0] == 20.0f && f.range[1] == 250.0f && f.range[2] == 0.3f && f.playAt == std::rand() % 500 &&
+                       f.range[0] == 20.0f && f.range[1] == 250.0f && f.range[2] == 0.3f && f.playAt == MsRand() % 500 &&
                        f.frequencies == 0;
         }
         AA(r.airStart, soundsOk);
@@ -417,14 +417,14 @@ void AirActorsTest()
         // A sound that does not load: none (its frame released); no sound driver: nothing cached.
         g_maSoundOn = false;
         g_aaFailFile = "motor2.wav";
-        void *const oldOpen = g_soundVtable[0x74 / 4];
-        g_soundVtable[0x74 / 4] = reinterpret_cast<void *>(&F_AaSoundOpen);
+        void *const oldOpen = g_soundVtable[I3D_SLOT_INDEX(0x74, 0x5C)];
+        g_soundVtable[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&F_AaSoundOpen);
         reset();
         g_maSoundsMade = 0;
         a->StartMission(true);
         AA(r.airStop, !a->m_motorSounds[1] && a->m_motorSounds[0] && a->m_motorSounds[2] &&
                           std::count(g_itLog.begin(), g_itLog.end(), "release snd1") == 1 && g_maSoundsMade == 9);
-        g_soundVtable[0x74 / 4] = oldOpen;
+        g_soundVtable[I3D_SLOT_INDEX(0x74, 0x5C)] = oldOpen;
         g_aaFailFile.clear();
         g_maSoundOn = true;
         // The restart: a server's stop and start.
@@ -516,12 +516,12 @@ void AirActorsTest()
         a->m_motorSound = nullptr;
         a->m_idle = true;
         const S_quat propRot = part["bluur"]->GetRot();
-        std::srand(9);
+        MsSrand(9);
         reset();
         uint32_t pitchRandom = g_waRandom;
         a->Update(20);
-        std::srand(9);
-        I3D_sound *motor = a->m_motorSounds[std::rand() % 4];
+        MsSrand(9);
+        I3D_sound *motor = a->m_motorSounds[MsRand() % 4];
         // (The motor on at a random pitch; the rays straight down, then ahead, with no flags.)
         const float motorPitch = 1.25f - AaNextRandom(pitchRandom, 0.5f);
         AA(r.airFly, g_sounds[motor].frequency == motorPitch && AaSoundCalls(motor) == "OF" &&
@@ -764,7 +764,7 @@ void AirActorsTest()
         a->m_rolling = true;
         a->m_roll = 0.0f;
         setPlane(S_vector(px, 60.0f, pz), S_vector(0.6f, 0.0f, 0.8f));
-        std::srand(3);
+        MsSrand(3);
         reset();
         a->Update(20);
         AA(r.airStates, a->m_state == C_AirAttack::AIR_ATTACK_LEAVING && a->m_roll == 20.0f * 0.003f + 0.0f);
@@ -774,16 +774,16 @@ void AirActorsTest()
         // (A seed choosing another motor than the first.)
         int motorSeed = 3;
         for (;; ++motorSeed) {
-            std::srand(motorSeed);
-            if ((std::rand() & 3) != 0)
+            MsSrand(motorSeed);
+            if ((MsRand() & 3) != 0)
                 break;
         }
         a->m_ceiling = 40.0f;
-        std::srand(motorSeed);
+        MsSrand(motorSeed);
         reset();
         a->Update(20);
-        std::srand(motorSeed);
-        I3D_sound *next = a->m_motorSounds[std::rand() & 3];
+        MsSrand(motorSeed);
+        I3D_sound *next = a->m_motorSounds[MsRand() & 3];
         AA(r.airStates, a->m_state == C_AirAttack::AIR_ATTACK_APPROACHING && a->m_clearance == 35.0f &&
                             a->m_ceiling == 100.0f && !a->m_rolling && a->m_motorSound == next &&
                             next != a->m_motorSounds[0] && AaSoundCalls(a->m_motorSounds[0]) == "o" &&
@@ -853,11 +853,11 @@ void AirActorsTest()
         setPlane(S_vector(px, 60.0f, pz), S_vector(0.6f, 0.0f, 0.8f));
         for (C_AirAttack::S_Flash *f : a->m_flashes)
             f->time = -1;
-        std::srand(21);
+        MsSrand(21);
         reset();
         a->Update(20);
-        std::srand(21);
-        C_AirAttack::S_Flash *flash = a->m_flashes[static_cast<uint32_t>(std::rand()) % 5];
+        MsSrand(21);
+        C_AirAttack::S_Flash *flash = a->m_flashes[static_cast<uint32_t>(MsRand()) % 5];
         AA(r.airStates, a->m_targetInSight && a->m_bullets.empty() && a->m_fireTime == 5 && flash->time == 100 - 20 &&
                             flash->frame->IsOn() && std::count(g_itLog.begin(), g_itLog.end(), "on " + ItName(flash->frame) + " 1") == 1 &&
                             std::count(g_itLog.begin(), g_itLog.end(), "update " + ItName(flash->frame)) == 1);
@@ -913,10 +913,10 @@ void AirActorsTest()
             a->m_state = C_AirAttack::AIR_ATTACK_PASSING;
             a->m_rolling = false;
             setPlane(S_vector(px, 60.0f, pz), S_vector(0.6f, 0.0f, 0.8f));
-            std::srand(s2);
+            MsSrand(s2);
             a->Update(20);
-            std::srand(s2);
-            const bool roll = (std::rand() & 3) == 0;
+            MsSrand(s2);
+            const bool roll = (MsRand() & 3) == 0;
             AA(r.airStates, a->m_state == C_AirAttack::AIR_ATTACK_LEAVING && a->m_rolling == roll);
             (roll ? rolls : straight)++;
         }
@@ -1052,17 +1052,17 @@ void AirActorsTest()
         for (C_AirAttack::S_Flash *f : a->m_flashes)
             f->time = -1;
         uint32_t random = g_waRandom;
-        std::srand(31);
+        MsSrand(31);
         reset();
         a->Update(60);                                  // (three shots: -60, -35, -10, then 15)
-        std::srand(31);
+        MsSrand(31);
         const S_vector from(px, 60.0f, pz);
         // (Each shot: landed already when its time is under 61 ms (a splash where it struck, a ray along it),
         // else still on its way.)
         bool shotsOk = a->m_fireTime == 15;
         int flashes = 0, landed = 0;
         for (int k = 0; k < 3 && shotsOk; ++k) {
-            flashes += a->m_flashes[static_cast<uint32_t>(std::rand()) % 5]->time == 100 - 60;
+            flashes += a->m_flashes[static_cast<uint32_t>(MsRand()) % 5]->time == 100 - 60;
             S_vector shot, hit;
             int time;
             shotOracle(from, random, shot, hit, time);
@@ -1201,12 +1201,12 @@ void AirActorsTest()
         // (A seed whose impact and whizz both come.)
         int seed2 = 1;
         for (;; ++seed2) {
-            std::srand(seed2);
-            std::rand();
-            if ((std::rand() & 3) != 0)
+            MsSrand(seed2);
+            MsRand();
+            if ((MsRand() & 3) != 0)
                 continue;
-            std::rand();
-            if ((std::rand() & 3) == 0)
+            MsRand();
+            if ((MsRand() & 3) == 0)
                 break;
         }
         setPlane(S_vector(px, 60.0f, pz), S_vector(0.6f, 0.0f, 0.8f));
@@ -1214,18 +1214,18 @@ void AirActorsTest()
         const int ignores = g_ignores, clears = g_ignoreClears;
         uint32_t random = g_waRandom;
         g_maSoundsMade = 100;
-        std::srand(seed2);
+        MsSrand(seed2);
         reset();
-        void *const oldLoop = g_soundVtable[0x90 / 4];
-        g_soundVtable[0x90 / 4] = reinterpret_cast<void *>(&F_AaSoundLoop);
+        void *const oldLoop = g_soundVtable[I3D_SLOT_INDEX(0x90, 0x5C)];
+        g_soundVtable[I3D_SLOT_INDEX(0x90, 0x5C)] = reinterpret_cast<void *>(&F_AaSoundLoop);
         a->Update(20);
-        g_soundVtable[0x90 / 4] = oldLoop;
-        std::srand(seed2);
-        I3D_sound *gun = a->m_gunSounds[std::rand() % 5];
-        std::rand();
-        const int impactFile = std::rand() % 5 + 1;
-        std::rand();
-        const int whizzFile = std::rand() % 5 + 1;
+        g_soundVtable[I3D_SLOT_INDEX(0x90, 0x5C)] = oldLoop;
+        MsSrand(seed2);
+        I3D_sound *gun = a->m_gunSounds[MsRand() % 5];
+        MsRand();
+        const int impactFile = MsRand() % 5 + 1;
+        MsRand();
+        const int whizzFile = MsRand() % 5 + 1;
         const auto next = [&](float max) {
             random = random * 1103515245u + 12345u;
             return static_cast<float>((random >> 8) & 0xFFFF) / 65536.0f * max;
@@ -1279,16 +1279,16 @@ void AirActorsTest()
         g_waBlockAt = -1;
         int seed3 = 1;
         for (;; ++seed3) {
-            std::srand(seed3);
-            if ((std::rand() & 3) == 0 && (std::rand() & 3) != 0)
+            MsSrand(seed3);
+            if ((MsRand() & 3) == 0 && (MsRand() & 3) != 0)
                 break;
         }
-        std::srand(seed3);
+        MsSrand(seed3);
         reset();
-        void *const oldPlaying = g_soundVtable[0x78 / 4];
-        g_soundVtable[0x78 / 4] = reinterpret_cast<void *>(&F_AaSoundPlaying);
+        void *const oldPlaying = g_soundVtable[I3D_SLOT_INDEX(0x78, 0x5C)];
+        g_soundVtable[I3D_SLOT_INDEX(0x78, 0x5C)] = reinterpret_cast<void *>(&F_AaSoundPlaying);
         a->Update(20);
-        g_soundVtable[0x78 / 4] = oldPlaying;
+        g_soundVtable[I3D_SLOT_INDEX(0x78, 0x5C)] = oldPlaying;
         AA(r.airSounds, AaSoundCalls(impact) == "PO" &&
                             std::count(g_itLog.begin(), g_itLog.end(), "playing " + ItName(impact) + " 0") == 1);
         AA(r.airSounds, a->m_impactSounds.size() == 1 && g_sounds[impact].playAt == 0 && g_sounds[impact].plays == 2 &&
@@ -1353,11 +1353,11 @@ void AirActorsTest()
         g_aaPlanes = {{S_vector(0, 1, 0), 0.0f, &ground, S_vector(0, 1, 0)}};
         placeTarget(S_vector(px + 235.0f, 60.0f, pz + 313.0f));
         setPlane(S_vector(px, 60.0f, pz), S_vector(0.6f, 0.0f, 0.8f));
-        std::srand(41);
+        MsSrand(41);
         reset();
         a->Update(20);
-        std::srand(41);
-        I3D_sound *gun = a->m_gunSounds[std::rand() % 5];
+        MsSrand(41);
+        I3D_sound *gun = a->m_gunSounds[MsRand() % 5];
         const S_vector v((100.0f * a->m_direction.x) * 0.5f, (a->m_direction.y * 100.0f) * 0.5f,
                          (a->m_direction.z * 100.0f) * 0.5f);
         AA(r.airSounds, a->m_gunSound == gun && g_sounds[gun].volume == 1.0f && reinterpret_cast<I3D_frame *>(gun)->IsOn() &&
@@ -1402,15 +1402,15 @@ void AirActorsTest()
         a->m_state = C_AirAttack::AIR_ATTACK_PASSING;
         a->m_gunSound = gun;
         g_sounds[gun].volume = 1.0f;
-        std::memcpy(reinterpret_cast<uint8_t *>(gun) + 0x16C, &g_sounds[gun].volume, 4);
+        std::memcpy(reinterpret_cast<uint8_t *>(gun) + LS3D_OFFSET(0x16C, 0x1B0), &g_sounds[gun].volume, 4);
         a->Update(20);
         AA(r.airSounds, a->m_gunSound == gun && g_sounds[gun].volume == 1.0f - 20.0f * 0.004f);
         const float half = 0.5f;
-        std::memcpy(reinterpret_cast<uint8_t *>(gun) + 0x16C, &half, 4);
+        std::memcpy(reinterpret_cast<uint8_t *>(gun) + LS3D_OFFSET(0x16C, 0x1B0), &half, 4);
         a->Update(20);
         AA(r.airSounds, a->m_gunSound == gun && g_sounds[gun].volume == 0.5f - 20.0f * 0.004f);
         const float edge = 20.0f * 0.004f;
-        std::memcpy(reinterpret_cast<uint8_t *>(gun) + 0x16C, &edge, 4);
+        std::memcpy(reinterpret_cast<uint8_t *>(gun) + LS3D_OFFSET(0x16C, 0x1B0), &edge, 4);
         reset();
         a->Update(20);
         AA(r.airSounds, !a->m_gunSound && g_sounds[gun].volume == 0.0f && !reinterpret_cast<I3D_frame *>(gun)->IsOn() &&
@@ -1874,8 +1874,8 @@ void AirActorsTest()
         g_aaPlanes = {{S_vector(0, 1, 0), 0.0f, &ground, S_vector(0, 1, 0)}};
         int seed4 = 1;
         for (;; ++seed4) {
-            std::srand(seed4);
-            if ((std::rand() & 3) != 0 && (std::rand() & 3) == 0)
+            MsSrand(seed4);
+            if ((MsRand() & 3) != 0 && (MsRand() & 3) == 0)
                 break;
         }
         const S_vector4 cams[3] = {{7.0f, 0.5f, 10.0f, 1.0f}, {1.0f, 0.5f, 13.0f, 1.0f}, {1.0f, 0.5f, 11.9f, 1.0f}};
@@ -1887,7 +1887,7 @@ void AirActorsTest()
             b->time = 5;
             a->m_bullets.push_back(b);
             setPlane(S_vector(px, 60.0f, pz), S_vector(0.6f, 0.0f, 0.8f));
-            std::srand(seed4);
+            MsSrand(seed4);
             reset();
             a->Update(20);
             const int plays = static_cast<int>(std::count_if(g_soundLog.begin(), g_soundLog.end(),
@@ -1904,16 +1904,16 @@ void AirActorsTest()
     g_rayTestHook = nullptr;
     g_rbSplashStep = oldSplashStep;
     g_rbSplashHandle = oldSplashHandle;
-    g_sceneVtable[0x7C / 4] = oldSceneFind;
+    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = oldSceneFind;
     for (int i = 0; i < FRAME_SLOTS; ++i)
-        g_frameVtable[frameSlots[i] / 4] = oldFrame[i];
+        g_frameVtable[I3D_SLOT_INDEX(frameSlots[i], 0x5C)] = oldFrame[i];
     g_driverVtable[0x54 / 4] = oldCreate;
     for (int i = 0; i < 5; ++i)
-        g_soundVtable[soundSlots[i] / 4] = oldSound[i];
+        g_soundVtable[I3D_SLOT_INDEX(soundSlots[i], 0x5C)] = oldSound[i];
     g_maSoundOn = oldSoundOn;
     g_gameRole = oldRole;
-    *reinterpret_cast<I3D_sector **>(sceneBase + 0x1F8) = oldPrimary;
-    *reinterpret_cast<I3D_frame **>(sceneBase + 0x15C) = oldCamera;
+    *reinterpret_cast<I3D_sector **>(sceneBase + LS3D_OFFSET(0x1F8, 0x258)) = oldPrimary;
+    *reinterpret_cast<I3D_frame **>(sceneBase + LS3D_OFFSET(0x15C, 0x1B8)) = oldCamera;
     GetGame()->m_scene = oldScenePtr;
     g_sector->m_firstChild = nullptr;
     for (S_StubFrame *stub : g_frames)
