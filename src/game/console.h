@@ -48,8 +48,8 @@ public:
     HWND GetWindow() const { return m_window; }
     void SetScrollPosition(int pos) { m_scrollPos = pos; }
 
-    // The console is standard input and output, not the window: always off Windows; on Windows with "-stdio" on the
-    // command line (a terminal, a service or a server manager; the window is made but never shown).
+    // The console is standard input and output, not the window: always off Windows; on Windows the server's unless
+    // "-window" is on the command line (the window is then made but never shown). The game's on Windows: the window.
     static bool IsStdio();
     // Ctrl+C, Ctrl+Break, the console closed, the system shutting down (Windows), SIGTERM or SIGINT (elsewhere), once
     // the console is created: the server's loop quits (app.cpp).

@@ -125,9 +125,12 @@ bool C_Console::IsStdio()
 {
 #if LS3D_POSIX
     return true;
-#else
-    static const bool stdio = std::strstr(GetCommandLineA(), "-stdio") != nullptr;
+#elif defined(HD2_DEDICATED)
+    // (The original's window with "-window".)
+    static const bool stdio = std::strstr(GetCommandLineA(), "-window") == nullptr;
     return stdio;
+#else
+    return false;   // (the game's: its window)
 #endif
 }
 
