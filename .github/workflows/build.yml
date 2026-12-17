@@ -186,8 +186,10 @@ jobs:
             python3 _re/tools/build_check.py --toolchain clang --arch x64 || status=1
             python3 _re/tools/build_rw_data.py --toolchain clang --arch x64 --test || status=1
             python3 _re/tools/build_game.py --toolchain clang --arch x64 --compile-only || status=1
-            python3 hd2ds_sabresquadron/build.py --toolchain clang --arch x64 --compile-only || status=1
             python3 _re/tools/test_crash_report.py --toolchain clang --arch x64 || status=1
             CXX=c++ python3 ls3df/build.py gcc || status=1
             CXX=c++ python3 ls3drf/build.py gcc || status=1
+            # The server linked: the platform phase 4 targets (the client is compiled only).
+            LS3DRF_LIB=$PWD/ls3drf/build/gcc/libls3drf.so RW_DATA_LIB=/tmp/rw_data_build_clang_x64/librw_data.so \
+              python3 hd2ds_sabresquadron/build.py --toolchain clang --arch x64 || status=1
             exit $status
