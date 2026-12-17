@@ -227,6 +227,11 @@ private:
             // (Ignored while the engine is not initialised; otherwise it closes and the process exits.)
             events->OnClose(0);
             break;
+        case SDL_EVENT_QUIT:
+            // SDL's for SIGTERM and SIGINT (off Windows), and after the last window's close request: as
+            // the close request.
+            events->OnClose(0);
+            break;
         case SDL_EVENT_WINDOW_FOCUS_GAINED:
             events->OnActivate(true, false);
             break;

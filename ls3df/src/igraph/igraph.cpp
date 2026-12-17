@@ -789,7 +789,15 @@ bool IGraphWindowEvents::OnClose(int code)
     if (!g_initialized)
         return false;
     g_pIGraph->Close();
+#if LS3D_POSIX
+    // Close has released the textures the game still holds (its soldiers' faces among them): the game's
+    // static destructors, which std::exit runs, would release them again. Windows' heap let the original
+    // get away with it; glibc's faults. They only free memory: the streams flushed, then out without them.
+    std::fflush(nullptr);
+    std::_Exit(code);
+#else
     std::exit(code);
+#endif
 }
 
 bool IGraphWindowEvents::OnDestroy()
