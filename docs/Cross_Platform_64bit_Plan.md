@@ -646,6 +646,26 @@ play; a fullscreen size the display lacks drawn at that size, pillarboxed; the m
 16:9 size (stretched alike, not cut); SIGTERM and SIGINT close the game. Open: arm64, the harness suites and the README checklist
 not run.)*
 
+*(2026-12-17, the harness suites natively on Linux Mint 22.3, x86_64, g++ 13.3: `run_suites.py` runs on POSIX
+hosts, each suite's `.bat` translated by `_re/harness/posix_bat.py` (set, cd, pushd, if, copy, del, the g++ lines
+without the Windows libraries and link options, the test's run); `--portable` chooses the suites that need neither
+the original executable nor MSVC. Of those 44, 43 pass: the 12 vehicle_setup builds (every checker 0 models
+differing), car_tables, checkpoints, vehicle_params, net_quantization, the 9 net suites, the 10 script_module ones,
+shots, equipment, items, items.human, actors, collision, physics and profile. mp_setup reports its map lists missing
+(`--mp-data`: they are not on the Windows machine either). On 32-bit Windows (MinGW) the same 43 pass but
+net.firewall, whose 5 failing checks of the XP firewall are older than this work; at least 20 of them crashed or did
+not build there before: the tests had fallen behind `I3D_SLOT_DTOR`'s second
+destructor slot, the 1.12-improved fixes (`improved_options.cpp` not linked, changed behaviour) and the 4:3 cameras.
+The tests' 32-bit assumptions became `LS3D_OFFSET`, `I3D_SLOT_INDEX`, `offsetof` and pointer-sized values; a few
+checks of Windows-only behaviour (GDI fonts, the XP firewall, SEH and dbghelp, Windows file sharing and read-only
+folders) run on Windows only and print a note elsewhere. Game fixes found on the way: `GetTickCount` and
+`timeGetTime` counted from the process's start, not the system's (GameSpy's first heartbeat, activity stamps);
+`DPNERR_*` and `E_PENDING` were positive where `long` has 64 bits (the native transport's refusals and a pending
+connect taken for success and failure); `FD_SET` of a closed socket aborted under glibc; GameSpy's keep-alive went
+out at once with a 1 ms tick. The 203 suites that call the original executable in-process report it missing off
+32-bit Windows: they wait for the golden traces (Verification, 2). Seen on Windows and older than this work:
+the human suites crash at start.)*
+
 ### Phase 4: FreeBSD (x86_64)
 
 Mostly the Linux build. The differences:
