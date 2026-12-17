@@ -657,6 +657,14 @@ Mostly the Linux build. The differences:
 
 arm64 is optional.
 
+*(2026-12-17: deferred. The only FreeBSD machine at hand runs without a desktop, as a server, so the
+client cannot be played there. The plan for it is the dedicated server alone, once the server's console
+is moved from its drawn console window to stdin, stdout and stderr (planned separately). CI keeps
+compiling the engine and the game for FreeBSD meanwhile.)*
+
+*(arm64, Linux and FreeBSD alike: no arm64 hardware is at hand. CI builds and packages Linux arm64 and
+runs its crash-report test there; the game itself has not run on arm64.)*
+
 ### Phase 5: macOS (arm64 and x86_64)
 
 - SDL_GPU on Metal. This needs **MSL shaders**: add SPIR-V → MSL through SPIRV-Cross or
