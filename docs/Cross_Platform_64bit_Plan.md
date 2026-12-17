@@ -677,6 +677,10 @@ runs its crash-report test there; the game itself has not run on arm64.)*
   no SSE intrinsics to replace (`os_files.h`, the one other hit, has none: its `<io.h>` is now
   Windows-only).
 
+*(2026-12-17: no Mac is at hand, so nothing here can be played or tested. CI compiles the engine and the
+game on macOS arm64 and runs the crash-report test. What can be done without one is build work only:
+linking and packaging in CI, and the MSL shaders.)*
+
 ## Verification
 
 1. **32-bit reference.** Every change keeps the 32-bit Windows build passing the differential tests
