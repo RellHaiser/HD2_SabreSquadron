@@ -642,8 +642,8 @@ SONAMEs; the CD key's `%I64x`; SPIR-V kept in the repository (ls3df/src/gfx/sdlg
 without dxc; a windowed back buffer the window's size; Microsoft's `rand()` everywhere (ms_rand.h:
 glibc's RAND_MAX broke `RandFloat` and the first-person animations); the default user presets without
 a profile; movies opened by the file system's name (FFmpeg bypassed the path layer), and they
-play; a fullscreen size the display lacks drawn at that size, pillarboxed. Open: 4:3 menus
-stretched in a 16:9 size; SIGTERM ignored; arm64, the harness suites and the README checklist
+play; a fullscreen size the display lacks drawn at that size, pillarboxed; the menus, HUD and loader screen kept to their 4:3 layout in a
+16:9 size (stretched alike, not cut). Open: SIGTERM ignored; arm64, the harness suites and the README checklist
 not run.)*
 
 ### Phase 4: FreeBSD (x86_64)
