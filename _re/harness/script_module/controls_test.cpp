@@ -1,6 +1,10 @@
 // The controls (part 11c: game/input_controls.cpp), the graphics interface and the joysticks faked. MinGW; build_controls.bat; run
 // controls_test.exe ("controls: N checks, 0 failures").
+#if defined(_WIN32)
 #include <windows.h>
+#else
+#include "common/win_shim.h"
+#endif
 
 #include <cmath>
 #include <cstdarg>
@@ -146,7 +150,7 @@ namespace {
 
 C_Controls &Fresh(C_FakeJoy *joy = nullptr, C_FakeJoy *joy2 = nullptr)
 {
-    static alignas(C_Controls) unsigned char storage[sizeof(C_Controls)];
+    alignas(C_Controls) static unsigned char storage[sizeof(C_Controls)];
     auto *c = new (storage) C_Controls();
     InitControls(*c);
     C_FrameListener *list[2] = {joy, joy2};
