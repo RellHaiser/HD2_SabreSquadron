@@ -13,7 +13,7 @@ Written 2026-12-14 from a survey of `devel64` at `d2bf31b6`.
 |---|---|---|
 | **LS3DF** | Seams for rendering, sound, input, window and video, each with a portable backend that works in the game: SDL3, OpenAL Soft, FFmpeg, SDL_GPU (D3D12/Vulkan) and OpenGL 3.3, all chosen in LS3DF.ini. | Still 32-bit only. No `win_types.h`, POSIX platform, `LS3D_LAYOUT32` or `check64` (that work exists only in LS3DRF). Win32 is still used for threads, locks, events, COM, `FindFirstFile`, `MessageBox`, the INI path, the command line, the editors' windows and the DX 8.1 check. About 25 files outside the backends include `<windows.h>`. *(2026-12-16: all of these have POSIX sides, and the POSIX build makes no Windows call outside the Windows backends: phase 2, "LS3DF's leftovers".)* Shaders are built as DXIL and SPIR-V only, with no MSL for Metal. |
 | **LS3DRF** | `win_types.h` and `platform/posix`. `LS3D_LAYOUT32` gates layout checks. Parameters that carry pointers are `uintptr_t`. The animation table is widened for 64-bit. `check64` compiles clean under Clang's 64-bit warnings, and `build.py gcc` exists. | Never run as 64-bit, never built on Linux. |
-| **Game and DS** (`src/`, 463 files, about 240k lines) | No inline assembly and no SEH. The MSVC `printf` and `sort` behaviours are already re-implemented (`msvc_printf.h`, `msvc_sort.h`). `uintptr_t` is already used in about 70 files. | DirectPlay 8 and DirectPlay Voice are used for all multiplayer. Winsock is used in 15 net files. The registry is used in 4 places. `windows.h` is included in 46 files. Explicit calling conventions appear about 700 times. `_controlfp(_PC_24)` (x87). `std::rand` is called 224 times and must keep MSVC's sequence. Layout `static_assert`s are in about 40 files. Pointers are squeezed into `uint32_t` (collision, car effects, controls). `long` appears 152 times and `wchar_t` 33 times. The XP firewall goes through COM. The crash report uses `dbghelp`. `build_game.py` is MSVC x86 only (`/arch:IA32`). |
+| **Game and DS** (`src/`, 463 files, about 240k lines) | No inline assembly and no SEH. The MSVC `printf` and `sort` behaviours are already re-implemented (`msvc_printf.h`, `msvc_sort.h`). `uintptr_t` is already used in about 70 files. | DirectPlay 8 and DirectPlay Voice are used for all multiplayer. Winsock is used in 15 net files. The registry is used in 4 places. `windows.h` is included in 46 files. Explicit calling conventions appear about 700 times. `_controlfp(_PC_24)` (x87). `std::rand` is called 224 times and must keep MSVC's sequence. *(2026-12-17: MsRand/MsSrand, ms_rand.h.)* Layout `static_assert`s are in about 40 files. Pointers are squeezed into `uint32_t` (collision, car effects, controls). `long` appears 152 times and `wchar_t` 33 times. The XP firewall goes through COM. The crash report uses `dbghelp`. `build_game.py` is MSVC x86 only (`/arch:IA32`). |
 | **rw_data** | Small. A POSIX side (2026-12-15, stream D): files over POSIX descriptors, a recursive mutex, the case-insensitive path layer; `build_rw_data.py --toolchain gcc` links `librw_data.so`, and `--test` checks it against the original DLL's log. | Never built on Linux, macOS or FreeBSD (only by MinGW in POSIX mode). |
 | **IJoy** | Optional. The game runs without it. *(2026-12-16: no build of the game calls it, the original's included; it stays a 32-bit Windows DLL, see phase 2.)* | Built on DirectInput 7 with force-feedback effects. |
 
@@ -631,6 +631,19 @@ the existing Windows test tools before any other OS is involved.
 - Run the harness suites natively. Play the README's checklist. Multiplayer in every pairing: a
   Linux client and a Linux server against original Windows clients and servers.
 - Packaging: a tarball first. An AppImage or Flatpak, or the Steam Linux Runtime, later.
+
+*(2026-12-17, x86_64 on Linux Mint 22.3 (Intel HD 630 and a GTX 1070 on NVK): CI links the game and
+the server with GCC and packages `hd2-port-linux-<arch>.tar.gz` (the executables, the three libraries,
+SDL3 and a Bink-only FFmpeg 7.1; tools/build/package.py and linux_bundle.sh). The server hosts; the
+client draws through OpenGL and SDL_GPU on Vulkan, plays sound, takes the keyboard and the mouse, spawns
+and plays. Multiplayer works in every pairing tried: Linux client and server with each other, with the
+original Windows client and server, and with the x64 Windows port. Fixed on the way: the libraries'
+SONAMEs; the CD key's `%I64x`; SPIR-V kept in the repository (ls3df/src/gfx/sdlgpu/spirv) for builds
+without dxc; a windowed back buffer the window's size; Microsoft's `rand()` everywhere (ms_rand.h:
+glibc's RAND_MAX broke `RandFloat` and the first-person animations); the default user presets without
+a profile. Open: video playback untested; a fullscreen mode the display lacks quits instead of falling
+back; 4:3 menus stretched at 16:9; SIGTERM ignored; arm64, the harness suites and the README checklist
+not run.)*
 
 ### Phase 4: FreeBSD (x86_64)
 
