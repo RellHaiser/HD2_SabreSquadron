@@ -1,5 +1,5 @@
 // "Hidden & Dangerous II Console": the Win32 text console used by the dedicated
-// server and for debug output (original file 0x00744770-0x007452ef).
+// server and for debug output (original file 0x00744770-0x007452ef). Or standard input and output (IsStdio).
 #pragma once
 
 #include <list>
@@ -48,11 +48,22 @@ public:
     HWND GetWindow() const { return m_window; }
     void SetScrollPosition(int pos) { m_scrollPos = pos; }
 
+    // The console is standard input and output, not the window: always off Windows; on Windows with "-stdio" on the
+    // command line (a terminal, a service or a server manager; the window is made but never shown).
+    static bool IsStdio();
+    // Ctrl+C, Ctrl+Break, the console closed, the system shutting down (Windows), SIGTERM or SIGINT (elsewhere), once
+    // the console is created: the server's loop quits (app.cpp).
+    static bool QuitRequested();
+
 private:
     void SubmitInputLine();                              // 0x00744e60
     void MoveInputLineToHistory();                       // 0x00744da0
     void RedrawInputLine();                              // 0x00744ed0
     void ResetInputLine();
+    void ReadInput();                                    // standard input's lines, as commands (IsStdio)
+#if !LS3D_POSIX
+    static DWORD WINAPI ReadInputThread(void *console);
+#endif
     RECT InputLineRect(const RECT &client) const;
 
     HWND m_window = nullptr;                             // +0x04

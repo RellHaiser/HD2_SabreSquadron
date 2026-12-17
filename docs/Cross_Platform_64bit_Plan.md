@@ -659,7 +659,8 @@ arm64 is optional.
 
 *(2026-12-17: deferred. The only FreeBSD machine at hand runs without a desktop, as a server, so the
 client cannot be played there. The plan for it is the dedicated server alone, once the server's console
-is moved from its drawn console window to stdin, stdout and stderr (planned separately). CI keeps
+is moved from its drawn console window to stdin, stdout and stderr (done: off Windows it always is, `-stdio` on
+Windows). CI keeps
 compiling the engine and the game for FreeBSD meanwhile.)*
 
 *(arm64, Linux and FreeBSD alike: no arm64 hardware is at hand. CI builds and packages Linux arm64 and

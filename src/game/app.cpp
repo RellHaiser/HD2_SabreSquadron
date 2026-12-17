@@ -21,6 +21,7 @@
 #include "game/module.h"
 #include "game/pending.h"
 #include "game/profile.h"
+#include "game/console.h"
 #include "game/copy_protection.h"
 #include "game/crash_report.h"
 #include "ls3d/i3d.h"
@@ -636,6 +637,9 @@ int RunGame()
             DispatchMessageA(&message);
         }
 #endif
+        // Ctrl+C, a service's stop, SIGTERM (console.h): as the console window's close button.
+        if (C_Console::QuitRequested() && app->m_state->GetState() != GAME_STATE_QUIT)
+            app->m_state->SetState(GAME_STATE_QUIT);
         diag::Mark(diag::EV_FRAME_FLOOR_BEGIN);
         // (1.12-improved, S5: maxfreq kept within 1..1000 here too: a config's or a rule's 0 divided by zero.)
         const int maxFreq = g_netMaxFreq < 1 ? 1 : g_netMaxFreq > 1000 ? 1000 : g_netMaxFreq;
