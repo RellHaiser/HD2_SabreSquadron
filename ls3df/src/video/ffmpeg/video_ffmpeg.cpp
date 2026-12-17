@@ -312,6 +312,12 @@ public:
 
     bool Open(const char *fileName)
     {
+#if LS3D_POSIX
+        // The game names its movies the Windows way ("GameMovie\\Logo1.bik", any case) and FFmpeg opens
+        // the file itself: the file system's name for it first.
+        const std::string path = platform::FileSystemPath(fileName);
+        fileName = path.c_str();
+#endif
         if (ff.avformat_open_input(&format, fileName, nullptr, nullptr) < 0) {
             format = nullptr;
             return false;
