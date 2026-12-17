@@ -519,7 +519,14 @@ void SendHeartbeatsIfDue(S_Qr2Record *record)           // 0x00738670
     } else if (now - record->lastHeartbeat > HEARTBEAT_TIME || record->lastHeartbeat == 0 || now < record->lastHeartbeat) {
         SendHeartbeat(record, STATE_NONE);
     }
+#if !LS3D_POSIX
     if (now - record->lastKeepAlive > KEEPALIVE_TIME)
+#else
+    // (The tick read again: a heartbeat just sent stamped the keep-alive with a later tick than `now`, which made the
+    // difference wrap and a keep-alive follow at once. Windows' 15.6 ms tick seldom moves between the two reads; a
+    // 1 ms one often does.)
+    if (GetTickCount() - record->lastKeepAlive > KEEPALIVE_TIME)
+#endif
         SendKeepAlive(record);
 }
 

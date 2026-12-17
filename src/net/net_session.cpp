@@ -44,8 +44,8 @@ namespace {
 
 // The port the game uses without GameSpy's listing.
 constexpr int kDefaultPort = 0x7B4F;
-// Connect's result while the connection is under way (DirectPlay's E_PENDING).
-constexpr long E_PENDING_ = static_cast<long>(0x8000000A);
+// Connect's result while the connection is under way (DirectPlay's E_PENDING; an HRESULT, negative where long is wider).
+constexpr long E_PENDING_ = static_cast<HRESULT>(0x8000000AU);
 
 S_ServerEntry &Entry(uint8_t *storage)
 {

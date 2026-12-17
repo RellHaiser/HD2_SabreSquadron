@@ -3,8 +3,12 @@
 // import table.
 #pragma once
 
+#if defined(_WIN32)
 #include <winsock2.h>
 #include <windows.h>
+#else
+#include "net/sockets.h"
+#endif
 
 extern "C" BOOL WINAPI FakeQueryPerformanceCounter(LARGE_INTEGER *now);
 extern "C" BOOL WINAPI FakeQueryPerformanceFrequency(LARGE_INTEGER *frequency);

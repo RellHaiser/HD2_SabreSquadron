@@ -4,8 +4,12 @@
 // dangling; ResetReplication clears both by force and deletes it twice. On this branch each message is deleted once,
 // when no queue holds it. The test's messages are never freed (their operator delete only counts), so a second delete
 // is counted, not a heap fault. MinGW; build_fwd.bat; runs fwd_test.exe ("fwd: N checks, 0 failures").
+#if defined(_WIN32)
 #include <winsock2.h>
 #include <windows.h>
+#else
+#include "net/sockets.h"
+#endif
 
 #include <cstdint>
 #include <cstdio>

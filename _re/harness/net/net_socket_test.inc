@@ -129,7 +129,7 @@ uint32_t Loopback()
 int BoundPort(C_NetSocket &s)
 {
     sockaddr_in a = {};
-    int n = sizeof a;
+    socklen_t n = sizeof a;
     getsockname(s.m_socket, reinterpret_cast<sockaddr *>(&a), &n);
     return ntohs(a.sin_port);
 }

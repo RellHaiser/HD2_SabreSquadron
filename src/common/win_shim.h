@@ -84,9 +84,20 @@ inline uint64_t Milliseconds()
 }
 }  // namespace win_shim
 
+namespace win_shim {
+// Milliseconds since the system's start, as Windows' tick count (the steady clock's epoch: CLOCK_MONOTONIC's, the
+// boot, on Linux). Not from the process's start: the game takes a 0 time stamp as long ago (GameSpy's first heartbeat
+// and keep-alive, a player's activity) and a stamp ahead of now as the count having wrapped.
+inline uint64_t TickMilliseconds()
+{
+    return static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count());
+}
+}  // namespace win_shim
+
 // Milliseconds, wrapping at 2^32 as Windows' do.
-inline DWORD timeGetTime() { return static_cast<DWORD>(win_shim::Milliseconds()); }
-inline DWORD GetTickCount() { return static_cast<DWORD>(win_shim::Milliseconds()); }
+inline DWORD timeGetTime() { return static_cast<DWORD>(win_shim::TickMilliseconds()); }
+inline DWORD GetTickCount() { return static_cast<DWORD>(win_shim::TickMilliseconds()); }
 inline void Sleep(DWORD milliseconds) { std::this_thread::sleep_for(std::chrono::milliseconds(milliseconds)); }
 
 // The performance counter: nanoseconds.

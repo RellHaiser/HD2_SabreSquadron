@@ -1,7 +1,15 @@
 // The GameSpy SDK (part 10f: net/gamespy_*.cpp): containers, MD5, the CD key client against a validation server faked on
 // loopback UDP. MinGW; build_gamespy.bat; run gamespy_test.exe ("gamespy: N checks, 0 failures").
+#if defined(_WIN32)
 #include <winsock2.h>
 #include <windows.h>
+typedef int socklen_t;
+#else
+#include "net/sockets.h"
+#include <netinet/tcp.h>
+#include <unistd.h>
+#define GetCurrentProcessId() static_cast<DWORD>(getpid())
+#endif
 
 #include <cstdarg>
 #include <cstdio>
@@ -10,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "common/ms_rand.h"
 #include "game/pending.h"
 #include "net/gamespy_internal.h"
 
@@ -255,11 +264,11 @@ std::string ServerReceive()
     FD_ZERO(&read);
     FD_SET(g_server, &read);
     timeval wait = {0, 500000};
-    if (select(0, &read, nullptr, nullptr, &wait) <= 0)
+    if (select(static_cast<int>(g_server) + 1, &read, nullptr, nullptr, &wait) <= 0)
         return "";
     char packet[1024];
     sockaddr_in from;
-    int fromSize = sizeof from;
+    socklen_t fromSize = sizeof from;
     const int size = recvfrom(g_server, packet, sizeof packet, 0, reinterpret_cast<sockaddr *>(&from), &fromSize);
     if (size <= 0)
         return "";
@@ -291,7 +300,7 @@ void TestCanReceive()
     at.sin_family = AF_INET;
     at.sin_addr.s_addr = inet_addr("127.0.0.1");
     bind(in, reinterpret_cast<sockaddr *>(&at), sizeof at);
-    int size = sizeof at;
+    socklen_t size = sizeof at;
     getsockname(in, reinterpret_cast<sockaddr *>(&at), &size);
     const DWORD start = GetTickCount();
     CHECK(!CanReceiveOnSocket(in));
@@ -318,7 +327,7 @@ void TestCdKey()
     SOCKET client = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     at.sin_port = 0;
     bind(client, reinterpret_cast<sockaddr *>(&at), sizeof at);
-    int size = sizeof g_clientAddress;
+    socklen_t size = sizeof g_clientAddress;
     getsockname(client, reinterpret_cast<sockaddr *>(&g_clientAddress), &size);
     // The record: its socket and the master's address taken.
     S_Qr2Record record = {};

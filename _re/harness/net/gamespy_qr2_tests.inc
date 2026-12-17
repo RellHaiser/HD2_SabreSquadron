@@ -60,7 +60,7 @@ std::string Exchange(const std::string &packet)
     FD_ZERO(&read);
     FD_SET(g_peer, &read);
     timeval wait = {0, 20000};
-    if (select(0, &read, nullptr, nullptr, &wait) <= 0)
+    if (select(static_cast<int>(g_peer) + 1, &read, nullptr, nullptr, &wait) <= 0)
         return "";
     char reply[4096];
     const int size = recv(g_peer, reply, sizeof reply, 0);
@@ -235,7 +235,7 @@ std::string MasterReceive()
     FD_ZERO(&read);
     FD_SET(g_peer, &read);
     timeval wait = {0, 30000};
-    if (select(0, &read, nullptr, nullptr, &wait) <= 0)
+    if (select(static_cast<int>(g_peer) + 1, &read, nullptr, nullptr, &wait) <= 0)
         return "";
     char packet[4096];
     const int size = recv(g_peer, packet, sizeof packet, 0);
@@ -245,7 +245,7 @@ std::string MasterReceive()
 void TestQrHeartbeats()
 {
     S_Qr2Record &record = g_qr2DefaultRecord;
-    int size = sizeof record.masterAddress;
+    socklen_t size = sizeof record.masterAddress;
     getsockname(g_peer, reinterpret_cast<sockaddr *>(&record.masterAddress), &size);
     record.isPublic = 1;
     record.listedState = 0;
@@ -320,7 +320,8 @@ void TestQrHeartbeats()
     const SOCKET closing = record.socket;
     StopGameSpyQueries(nullptr);
     {
-        int type = 0, typeSize = sizeof type;
+        int type = 0;
+        socklen_t typeSize = sizeof type;
         CHECK(getsockopt(closing, SOL_SOCKET, SO_TYPE, reinterpret_cast<char *>(&type), &typeSize) != 0);
     }
     beat = MasterReceive();

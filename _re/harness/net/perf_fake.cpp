@@ -2,7 +2,11 @@
 // (g_perfOffset ms added), so the 3-second timers fire without waiting.
 #include "game/perf_timer.h"
 
+#if defined(_WIN32)
 #include <windows.h>
+#else
+#include "common/win_shim.h"
+#endif
 
 int64_t g_perfOffset;
 

@@ -183,7 +183,7 @@ struct S_FakeServer {
         at.sin_family = AF_INET;
         at.sin_addr.s_addr = inet_addr("127.0.0.1");
         bind(socket_, reinterpret_cast<sockaddr *>(&at), sizeof at);
-        int size = sizeof at;
+        socklen_t size = sizeof at;
         getsockname(socket_, reinterpret_cast<sockaddr *>(&at), &size);
         port = at.sin_port;
     }
@@ -194,10 +194,10 @@ struct S_FakeServer {
         FD_ZERO(&read);
         FD_SET(socket_, &read);
         timeval wait = {0, 30000};
-        if (select(0, &read, nullptr, nullptr, &wait) <= 0)
+        if (select(static_cast<int>(socket_) + 1, &read, nullptr, nullptr, &wait) <= 0)
             return "";
         char data[512];
-        int size = sizeof from;
+        socklen_t size = sizeof from;
         const int got = recvfrom(socket_, data, sizeof data, 0, reinterpret_cast<sockaddr *>(&from), &size);
         return got > 0 ? std::string(data, static_cast<size_t>(got)) : "";
     }
@@ -246,21 +246,21 @@ void TestBrowserMainList()
     CHECK(browser && browser->list.state == 1 && browser->engine.maxUpdates == 2 && browser->engine.queryVersion == 1);
     CHECK(browser->list.socket == INVALID_SOCKET && browser->engine.socket != INVALID_SOCKET);
     CHECK(ArrayLength(browser->list.servers) == 0 && browser->list.expected == -1);
-    // The request, the challenge from rand().
-    std::srand(4242);
+    // The request, the challenge from rand() (MsRand: the Microsoft C runtime's, on every platform).
+    MsSrand(4242);
     ServerBrowserUpdate(browser, 1, 1, FIELDS, 2, "gametype='x'");
     master.Accept();
     std::string expected = B("\0\1\3", 3) + Raw32(7) + Z("hd2") + Z("hd2");
     std::string challenge;
-    std::srand(4242);
+    MsSrand(4242);
     {
         unsigned char c[8];
-        c[0] = static_cast<unsigned char>(std::rand() % 0x5D + 0x21);
+        c[0] = static_cast<unsigned char>(MsRand() % 0x5D + 0x21);
         unsigned parity = 0;
         for (int i = 1; i < 8; ++i) {
             parity ^= ((c[i - 1] ^ c[0]) & 1u) ^ (i & 1u) ^ static_cast<unsigned>(static_cast<signed char>(c[i - 1]) < static_cast<signed char>(c[0])) ^
                       static_cast<unsigned>(static_cast<signed char>(c[0]) < 'O');
-            const int r = std::rand() % 0x5D;
+            const int r = MsRand() % 0x5D;
             unsigned char ch = static_cast<unsigned char>(r + 0x21);
             if ((parity == 0) == ((ch & 1) == 1))
                 ch = static_cast<unsigned char>(r + 0x22);

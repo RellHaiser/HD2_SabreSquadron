@@ -2,10 +2,15 @@
 // net/net_console.cpp) with the NetSharingManager faked: connections (characteristics, media, sharing / firewall)
 // with port mappings, reference counted (every object released: none left alive). MinGW; build_firewall.bat; run
 // firewall_test.exe ("firewall: N checks, 0 failures"). Mutations: mutations/mutate_10d7.py.
+#if defined(_WIN32)
 #include <winsock2.h>
 #include <windows.h>
 #include <netcon.h>
 #include <oleauto.h>
+#else
+// (Off Windows net/net_firewall.cpp has no firewall to configure: its POSIX side is checked, TestPosixFirewall.)
+#include "net/sockets.h"
+#endif
 
 #include <cstdarg>
 #include <cstdio>
@@ -93,6 +98,7 @@ void SocketStartUp() { Log("socket start"); }
 
 // ---- the firewall --------------------------------------------------------------------------------------------------------
 
+#if defined(_WIN32)
 bool g_available = true;
 bool NetFirewallAvailable() { return g_available; }
 
@@ -430,8 +436,17 @@ HRESULT NetCreateInstance(const GUID &clsid, DWORD context, const GUID &iid, voi
     return S_OK;
 }
 
+#endif  // _WIN32
+
 // ---- the tests ---------------------------------------------------------------------------------------------------------
 
+C_NetGame &Net()
+{
+    alignas(16) static unsigned char storage[sizeof(C_NetGame)];
+    return *reinterpret_cast<C_NetGame *>(storage);
+}
+
+#if defined(_WIN32)
 constexpr DWORD FIREWALLED = 0x400;
 S_Connection Connection(DWORD characteristics, NETCON_MEDIATYPE media = NCM_LAN, bool sharing = false,
                         bool firewall = true)
@@ -443,11 +458,6 @@ S_Connection Connection(DWORD characteristics, NETCON_MEDIATYPE media = NCM_LAN,
     c.firewall = firewall ? VARIANT_TRUE : VARIANT_FALSE;
     c.mappings.reserve(32);
     return c;
-}
-C_NetGame &Net()
-{
-    alignas(16) static unsigned char storage[sizeof(C_NetGame)];
-    return *reinterpret_cast<C_NetGame *>(storage);
 }
 void Reset()
 {
@@ -654,6 +664,33 @@ void TestBlocks()
     CHECK(!Net().FirewallBlocks(0));
 }
 
+#else
+void Reset()
+{
+    g_log.clear();
+    g_gameRole = GAME_ROLE_SERVER;
+}
+
+void TestPosixFirewall()
+{
+    // Off Windows: no firewall to configure (HNetCfg's NetSharingManager is Windows XP's): opening and closing do
+    // nothing (no COM, no message), and nothing is blocked.
+    g_log.clear();
+    g_gameRole = GAME_ROLE_SERVER;
+    Net().ConfigureFirewall(11001, true);
+    Net().ConfigureFirewall(11001, true);
+    Net().ConfigureFirewall(0, false);
+    g_gameRole = GAME_ROLE_CLIENT;
+    Net().ConfigureFirewall(-3, true);
+    Net().ConfigureFirewall(77, false);
+    CHECK(g_log.empty());
+    CHECK(!Net().FirewallBlocks(123) && !Net().FirewallBlocks(0) && g_log.empty());
+    g_gameRole = GAME_ROLE_SERVER;
+    std::printf("note: the Windows XP firewall's tests (HNetCfg's NetSharingManager, COM, the watcher's windows) are "
+                "Windows only; the POSIX side checked\n");
+}
+#endif  // _WIN32
+
 // ---- the loading progress, the CD key ----------------------------------------------------------------------------------
 
 void TestLoadProgress()
@@ -708,12 +745,16 @@ void TestCDKey()
 int main()
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
+#if defined(_WIN32)
     TestOpen();
     TestNoFirewall();
     TestRemoveFirst();
     TestNothingToClose();
     TestWatcher();
     TestBlocks();
+#else
+    TestPosixFirewall();
+#endif
     TestLoadProgress();
     TestCDKey();
     std::printf("firewall: %d checks, %d failures\n", checks, failures);

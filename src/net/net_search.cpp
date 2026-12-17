@@ -312,6 +312,11 @@ void C_NetGame::OpenKeyServer()
 
 bool C_NetGame::ReceiveKeyPacket(char *data, int *size, uint32_t *address, uint32_t *port)
 {
+#if LS3D_POSIX && !defined(_WIN32)
+    // (No socket (-1): FD_SET of it is undefined off Windows. Winsock's select and recvfrom fail on it: nothing read.)
+    if (static_cast<SOCKET>(m_keySocket) < 0 || static_cast<SOCKET>(m_keySocket) >= FD_SETSIZE)
+        return false;
+#endif
     fd_set readable;
     FD_ZERO(&readable);
     FD_SET(m_keySocket, &readable);
