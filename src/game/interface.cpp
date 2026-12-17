@@ -226,6 +226,9 @@ bool C_Interface::Init()
     camera->SetWorldDir(S_vector(0.0f, 0.0f, 1.0f), 0.0f);
     camera->SetPosInline(CAMERA_POS);
     camera->SetRange(CAMERA_NEAR, CAMERA_FAR);
+    // Fix: the 4:3 layout's shape, not the screen's (in a wider screen the model was cut at the top and
+    // the bottom, its texts off it; menu_state.cpp). Before SetOrthogonal, which builds the projection.
+    camera->SetAspectRatio(4.0f / 3.0f);
     camera->SetOrthogonal(true);
     camera->SetOrthoScale(CAMERA_ORTHO_SCALE);
     camera->Update();
