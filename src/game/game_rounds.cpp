@@ -23,6 +23,9 @@
 #include "game/particles.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
+#ifdef HD2_DEDICATED
+#include "net/rpc_game.h"
+#endif
 #include "script/script_module.h"
 #include "common/ms_rand.h"
 
@@ -624,6 +627,9 @@ void C_game::CheckRoundEnd(int timeDelta)           // 0x00699e20
             g_netGame.SendScores();
             GetGameApp()->SendGameMessage(GAME_MSG_SCORES, 0, 0, 0, false);
             GetGameApp()->SendGameMessage(GAME_MSG_ROUND_OVER, 0, 0, 0, false);
+#ifdef HD2_DEDICATED
+            rpc::OnRoundEnded();        // (a deathmatch round ends here, without AnnounceRoundEnd)
+#endif
         }
         break;
 
@@ -759,6 +765,9 @@ void C_game::AnnounceRoundEnd(int winner)           // 0x00699630 (DS 0x006da370
     }
     GetGameApp()->SendGameMessage(GAME_MSG_SCORES, 0, 0, 0, false);
     GetGameApp()->SendGameMessage(GAME_MSG_ROUND_OVER, 0, winner, 0, false);
+#ifdef HD2_DEDICATED
+    rpc::OnRoundEnded();                // (the management protocol's `round_ended`)
+#endif
 }
 
 void C_game::ChooseVip()                            // 0x00699950

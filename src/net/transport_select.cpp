@@ -11,6 +11,9 @@
 #include <cstring>
 
 #include "net/net_game.h"
+#ifdef HD2_DEDICATED
+#include "net/rpc_game.h"
+#endif
 #include "net/transport_dplay8.h"
 #include "net/transport_native.h"
 
@@ -22,7 +25,11 @@ namespace {
 // native protocol elsewhere.
 bool ChooseNative()
 {
+#ifdef HD2_DEDICATED   // (outside the management switches' values: rpc_game.h)
+    const char *commandLine = rpc::CommandLine();
+#else
     const char *commandLine = GetCommandLineA();
+#endif
     if (commandLine && std::strstr(commandLine, "-nettransport=native"))
         return true;
     if (commandLine && std::strstr(commandLine, "-nettransport=dplay8"))

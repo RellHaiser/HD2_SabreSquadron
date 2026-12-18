@@ -3,6 +3,9 @@
 #pragma once
 
 #include <list>
+#ifdef HD2_DEDICATED
+#include <string>
+#endif
 #include <vector>
 #include "common/win_shim.h"
 
@@ -37,6 +40,11 @@ public:
 
     // Appends a line to the output history (thread safe).
     void AddLine(const char *text);                      // 0x00744cd0
+#ifdef HD2_DEDICATED
+    // The lines added from now on are copied to `lines` as well (null: no more): what a console line run for the
+    // management protocol printed (net/rpc_game.cpp). Not the original's.
+    void Capture(std::vector<std::string> *lines);
+#endif
     // Next command line typed by the user (FIFO); null if none. Caller frees it.
     char *PopCommand();                                  // 0x00744c10
     void OnChar(char ch);                                // 0x00744c60
@@ -75,6 +83,9 @@ private:
     char *m_input = nullptr;                             // +0x44
     CRITICAL_SECTION m_lock;                             // +0x48
     std::vector<C_ConsoleWidget *> m_widgets;            // +0x60
+#ifdef HD2_DEDICATED
+    std::vector<std::string> *m_capture = nullptr;       // (the port's: Capture)
+#endif
 };
 
 C_Console *GetConsole();                                 // 0x0069f4b0

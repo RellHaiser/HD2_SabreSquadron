@@ -24,6 +24,9 @@
 #include "game/team.h"
 #include "game/world.h"
 #include "ls3d/igraph.h"
+#ifdef HD2_DEDICATED
+#include "net/rpc_game.h"
+#endif
 #include "script/script_module.h"
 
 // The engine's diagnostic event schema (header only: this module keeps its own stream; nothing
@@ -155,7 +158,13 @@ bool C_GameApp::StartFromCommandLine()                  // 0x006c0e10 (DS 0x0070
 {
     static const char CMD_SWITCH[] = " -cmd ";
     static const char SCRIPT_SWITCH[] = " -c";
+#ifdef HD2_DEDICATED
+    // (Without the management switches and their values: the console is not to read them as commands, `exec` not
+    // as part of its file's name, and no value is to be taken for "-cmd" or "-c". rpc_game.h.)
+    const char *commandLine = rpc::CommandLine();
+#else
     const char *commandLine = GetCommandLineA();
+#endif
     m_state = nullptr;
     if (const char *command = std::strstr(commandLine, CMD_SWITCH)) {
         // (The console state copies at most 0x204 chars; nothing limits the command here.)
@@ -608,6 +617,9 @@ void C_GameApp::StartNextMap()
         return;
     }
     m_gamePaused = game->IsPaused();
+#ifdef HD2_DEDICATED
+    rpc::OnMapStarted();                // (the management protocol's `map_changed`)
+#endif
     if (!g_mpSettings->dedicated) {
         GetCameraModule()->SetSpecialMode(2, true, 1);
         m_state = game->OpenGameMenu(-2);

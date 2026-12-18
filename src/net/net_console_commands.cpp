@@ -25,6 +25,9 @@
 #include "game/pending.h"
 #include "game/profile.h"
 #include "ls3d/igraph.h"
+#ifdef HD2_DEDICATED
+#include "net/rpc_game.h"
+#endif
 
 namespace {
 
@@ -74,6 +77,9 @@ enum E_Keyword : int {
     KEY_LIST_OBJECTIVES = 0x38,
     KEY_VR12 = 0x39,
     KEY_NONE = 0x40,
+#ifdef HD2_DEDICATED
+    KEY_RPC_TOKEN = 0x42,                       // (the port's: the management protocol's token, net/rpc_game.h)
+#endif
 };
 
 // The token kinds of ReadConsoleToken.
@@ -95,8 +101,15 @@ const char *const KEYWORDS[] = {
     "internet", "sessionname", "help", "exec", "server", "dedicated", "join", "vote", "voteyes", "listplayers",
     "kickplayer", "nextmap", "restart", "port", "password", "quit", "voicechat", "listmaps", "adminpass", "adminlogin",
     "svcmd", "maxping", "maxfreq", "asay", "maxinactivity", "listobjectives", "vr12", "sc03", "sc06", "truespeech",
-    "gsm", "adpcm", "pcm", "none", "dumpentity"};
+    "gsm", "adpcm", "pcm", "none", "dumpentity",
+#ifdef HD2_DEDICATED
+    "rpctoken",
+#endif
+};
 constexpr int KEYWORD_COUNT = sizeof KEYWORDS / sizeof KEYWORDS[0];
+#ifdef HD2_DEDICATED
+static_assert(KEYWORD_COUNT == KEY_RPC_TOKEN + 1, "rpctoken is the table's last keyword");
+#endif
 constexpr int EMPTY_KEYWORD = 14;                       // (its id 0)
 
 // Commands and files read (the rest of the line, words).
@@ -284,6 +297,19 @@ C_CommandProcessor::~C_CommandProcessor()               // 0x007426e0
 {
     g_gameProfile.m_mpSettings->DeleteSetup();
 }
+
+#ifdef HD2_DEDICATED
+// (The port's own, for the management protocol's settings.set: net/rpc_game.h.) A manager is refused a value the
+// console would change, where the console says nothing.
+int rpc::ConsoleRuleValue(const char *keyword, int value)
+{
+    for (int id = 0; id <= KEY_LAST_RULE; ++id) {
+        if (id != EMPTY_KEYWORD && _stricmp(KEYWORDS[id], keyword) == 0)
+            return ClampRule(id, value);
+    }
+    return value;
+}
+#endif
 
 C_CommandProcessor *GetCommandProcessor()
 {
@@ -589,6 +615,18 @@ bool C_CommandProcessor::Execute(const char *command)
             else
                 g_netMaxInactivity = value * 1000;
             break;
+#ifdef HD2_DEDICATED
+        case KEY_RPC_TOKEN: {
+            // The management protocol's token, set by hand for a server no manager starts (rpc_game.h). Never
+            // shown: a word that starts with a digit is a number to the reader, and a token all the same.
+            const int token = ReadConsoleToken(&command, word, &value, nullptr);
+            if (token == TOKEN_END)
+                Print(rpc::HasConfigToken() ? "rpctoken: set" : "rpctoken: not set");
+            else if (!rpc::SetConfigToken(word))
+                Print("rpctoken: a token is 16 to 128 printable characters without spaces");
+            break;
+        }
+#endif
         case KEY_LIST_OBJECTIVES: {
             // (1.12-improved, S2, X3: not before a game is loaded; the original called through null.)
             if (!GetGame() || !GetGame()->GetMission())
@@ -664,6 +702,10 @@ void C_ConsoleState::Update(int)                        // 0x007443d0
             GetGameApp()->m_state->SetPendingState(GAME_STATE_QUIT);
         m_command[0] = 0;
     }
+#ifdef HD2_DEDICATED
+    // The command line's command has run, its config file with it: the management protocol listens, if asked to.
+    rpc::Start();
+#endif
     const int state = GetState();
     if (state == GAME_STATE_HOST_SESSION) {
         m_mode = GAME_STATE_HOST_SESSION;
