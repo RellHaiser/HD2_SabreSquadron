@@ -4,9 +4,9 @@
 Usage: python tools/build/package.py [--toolchain T] [--arch A] [--bundle DIR] [--out DIR]
 
     MSVC x86 (the reference, the Windows release): HD2_Port.exe from build_game.py's work folder and LS3DF.dll from
-    ls3df/build/msvc, each with its PDB, in hd2-port-windows-x86.7z (.zip without 7-Zip). Nothing else: the game's
-    own rw_data.dll, binkw32.dll and vorbisfile.dll are used, and LS3DF's optional backends (SDL3, OpenAL Soft,
-    FFmpeg) are not brought along.
+    ls3df/build/msvc, each with its PDB, in hd2-port-windows-x86.7z (.zip without 7-Zip). --bundle DIR adds DIR's
+    *.dll and its licenses folder: the DLLs LS3DF's optional backends load (SDL3, OpenAL Soft, FFmpeg; see
+    windows_bundle.py). The game's own rw_data.dll, binkw32.dll and vorbisfile.dll are used.
 
 GCC and Clang:
 
@@ -56,7 +56,7 @@ def main():
     args = ap.parse_args()
     tc = Toolchain.select(args.toolchain, args.arch)
     if tc.name == "msvc" and tc.arch == "x86":
-        return package_windows(tc, args.out)
+        return package_windows(tc, args.out, args.bundle)
     if tc.family != "gnu":
         sys.exit("package: MSVC x86, GCC or Clang builds only (%s)" % tc.describe())
     files, missing = [], []
@@ -97,7 +97,7 @@ def main():
     return 0
 
 
-def package_windows(tc, out):
+def package_windows(tc, out, bundle=None):
     """The Windows release's files (see the docstring) in a folder and a .7z (a .zip without 7-Zip)."""
     exe = os.path.join(tc.work_dir(toolchain.target("game")), toolchain.target("game")["outputs"]["binary"])
     dll = os.path.join(toolchain.ROOT, "ls3df", "build", "msvc", "LS3DF.dll")
@@ -114,6 +114,15 @@ def package_windows(tc, out):
     os.makedirs(folder)
     for f in files:
         shutil.copy2(f, folder)
+    if bundle:
+        dlls = sorted(glob.glob(os.path.join(bundle, "*.dll")))
+        if not dlls:
+            print("package: no DLLs in", bundle)
+            return 1
+        for f in dlls:
+            shutil.copy2(f, folder)
+        if os.path.isdir(os.path.join(bundle, "licenses")):
+            shutil.copytree(os.path.join(bundle, "licenses"), os.path.join(folder, "licenses"))
     sevenzip = shutil.which("7z") or shutil.which("7z.exe")
     if sevenzip:
         archive = os.path.join(out, stem + ".7z")

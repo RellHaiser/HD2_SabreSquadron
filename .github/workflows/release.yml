@@ -3,7 +3,8 @@
 # The build is build.yml itself (workflow_call), so a change to how the port is built (e.g. CMake + Ninja) is made
 # there once and this file stays as it is. A release goes out only if build.yml's required job (windows-x86) passes.
 #
-# What it publishes: HD2_Community_<tag>.7z (the Windows release: HD2_Port.exe and LS3DF.dll with their PDBs), the
+# What it publishes: HD2_Community_<tag>.7z (the Windows release: HD2_Port.exe and
+# LS3DF.dll with their PDBs, the SDL3, OpenAL Soft and FFmpeg DLLs, and their licences), the
 # Linux tarballs (hd2-port-<tag>-linux-x64, -arm64), and SHA256SUMS.txt. The draft's text is for you to finish
 # before you publish it.
 #

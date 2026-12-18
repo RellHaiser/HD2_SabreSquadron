@@ -27,9 +27,36 @@ env:
   PYTHONUNBUFFERED: "1"
 
 jobs:
+  # The 32-bit FFmpeg DLLs the Windows package brings along (MinGW-w64 i686, cross-compiled), kept in the cache until
+  # the script or the pinned tag changes.
+  ffmpeg-win32:
+    name: FFmpeg x86 DLLs (MinGW cross)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ffmpeg-win32
+          key: ffmpeg-win32-${{ hashFiles('tools/build/ffmpeg_win32.sh', 'tools/build/engine_headers.sh') }}
+      - name: MinGW-w64 i686
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-i686 > /dev/null
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: sh tools/build/ffmpeg_win32.sh "$RUNNER_TEMP/ffmpeg-win32"
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-win32
+          path: ${{ runner.temp }}/ffmpeg-win32
+          retention-days: 1
+
   windows-x86:
     name: Windows x86 MSVC (reference)
     runs-on: windows-2025
+    needs: ffmpeg-win32
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -61,9 +88,17 @@ jobs:
         continue-on-error: true
         run: python ijoy/build.py dll
       # The Windows release: HD2_Port.exe and LS3DF.dll with their PDBs (the exe without the game's icon,
-      # which is taken from an installed copy and never kept here).
+      # which is taken from an installed copy and never kept here), and the DLLs LS3DF's optional backends load
+      # (SDL3, OpenAL Soft, FFmpeg) with their licences.
+      - name: FFmpeg x86 DLLs
+        uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-win32
+          path: ${{ runner.temp }}/ffmpeg-win32
+      - name: SDL3, OpenAL Soft and FFmpeg to bring along
+        run: python tools/build/windows_bundle.py --ffmpeg "${{ runner.temp }}\ffmpeg-win32" "${{ runner.temp }}\bundle"
       - name: Package
-        run: python tools/build/package.py --out "${{ runner.temp }}\package"
+        run: python tools/build/package.py --bundle "${{ runner.temp }}\bundle" --out "${{ runner.temp }}\package"
       - name: Upload the package
         uses: actions/upload-artifact@v4
         with:
