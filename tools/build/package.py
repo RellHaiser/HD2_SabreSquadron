@@ -1,7 +1,7 @@
 """Gathers a build of the game into one folder and an archive, to be copied into an installed game's folder
 (phase 3's packaging: a tarball first; the Windows release's 7z).
 
-Usage: python tools/build/package.py [--toolchain T] [--arch A] [--bundle DIR] [--out DIR]
+Usage: python tools/build/package.py [--toolchain T] [--arch A] [--bundle DIR] [--server-only] [--out DIR]
 
     MSVC x86 (the reference, the Windows release): HD2_Port.exe from build_game.py's work folder and LS3DF.dll from
     ls3df/build/msvc, each with its PDB, in hd2-port-windows-x86.7z (.zip without 7-Zip). --bundle DIR adds DIR's
@@ -16,6 +16,8 @@ GCC and Clang:
     FFmpeg from beside the executable before the system's: --bundle DIR copies DIR's shared libraries (*.so*,
     links kept as links) in with them, for the systems that have no such versions of their own.
 
+    --server-only  the dedicated server alone (HD2DS_Port, libls3drf.so, librw_data.so): the systems where only the
+                server has been tried (FreeBSD). The folder and tarball are hd2-port-server-<os>-<arch>.
     --out DIR   where the folder and the tarball go (default: the build's work folder for the game);
                 the folder is hd2-port-<os>-<arch>, the tarball hd2-port-<os>-<arch>.tar.gz.
 """
@@ -35,6 +37,8 @@ from toolchain import Toolchain                                               # 
 # What the package holds: (target, its executable) and the libraries, by targets.json's names.
 EXECUTABLES = ["game", "dedicated_server"]
 LIBRARIES = ["ls3df", "ls3drf", "rw_data"]
+SERVER_EXECUTABLES = ["dedicated_server"]
+SERVER_LIBRARIES = ["ls3drf", "rw_data"]
 README = """\
 Hidden & Dangerous 2: Sabre Squadron, the port ({os}, {arch})
 
@@ -46,12 +50,21 @@ $XDG_DATA_HOME/HD2SabreSquadron, else ~/.local/share/HD2SabreSquadron).
 Needed from the system: libvorbisfile (libvorbisfile3), OpenAL Soft (libopenal1), and a Vulkan or
 OpenGL 3.3 driver. SDL3 3.x and FFmpeg 7 are here when the package brings them ({bundled}).
 """
+README_SERVER = """\
+Hidden & Dangerous 2: Sabre Squadron, the port's dedicated server ({os}, {arch})
+
+Copy every file here into a folder with an installed game's data (its Maps, Missions, ServerConfigs and *.dta
+files: real copies, not links), then run ./HD2DS_Port -c ServerConfigs/<file>.cfg there.
+
+Only the dedicated server is packaged for this system: the game itself has not been tried on it yet.
+"""
 
 
 def main():
     ap = argparse.ArgumentParser()
     toolchain.add_options(ap)
     ap.add_argument("--bundle")
+    ap.add_argument("--server-only", action="store_true")
     ap.add_argument("--out")
     args = ap.parse_args()
     tc = Toolchain.select(args.toolchain, args.arch)
@@ -59,18 +72,19 @@ def main():
         return package_windows(tc, args.out, args.bundle)
     if tc.family != "gnu":
         sys.exit("package: MSVC x86, GCC or Clang builds only (%s)" % tc.describe())
+    executables, libraries = (SERVER_EXECUTABLES, SERVER_LIBRARIES) if args.server_only else (EXECUTABLES, LIBRARIES)
     files, missing = [], []
-    for name in EXECUTABLES:
+    for name in executables:
         tgt = toolchain.target(name)
         files.append(os.path.join(tc.work_dir(tgt), tc.binary_name(tgt)))
-    files += [tc.gnu_lib(name) for name in LIBRARIES]
+    files += [tc.gnu_lib(name) for name in libraries]
     missing = [f for f in files if not os.path.exists(f)]
     for f in missing:
         print("package: not built:", f)
     if missing:
         return 1
     osname = platform.system().lower()          # linux, darwin, freebsd (gnu_os() calls Linux and FreeBSD "other")
-    stem = "hd2-port-%s-%s" % (osname, tc.arch)
+    stem = "hd2-port-%s%s-%s" % ("server-" if args.server_only else "", osname, tc.arch)
     out = args.out or tc.work_dir(toolchain.target("game"))
     folder = os.path.join(out, stem)
     shutil.rmtree(folder, ignore_errors=True)
@@ -87,7 +101,10 @@ def main():
                 shutil.copy2(f, dst)
             bundled.append(os.path.basename(f))
     with open(os.path.join(folder, "README-port.txt"), "w", newline="\n") as fh:
-        fh.write(README.format(os=osname, arch=tc.arch, bundled=", ".join(bundled) if bundled else "none bundled"))
+        if args.server_only:
+            fh.write(README_SERVER.format(os=osname, arch=tc.arch))
+        else:
+            fh.write(README.format(os=osname, arch=tc.arch, bundled=", ".join(bundled) if bundled else "none bundled"))
     tarball = os.path.join(out, stem + ".tar.gz")
     with tarfile.open(tarball, "w:gz") as tar:
         tar.add(folder, arcname=stem)

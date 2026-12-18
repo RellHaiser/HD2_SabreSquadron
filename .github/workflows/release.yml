@@ -5,7 +5,8 @@
 #
 # What it publishes: HD2_Community_<tag>.7z (the Windows release: HD2_Port.exe and
 # LS3DF.dll with their PDBs, the SDL3, OpenAL Soft and FFmpeg DLLs, and their licences), the
-# Linux tarballs (hd2-port-<tag>-linux-x64, -arm64), and SHA256SUMS.txt. The draft's text is for you to finish
+# Linux tarballs (hd2-port-<tag>-linux-x64, -arm64), the FreeBSD server's (hd2-port-<tag>-server-freebsd-x64), and
+# SHA256SUMS.txt. The draft's text is for you to finish
 # before you publish it.
 #
 # Run it by pushing a tag, or from the Actions tab (Run workflow) with the tag chosen as the ref. Running it again
@@ -78,8 +79,8 @@ jobs:
           (cd assets && sha256sum * > SHA256SUMS.txt)
           ls -l assets
           cat assets/SHA256SUMS.txt
-          for arch in x64 arm64; do
-            [ -e "assets/hd2-port-${TAG}-linux-${arch}.tar.gz" ] || echo "::warning::No Linux ${arch} package: its build failed."
+          for pkg in linux-x64 linux-arm64 server-freebsd-x64; do
+            [ -e "assets/hd2-port-${TAG}-${pkg}.tar.gz" ] || echo "::warning::No ${pkg} package: its build failed."
           done
 
       - name: Create or update the draft release
@@ -93,7 +94,7 @@ jobs:
 
           Please report all bugs and send a copy of any generated HD2_Port.RPT file from your game folder.
 
-          Linux: see README-port.txt in the tarball. SHA256SUMS.txt lists every file's checksum.
+          Linux, and the FreeBSD dedicated server: see README-port.txt in the tarball. SHA256SUMS.txt lists every file's checksum.
           EOF
             gh release create "$TAG" assets/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
               --title "HD2 Community Edition $TAG" --notes-file notes.md --generate-notes
