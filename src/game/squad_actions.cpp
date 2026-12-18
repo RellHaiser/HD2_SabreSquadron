@@ -1430,11 +1430,7 @@ void C_SquadController::AttackSilently(C_Actor *target)
     }
     // A silenced weapon into the hands.
     C_Item *hands = m_human->GetContainer(ITEM_CONTAINER_HANDS)->GetItem();
-    C_Item *silenced = m_human->FindItem(ITEM_SILENCED_16);
-    if (!silenced)
-        silenced = m_human->FindItem(ITEM_SILENCED_7);
-    if (!silenced)
-        silenced = m_human->FindItem(ITEM_SILENCED_104);
+    C_Item *silenced = m_human->FindItemOfKind(IsSilencedType);
     if (!silenced) {
         SayReply(SENTENCE_CANNOT, true, 300, false);
         return;

@@ -50,9 +50,6 @@ const S_vector4 PLACES[16] = {
 const S_vector4 *const COVER_SLOTS = PLACES + 11;       // 0x0089ace0
 constexpr int COVER_SLOT_COUNT = 5;
 
-// The item the wire cut command needs (inferred: wire cutters).
-constexpr int ITEM_WIRE_CUTTERS = 0x3B;
-
 const S_vector UP(0.0f, 1.0f, 0.0f);
 
 C_Human *SelectedMember()
@@ -94,10 +91,11 @@ bool IsAxisUniform(const C_Item *uniform)
 // `member` carries a silenced weapon with rounds in it or ammunition for it.
 bool HasSilencedWeapon(const C_Human *member)
 {
-    // (The three types looked up first, then checked in this order.)
-    C_Item *const weapons[3] = {member->FindItem(ITEM_SILENCED_16), member->FindItem(ITEM_SILENCED_7),
-                                member->FindItem(ITEM_SILENCED_104)};
-    for (C_Item *weapon : weapons) {
+    // (The first item of each silenced type.)
+    for (int typeId = 0; typeId < MAX_ITEM_TYPES; ++typeId) {
+        if (!IsSilencedType(typeId))
+            continue;
+        C_Item *weapon = member->FindItem(typeId);
         if (!weapon)
             continue;
         if (weapon->GetAmount() != 0.0f)
@@ -1128,7 +1126,8 @@ C_Human *C_SquadCommander::PickMember(std::vector<C_Human *> &members, int comma
         return nullptr;
     case HUMAN_COMMAND_CUT_WIRE:
         for (C_Human *member : members) {
-            if (member->FindItem(ITEM_WIRE_CUTTERS))
+            int container;
+            if (member->FindItemByBehaviour(ITEM_BEHAVIOUR_WIRE_CUTTER, &container))
                 return member;
         }
         return nullptr;

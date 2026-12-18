@@ -769,6 +769,8 @@ public:
     // Next item of type `typeId` in the containers (head, long gun, hands, uniform, backpack,
     // belt, backpack contents); `*container` receives where it is.
     C_Item *FindItem(int typeId, int *container = nullptr) const;   // 0x005a78f0
+    // FindItem for each item type `isType` accepts (IsSilencedType ...), lowest type first.
+    C_Item *FindItemOfKind(bool (*isType)(int typeId), int *container = nullptr) const;
     // Item with the unique id `uid` in the containers, null if none.
     C_Item *FindItemByUid(int uid) const;               // 0x005a6ff0
     C_Item *FindItemInContainer(int uid, int container) const;   // 0x005a6db0

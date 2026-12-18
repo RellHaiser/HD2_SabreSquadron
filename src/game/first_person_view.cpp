@@ -56,9 +56,6 @@ constexpr float SWAY_SCALE_AIM = 0.0005f;
 constexpr float BLEND_SPEED = 5.0f;
 constexpr float FLASH_TIME = 50.0f;
 
-// The Panzerfaust (item type 38): its "ammo" frame is the warhead.
-constexpr int ITEM_TYPE_PANZERFAUST = 0x26;
-
 const char *const ANIM_TABLE_FILE = "tables\\FpvAnims.sav";
 const char *const DEFAULT_HANDS = "FPV_hands";
 
@@ -413,7 +410,7 @@ void C_FirstPersonView::Refresh()
         // (First the model: loading it finds the magazine.)
         I3D_frame *model = def->GetFpvModel();
         SetWeaponView(static_cast<I3D_model *>(model), def->GetFpvMagazine(), weapon->GetTypeId());
-        if (weapon->GetTypeId() == ITEM_TYPE_PANZERFAUST)
+        if (weapon->GetDef()->IsSingleUseLauncher())
             ShowWarhead(weapon);
         OnInventoryEvent(FPV_EVENT_IDLE, FPV_EVENT_IDLE);
     }
@@ -446,7 +443,7 @@ void C_FirstPersonView::RefreshWeapon()
     // (First the model: loading it finds the magazine.)
     I3D_frame *model = def->GetFpvModel();
     SetWeaponView(static_cast<I3D_model *>(model), def->GetFpvMagazine(), weapon->GetTypeId());
-    if (weapon->GetTypeId() == ITEM_TYPE_PANZERFAUST)
+    if (weapon->GetDef()->IsSingleUseLauncher())
         ShowWarhead(weapon);
     if (m_model) {
         C_Actor *vehicle = m_human->GetVehicle();
@@ -892,7 +889,7 @@ void C_FirstPersonView::PlayAnim(int event)
     PlayEventSound(event);
     if (event == FPV_EVENT_FIRE || event == FPV_EVENT_AIM_FIRE || event == FPV_EVENT_FIRE_LAST ||
         event == FPV_EVENT_AIM_FIRE_LAST) {
-        if (m_itemType == ITEM_TYPE_PANZERFAUST)
+        if (IsSingleUseLauncherType(m_itemType))
             ShowWarhead(false);
         if (m_flash) {
             // The muzzle flash: 50 ms, 0.7..1.1 of its size, a random roll.

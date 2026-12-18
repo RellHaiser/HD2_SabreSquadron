@@ -43,8 +43,6 @@ enum : uint16_t {
 };
 // Positions are saved without w.
 constexpr int SAVED_VECTOR_SIZE = 12;
-// The item type of a single-shot launcher, thrown away when empty (inferred).
-constexpr int ITEM_TYPE_SINGLE_LAUNCHER = 0x26;
 // The bursts and pauses by the weapon's behaviour (0x0083c578..0x0083c5f8): the burst far /
 // near, the squared distances of near and far, the pause near / far, their squared distances.
 struct S_BurstTable {
@@ -906,7 +904,7 @@ void C_EnemyController::UpdateFiring(int timeDelta)
     if (!(before & MOVE_FIRING) || (m_moveFlags & MOVE_FIRING))
         return;
     // A burst ended: an empty single-shot launcher is thrown away; the next burst waits.
-    if (m_handsItem && m_handsItem->GetTypeId() == ITEM_TYPE_SINGLE_LAUNCHER && m_handsItem->GetAmount() == 0.0f) {
+    if (m_handsItem && m_handsItem->GetDef()->IsSingleUseLauncher() && m_handsItem->GetAmount() == 0.0f) {
         DropHandsItem();
         return;
     }

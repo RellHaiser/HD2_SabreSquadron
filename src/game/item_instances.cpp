@@ -711,9 +711,8 @@ void C_WeaponItem::PlayShotSound(C_Actor *shooter, I3D_frame *where, bool quiet)
         g_weaponSound.pos = S_vector(0.0f, 0.0f, 0.0f);
         g_weaponSound.attachTo = where;
         g_weaponSound.flags = SOUND_AI_ONLY | SOUND_AI_OCCLUSION;
-        // Item types 7, 22 and 260 (presumably the silenced weapons) carry less far.
-        const int id = m_def->GetId();
-        g_weaponSound.farScale = id == 22 || id == 7 || id == 260 ? 0.3f : 1.0f;
+        // Silenced weapons carry less far.
+        g_weaponSound.farScale = m_def->IsSilenced() ? 0.3f : 1.0f;
         GetSoundModule()->Play(g_weaponSound);
     }
 }
