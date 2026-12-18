@@ -238,6 +238,11 @@ For GPUs and drivers without Direct3D 12, Vulkan or Metal. Chosen with `[Render]
 context and finds the functions at run time, so nothing is linked. Everything but the `Renderer`
 is the SDL_GPU backend's.
 
+The 64-bit and POSIX builds, which have no Direct3D 8, draw with it by default. Their main window
+(`platform/sdl3`) tries for the 3.3 core context first; when the driver has none (the Raspberry Pi 5's
+V3D stops at OpenGL 3.1) the window is made again without OpenGL and SDL_GPU draws, as with
+`[Render] SDLGPU=1`, and the log says so.
+
 **One shader source.** The driver compiles the same
 [`fixed_function.hlsl`](../src/gfx/sdlgpu/shaders/fixed_function.hlsl) as GLSL 3.30: a few macros
 cover the differences, and the source keeps to what both languages take. `build.py` embeds the
