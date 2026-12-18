@@ -258,6 +258,19 @@ jobs:
             CXX=c++ python3 ls3df/build.py gcc || status=1
             CXX=c++ python3 ls3drf/build.py gcc || status=1
             # The server linked: the platform phase 4 targets (the client is compiled only).
-            LS3DRF_LIB=$PWD/ls3drf/build/gcc/libls3drf.so RW_DATA_LIB=/tmp/rw_data_build_clang_x64/librw_data.so \
-              python3 hd2ds_sabresquadron/build.py --toolchain clang --arch x64 || status=1
+            export LS3DRF_LIB=$PWD/ls3drf/build/gcc/libls3drf.so RW_DATA_LIB=/tmp/rw_data_build_clang_x64/librw_data.so
+            if python3 hd2ds_sabresquadron/build.py --toolchain clang --arch x64; then
+              # The server's tarball (the client has not been tried here): in the workspace, which the VM copies
+              # back for the upload below.
+              python3 tools/build/package.py --toolchain clang --arch x64 --server-only --out "$PWD/package" || status=1
+            else
+              status=1
+            fi
             exit $status
+      - name: Upload the package
+        if: ${{ !cancelled() && hashFiles('package/*.tar.gz') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: hd2-port-server-freebsd-x64
+          path: package/*.tar.gz
+          retention-days: 14
