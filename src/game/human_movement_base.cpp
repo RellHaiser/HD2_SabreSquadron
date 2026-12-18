@@ -69,8 +69,6 @@ constexpr int CARRY_ANIM_NONE = 0x5B;
 constexpr int ACTIVITY_NONE = 0x4B;
 constexpr int ACTIVITY_GASP = 0x4C;                     // a work animation (surfacing)
 constexpr int ACTIVITY_DROWNING = 0x42;
-// The aqualung (item type id; on the back it lets the human breathe under water).
-constexpr int ITEM_AQUALUNG = 0xE7;
 // Dust raised by the steps of remote humans on sand (particle effect).
 constexpr int PARTICLE_STEP_DUST = 0x2A;
 
@@ -1398,7 +1396,7 @@ void C_HumanMovement::UpdateBreath(int time, bool underWater)
     }
     // An aqualung on the back (with an intact copy protection) gives air.
     C_ItemContainer *backpack = m_owner->GetContainer(ITEM_CONTAINER_BACKPACK);
-    if (!backpack->IsEmpty() && backpack->GetItem()->GetTypeId() == ITEM_AQUALUNG && CopyProtectionIntactBreath()) {
+    if (!backpack->IsEmpty() && backpack->GetItem()->GetDef()->IsAqualung() && CopyProtectionIntactBreath()) {
         if (m_animState.activity == ACTIVITY_DROWNING)
             work->PlayWorkAnimation(ACTIVITY_GASP, true);
         return;

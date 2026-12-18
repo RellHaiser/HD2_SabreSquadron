@@ -81,9 +81,8 @@ constexpr uint32_t BACKPACK_SLOT = 8;
 // presets' lines (after the header).
 constexpr uint32_t SAVE_PRESET_BUTTON = 0x0C600000, RENAME_PRESET_BUTTON = 0x0C700000;
 constexpr int USER_PRESET_LINES = 6;
-// The substitutes' scoring: the items whose ids pair up (7, 0x16, 0x104), the behaviour never
+// The substitutes' scoring (the silenced weapons pair up): the behaviour never
 // matched, the scope's kind and its reticles' aim modes (below 4).
-constexpr int PAIRED_ITEMS[] = {0x16, 7, 0x104};
 constexpr int UNMATCHED_BEHAVIOUR = 0x13, RETICLE_MODES = 4, SMALL_BEHAVIOURS = 7, BEHAVIOUR_12 = 12;
 constexpr float DRAG_HEIGHT = 0.1f;
 // The item hovered's information (C_ItemInfo::ShowStats' lines again): its name's and its lines'
@@ -105,9 +104,9 @@ constexpr uint32_t SKILLS_PANEL = 0x0C400000;
 constexpr uint32_t SKILL_VALUE_STYLE = 0x17;
 constexpr int DEFAULT_STATS[12] = {800, 80, 80, 80, 80, 80, 50, 30, 20, 50, 0, 80};
 // The stocks: the item types, an unset count, the inventory group counted by ten, the item type a
-// weapon's ammunition is not counted for (0x26), the uniforms' behaviour, the items of no team.
+// weapon's ammunition is not counted for (a single-use launcher), the uniforms' behaviour, the items of no team.
 constexpr int STOCK_TYPES = 500;
-constexpr int STOCK_GROUP_BY_TEN = 5, STOCK_NO_AMMO_TYPE = 0x26, BEHAVIOUR_UNIFORM = 15, ITEM_TEAM_NONE = 3;
+constexpr int STOCK_GROUP_BY_TEN = 5, BEHAVIOUR_UNIFORM = 15, ITEM_TEAM_NONE = 3;
 // A user preset's name as the menu writes it (29 characters), its belt's and backpack's item types
 // as the menu stores them (13 and 31: one less than the preset holds).
 constexpr size_t PRESET_NAME_LENGTH = 0x1D;
@@ -1003,7 +1002,7 @@ bool C_GameMenu::SetupStocks()
         if (def->GetInventoryGroup() == STOCK_GROUP_BY_TEN) {
             count = 10;
             secondCount = 0;
-        } else if (def->GetRecordType() == ITEM_ANIMATED && type != STOCK_NO_AMMO_TYPE) {
+        } else if (def->GetRecordType() == ITEM_ANIMATED && !def->IsSingleUseLauncher()) {
             second = def->GetAmmoItemId();
             secondCount = 10;
         } else if (def->GetBehaviour() == BEHAVIOUR_UNIFORM) {
@@ -1273,7 +1272,7 @@ bool C_GameMenu::FindSubstitute(int &type, int ammo)
     if (def->GetRecordType() == ITEM_AMMO)
         return false;
     const auto paired = [](const C_ItemDef *d) {
-        return std::find(std::begin(PAIRED_ITEMS), std::end(PAIRED_ITEMS), d->GetId()) != std::end(PAIRED_ITEMS);
+        return d->IsSilenced();
     };
     const auto reticle = [](C_ItemDef *d) {
         const C_ItemComponent *scope = d->GetSecondaryComponent();
