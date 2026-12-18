@@ -319,11 +319,15 @@ int C_NetGame::Connect(S_ServerEntry *server)
     GetIGraph()->SetFlags(g_graphFlags & ~0x20u);
     std::memcpy(m_serverEntry, server, sizeof(S_ServerEntry));
     if (g_gameProfile.m_mpSettings->unknown174 == 1) {
-        // GameSpy's listing: the CD key checked with the server first.
+        // GameSpy's listing: the CD-key exchange with the server first (an original server admits no one without it).
         m_joinStatus = 0;
         StartKeyQuery(server);
         RunKeyQuery();
-        if (m_joinStatus == NET_JOIN_TIMED_OUT || m_joinStatus == NET_JOIN_BAD_CD_KEY)
+        // (1.12-improved, X4: no answer is no refusal: the join goes on and the server's own reply decides. The
+        // original stopped here on a time-out too.)
+        if (m_joinStatus == NET_JOIN_TIMED_OUT)
+            m_joinStatus = 0;
+        if (m_joinStatus == NET_JOIN_BAD_CD_KEY)
             return 0;
     }
     if (g_gameProfile.m_mpSettings->unknown174 != 1)

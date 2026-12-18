@@ -830,7 +830,8 @@ void FreeResourceCaches()
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*prevInstance*/, LPSTR cmdLine, int /*showCmd*/)
 {
 #ifdef HD2_DEDICATED
-    // (DS 0x007263d0) Any number of servers may run, beside a client too; the key is read but not checked.
+    // (DS 0x007263d0) Any number of servers may run, beside a client too. (1.12-improved, S9: the CD key is not read;
+    // the original read it here and did not use it.)
     SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
     // (DS 0x007263fa; looked for outside the management switches' values: rpc_game.h)
@@ -840,7 +841,6 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*prevInstance*/, LPSTR cmdLine
     }
     rpc::ReadCommandLine();
     g_fatalErrorHandler = OnFatalError;
-    GetCDKey();
 #else
     // Only one instance: wake the running one instead.
     g_instanceMutex = CreateMutexA(nullptr, FALSE, INSTANCE_GUID);
@@ -853,12 +853,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*prevInstance*/, LPSTR cmdLine
     }
 
     g_fatalErrorHandler = OnFatalError;
-
-    const char *cdKey = GetCDKey();
-    if (!cdKey || !ValidateCDKey(cdKey)) {
-        ShowMessage("Wrong CDKey. Please contact Illusion Softworks.", "Security", 0);
-        return -3000;
-    }
+    // (1.12-improved, X4: no CD key. The original stopped here with "Wrong CDKey" (-3000) unless the registry held a
+    // valid one; Steam and GOG copies have no unique key.)
 #endif
 
     // Disable the Sticky Keys hot key while the game runs.
@@ -898,15 +894,10 @@ int main(int, char **argv)
     }
     rpc::ReadCommandLine();
     g_fatalErrorHandler = OnFatalError;
-    GetCDKey();
 #else
     g_fatalErrorHandler = OnFatalError;
-
-    const char *cdKey = GetCDKey();
-    if (!cdKey || !ValidateCDKey(cdKey)) {
-        ShowMessage("Wrong CDKey. Please contact Illusion Softworks.", "Security", 0);
-        return -3000;
-    }
+    // (1.12-improved, X4: no CD key. The original stopped here with "Wrong CDKey" (-3000) unless the registry held a
+    // valid one; Steam and GOG copies have no unique key.)
 #endif
     const int result = RunGame();
 #if !defined(_WIN32)   // (a LS3D_FORCE_POSIX check build on Windows: no restart)

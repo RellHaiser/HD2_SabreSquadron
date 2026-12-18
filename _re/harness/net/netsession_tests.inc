@@ -507,8 +507,10 @@ void TestHost()
         getsockname(net.m_transport->m_socket.m_socket, reinterpret_cast<sockaddr *>(&bound), &size);
         CHECK(ntohs(bound.sin_port) == TestPort(71));
     }
-    // GameSpy's listing: the reporting; the replication made; the transport on the port + 1.
-    CHECK(Logged("gcd init 0 750") && net.m_reporting && g_netReplication != nullptr && net.m_transport->m_running);
+    // GameSpy's listing: the reporting ((1.12-improved, S9) not gcd); the replication made; the transport on the
+    // port + 1.
+    CHECK(Logged("qr2 key 51 isdedicated") && !Logged("gcd init 0 750") && net.m_reporting && g_netReplication != nullptr &&
+          net.m_transport->m_running);
     CHECK(g_netReplication->GetLocalObject().GetId() == 0 && g_netReplication->m_lag == 0.035f &&
           g_netReplication->m_field2 == 0x3B && g_netServerSide);
     std::snprintf(line, sizeof line, "%d", TestPort(71));
@@ -571,7 +573,7 @@ void TestHost()
     g_log.clear();
     g_addresses = 0;
     CHECK(net.Host(desc, true) == 0 && Logged("firewall 31567 1") && Logged("address 1 add port 31567 4") &&
-          !Logged("gcd init 0 750"));
+          !Logged("qr2 key 51 isdedicated"));
     net.Close(true);
     // A provider other than TCP/IP: no port.
     std::memset(desc.serviceProvider, 0x11, 16);
@@ -793,14 +795,15 @@ void TestConnect()
     g_gameProfile.m_unicodeFont = false;
     g_gameProfile.m_player = TestPlayerProfile("Joiner");
     net.Close(true);
-    // GameSpy's listing: the CD key first (no server: timed out, nothing more).
+    // GameSpy's listing: the CD key first; no server answering it (timed out): (1.12-improved, X4) the join goes on,
+    // at the server's own port.
     g_testMp.unknown174 = 1;
     server.port = TestPort(80);
     HANDLE later = CreateThread(nullptr, 0, S_ExpireLater::Run, nullptr, 0, nullptr);
     g_log.clear();
-    CHECK(net.Connect(&server) == 0 && net.m_joinStatus == NET_JOIN_TIMED_OUT &&
-          !Logged("client info " PLAYER_INFO_SIZE " 1 Joiner 0 0 80000000") && net.m_keyClient.port == TestPort(82) &&
-          server.port == TestPort(80));
+    CHECK(net.Connect(&server) == 0 && net.m_joinStatus == NET_JOIN_JOINING &&
+          Logged("client info " PLAYER_INFO_SIZE " 1 Joiner 0 0 80000000") && net.m_keyClient.port == TestPort(82) &&
+          server.port == TestPort(80) && net.m_serverLink->m_port == TestPort(81));
     WaitForSingleObject(later, INFINITE);
     CloseHandle(later);
     closesocket(net.m_keySocket);

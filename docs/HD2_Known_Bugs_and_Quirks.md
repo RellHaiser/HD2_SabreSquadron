@@ -34,7 +34,7 @@ The most urgent problems are in multiplayer: a server the game joins can crash i
 | Simulation, AI and vehicles | B1-B16 | 1 | 10 | 5 | Fix behind an option |
 | Interface | U1-U9 | 0 | 5 | 4 | Fix |
 | Saved games, profiles and data | F1-F7 | 0 | 4 | 3 | Fix; keep saves readable both ways |
-| Process and platform | X1-X3 | 0 | 0 | 3 | Fix |
+| Process and platform | X1-X4 | 0 | 1 | 3 | Fix |
 | Port issues | P1-P8 | 2 | 4 | 2 | Resolve |
 | Behaviour-defining quirks | Q1-Q25 | | | | Preserve; gate changes |
 | Original bugs already fixed by the port | 610 `Fix:` sites | | | | Keep the fixes |
@@ -143,6 +143,7 @@ The mission script engine's original bugs (C1-C15, E1-E10, R1-R17, K1-K10) are c
 | X1 | `net/net_console.cpp:49-62` | The CD key is read from the registry into a 0x40-byte buffer with no type check and no terminator if the value fills it. | Low |
 | X2 | `game/app.cpp:707-715` | The game turns off the system-wide Sticky Keys hotkey and restores it on exit; whether a crash restores it is unverified. | Low |
 | X3 | `net/net_console_commands.cpp:228`, `:535`, `:563` | The console (`-c`) tokenizer reads past an unclosed quote, `maxfreq` is checked only for 0, and `listobjectives` crashes with no game loaded. | Low |
+| X4 | `game/app.cpp:857`, `:905`; `net/net_session.cpp:322`; `net/net_search.cpp:565` | The game will not start without a valid CD key in the registry ("Wrong CDKey", exit -3000). Joining an internet game first runs a CD-key check with the server: no answer from the server's key socket (the port + 2) ends the join, and the client's answer is built from the stored key (a null key crashes it). CD keys are obsolete: Steam and GOG sell digital copies without unique keys. | Medium |
 
 ## Original bugs the port already fixes
 

@@ -341,9 +341,8 @@ long C_NetGame::OnHostsQuery(const void *data, uint32_t size, void **response, u
 long C_NetGame::OnConnectRequest(const void *data, uint32_t size, const net::PeerAddress &address, uint8_t *reply,
                                  void **context)
 {
-    // A connection asked for: the version, the room, the password; a slot (a free one reused, else one more);
-    // GameSpy's listing: the CD key checked. The reply's byte: the refusal, or the slot (the transport's session
-    // bit at 0x80).
+    // A connection asked for: the version, the room, the password; a slot (a free one reused, else one more). The
+    // reply's byte: the refusal, or the slot (the transport's session bit at 0x80).
     C_NetGame *net = this;
     const auto *request = static_cast<const S_JoinRequest *>(data);
     const S_MultiplayerSettings &settings = *g_gameProfile.m_mpSettings;
@@ -388,49 +387,13 @@ long C_NetGame::OnConnectRequest(const void *data, uint32_t size, const net::Pee
     }
     S_NetPlayerState &player = net->m_players[slot];
     player.address = address.Read();
-    if (settings.unknown174 != 1) {
-        player.keyQuery = -1;
-        net->m_playersLock.Leave();
-        *context = reinterpret_cast<void *>(static_cast<intptr_t>(slot));
-        *reply = static_cast<uint8_t>((net->m_transport->m_session & 0xFF) << 7 | slot);
-        return 0;
-    }
-    // The CD key: a good check of that name from that address (taken: 7, the slot's), in use: 6, none: 5.
-    char name[0x34 + 16];
-    std::strcpy(name, request->name);
-    net->LockPlayers();
-    const int number = net->FindFreeNameNumber(name, 1);
-    net->UnlockPlayers();
-    AppendFreeNumber(*net, name, number);
-    for (int i = 0; i < 100; ++i) {
-        S_KeyQuery &query = net->m_keyQueries[i];
-        if (query.address != player.address || std::strcmp(query.name, name) != 0)
-            continue;
-        bool good = false;
-        if (query.state == KEY_GOOD) {
-            query.state = KEY_KEPT;
-            player.keyQuery = i;
-            good = true;
-        }
-        if (query.state == KEY_IN_USE) {
-            ClearSlot(player);
-            *reply = NET_JOIN_KEY_IN_USE;
-            net->m_playersLock.Leave();
-            return -1;
-        }
-        if (good) {
-            net->m_playersLock.Leave();
-            *context = reinterpret_cast<void *>(static_cast<intptr_t>(slot));
-            *reply = static_cast<uint8_t>((net->m_transport->m_session & 0xFF) << 7 | slot);
-            return 0;
-        }
-        // (Not checked yet or refused: a bad key, as the original; the checks after it are not looked at.)
-        break;
-    }
-    ClearSlot(player);
-    *reply = NET_JOIN_BAD_CD_KEY;
+    // (1.12-improved, S9: no CD-key gate. The original admitted a player to a game on GameSpy's listing only with a
+    // GameSpy-checked key of its name from its address: refused 5 without one, 6 when the key was in use.)
+    player.keyQuery = -1;
     net->m_playersLock.Leave();
-    return -1;
+    *context = reinterpret_cast<void *>(static_cast<intptr_t>(slot));
+    *reply = static_cast<uint8_t>((net->m_transport->m_session & 0xFF) << 7 | slot);
+    return 0;
 }
 
 void C_NetGame::OnConnectAborted(void *context)

@@ -1446,7 +1446,13 @@ void RunServerMessage()
                           static_cast<uint32_t>(P(0.95) ? 0x54 : 0x50), 0, 0, 0, 0, static_cast<uint32_t>(I(1, 9999))};
         uint32_t om[8];
         std::memcpy(om, pm, sizeof pm);
+        // (1.12-improved, S9: the port has no CD-key gate, so the original's on GameSpy's listing is not compared.)
+        S_MultiplayerSettings &mp = *reinterpret_cast<S_MultiplayerSettings *>(g_mp);
+        const int listing = mp.unknown174;
+        if (listing == 1)
+            mp.unknown174 = 0;
         CallHandle(0xFFFF000E, pm, om, "INDICATE_CONNECT " + Str(req.name) + " " + Str(req.password));
+        mp.unknown174 = listing;
         Check(pm[4] == om[4] && pm[6] == om[6], "the reply's size / the context " + N(om[6]) + " / " + N(pm[6]));
         const uint8_t *pr = reinterpret_cast<const uint8_t *>(static_cast<uintptr_t>(pm[3]));
         const uint8_t *orr = reinterpret_cast<const uint8_t *>(static_cast<uintptr_t>(om[3]));

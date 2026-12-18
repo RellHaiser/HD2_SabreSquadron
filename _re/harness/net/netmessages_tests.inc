@@ -1034,8 +1034,8 @@ void TestServerIndicateConnect()
 
 void TestServerKeyChecks()
 {
-    // GameSpy's listing: a check of that address and name (the name made unique): good -> kept (the slot's);
-    // in use -> 6; none -> 5; the slot cleared when refused.
+    // (1.12-improved, S9: no CD-key gate.) GameSpy's listing: a player is admitted as on a LAN, whatever key checks
+    // there are of its name and address (none, a good one, one in use, a refused one); none is taken or changed.
     C_NetGame &net = MessageNet(GAME_ROLE_SERVER);
     g_testMp.maxClients = 10;
     g_testMp.password = C_str();
@@ -1050,57 +1050,18 @@ void TestServerKeyChecks()
     net.m_players.push_back(Player(5, "Eve"));
     for (S_KeyQuery &q : net.m_keyQueries)
         q = S_KeyQuery();
-    // None: 5.
-    CHECK(Server(0xFFFF000E, &c) == -1 && Reply(c) == 5 && net.m_players.size() == 2 &&
-          net.m_players[1].connection == 0 && net.m_players[1].name[0] == 0);
-    // Another address's, another name's, then a pending one of this name before the good one: refused (5: the first
-    // check of that name and address that is neither good nor in use decides, as the original); without it the good
-    // one is kept.
-    S_KeyQuery &other = net.m_keyQueries[3];
-    other.address = 0x0402010A;
-    std::strcpy(other.name, "Eve2");
-    other.state = KEY_GOOD;
-    S_KeyQuery &wrongName = net.m_keyQueries[5];
-    wrongName.address = 0x0302010A;
-    std::strcpy(wrongName.name, "Eve");
-    wrongName.state = KEY_GOOD;
-    S_KeyQuery &pending = net.m_keyQueries[8];
-    pending.address = 0x0302010A;
-    std::strcpy(pending.name, "Eve2");
-    pending.state = KEY_ASKING;
-    S_KeyQuery &good = net.m_keyQueries[40];
-    good.address = 0x0302010A;
-    std::strcpy(good.name, "Eve2");
-    good.state = KEY_GOOD;
-    CHECK(Server(0xFFFF000E, &c) == -1 && Reply(c) == 5 && good.state == KEY_GOOD && pending.state == KEY_ASKING);
-    std::strcpy(pending.name, "Nobody");
-    net.m_players.resize(1);
-    CHECK(Server(0xFFFF000E, &c) == 0 && Reply(c) == 1 && c.playerContext == reinterpret_cast<void *>(1));
-    CHECK(good.state == KEY_KEPT && net.m_players[1].keyQuery == 40 && pending.state == KEY_ASKING &&
-          other.state == KEY_GOOD && wrongName.state == KEY_GOOD && net.m_players[1].connection == -1);
+    CHECK(Server(0xFFFF000E, &c) == 0 && Reply(c) == 1 && c.playerContext == reinterpret_cast<void *>(1) &&
+          net.m_players.size() == 2 && net.m_players[1].connection == -1 && net.m_players[1].keyQuery == -1 &&
+          net.m_players[1].address == 0x0302010A);
+    S_KeyQuery &check = net.m_keyQueries[40];
+    check.address = 0x0302010A;
+    std::strcpy(check.name, "Eve2");
+    for (int state : {KEY_GOOD, KEY_IN_USE, KEY_BAD, KEY_ASKING}) {
+        check.state = state;
+        net.m_players.resize(1);
+        CHECK(Server(0xFFFF000E, &c) == 0 && Reply(c) == 1 && net.m_players[1].keyQuery == -1 && check.state == state);
+    }
     CHECK(std::strcmp(join.name, "Eve") == 0);
-    // Kept already (not good): 5; in use: 6 (the first of that name decides when in use).
-    net.m_players.resize(1);
-    CHECK(Server(0xFFFF000E, &c) == -1 && Reply(c) == 5);
-    good.state = KEY_IN_USE;
-    CHECK(Server(0xFFFF000E, &c) == -1 && Reply(c) == 6 && net.m_players[1].connection == 0 &&
-          net.m_players[1].name[0] == 0);
-    // The last check (99) counts (the one before it not of that name any more).
-    good.state = KEY_FREE;
-    std::strcpy(good.name, "Nobody");
-    S_KeyQuery &last = net.m_keyQueries[99];
-    last.address = 0x0302010A;
-    std::strcpy(last.name, "Eve2");
-    last.state = KEY_GOOD;
-    CHECK(Server(0xFFFF000E, &c) == 0 && Reply(c) == 1 && net.m_players[1].keyQuery == 99);
-    // A name not taken: as sent.
-    net.m_players[0].name[0] = 'X';
-    net.m_players.resize(1);
-    S_KeyQuery &plain = net.m_keyQueries[0];
-    plain.address = 0x0302010A;
-    std::strcpy(plain.name, "Eve");
-    plain.state = KEY_GOOD;
-    CHECK(Server(0xFFFF000E, &c) == 0 && Reply(c) == 1 && net.m_players[1].keyQuery == 0);
     g_testMp.unknown174 = 0;
     for (S_KeyQuery &q : net.m_keyQueries)
         q = S_KeyQuery();
@@ -1241,14 +1202,10 @@ void TestMessagesEdges()
     g_testMp.unknown174 = 1;
     net.m_transport->m_session = 1;
     net.m_players.resize(1);
-    S_KeyQuery &good = net.m_keyQueries[1];
-    good.address = 0x0302010A;
-    std::strcpy(good.name, "Fay");
-    good.state = KEY_GOOD;
-    CHECK(Server(0xFFFF000E, &c) == 0 && Reply(c) == (0x80 | 1) && net.m_players[1].keyQuery == 1);
+    // (1.12-improved, S9: GameSpy's listing, no key check.)
+    CHECK(Server(0xFFFF000E, &c) == 0 && Reply(c) == (0x80 | 1) && net.m_players[1].keyQuery == -1);
     net.m_transport->m_session = 0;
     g_testMp.unknown174 = 0;
-    good = S_KeyQuery();
     address->Release();
 }
 

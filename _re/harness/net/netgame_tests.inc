@@ -206,7 +206,8 @@ void TestQueues()
     net.m_reporting = true;
     net.QueueReceived(w.Data(), w.ByteSize(), 0);
     net.ReceiveMessages(0, true);
-    CHECK(Logged("qr2 think 0") && Logged("gcd think") && Logged("server command 1234 85") && Logged("call28 3 102") && net.m_received.empty());
+    // ((1.12-improved, S9) GameSpy's CD-key validation not run.)
+    CHECK(Logged("qr2 think 0") && !Logged("gcd think") && Logged("server command 1234 85") && Logged("call28 3 102") && net.m_received.empty());
     net.m_reporting = false;
     g_testMp.unknown174 = 0;
     // A client's received queue: not read.
