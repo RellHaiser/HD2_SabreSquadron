@@ -34,8 +34,9 @@ class C_DtaRead;
 //                previous block) and the block (first byte = type, see below)
 //          ISD1: u32[blockCount] (low 16 bits = stored size, high 16 = checksum),
 //                u8[blockCount] block types (encrypted), then the blocks without the type byte
-//   Every file is split in 32 KB blocks. Block types: 1 = LZSS, 0 and 2..7 = stored,
-//   >= 8 = compressed 16-bit WAV (the first block starts with the 0x2C-byte RIFF header).
+//   Every file is split in 32 KB blocks. Block types: 1 = LZSS, 2 = LZ4 (an addition of the
+//   port; the original stores those bytes as they are), 0 and 3..7 = stored, >= 8 =
+//   compressed 16-bit WAV (the first block starts with the 0x2C-byte RIFF header).
 //   The key is a 64-bit XOR key (see DecryptBuffer); a header flag says whether the
 //   blocks are encrypted too or only the WAV header.
 
@@ -43,6 +44,10 @@ constexpr uint32_t DTA_MAGIC_ISD0 = 0x30445349;   // "ISD0"
 constexpr uint32_t DTA_MAGIC_ISD1 = 0x31445349;   // "ISD1"
 constexpr uint32_t DTA_BLOCK_SIZE = 0x8000;       // decoded size of a block
 constexpr uint32_t DTA_WAV_HEADER_SIZE = 0x2C;
+constexpr uint8_t DTA_BLOCK_STORED = 0;
+constexpr uint8_t DTA_BLOCK_LZSS = 1;
+constexpr uint8_t DTA_BLOCK_LZ4 = 2;              // port only (see dta_lz4.cpp)
+constexpr uint8_t DTA_BLOCK_WAV = 8;              // and up
 constexpr uint16_t DTA_NAME_ENCRYPTED_BLOCKS = 0x8000;  // S_DtaFileHeader::nameLength flag
 
 // Entry of an archive's file table (0x1C bytes in the archive).
@@ -92,6 +97,9 @@ struct S_DtaArchiveTable {
 struct S_DtaSearchSlot {
     C_DtaRead *archive;
     int table;          // index in g_archiveTables
+    // (port) Searched before the disk even when archives are not preferred: a mod archive marked
+    // with '+' in Mods/load_order.txt (see dta_mods.cpp).
+    bool prefer = false;
 };
 
 // S_DtaOpenFile::flags
@@ -196,6 +204,7 @@ struct S_DtaLeakCounter {
     int references = 0;
     int objects = 0;
     bool report = false;   // dtaDumpMemoryLeaks
+    int modArchives = 0;   // (port) the mounted mod archives, the DLL's own: left out of the report
     ~S_DtaLeakCounter();   // 0x100096ee
 };
 
@@ -236,6 +245,15 @@ extern dtaErrorCallback g_errorCallback;              // 0x100478d8
 extern bool g_preferArchives;                         // 0x100478dc
 extern S_DtaFql g_fql;                                // 0x100478e0..0x1004790b, 0x100437b0
 
+// (port) The mod archives of the Mods folder (dta_mods.cpp).
+struct S_DtaMods {
+    std::vector<C_DtaRead *> archives;   // mounted now, one reference each (owned by the DLL)
+    bool mounted = false;                // the Mods folder was looked at for the archives mounted now
+    bool logStarted = false;             // Mods/mods.log was started in this process (then appended to)
+    int savedPreferArchives = -1;        // g_preferArchives before load_order.txt set it, or -1
+};
+extern S_DtaMods g_mods;
+
 // Helpers -------------------------------------------------------------------------------
 
 // dta_crypt.cpp
@@ -256,6 +274,10 @@ constexpr uint32_t DTA_DECODE_PAD = 0x40;
 uint32_t LzssDecompressRetail(const uint8_t *src, uint32_t srcSize, uint8_t *dst, uint32_t out,
                               uint32_t capacity);                            // 0x1000ea20
 
+// dta_lz4.cpp (port only). Decodes one LZ4 block (from LZ4_compress_default or LZ4_compress_HC)
+// into `dst`; returns the decoded size, at most `dstCapacity`. Damaged data ends the output early.
+uint32_t Lz4Decompress(const uint8_t *src, uint32_t srcSize, uint8_t *dst, uint32_t dstCapacity);
+
 // dta_wav.cpp
 uint32_t WavDecompress(const uint8_t *src, uint8_t *dst, uint32_t srcSize,
                        const uint8_t *wavHeader, uint32_t dstCapacity);      // 0x100097f7
@@ -263,7 +285,10 @@ uint32_t WavDecompressRetail(const uint8_t *src, uint32_t srcSize, const uint8_t
                              uint8_t *dst, uint32_t capacity);               // 0x100097f7
 
 // dta_open.cpp
-int OpenFromArchives(const char *fileName);                                  // 0x1000c110
+// (port) Which archives OpenFromArchives searches: all of them, or only the search slots with or
+// without `prefer` (dtaOpen searches the preferred ones before the disk, the others after it).
+enum E_DtaSearch { DTA_SEARCH_ALL, DTA_SEARCH_PREFERRED, DTA_SEARCH_OTHERS };
+int OpenFromArchives(const char *fileName, E_DtaSearch which = DTA_SEARCH_ALL);   // 0x1000c110
 int OpenFromDisk(const char *fileName);                                      // 0x1000dea0
 // Puts an open file in the first free slot (or a new one); returns its handle.
 int StoreOpenFile(S_DtaOpenFile file);
@@ -281,6 +306,12 @@ bool FqlRead(void *data, uint32_t size);                                     // 
 bool FqlWrite(const void *data, uint32_t size);                              // 0x10002129
 bool FqlIsExtensionFiltered(const char *fileName);                           // 0x1000e920
 void FqlRecordOpen(int handle, const char *fileName);                        // 0x1000e880
+
+// dta_mods.cpp (port only). ModsMount mounts the Mods folder's archives at the end of the search
+// order (dtaCreate moves its own archive ahead of them); ModsUnmount releases them. Both run under
+// the lock.
+void ModsMount();
+void ModsUnmount();
 
 // dta_filelog.cpp
 void FileLogRecord(const char *fileName);                                    // 0x1000e3d0
