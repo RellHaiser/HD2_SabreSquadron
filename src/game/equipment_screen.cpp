@@ -439,7 +439,7 @@ bool C_EquipmentMenu::OnSelectionPicked(void *, C_Control *control, uint32_t, ui
     return true;
 }
 
-bool C_EquipmentMenu::OnSoldierPicked(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_EquipmentMenu::OnSoldierPicked(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_EquipmentMenu *>(menu);
     const S_vector &at = control->GetFrame()->GetWorldPos();
@@ -455,15 +455,15 @@ bool C_EquipmentMenu::OnSoldierPicked(void *menu, void *, C_Control *control, ui
 }
 
 bool C_EquipmentMenu::CallStatsToggle(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                      uint32_t value)
+                                      uintptr_t value)
 {
-    return static_cast<C_EquipmentMenu *>(menu)->OnStatsToggle(argument, control, notification, value);
+    return static_cast<C_EquipmentMenu *>(menu)->OnStatsToggle(argument, control, notification, static_cast<uint32_t>(value));
 }
 
 bool C_EquipmentMenu::CallSelectionPicked(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                          uint32_t value)
+                                          uintptr_t value)
 {
-    return static_cast<C_EquipmentMenu *>(menu)->OnSelectionPicked(argument, control, notification, value);
+    return static_cast<C_EquipmentMenu *>(menu)->OnSelectionPicked(argument, control, notification, static_cast<uint32_t>(value));
 }
 
 // ---- the messages
@@ -965,9 +965,9 @@ bool C_EquipmentMenu::BuildSelectionScreen(S_ScreenDesc *desc, I3D_frame *model)
 }
 
 bool C_EquipmentMenu::CallAutoEquip(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                    uint32_t value)
+                                    uintptr_t value)
 {
-    return static_cast<C_EquipmentMenu *>(menu)->AutoEquip(argument, control, notification, value);
+    return static_cast<C_EquipmentMenu *>(menu)->AutoEquip(argument, control, notification, static_cast<uint32_t>(value));
 }
 
 // ---- the soldier type picked

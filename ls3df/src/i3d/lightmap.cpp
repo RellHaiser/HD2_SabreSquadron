@@ -5,7 +5,7 @@
 // 0x1005d170 the MSVC 6 vector code of that list and of the placements (std::vector here).
 #include "i3d/lightmap.h"
 
-#include <windows.h>
+#include "platform/win_types.h"
 
 #include <cmath>
 #include <cstring>

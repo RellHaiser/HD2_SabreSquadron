@@ -1,5 +1,6 @@
 // The transport's connections and their manager (part 10c-iii): see net_transport.h.
-#include <winsock2.h>
+#include "common/win_shim.h"
+#include "net/sockets.h"
 
 #include "net/net_transport.h"
 

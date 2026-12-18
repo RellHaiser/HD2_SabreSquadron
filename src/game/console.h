@@ -1,10 +1,10 @@
 // "Hidden & Dangerous II Console": the Win32 text console used by the dedicated
-// server and for debug output (original file 0x00744770-0x007452ef).
+// server and for debug output (original file 0x00744770-0x007452ef). Or standard input and output (IsStdio).
 #pragma once
 
 #include <list>
 #include <vector>
-#include <windows.h>
+#include "common/win_shim.h"
 
 // Something drawn into the console window after the input line.
 class C_ConsoleWidget {
@@ -40,17 +40,30 @@ public:
     // Next command line typed by the user (FIFO); null if none. Caller frees it.
     char *PopCommand();                                  // 0x00744c10
     void OnChar(char ch);                                // 0x00744c60
+#if !LS3D_POSIX
     void Paint(HDC dc, const RECT &client);              // 0x00744fe0
+#endif
     void AddWidget(C_ConsoleWidget *widget) { m_widgets.push_back(widget); }
 
     HWND GetWindow() const { return m_window; }
     void SetScrollPosition(int pos) { m_scrollPos = pos; }
+
+    // The console is standard input and output, not the window: always off Windows; on Windows the server's unless
+    // "-window" is on the command line (the window is then made but never shown). The game's on Windows: the window.
+    static bool IsStdio();
+    // Ctrl+C, Ctrl+Break, the console closed, the system shutting down (Windows), SIGTERM or SIGINT (elsewhere), once
+    // the console is created: the server's loop quits (app.cpp).
+    static bool QuitRequested();
 
 private:
     void SubmitInputLine();                              // 0x00744e60
     void MoveInputLineToHistory();                       // 0x00744da0
     void RedrawInputLine();                              // 0x00744ed0
     void ResetInputLine();
+    void ReadInput();                                    // standard input's lines, as commands (IsStdio)
+#if !LS3D_POSIX
+    static DWORD WINAPI ReadInputThread(void *console);
+#endif
     RECT InputLineRect(const RECT &client) const;
 
     HWND m_window = nullptr;                             // +0x04
@@ -65,4 +78,6 @@ private:
 };
 
 C_Console *GetConsole();                                 // 0x0069f4b0
+#if !LS3D_POSIX
 LRESULT CALLBACK ConsoleWindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);   // 0x00744aa0
+#endif

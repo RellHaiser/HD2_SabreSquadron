@@ -2,11 +2,16 @@
 // or a client opens UDP ports port .. port + 3 on every firewalled connection (port mappings "HD2 port <n>"; a
 // thread clicks away the small dialogs the change may raise) and removes them when the session ends; the main menu
 // asks whether the firewall is on. See net_game.h.
-#include <winsock2.h>
-#include <windows.h>
+//
+// Off Windows there is no such firewall to configure: NetFirewallAvailable is false, and the two functions return at
+// once as they do there on another Windows; nothing else here is built.
+#include "common/win_shim.h"
+#include "net/sockets.h"
+#if !LS3D_POSIX
 #include <netcon.h>
 #include <objbase.h>
 #include <oleauto.h>
+#endif
 
 #include "net/dplay8.h"
 #include "net/net_game.h"
@@ -16,6 +21,7 @@
 #include "game/game_app.h"
 #include "game/pending.h"
 
+#if !LS3D_POSIX
 namespace {
 
 // The firewall's API (the original's copies at 0x008451dc .. 0x008451fc).
@@ -324,3 +330,7 @@ bool C_NetGame::FirewallBlocks(uint16_t)
     }
     return blocked;
 }
+#else
+void C_NetGame::ConfigureFirewall(int, bool) {}
+bool C_NetGame::FirewallBlocks(uint16_t) { return false; }
+#endif

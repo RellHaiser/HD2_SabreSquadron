@@ -3,6 +3,7 @@
 // gamespy_internal.h.
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
 #include "net/gamespy_internal.h"
+#include "common/ms_rand.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -125,7 +126,7 @@ int InitSocket(SOCKET *out, const char *ip, int *port)  // 0x00738400
     if (result != 0)
         return QR2_BIND_ERROR;
     if (at == 0) {
-        int size = sizeof address;
+        socklen_t size = sizeof address;
         if (getsockname(s, reinterpret_cast<sockaddr *>(&address), &size) != 0)
             return QR2_BIND_ERROR;
         at = ntohs(address.sin_port);
@@ -145,7 +146,7 @@ int InitWithSocket(S_Qr2Record **out, SOCKET socket, int port, const char *gameN
         record = static_cast<S_Qr2Record *>(std::malloc(sizeof(S_Qr2Record)));
         *out = record;
     }
-    std::srand(GetTickCount());
+    MsSrand(GetTickCount());
     std::strcpy(record->gameName, gameName);
     std::strcpy(record->secretKey, secretKey);
     record->queryPort = port;
@@ -167,7 +168,7 @@ int InitWithSocket(S_Qr2Record **out, SOCKET socket, int port, const char *gameN
     record->readSocket = 0;
     record->natNegotiate = natNegotiate;
     for (uint8_t &byte : record->instanceKey)
-        byte = static_cast<uint8_t>(std::rand() % 0xFF);
+        byte = static_cast<uint8_t>(MsRand() % 0xFF);
     for (int &key : record->clientMessageKeys)
         key = -1;
     record->nextMessageKey = 0;
@@ -518,7 +519,14 @@ void SendHeartbeatsIfDue(S_Qr2Record *record)           // 0x00738670
     } else if (now - record->lastHeartbeat > HEARTBEAT_TIME || record->lastHeartbeat == 0 || now < record->lastHeartbeat) {
         SendHeartbeat(record, STATE_NONE);
     }
+#if !LS3D_POSIX
     if (now - record->lastKeepAlive > KEEPALIVE_TIME)
+#else
+    // (The tick read again: a heartbeat just sent stamped the keep-alive with a later tick than `now`, which made the
+    // difference wrap and a keep-alive follow at once. Windows' 15.6 ms tick seldom moves between the two reads; a
+    // 1 ms one often does.)
+    if (GetTickCount() - record->lastKeepAlive > KEEPALIVE_TIME)
+#endif
         SendKeepAlive(record);
 }
 
@@ -553,7 +561,7 @@ void qr2_think(void *record)
     static char packet[RECEIVE_SIZE + 1];               // 0x00982cc0
     while (CanReceiveOnSocket(reporting->socket)) {
         sockaddr_in from;
-        int fromSize = sizeof from;
+        socklen_t fromSize = sizeof from;
         const int size = recvfrom(reporting->socket, packet, RECEIVE_SIZE, 0, reinterpret_cast<sockaddr *>(&from), &fromSize);
         if (size == SOCKET_ERROR)
             continue;

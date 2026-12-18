@@ -120,12 +120,12 @@ C_str C_GameTexts::Get(int id) const
 // The shot manager the car's callbacks blow minefields up with (game/car_callbacks.cpp; its
 // Explode and PlayExplosion are the harness's): storage only, under the real name (this file does
 // not see game/shots.h).
-alignas(16) unsigned char g_shotManager[0x160];
+alignas(16) unsigned char g_shotManager[LS3D_OFFSET(0x160, 0x200)];   // (sizeof(C_ShotManager) in each build)
 // The team manager (game/car_hits.cpp asks the player's team; IsMember is the harness's): storage
 // only, likewise.
-alignas(16) unsigned char g_teamManager[0x140];
+alignas(16) unsigned char g_teamManager[LS3D_OFFSET(0x140, 0x1E0)];
 // The particle effects (the damage parts'; Create and Destroy are the harness's): storage only.
-alignas(16) unsigned char g_particlesModule[0x1048];
+alignas(16) unsigned char g_particlesModule[LS3D_OFFSET(0x1048, 0x1870)];
 
 // --- the data files as memory (C_chunk) ---------------------------------------------------------------
 

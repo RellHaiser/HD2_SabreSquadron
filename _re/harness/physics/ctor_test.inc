@@ -38,8 +38,8 @@ void PatchOriginal()
     RedirectOriginal(0x00486510, reinterpret_cast<const void *>(OrigGetGEffects));
 }
 
-static_assert(offsetof(S_PhysicsObjectDesc, door) == 0x1C && offsetof(S_PhysicsObjectDesc, radius) == 0x28, "the original's desc");
-static_assert(offsetof(S_DoorParams, angle) == 0x04 && offsetof(S_DoorParams, breakModel) == 0x08, "the original's door params");
+LS3D_LAYOUT32(offsetof(S_PhysicsObjectDesc, door) == 0x1C && offsetof(S_PhysicsObjectDesc, radius) == 0x28, "the original's desc");
+LS3D_LAYOUT32(offsetof(S_DoorParams, angle) == 0x04 && offsetof(S_DoorParams, breakModel) == 0x08, "the original's door params");
 
 typedef void *(__attribute__((thiscall)) * T_Ctor2)(void *, I3D_frame *, S_PhysicsHandle *);
 typedef void *(__attribute__((thiscall)) * T_Ctor3f)(void *, I3D_frame *, float, S_PhysicsHandle *);
@@ -132,7 +132,7 @@ std::map<std::string, S_CtorStats> g_ctors;
 C_PhysObject *DiffCtor(const char *what, int type, const S_PhysicsObjectDesc &d)
 {
     S_PhysicsHandle handle{0, false};
-    static alignas(16) uint8_t frameBefore[0x400], framePort[0x400];
+    alignas(16) static uint8_t frameBefore[0x400], framePort[0x400];
     std::memcpy(frameBefore, d.frame, sizeof frameBefore);
     const size_t breakables = g_breakables.size();
     C_PhysObject *p = PortConstruct(type, d, &handle);
@@ -142,7 +142,7 @@ C_PhysObject *DiffCtor(const char *what, int type, const S_PhysicsObjectDesc &d)
         return p;
     std::memcpy(framePort, d.frame, sizeof framePort);
     // The original's twice: on a buffer of 0xCD, then of zeros; the bytes that differ it never wrote.
-    static alignas(16) uint8_t probe[sizeof g_origObject];
+    alignas(16) static uint8_t probe[sizeof g_origObject];
     std::memcpy(static_cast<void *>(d.frame), frameBefore, sizeof frameBefore);
     std::memset(g_origObject, 0xCD, sizeof g_origObject);
     OrigConstruct(type, d, &handle);

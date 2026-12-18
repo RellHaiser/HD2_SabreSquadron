@@ -10,6 +10,7 @@
 #pragma once
 
 #include "core/c_vector.h"
+#include "core/layout.h"
 #include "i3d/vb_manager.h"
 #include "i3d/visual.h"
 
@@ -53,7 +54,7 @@ struct S_shadowData {
     // 0x10050770: the parts' names freed.
     ~S_shadowData();
 };
-static_assert(sizeof(S_shadowData) == 0x34, "S_shadowData layout");
+LS3D_LAYOUT32(sizeof(S_shadowData) == 0x34, "S_shadowData layout");
 
 // A caster: a frame and how many of the shadow's vertices it moves.
 struct S_shadowCaster {
@@ -124,11 +125,11 @@ public:
     int lightStamp;                         // +0x208 the light sector's and the frame's changes when lit
     float opacity;                          // +0x20C (0.117)
 };
-static_assert(sizeof(I3D_shadow) == 0x210, "I3D_shadow layout");
-static_assert(offsetof(I3D_shadow, data) == 0x124, "I3D_shadow layout");
-static_assert(offsetof(I3D_shadow, bounds) == 0x150, "I3D_shadow layout");
-static_assert(offsetof(I3D_shadow, lightMatrix) == 0x1B0, "I3D_shadow layout");
-static_assert(offsetof(I3D_shadow, opacity) == 0x20C, "I3D_shadow layout");
+LS3D_LAYOUT32(sizeof(I3D_shadow) == 0x210, "I3D_shadow layout");
+LS3D_LAYOUT32(offsetof(I3D_shadow, data) == 0x124, "I3D_shadow layout");
+LS3D_LAYOUT32(offsetof(I3D_shadow, bounds) == 0x150, "I3D_shadow layout");
+LS3D_LAYOUT32(offsetof(I3D_shadow, lightMatrix) == 0x1B0, "I3D_shadow layout");
+LS3D_LAYOUT32(offsetof(I3D_shadow, opacity) == 0x20C, "I3D_shadow layout");
 
 class I3D_shadow_visual : public I3D_visual {
 public:
@@ -163,9 +164,9 @@ public:
     int numReceivers;                       // +0x228 the meshes under it, last built
     int receiverStamp;                      // +0x22C their changes
 };
-static_assert(sizeof(I3D_shadow_visual) == 0x230, "I3D_shadow_visual layout");
-static_assert(offsetof(I3D_shadow_visual, owner) == 0x1F0, "I3D_shadow_visual layout");
-static_assert(offsetof(I3D_shadow_visual, vb) == 0x210, "I3D_shadow_visual layout");
+LS3D_LAYOUT32(sizeof(I3D_shadow_visual) == 0x230, "I3D_shadow_visual layout");
+LS3D_LAYOUT32(offsetof(I3D_shadow_visual, owner) == 0x1F0, "I3D_shadow_visual layout");
+LS3D_LAYOUT32(offsetof(I3D_shadow_visual, vb) == 0x210, "I3D_shadow_visual layout");
 
 namespace ls3d::i3d {
 

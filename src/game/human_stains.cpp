@@ -15,6 +15,7 @@
 #include "ls3d/igraph.h"
 
 #include "game/stain_images.inc"
+#include "common/ms_rand.h"
 
 extern int g_missionVariant;                           // 0x0098a6b0
 
@@ -41,8 +42,8 @@ void SetMaterialImage(I3D_material *material, IImage *image)
     reinterpret_cast<MaterialModeSlot>(VTable(material)[0x34 / 4])(material, 5);
 }
 // On the mesh level: makes the UV array of +0x4C and readies the level's use of it (0x3C, 0x38).
-float *LevelUVs(I3D_mesh_level *level) { return *reinterpret_cast<float **>(reinterpret_cast<uint8_t *>(level) + 0x4C); }
-uint32_t &LevelFlags(I3D_mesh_level *level) { return *reinterpret_cast<uint32_t *>(reinterpret_cast<uint8_t *>(level) + 100); }
+float *LevelUVs(I3D_mesh_level *level) { return level->UVs(); }
+uint32_t &LevelFlags(I3D_mesh_level *level) { return level->Flags(); }
 void LevelMakeUVs(I3D_mesh_level *level, int sets)
 {
     reinterpret_cast<void(__stdcall *)(I3D_mesh_level *, int)>(VTable(level)[0x3C / 4])(level, sets);
@@ -52,13 +53,15 @@ void LevelSetDetail(I3D_mesh_level *level)
     reinterpret_cast<void(__stdcall *)(I3D_mesh_level *, int, int, int)>(VTable(level)[0x38 / 4])(level, 0, 0, 0);
 }
 // On the visual: its own copy of the mesh (0xA0, the mesh's 0x18), the mesh's positions in the current pose (0xBC), done with changing it (0xC4).
+// (Past the frame's destructor, 0x5C: I3D_SLOT_INDEX gives the Itanium ABI's index. The material's slots and the mesh
+// level's come before any destructor.)
 const float *VisualPositions(I3D_singlemesh_visual *visual)
 {
-    return reinterpret_cast<const float *(__stdcall *)(I3D_singlemesh_visual *, int)>(VTable(visual)[0xBC / 4])(visual, 0);
+    return reinterpret_cast<const float *(__stdcall *)(I3D_singlemesh_visual *, int)>(VTable(visual)[I3D_SLOT_INDEX(0xBC, 0x5C)])(visual, 0);
 }
 void VisualRefresh(I3D_singlemesh_visual *visual)
 {
-    reinterpret_cast<void(__stdcall *)(I3D_singlemesh_visual *)>(VTable(visual)[0xC4 / 4])(visual);
+    reinterpret_cast<void(__stdcall *)(I3D_singlemesh_visual *)>(VTable(visual)[I3D_SLOT_INDEX(0xC4, 0x5C)])(visual);
 }
 
 I3D_mesh_level *LevelOfVisual(I3D_frame *visual)
@@ -239,7 +242,7 @@ const S_StainVertex *WalkToNearest(const float *point, const float *positions, c
 {
     const S_StainVertex *current = start;
     if (!current)
-        current = group.vertices[static_cast<unsigned>(std::rand()) % group.vertices.size()];
+        current = group.vertices[static_cast<unsigned>(MsRand()) % group.vertices.size()];
     ++visited[current->index];
     float best = SquaredDistance(positions + current->index * 4u, point);
     for (;;) {
@@ -633,9 +636,9 @@ void C_HumanStains::PrepareBuffers()
     IImage *const null = g_stainManager.NullTexture();
     if (!m_level || !null)
         return;
-    const uint8_t *const image = reinterpret_cast<const uint8_t *>(null);
-    const unsigned width = *reinterpret_cast<const uint16_t *>(image + 0x20);
-    const unsigned height = *reinterpret_cast<const uint16_t *>(image + 0x22);
+    const auto *const image = reinterpret_cast<const I3D_texture *>(null);
+    const unsigned width = image->GetWidth();
+    const unsigned height = image->GetHeight();
     m_width = static_cast<int>(width);
     m_height = static_cast<int>(height);
     m_maskX = m_width - 1;
@@ -905,7 +908,7 @@ void C_HumanStains::PaintHit(const S_StainVertex &vertex, const S_vector &point,
         else
             return;                         // (Kept: another pitch leaves it locked and paints nothing.)
     }
-    const uint16_t *const splat = STAIN_SPLATS[std::rand() % 11];
+    const uint16_t *const splat = STAIN_SPLATS[MsRand() % 11];
     const int16_t y = static_cast<int16_t>(static_cast<int>(static_cast<float>(m_height) * v));
     const int16_t x = static_cast<int16_t>(static_cast<int>(static_cast<float>(m_width) * u));
     PaintSplat(m_buffers[group], pixels, x, y, splat, 16, 16);

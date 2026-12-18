@@ -2,6 +2,7 @@
 // 0x0069b500..0x0069c240 and 0x0069d970..0x0069e8b0, 0x0069e9b0..0x0069ec40, 0x0069f1a0):
 // the game's ticks and frames, the objectives, the multiplayer rounds (warmup, round end,
 // the VIP, respawns, players joining and leaving) and the spectator camera.
+#include "common/crt.h"
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -23,6 +24,7 @@
 #include "game/world.h"
 #include "ls3d/i3d.h"
 #include "script/script_module.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -769,7 +771,7 @@ void C_game::ChooseVip()                            // 0x00699950
     g_netGame.CountTeams(&axis, &allied, true, true);
     const int defenders = attackers == 1 ? axis : allied;
     const int range = defenders + 1;
-    int pick = static_cast<int>(std::floor(static_cast<double>(static_cast<float>(std::rand()) * 3.051851e-05f *
+    int pick = static_cast<int>(std::floor(static_cast<double>(static_cast<float>(MsRand()) * 3.051851e-05f *
                                                                static_cast<float>(range))));
     if (range < pick)
         pick = range;

@@ -1,7 +1,8 @@
 // The game's own console commands (part 10e-ii): the chat line's words before the command processor: sensitivity, say,
 // kill, the cheats and their variables (their values limited by a small range language). See game/pending.h.
-#include <winsock2.h>
-#include <windows.h>
+#include "common/crt.h"
+#include "common/win_shim.h"
+#include "net/sockets.h"
 
 #include "net/net_game.h"
 

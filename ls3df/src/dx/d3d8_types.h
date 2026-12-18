@@ -5,7 +5,7 @@
 // draws it. Written from the published Direct3D 8 ABI.
 #pragma once
 
-#include <windows.h>
+#include "platform/win_types.h"
 
 // ---------------------------------------------------------------- basic types
 

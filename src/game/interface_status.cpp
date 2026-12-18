@@ -1,6 +1,7 @@
 // The soldier's status panels of the interface (see interface.h; the original's 0x004a8c10..
 // 0x004ab230): the car's gauges, the scopes' reticles, the weapons, the crosshair, the stance and
 // the action's progress.
+#include "common/crt.h"
 #include "game/interface.h"
 #include "game/interface_internal.h"
 

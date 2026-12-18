@@ -1,4 +1,5 @@
 // The lightmap groups module (0x0048c740..0x0048d8f0): see game/lightmap_groups.h.
+#include "common/crt.h"
 #include "game/lightmap_groups.h"
 
 #include <cstring>

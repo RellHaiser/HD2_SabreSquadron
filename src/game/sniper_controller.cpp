@@ -21,6 +21,7 @@
 #include "game/soldier.h"
 #include "ls3d/i3d.h"
 #include "script/script.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -49,10 +50,10 @@ void ReadIfFits(C_chunk &chunk, T &value)
 // A bell-shaped random number 0..1: four quarter rand()s summed.
 float RandBell()
 {
-    int sum = std::rand() >> 2;
-    sum += std::rand() >> 2;
-    sum += std::rand() >> 2;
-    sum += std::rand() >> 2;
+    int sum = MsRand() >> 2;
+    sum += MsRand() >> 2;
+    sum += MsRand() >> 2;
+    sum += MsRand() >> 2;
     return static_cast<float>(sum) * (1.0f / 32767.0f);
 }
 

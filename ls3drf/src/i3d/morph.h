@@ -66,6 +66,11 @@ public:
     float *normalized;                      // +0x14 (the same block, after the weights)
     S_morphDef *def;                        // +0x18
     uint32_t unknown1C;                     // +0x1C
+#if !LS3D_ABI32
+    // (64-bit: the 4 bytes MSVC leaves after the last member, named. The Itanium C++ ABI, GCC's and Clang's,
+    // would put a subclass's first member in them, not where the game reads it: _re/tools/engine_layout.py.)
+    uint32_t paddingTail;
+#endif
 };
 LS3D_LAYOUT32(sizeof(C_morph) == 0x20, "C_morph layout");
 

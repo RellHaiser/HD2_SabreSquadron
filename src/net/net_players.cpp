@@ -1,7 +1,8 @@
 // The network game's players, teams and scores (part 10d-ii): the kills scored, the ranks, the kicks, the scores'
 // messages, the teams counted and balanced, a server's status for a query, the net library's quantisation table.
 // See net_game.h.
-#include <winsock2.h>
+#include "common/win_shim.h"
+#include "net/sockets.h"
 
 #include "net/net_game.h"
 
@@ -21,7 +22,6 @@
 #include "game/perf_timer.h"
 #include "game/profile.h"
 #include "ls3d/math.h"
-#include "net/dplay8.h"
 #include "net/net_channel.h"
 #include "net/net_object.h"
 #include "net/net_transport.h"
@@ -37,13 +37,6 @@ const int g_rankScores[8] = {10, 20, 30, 40, 50, 60, 70, 80};
 constexpr uint32_t kScoresEnd = 0x21;
 // The co-op lives sent for the first six slots (7 bits; 0x7F: none used yet).
 constexpr int kLivesSlots = 6;
-
-// DirectPlay's DPN_CONNECTION_INFO (0x5C bytes): its size, the round trip, the rest not read.
-struct S_ConnectionInfo {
-    DWORD size;
-    DWORD roundTripLatency;                          // ms
-    DWORD rest[21];
-};
 
 }  // namespace
 
@@ -292,16 +285,16 @@ void C_NetGame::WriteScores(C_BitStream *stream)
     if (!(g_gameRole & GAME_ROLE_SERVER))
         return;
     m_playersLock.Enter();
-    // Each player with a human: its slot and stats (its ping from DirectPlay; the server's own player none).
+    // Each player with a human: its slot and stats (its ping from the session transport; the server's own player
+    // none).
     for (size_t i = 0; i < m_players.size(); ++i) {
         S_NetPlayerState &player = m_players[i];
         if (i == 0 && (g_gameRole & GAME_ROLE_CLIENT_TEST)) {
             player.stats[NET_STAT_PING] = 0;
         } else {
-            S_ConnectionInfo info;
-            info.size = sizeof info;
-            m_server->GetConnectionInfo(static_cast<DPNID>(player.connection), &info, 0);
-            player.stats[NET_STAT_PING] = static_cast<int>(info.roundTripLatency >> 1);
+            net::ConnectionInfo info;
+            SessionTransport().GetConnectionInfo(static_cast<net::ConnectionId>(player.connection), &info);
+            player.stats[NET_STAT_PING] = static_cast<int>(info.roundTripMs >> 1);
         }
         if (player.name[0] && player.human) {
             stream->WriteBits(static_cast<uint32_t>(i), 6);

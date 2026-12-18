@@ -1,5 +1,6 @@
 // Trains (C_Train; original 0x005bbdb0..0x005c0ce0: the actor 0x005bbdb0..0x005befb0, the saved
 // game and the movement 0x005befb0..).
+#include "common/crt.h"
 #include "game/train.h"
 
 #include <cmath>
@@ -16,6 +17,7 @@
 #include "game/sound_module.h"
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -801,12 +803,12 @@ void C_Train::Move(uint32_t time, bool force)           // 0x005bff10
             }
             m_brakeTimer -= static_cast<int>(time);
             if (m_brakeTimer <= 0) {
-                m_brakeTimer += std::rand() % 2000 + 1500;
+                m_brakeTimer += MsRand() % 2000 + 1500;
                 PlaySound(m_brake);
             }
             m_jarTimer -= static_cast<int>(time);
             if (m_jarTimer <= 0) {
-                m_jarTimer += std::rand() % 4000 + 6000;
+                m_jarTimer += MsRand() % 4000 + 6000;
                 PlaySound(m_jar);
             }
         } else if (m_brakeLoop && m_brakeFade <= 1.0f) {

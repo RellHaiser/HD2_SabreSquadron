@@ -99,6 +99,18 @@ minute.
 `python _re/tools/build_check.py` and `python _re/tools/link_check.py` are the quick checks: every source
 compiled with diagnostics, then the link.
 
+### Toolchains and CI
+
+The build scripts share one toolchain module, `tools/build/toolchain.py`, and one data file,
+`tools/build/targets.json`, which holds every target's sources, flags and dependencies. The default is still
+the 32-bit MSVC x87 build above, with the same command lines as before. `--toolchain`
+(`msvc`, `clang-cl`, `gcc`, `clang`, `apple-clang`) and `--arch` (`x86`, `x64`, `arm64`) pick another compiler
+for `build_game.py`, `hd2ds_sabresquadron/build.py`, `build_rw_data.py` and `build_check.py`. Those builds
+only compile, for now, into a folder of their own. `.github/workflows/build.yml` runs the reference build as
+the required job, and the x64, Linux, macOS and FreeBSD compiles as jobs that may fail. See
+[tools/build/README.md](tools/build/README.md), which also explains how to generate a `CMakeLists.txt`
+from the data file.
+
 ## Approach
 
 - **Hand ports (`src/`, except `src/tier1`).** Each subsystem is rewritten from the decompilation and the

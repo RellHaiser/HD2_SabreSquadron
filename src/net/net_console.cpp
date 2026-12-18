@@ -1,7 +1,7 @@
 // The network's odds and ends (part 10d-vii): a dedicated server's loading progress on its console, the CD key from
 // the registry. See net_game.h, pending.h.
-#include <winsock2.h>
-#include <windows.h>
+#include "common/win_shim.h"
+#include "net/sockets.h"
 
 #include "net/net_game.h"
 

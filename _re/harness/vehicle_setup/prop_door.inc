@@ -229,7 +229,7 @@
         // placement again; a closed one shuts them.
         g_gameRole = GAME_ROLE_CLIENT;
         I3D_frame *root = NewFrame(FRAME_DUMMY, "droot", nullptr);
-        *reinterpret_cast<I3D_frame **>(sceneBase + 0x200) = root;
+        *reinterpret_cast<I3D_frame **>(sceneBase + LS3D_OFFSET(0x200, 0x268)) = root;
         door->m_motion = DOOR_CLOSED;
         reset();
         door->StartMission(false);
@@ -499,18 +499,18 @@
         door->SetPosition(S_vector(doorX, 0.0f, doorZ));
         playerFrame->m_localMatrix(3) = S_vector(doorX + 9.9f, 0.0f, doorZ);
         playerFrame->m_frameFlags &= ~FRMFLAGS_WMATRIX_VALID;
-        *reinterpret_cast<int *>(sceneBase + 0x11C) = 500;
-        *reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(frame) + 0x11C) = 400;
+        *reinterpret_cast<int *>(sceneBase + LS3D_OFFSET(0x11C, 0x150)) = 500;
+        *reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(frame) + LS3D_OFFSET(0x11C, 0x150)) = 400;
         reset();
         door->Update(100);
         PR(r.doorMove, door->m_autoCloseTime == 2000 && door->m_motion == DOOR_OPEN);
         playerFrame->m_localMatrix(3) = S_vector(doorX + 10.0f, 0.0f, doorZ);
         playerFrame->m_frameFlags &= ~FRMFLAGS_WMATRIX_VALID;
-        *reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(frame) + 0x11C) = 491;
+        *reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(frame) + LS3D_OFFSET(0x11C, 0x150)) = 491;
         door->m_autoCloseTime = 30;
         door->Update(30);
         PR(r.doorMove, door->m_autoCloseTime == 2000 && door->m_motion == DOOR_OPEN);
-        *reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(frame) + 0x11C) = 490;
+        *reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(frame) + LS3D_OFFSET(0x11C, 0x150)) = 490;
         door->m_autoCloseTime = 30;
         reset();
         door->Update(40);
@@ -939,8 +939,8 @@
         player->m_frame = playerFrame;
         g_prPlayer = player;
         door->SetPosition(S_vector(doorX, 5.0f, doorZ));
-        *reinterpret_cast<int *>(sceneBase + 0x11C) = 500;
-        *reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(frame) + 0x11C) = 490;
+        *reinterpret_cast<int *>(sceneBase + LS3D_OFFSET(0x11C, 0x150)) = 500;
+        *reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(frame) + LS3D_OFFSET(0x11C, 0x150)) = 490;
         playerFrame->m_localMatrix(3) = S_vector(doorX, 14.9f, doorZ);
         playerFrame->m_frameFlags &= ~FRMFLAGS_WMATRIX_VALID;
         door->m_autoCloseTime = 10;

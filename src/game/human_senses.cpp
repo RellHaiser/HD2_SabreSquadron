@@ -4,8 +4,10 @@
 // 0x005a83f0..0x005a8480).
 #include "game/human.h"
 
-#include <windows.h>
+#include "common/win_shim.h"
+#if !LS3D_POSIX
 #include <mmsystem.h>
+#endif
 
 #include "game/actors_module.h"
 #include "game/human_body.h"

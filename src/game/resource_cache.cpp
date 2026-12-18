@@ -1,11 +1,15 @@
+#include "common/crt.h"
 #include "game/resource_cache.h"
 
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include "common/win_shim.h"
+#if !LS3D_POSIX
 #include <direct.h>
-#include <windows.h>
+#endif
 
+#include "common/os_files.h"
 #include "ls3d/igraph.h"
 
 // Constructed by the static initializers 0x006d5020 (model), 0x006d5360 (sound),
@@ -265,7 +269,11 @@ template <class T>
 bool C_ResourceCache<T>::MakeRelative(char *path) const
 {
     char cwd[0x104];
+#if !LS3D_POSIX
     if (!_getcwd(cwd, sizeof(cwd)))
+#else
+    if (!GetCurrentDir(cwd, sizeof(cwd)))
+#endif
         cwd[0] = '\0';
     const C_fstr cwdPattern("%s\\*", cwd);
 
@@ -382,6 +390,7 @@ void AddSubdirectories(const char *dir, E_DataDirectory type)
 {
     char pattern[0x200];
     std::snprintf(pattern, sizeof(pattern), "%s\\*.*", dir);
+#if !LS3D_POSIX
     WIN32_FIND_DATAA found;
     const HANDLE search = FindFirstFileA(pattern, &found);
     if (search == INVALID_HANDLE_VALUE)
@@ -390,6 +399,17 @@ void AddSubdirectories(const char *dir, E_DataDirectory type)
         AddDirectoryEntry(dir, found.cFileName, found.dwFileAttributes, type);
     } while (FindNextFileA(search, &found));
     FindClose(search);
+#else
+    // os_files' listing (ci_path's names); _A_SUBDIR is FILE_ATTRIBUTE_DIRECTORY's bit.
+    _finddata_t found;
+    const intptr_t search = FileFindFirst(pattern, &found);
+    if (search == -1)
+        return;
+    do {
+        AddDirectoryEntry(dir, found.name, found.attrib & _A_SUBDIR ? FILE_ATTRIBUTE_DIRECTORY : 0, type);
+    } while (FileFindNext(search, &found) == 0);
+    FileFindClose(search);
+#endif
 }
 
 } // namespace

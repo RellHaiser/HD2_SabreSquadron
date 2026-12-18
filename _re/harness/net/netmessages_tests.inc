@@ -566,7 +566,8 @@ void TestSendGameMessageSpawn()
     C_NetGame &net = MessageNet(GAME_ROLE_SERVER);
     net.m_players.push_back(Player(5, "a"));
     net.m_players.push_back(Player(6, "b"));
-    auto *spawn = static_cast<float *>(_aligned_malloc(0x30, 16));
+    auto *pending = static_cast<S_PendingSpawn *>(_aligned_malloc(sizeof(S_PendingSpawn), 16));
+    auto *spawn = &pending->pos.x;
     spawn[0] = 10.5f;
     spawn[1] = -20.25f;
     spawn[2] = 300.0f;
@@ -578,9 +579,9 @@ void TestSendGameMessageSpawn()
     auto *stats = static_cast<int *>(operator new(12 * sizeof(int)));
     for (int i = 0; i < 12; ++i)
         stats[i] = 10 * i + 1;
-    reinterpret_cast<intptr_t *>(spawn)[8] = reinterpret_cast<intptr_t>(state);
-    reinterpret_cast<intptr_t *>(spawn)[9] = reinterpret_cast<intptr_t>(stats);
-    reinterpret_cast<int *>(spawn)[10] = 1;
+    pending->state = state;                         // +0x20
+    pending->stats = stats;                         // +0x24
+    pending->slot = 1;                              // +0x28
     GetGameApp()->SendGameMessage(3, 0, reinterpret_cast<intptr_t>(spawn), 0, false);
     T_Reader r = Flush(0, 0, 0, 0);
     const S_NetPlayerState untouched;
@@ -750,13 +751,13 @@ void TestPostCommandSoldier()
 
 long Server(uint32_t type, void *message)
 {
-    return C_NetGame::HandleServerMessage(&g_netGame, nullptr, type, message);
+    return net::DirectPlay8ServerMessage(&g_netGame, nullptr, type, message);
 }
 
 void TestServerCreatePlayer()
 {
     C_NetGame &net = MessageNet(GAME_ROLE_SERVER);
-    g_infoSizeResult = static_cast<long>(0x80158100);
+    g_infoSizeResult = static_cast<long>(static_cast<HRESULT>(0x80158100U));
     g_infoResult = 0;
     g_infoName = L"Bob";
     net.m_players.push_back(Player(5, "Bob"));
@@ -767,9 +768,14 @@ void TestServerCreatePlayer()
     pending.stats[2] = 7;
     pending.stats[8] = 9;
     net.m_players.push_back(pending);
-    DWORD create[3] = {12, 77, 1};
+    struct {                                        // DPNMSG_CREATE_PLAYER
+        DWORD size;
+        DPNID player;
+        void *context;
+    } createPlayer = {12, 77, reinterpret_cast<void *>(1)};
+    void *const create = &createPlayer;
     CHECK(Server(0xFFFF0007, create) == 0);
-    CHECK(Logged("client info 77 null 0 0") && Logged("client info 77 24 64 0 0"));
+    CHECK(Logged("client info 77 null 0 0") && Logged("client info 77 " PLAYER_INFO_SIZE " 64 0 0"));
     const S_NetPlayerState &p = net.m_players[1];
     CHECK(p.connection == 77 && std::strcmp(p.name, "Bob2") == 0 && !p.admin && p.activityTime != 0);
     CHECK(p.stats[2] == 0 && p.stats[8] == 0);
@@ -795,20 +801,20 @@ void TestServerCreatePlayer()
     CHECK(Server(0xFFFF0007, create) == 0 && net.m_players[1].connection == 77);
     // The second call failing: its error kept (text "(2)"); the slot untouched.
     net.m_players[1].connection = -1;
-    g_infoResult = static_cast<long>(0x80150001);
+    g_infoResult = static_cast<long>(static_cast<HRESULT>(0x80150001U));
     net.m_lastError = 0;
-    CHECK(Server(0xFFFF0007, create) == static_cast<long>(0x80150001) &&
-          net.m_lastError == static_cast<long>(0x80150001) &&
+    CHECK(Server(0xFFFF0007, create) == static_cast<long>(static_cast<HRESULT>(0x80150001U)) &&
+          net.m_lastError == static_cast<long>(static_cast<HRESULT>(0x80150001U)) &&
           std::strcmp(net.m_lastErrorText, "DPserver->GetClientInfo failed (2)") == 0 &&
           net.m_players[1].connection == -1);
     // The first failing (not too small): "(1)".
     g_infoResult = 0;
-    g_infoSizeResult = static_cast<long>(0x80150002);
-    CHECK(Server(0xFFFF0007, create) == static_cast<long>(0x80150002) &&
-          net.m_lastError == static_cast<long>(0x80150002) &&
+    g_infoSizeResult = static_cast<long>(static_cast<HRESULT>(0x80150002U));
+    CHECK(Server(0xFFFF0007, create) == static_cast<long>(static_cast<HRESULT>(0x80150002U)) &&
+          net.m_lastError == static_cast<long>(static_cast<HRESULT>(0x80150002U)) &&
           std::strcmp(net.m_lastErrorText, "DPserver->GetClientInfo failed (1)") == 0);
     // Not a client (the server's own): a playing server's slot appended with its id; a dedicated one's not.
-    g_infoSizeResult = static_cast<long>(0x80158420);
+    g_infoSizeResult = static_cast<long>(static_cast<HRESULT>(0x80158420U));
     net.m_lastError = 0;
     const size_t before = net.m_players.size();
     CHECK(Server(0xFFFF0007, create) == 0 && net.m_players.size() == before && net.m_lastError == 0);
@@ -1109,7 +1115,11 @@ void TestServerOthers()
     net.m_players[1].link = new C_NetConnection(1, 0, &net.m_transport->m_socket);
     net.m_transport->Add(net.m_players[1].link);
     // An aborted connection: the slot cleared, its link removed (and deleted).
-    DWORD aborted[2] = {8, 1};
+    struct {                                        // DPNMSG_INDICATED_CONNECT_ABORTED
+        DWORD size;
+        void *playerContext;
+    } abortedMessage = {8, reinterpret_cast<void *>(1)};
+    void *const aborted = &abortedMessage;
     CHECK(Server(0xFFFF000F, aborted) == 0 && net.m_players[1].connection == 0 && net.m_players[1].name[0] == 0 &&
           net.m_transport->m_connections.empty());
     net.m_players[1].link = nullptr;
@@ -1123,7 +1133,9 @@ void TestServerOthers()
         void *data;
         DWORD dataSize;
     } receive = {0x20, 9, reinterpret_cast<void *>(3), data, 3};
-    CHECK(Server(0xFFFF0011, &receive) == 0 && net.m_received.size() == 1 && net.m_received.front().flags == 0x83 &&
+    // (1.12-improved: the sender's slot kept too, + 2 from NET_SENDER_SHIFT.)
+    CHECK(Server(0xFFFF0011, &receive) == 0 && net.m_received.size() == 1 &&
+          net.m_received.front().flags == (0x83 | (3 + 2) << NET_SENDER_SHIFT) &&
           net.m_received.front().size == 3 && std::memcmp(net.m_received.front().data, data, 3) == 0);
     receive.dataSize = 0;
     CHECK(Server(0xFFFF0011, &receive) == 0 && net.m_received.size() == 1);

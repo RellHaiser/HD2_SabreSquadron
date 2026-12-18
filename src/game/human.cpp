@@ -25,6 +25,7 @@
 #include "game/world.h"
 #include "ls3d/igraph.h"
 #include "script/script.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -603,8 +604,8 @@ bool C_Human::SetFrame(I3D_frame *frame)
     m_initialized = false;
     m_vehicle = nullptr;
     m_controller = nullptr;
-    m_unknown2b8 = 0;
-    m_unknown2bc = 0;
+    m_unknown2b8 = nullptr;
+    m_unknown2bc = nullptr;
     m_aliveTime = 0;
     m_deadTime = 0;
     m_unknown94 = 0.0f;
@@ -752,7 +753,7 @@ void C_Human::Setup(S_SoldierState &state, int role, int group, const int *stats
         }
         int speechSet = state.speechSet;
         if (speechSet < 1 || speechSet > 4)
-            speechSet = std::rand() % 4 + 1;
+            speechSet = MsRand() % 4 + 1;
         m_speechSet = GetSpeechSets()->Acquire(speechSet);
     }
     if (!stats) {

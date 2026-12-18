@@ -1,12 +1,13 @@
 // I3D_sound (0x10054310 - 0x100560f0).
 #include "i3d/sound.h"
 
-#include <windows.h>
+#include "platform/win_types.h"
 
 #include <cmath>
 #include <cstring>
 
 #include "core/debug.h"
+#include "core/text.h"
 #include "core/fpu.h"
 #include "i3d/area.h"
 #include "i3d/camera.h"
@@ -126,7 +127,7 @@ I3D_RESULT I3D_sound::Open(const char *fileName, uint32_t flags)
     const char *baseName = slash ? slash + 1 : fileName;
     for (int i = g_sndDriver->sources.Size(); i != 0; --i) {
         ISND_source *s = g_sndDriver->sources[i - 1];
-        if (_stricmp(baseName, s->fileName.c_str()) == 0) {
+        if (ls3d::StrICmp(baseName, s->fileName.c_str()) == 0) {
             source = s;
             ++s->refCount;
             break;

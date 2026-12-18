@@ -2,7 +2,7 @@
 // object and the listener / buffer property sets of IKsPropertySet.
 #pragma once
 
-#include <windows.h>
+#include "platform/win_types.h"
 
 namespace ls3d::snd {
 
@@ -23,21 +23,21 @@ struct S_eaxVector {
     float x, y, z;
 };
 
-// EAXLISTENERPROPERTIES (0x70 bytes).
+// EAXLISTENERPROPERTIES (0x70 bytes; LONG and ULONG are 32-bit everywhere, Windows' long).
 struct S_eaxListenerProperties {
-    unsigned long environment;          // +0x00
+    ULONG environment;                  // +0x00
     float environmentSize;              // +0x04
     float environmentDiffusion;         // +0x08
-    long room;                          // +0x0C
-    long roomHF;                        // +0x10
-    long roomLF;                        // +0x14
+    LONG room;                          // +0x0C
+    LONG roomHF;                        // +0x10
+    LONG roomLF;                        // +0x14
     float decayTime;                    // +0x18
     float decayHFRatio;                 // +0x1C
     float decayLFRatio;                 // +0x20
-    long reflections;                   // +0x24
+    LONG reflections;                   // +0x24
     float reflectionsDelay;             // +0x28
     S_eaxVector reflectionsPan;         // +0x2C
-    long reverb;                        // +0x38
+    LONG reverb;                        // +0x38
     float reverbDelay;                  // +0x3C
     S_eaxVector reverbPan;              // +0x40
     float echoTime;                     // +0x4C
@@ -48,7 +48,7 @@ struct S_eaxListenerProperties {
     float hfReference;                  // +0x60
     float lfReference;                  // +0x64
     float roomRolloffFactor;            // +0x68
-    unsigned long flags;                // +0x6C
+    ULONG flags;                        // +0x6C
 };
 static_assert(sizeof(S_eaxListenerProperties) == 0x70, "EAXLISTENERPROPERTIES layout");
 

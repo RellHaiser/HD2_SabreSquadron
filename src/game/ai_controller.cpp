@@ -100,7 +100,7 @@ void C_AIController::Attach(C_Human *human, C_HumanController *previous)
     m_unknown120 = 0;
     if (m_moveFlags & MOVE_ON_LADDER) {
         // The two walking points of the ladder it is on.
-        C_Actor *ladder = reinterpret_cast<C_Actor *>(static_cast<intptr_t>(human->m_body.GetClimbTarget()));
+        C_Actor *ladder = reinterpret_cast<C_Actor *>(human->m_body.GetClimbTarget());
         std::vector<uint16_t> points;
         if (m_checkpoints)                              // (Fix: the original calls it on a missing network)
             m_checkpoints->GetActorPoints(ladder, points);
@@ -544,7 +544,7 @@ void C_AIController::SetViewDir(const S_vector4 &dir)
     m_facing->SetView(dir);
 }
 
-bool C_AIController::OnCollisionEx(C_Actor *other, const S_vector * /*pos*/, int, int, int, int, int)
+bool C_AIController::OnCollisionEx(C_Actor *other, const S_vector * /*pos*/, T_ActorArg, T_ActorArg, T_ActorArg, T_ActorArg, T_ActorArg)
 {
     // Ladders do not block.
     return other->GetType() != ACTOR_LADDER;

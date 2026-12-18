@@ -3,9 +3,11 @@
 // player left or respawned, chat, the map, the scores, the rounds, the teams, the whole game: HandleClientCommand).
 // They arrive as NET_MESSAGE_GAME messages (C_NetGame::DispatchNetMessage); the other side's are written by
 // net_messages.cpp (SendGameMessage, PostCommand). See game/game_app.h, net_game.h.
-#include <winsock2.h>
-#include <windows.h>
+#include "common/win_shim.h"
+#include "net/sockets.h"
+#if !LS3D_POSIX
 #include <mmsystem.h>
+#endif
 
 #include "net/net_game.h"
 

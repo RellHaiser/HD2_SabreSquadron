@@ -36,6 +36,7 @@ BOOL CALLBACK LogDevice(LPGUID guid, LPCSTR description, LPCSTR module, LPVOID)
     dbgPrintf("   Description: %s", description);
 
     bool found = false;
+#if !LS3D_POSIX
     char windows[MAX_PATH];
     char path[MAX_PATH];
     const UINT length = GetWindowsDirectoryA(windows, MAX_PATH);
@@ -66,6 +67,7 @@ BOOL CALLBACK LogDevice(LPGUID guid, LPCSTR description, LPCSTR module, LPVOID)
             ::operator delete(data);
         }
     }
+#endif
     if (!found)
         dbgPrintf("Driver version: ?.??.??.????");
     return TRUE;
@@ -119,7 +121,9 @@ bool ISND_driver::OpenDevice(HWND hwnd, int frequency, int channels, int bits, u
 
     bool created = false;
     if (!(flags & ISND_INIT_NO_EAX)) {
+#if !LS3D_POSIX
         CoInitialize(nullptr);
+#endif
         if (FAILED(audio::g_pAudio->CreateInstance(snd::kClsidEaxDirectSound8, &dsound))) {
             dbgPrintf("EAX Unified was not found. Trying to use normal DirectSound initialization...");
         } else if (SUCCEEDED(audio::g_pAudio->Initialize(dsound, nullptr))) {
@@ -291,7 +295,9 @@ HRESULT ISND_driver::Close()
             externalApi = nullptr;
         }
         if (externalModule) {
+#if !LS3D_POSIX
             FreeLibrary(externalModule);
+#endif
             externalModule = nullptr;
         }
         if (listener) {

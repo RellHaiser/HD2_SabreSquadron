@@ -5,6 +5,7 @@
 
 #include <cstdint>
 
+#include "core/layout.h"
 #include "dx/d3d8_types.h"
 #include "gfx/gfx.h"
 
@@ -99,7 +100,7 @@ public:
     uint32_t memorySize;                        // +0x3C bytes of all levels
     ls3d::tex::S_streamRecord *stream;          // +0x40 ITC_STREAMED
 };
-static_assert(sizeof(ITexture) == 0x44, "ITexture layout");
+LS3D_LAYOUT32(sizeof(ITexture) == 0x44, "ITexture layout");
 
 namespace ls3d::tex {
 

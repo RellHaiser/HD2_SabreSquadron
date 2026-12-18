@@ -29,6 +29,7 @@
 // The engine's diagnostic event schema (header only: this module keeps its own stream; nothing
 // crosses the DLL boundary). Off unless LS3DF.ini [Diagnostics] Events=1.
 #include "../../ls3df/src/diag/events.h"
+#include "common/ms_rand.h"
 namespace diag = ls3d::diag;
 
 namespace {
@@ -145,8 +146,8 @@ bool C_GameApp::Init(bool resume)                       // 0x006c0b40
     } else {
         m_state->Start(nullptr);
     }
-    const int high = std::rand();
-    m_randomId = static_cast<uint32_t>(high << 16 | std::rand());
+    const int high = MsRand();
+    m_randomId = static_cast<uint32_t>(high << 16 | MsRand());
     return true;
 }
 

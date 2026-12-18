@@ -14,6 +14,7 @@
 //   reads timeGetTime itself and may compare.
 // - What SDL has no notion of stays Windows': the editors' child windows, their menu and modeless
 //   dialogs (SDL's message hook gives the dialogs their messages first), the accessibility keys.
+//   The POSIX builds have no editors' windows. Their window handles are the SDL windows.
 //   SDL handles the screen saver and the window menu's keys itself, and reports the mouse buttons
 //   as the user set them up (so no swapping is asked of IGraph).
 #include "platform/windowing.h"
@@ -24,6 +25,9 @@
 #include "core/enhance.h"
 #include "dx/dinput_types.h"
 #include "platform/sdl3/sdl3_api.h"
+#if LS3D_POSIX
+#include "platform/sdl3/ansi_page.h"   // (the ANSI page off Windows)
+#endif
 
 namespace ls3d::platform {
 
@@ -34,7 +38,7 @@ using sdl3::api;
 // The window's title in UTF-8 (the engine's strings are in the system's ANSI code page).
 std::string Utf8(const char *text)
 {
-#ifdef _WIN32
+#if !LS3D_POSIX
     wchar_t wide[512];
     const int n = MultiByteToWideChar(CP_ACP, 0, text, -1, wide, 512);
     if (n <= 0)
@@ -42,14 +46,14 @@ std::string Utf8(const char *text)
     char utf8[1536];
     return WideCharToMultiByte(CP_UTF8, 0, wide, -1, utf8, sizeof utf8, nullptr, nullptr) > 0 ? utf8 : text;
 #else
-    return text;
+    return ansi_page::ToUtf8(text);
 #endif
 }
 
 // A typed character in the system's ANSI code page (0: none), as Windows' WM_CHAR gave it.
 int Ansi(uint32_t codepoint)
 {
-#ifdef _WIN32
+#if !LS3D_POSIX
     if (codepoint > 0xffff)
         return 0;
     const wchar_t wide = static_cast<wchar_t>(codepoint);
@@ -59,7 +63,7 @@ int Ansi(uint32_t codepoint)
         return 0;
     return static_cast<unsigned char>(ch);
 #else
-    return codepoint < 256 ? static_cast<int>(codepoint) : 0;
+    return ansi_page::Byte(codepoint);
 #endif
 }
 
@@ -77,7 +81,7 @@ uint32_t NextCodepoint(const char *&p)
     return c;
 }
 
-#ifdef _WIN32
+#if !LS3D_POSIX
 // Windows' modeless dialogs get their messages first (IsDialogMessage).
 bool SDLCALL MessageHook(void *, MSG *msg) { return !Win32DialogMessage(msg); }
 #endif
@@ -86,9 +90,9 @@ class WindowingSdl3 final : public Windowing {
 public:
     void StartClock()
     {
-#ifdef _WIN32
-        clockOffset = Win32Windowing()->Milliseconds() - static_cast<uint32_t>(api.SDL_GetTicks());
-        tickOffset = Win32Windowing()->TickCount() - static_cast<uint32_t>(api.SDL_GetTicks());
+#if !LS3D_POSIX
+        clockOffset = DefaultWindowing()->Milliseconds() - static_cast<uint32_t>(api.SDL_GetTicks());
+        tickOffset = DefaultWindowing()->TickCount() - static_cast<uint32_t>(api.SDL_GetTicks());
         api.SDL_SetWindowsMessageHook(MessageHook, nullptr);
 #endif
     }
@@ -99,20 +103,33 @@ public:
     void Pause(uint32_t ms) override { api.SDL_Delay(ms); }
 
     // ---- the window
+#if !LS3D_POSIX
     // (The engine's window class is still registered: the editors' child windows are Windows'.)
-    bool RegisterWindowClass(HINSTANCE instance) override { return Win32Windowing()->RegisterWindowClass(instance); }
+    bool RegisterWindowClass(HINSTANCE instance) override { return DefaultWindowing()->RegisterWindowClass(instance); }
+#else
+    bool RegisterWindowClass(HINSTANCE) override { return true; }       // (no window class here)
+#endif
     HWND CreateMainWindow(HINSTANCE, bool fullscreen, int x, int y, int width, int height, bool, HMENU menu) override
     {
         const SDL_WindowFlags flags =
             SDL_WINDOW_HIDDEN | (fullscreen ? SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP : 0) |
+#if LS3D_PORTABLE
+            // (OpenGL draws in it: the portable builds' default, which SDL_GPU replaces.)
+            (Enhancements().openGl || !Enhancements().sdlGpu ? SDL_WINDOW_OPENGL : 0);
+#else
             (Enhancements().openGl ? SDL_WINDOW_OPENGL : 0);
+#endif
         SDL_Window *window = api.SDL_CreateWindow("LS3D engine", width, height, flags);
         if (!window)
             return nullptr;
         api.SDL_SetWindowPosition(window, x, y);
+#if !LS3D_POSIX
         main = static_cast<HWND>(
             api.SDL_GetPointerProperty(api.SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
-#ifdef _WIN32
+#else
+        main = reinterpret_cast<HWND>(window);      // (off Windows the handle is the SDL window)
+#endif
+#if !LS3D_POSIX
         if (menu && main) {
             SetMenu(main, menu);
             api.SDL_SetWindowSize(window, width, height);     // (the client area keeps its size)
@@ -123,53 +140,57 @@ public:
         sdl3::g_window = window;
         return main;
     }
+#if !LS3D_POSIX
     HWND CreateChildWindow(HINSTANCE instance, HWND parent, int x, int y, int width, int height) override
     {
-        return Win32Windowing()->CreateChildWindow(instance, parent, x, y, width, height);
+        return DefaultWindowing()->CreateChildWindow(instance, parent, x, y, width, height);
     }
-    HMENU LoadDefaultMenu() override { return Win32Windowing()->LoadDefaultMenu(); }
+    HMENU LoadDefaultMenu() override { return DefaultWindowing()->LoadDefaultMenu(); }
+#endif
     void Refresh(HWND window) override
     {
         if (window != main)
-            Win32Windowing()->Refresh(window);
+            DefaultWindowing()->Refresh(window);
     }
     void Focus(HWND window) override
     {
         if (window == main && main)
             api.SDL_RaiseWindow(sdl3::g_window);
         else
-            Win32Windowing()->Focus(window);
+            DefaultWindowing()->Focus(window);
     }
     void Minimize(HWND window) override
     {
         if (window == main && main)
             api.SDL_MinimizeWindow(sdl3::g_window);
         else
-            Win32Windowing()->Minimize(window);
+            DefaultWindowing()->Minimize(window);
     }
     bool SetTitle(HWND window, const char *title) override
     {
         if (window != main || !main)
-            return Win32Windowing()->SetTitle(window, title);
+            return DefaultWindowing()->SetTitle(window, title);
         return api.SDL_SetWindowTitle(sdl3::g_window, Utf8(title).c_str());
     }
     bool ForegroundIsOwn(HWND window) override
     {
         if (window != main || !main)
-            return Win32Windowing()->ForegroundIsOwn(window);
+            return DefaultWindowing()->ForegroundIsOwn(window);
         return api.SDL_GetKeyboardFocus() == sdl3::g_window;
     }
     // (SDL's window position is its client area's.)
     POINT ClientOrigin(HWND window, bool framed, bool withMenu) override
     {
         if (window != main || !main)
-            return Win32Windowing()->ClientOrigin(window, framed, withMenu);
+            return DefaultWindowing()->ClientOrigin(window, framed, withMenu);
         int x = 0, y = 0;
         api.SDL_GetWindowPosition(sdl3::g_window, &x, &y);
         return {x, y};
     }
-    bool AddDialog(HWND dialog) override { return Win32Windowing()->AddDialog(dialog); }
-    bool RemoveDialog(HWND dialog) override { return Win32Windowing()->RemoveDialog(dialog); }
+#if !LS3D_POSIX
+    bool AddDialog(HWND dialog) override { return DefaultWindowing()->AddDialog(dialog); }
+    bool RemoveDialog(HWND dialog) override { return DefaultWindowing()->RemoveDialog(dialog); }
+#endif
     void PumpMessages() override
     {
         SDL_Event e;
@@ -194,8 +215,8 @@ public:
             api.SDL_SetWindowMouseRect(sdl3::g_window, nullptr);
     }
     bool MouseButtonsSwapped() override { return false; }
-    void DisableAccessibilityKeys() override { Win32Windowing()->DisableAccessibilityKeys(); }
-    void RestoreAccessibilityKeys() override { Win32Windowing()->RestoreAccessibilityKeys(); }
+    void DisableAccessibilityKeys() override { DefaultWindowing()->DisableAccessibilityKeys(); }
+    void RestoreAccessibilityKeys() override { DefaultWindowing()->RestoreAccessibilityKeys(); }
 
 private:
     void Handle(const SDL_Event &e)
@@ -204,6 +225,11 @@ private:
         switch (e.type) {
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
             // (Ignored while the engine is not initialised; otherwise it closes and the process exits.)
+            events->OnClose(0);
+            break;
+        case SDL_EVENT_QUIT:
+            // SDL's for SIGTERM and SIGINT (off Windows), and after the last window's close request: as
+            // the close request.
             events->OnClose(0);
             break;
         case SDL_EVENT_WINDOW_FOCUS_GAINED:
@@ -298,5 +324,12 @@ Windowing *Sdl3Windowing()
     }
     return windowing;
 }
+
+#if LS3D_POSIX
+bool Sdl3StopMessage(const char *caption, const char *text)
+{
+    return sdl3::Start() && api.SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, caption, text, sdl3::g_window);
+}
+#endif
 
 }  // namespace ls3d::platform

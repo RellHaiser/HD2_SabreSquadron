@@ -1,6 +1,7 @@
 // The main menu (original 0x00611200 .. 0x0063c740; part 9h). Part 9h-iii: the class, starting, stopping, the
 // update, the messages, the building of the screens (0x006264c0 .. 0x00627690, 0x00636400, 0x0062f740,
 // 0x00622af0, 0x006c1970 .. 0x006c1a90).
+#include "common/crt.h"
 #include "game/main_menu.h"
 
 #include <cctype>
@@ -23,6 +24,7 @@
 #include "game/session_menu.h"
 #include "game/text_style.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 int g_gameInfoStyles[GAME_INFO_STYLES] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 S_ServerStatus *g_gameInfoStatus;
@@ -153,7 +155,7 @@ void C_MainMenu::OnMessage(S_ControlMessage *message)
     }
 }
 
-bool C_MainMenu::SelectProfile(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::SelectProfile(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     if (self->m_profileName.IsEmpty()) {
@@ -389,7 +391,7 @@ void PostText(uint32_t target, uint32_t id, uint32_t style, const C_str &text)
 
 } // namespace
 
-bool C_MainMenu::OnMainShown(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnMainShown(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     self->m_saveName = C_str("");
@@ -461,21 +463,21 @@ C_str AskText(C_Control *control)
 
 bool C_MainMenu::DescribeProfileScreen(S_ScreenDesc *desc, I3D_frame *)
 {
-    ScanProfiles(&AddProfileLine, static_cast<int>(reinterpret_cast<uintptr_t>(desc->controls[1])));
+    ScanProfiles(&AddProfileLine, reinterpret_cast<intptr_t>(desc->controls[1]));
     return true;
 }
 
-void C_MainMenu::AddProfileLine(const char *name, int context)
+void C_MainMenu::AddProfileLine(const char *name, intptr_t context)
 {
     // (The original formats the name, as C_fstr's format.)
     S_ControlMessage line;
     line.id = CONTROL_MSG_ADD_TEXT;
     line.value = STYLE_PROFILE_LINE;
     line.text = C_str(name);
-    reinterpret_cast<S_ControlDesc *>(static_cast<uintptr_t>(context))->messages.push_back(line);
+    reinterpret_cast<S_ControlDesc *>(context)->messages.push_back(line);
 }
 
-void C_MainMenu::PostProfileLine(const char *name, int)
+void C_MainMenu::PostProfileLine(const char *name, intptr_t)
 {
     // (As AddProfileLine: the name formatted in the original.)
     PostText(PROFILE_LIST, CONTROL_MSG_ADD_TEXT, STYLE_PROFILE_LINE, C_str(name));
@@ -503,7 +505,7 @@ void C_MainMenu::RefreshProfile()
     PostTo(PROFILE_DELETE, CONTROL_MSG_ACTIVATE, 0);
 }
 
-bool C_MainMenu::OnProfileShown(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnProfileShown(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     self->RefreshProfile();
@@ -519,7 +521,7 @@ bool C_MainMenu::OnProfileShown(void *menu, void *, C_Control *, uint32_t, uint3
     return true;
 }
 
-bool C_MainMenu::OnProfileList(void *menu, void *, C_Control *control, uint32_t notification, uint32_t)
+bool C_MainMenu::OnProfileList(void *menu, void *, C_Control *control, uint32_t notification, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     if (!control || (control->GetId() & CONTROL_ID_CHILD_MASK) != PROFILE_LIST)
@@ -540,7 +542,7 @@ bool C_MainMenu::OnProfileList(void *menu, void *, C_Control *control, uint32_t 
     return true;
 }
 
-bool C_MainMenu::OnDifficulty(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_MainMenu::OnDifficulty(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     if (self->m_step != STEP_PICK_DIFFICULTY)
@@ -624,7 +626,7 @@ void TypedName(C_Control *box, char (&name)[TYPED_NAME_SIZE])
 
 } // namespace
 
-bool C_MainMenu::OnProfileButton(void *menu, void *, C_Control *control, uint32_t notification, uint32_t)
+bool C_MainMenu::OnProfileButton(void *menu, void *, C_Control *control, uint32_t notification, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     // (Fix: no control: nothing; the original reads it.)
@@ -769,7 +771,7 @@ const S_SingleMode SINGLE_MODES[] = {
 
 } // namespace
 
-bool C_MainMenu::OnSingleplayerShown(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnSingleplayerShown(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     self->m_saveName = C_str("");
@@ -778,7 +780,7 @@ bool C_MainMenu::OnSingleplayerShown(void *menu, void *, C_Control *, uint32_t, 
     return true;
 }
 
-bool C_MainMenu::OnSingleplayerButton(void *, void *, C_Control *control, uint32_t notification, uint32_t)
+bool C_MainMenu::OnSingleplayerButton(void *, void *, C_Control *control, uint32_t notification, uintptr_t)
 {
     if (!control)
         return false;
@@ -1004,7 +1006,7 @@ void C_MainMenu::ShowSaveSlot(int mission)
     PostTo(MISSIONS_LOAD_LAST, resumable ? CONTROL_MSG_ACTIVATE : CONTROL_MSG_DEACTIVATE, 0);
 }
 
-bool C_MainMenu::OnMissionPick(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_MainMenu::OnMissionPick(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     if (!control)
@@ -1208,7 +1210,7 @@ void C_MainMenu::ShowSingleMissions()
     }
 }
 
-bool C_MainMenu::OnOperationPick(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_MainMenu::OnOperationPick(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     if (!control)
@@ -1300,14 +1302,14 @@ bool C_MainMenu::DescribeCinematicsScreen(S_ScreenDesc *desc, I3D_frame *model)
     return true;
 }
 
-bool C_MainMenu::OnCinematicsHidden(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnCinematicsHidden(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     PostTo(CINEMATICS_MOVIE, CONTROL_MSG_CLOSE_MOVIE, 0);
     static_cast<C_MainMenu *>(menu)->m_movie = C_str("");
     return true;
 }
 
-bool C_MainMenu::OnCinematicsShown(void *, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnCinematicsShown(void *, void *, C_Control *, uint32_t, uintptr_t)
 {
     PostTo(CINEMATICS_LIST, CONTROL_MSG_HIDE_ALL, 0);
     const C_MovieList &movies = g_gameProfile.GetPlayerProfile()->GetMovies();
@@ -1318,7 +1320,7 @@ bool C_MainMenu::OnCinematicsShown(void *, void *, C_Control *, uint32_t, uint32
     return true;
 }
 
-bool C_MainMenu::OnMoviePlay(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_MainMenu::OnMoviePlay(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     if (!control)
         return false;
@@ -1326,7 +1328,7 @@ bool C_MainMenu::OnMoviePlay(void *menu, void *, C_Control *control, uint32_t, u
     return true;
 }
 
-bool C_MainMenu::OnMoviePick(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_MainMenu::OnMoviePick(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     if (!control)
@@ -1391,14 +1393,14 @@ bool C_MainMenu::DescribePasswordScreen(S_ScreenDesc *desc, I3D_frame *model)
     return true;
 }
 
-bool C_MainMenu::OnPasswordInput(void *menu, void *argument, C_Control *control, uint32_t notification, uint32_t value)
+bool C_MainMenu::OnPasswordInput(void *menu, void *argument, C_Control *control, uint32_t notification, uintptr_t value)
 {
     if (static_cast<C_MainMenu *>(menu)->m_step == STEP_SERVER_PASSWORD)
         return OnServerPassword(menu, argument, control, notification, value);
     return OnParentalLockCode(menu, argument, control, notification, value);
 }
 
-bool C_MainMenu::OnServerPassword(void *menu, void *, C_Control *control, uint32_t notification, uint32_t)
+bool C_MainMenu::OnServerPassword(void *menu, void *, C_Control *control, uint32_t notification, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     if (!control)
@@ -1441,7 +1443,7 @@ bool C_MainMenu::OnServerPassword(void *menu, void *, C_Control *control, uint32
     }
 }
 
-bool C_MainMenu::OnParentalLockCode(void *menu, void *, C_Control *control, uint32_t notification, uint32_t)
+bool C_MainMenu::OnParentalLockCode(void *menu, void *, C_Control *control, uint32_t notification, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     if (!control)
@@ -1587,7 +1589,7 @@ bool C_MainMenu::DescribeFiltersScreen(S_ScreenDesc *desc, I3D_frame *)
     return true;
 }
 
-bool C_MainMenu::OnFiltersShown(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnFiltersShown(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     const S_ServerFilter &filter = self->m_mpSettings->m_filter;
@@ -1602,7 +1604,7 @@ bool C_MainMenu::OnFiltersShown(void *menu, void *, C_Control *, uint32_t, uint3
     return true;
 }
 
-bool C_MainMenu::OnFiltersAccept(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnFiltersAccept(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     S_ServerFilter &filter = self->m_mpSettings->m_filter;
@@ -1741,7 +1743,7 @@ bool C_MainMenu::DescribeGameInfoScreen(S_ScreenDesc *desc, I3D_frame *)
     return true;
 }
 
-bool C_MainMenu::OnGameInfoRefresh(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnGameInfoRefresh(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     S_ServerEntry *server = self->m_server;
@@ -1768,7 +1770,7 @@ void __fastcall C_MainMenu::OnGameInfoStatus(S_ServerStatus *status)
     LeaveCriticalSection(&menu->m_foundLock);
 }
 
-bool C_MainMenu::OnGameInfoTick(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnGameInfoTick(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     EnterCriticalSection(&self->m_foundLock);
@@ -2128,7 +2130,7 @@ constexpr int LISTING_INTERNET = 1;
 
 } // namespace
 
-bool C_MainMenu::OnCreateServerShown(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnCreateServerShown(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     self->m_mpSettings->Load();
@@ -2144,14 +2146,14 @@ bool C_MainMenu::OnCreateServerShown(void *menu, void *, C_Control *, uint32_t, 
     return true;
 }
 
-bool C_MainMenu::OnCreateServerHidden(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnCreateServerHidden(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     static_cast<C_MainMenu *>(menu)->m_mpSettings->Save();
     // (The original returns what was left in AL; the notification drops it.)
     return true;
 }
 
-bool C_MainMenu::OnHostNameChanged(void *menu, void *, C_Control *control, uint32_t notification, uint32_t)
+bool C_MainMenu::OnHostNameChanged(void *menu, void *, C_Control *control, uint32_t notification, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     if (notification == CONTROL_NOTIFY_0B) {
@@ -2172,7 +2174,7 @@ bool C_MainMenu::OnHostNameChanged(void *menu, void *, C_Control *control, uint3
     return true;
 }
 
-bool C_MainMenu::OnMapPresetPicked(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_MainMenu::OnMapPresetPicked(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     if (control) {
@@ -2236,7 +2238,7 @@ void EnableRow(uint32_t row, bool on)
 
 } // namespace
 
-bool C_MainMenu::OnServerStyleChanged(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_MainMenu::OnServerStyleChanged(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     S_ControlMessage ask;
@@ -2323,7 +2325,7 @@ C_str C_MainMenu::GetEditText(uint32_t id)
     return ControlText(control);
 }
 
-bool C_MainMenu::OnServerOptionChanged(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_MainMenu::OnServerOptionChanged(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     if (!control)
@@ -2391,7 +2393,7 @@ bool InPickedArea(const S_vector &cursor)
 
 } // namespace
 
-bool C_MainMenu::OnMapLineDoubleClick(void *menu, void *, C_Control *control, uint32_t notification, uint32_t)
+bool C_MainMenu::OnMapLineDoubleClick(void *menu, void *, C_Control *control, uint32_t notification, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     if (notification == CONTROL_NOTIFY_13 && control->GetParent()) {
@@ -2407,7 +2409,7 @@ bool C_MainMenu::OnMapLineDoubleClick(void *menu, void *, C_Control *control, ui
     return true;
 }
 
-bool C_MainMenu::OnMapLineDragStart(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_MainMenu::OnMapLineDragStart(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     if (!control->GetHighlightFrame())
@@ -2440,7 +2442,7 @@ bool C_MainMenu::OnMapLineDragStart(void *menu, void *, C_Control *control, uint
     return true;
 }
 
-bool C_MainMenu::OnMapLineDragMove(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnMapLineDragMove(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     S_MenuHint &drag = self->m_hint;
@@ -2467,7 +2469,7 @@ bool C_MainMenu::OnMapLineDragMove(void *menu, void *, C_Control *, uint32_t, ui
     return true;
 }
 
-bool C_MainMenu::OnMapLineDrop(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnMapLineDrop(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     S_MenuHint &drag = self->m_hint;
@@ -2605,14 +2607,14 @@ bool C_MainMenu::DescribeConnectScreen(S_ScreenDesc *desc, I3D_frame *model)
     return true;
 }
 
-bool C_MainMenu::OnConnectHidden(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnConnectHidden(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     PostTo(CONNECT_TEXT, CONTROL_MSG_CLEAR, 0);
     static_cast<C_MainMenu *>(menu)->m_connectWait = 0;
     return true;
 }
 
-bool C_MainMenu::OnConnectTick(void *menu, void *, C_Control *control, uint32_t, uint32_t value)
+bool C_MainMenu::OnConnectTick(void *menu, void *, C_Control *control, uint32_t, uintptr_t value)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     if ((control->GetId() >> SCREEN_INDEX_SHIFT & SCREEN_INDEX_MASK) != MAIN_SCREEN_CONNECT || !control->IsShown())
@@ -2818,13 +2820,13 @@ bool C_MainMenu::DescribeServerList(S_ScreenDesc *desc, I3D_frame *model)
     return true;
 }
 
-bool C_MainMenu::OnBrowserShown(void *, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnBrowserShown(void *, void *, C_Control *, uint32_t, uintptr_t)
 {
     g_gameProfile.m_playMode->singleMission = -1;
     return true;
 }
 
-bool C_MainMenu::OnServerSort(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_MainMenu::OnServerSort(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     if (!control)
         return false;
@@ -2858,7 +2860,7 @@ bool C_MainMenu::OnServerSort(void *menu, void *, C_Control *control, uint32_t, 
 
 void __fastcall C_MainMenu::IgnoreServer(S_ServerEntry *) {}
 
-bool C_MainMenu::OnServerPicked(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_MainMenu::OnServerPicked(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     S_ControlMessage ask;
@@ -2875,7 +2877,7 @@ bool C_MainMenu::OnServerPicked(void *menu, void *, C_Control *control, uint32_t
     return true;
 }
 
-bool C_MainMenu::OnServerJoin(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnServerJoin(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     if (static_cast<C_MainMenu *>(menu)->m_server) {
         Post(MAIN_MSG_28, 0);
@@ -2885,7 +2887,7 @@ bool C_MainMenu::OnServerJoin(void *menu, void *, C_Control *, uint32_t, uint32_
     return true;
 }
 
-bool C_MainMenu::OnServerCountChanged(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnServerCountChanged(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     S_ControlMessage ask;
@@ -3013,7 +3015,7 @@ void C_MainMenu::ListFoundServers()
         PostTo(BROWSER_LIST, CONTROL_MSG_REFRESH, 0);
 }
 
-bool C_MainMenu::OnBrowserTick(void *menu, void *, C_Control *, uint32_t, uint32_t value)
+bool C_MainMenu::OnBrowserTick(void *menu, void *, C_Control *, uint32_t, uintptr_t value)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     const int step = self->m_step;
@@ -3075,7 +3077,7 @@ bool C_MainMenu::OnBrowserTick(void *menu, void *, C_Control *, uint32_t, uint32
     return true;
 }
 
-bool C_MainMenu::OnRestoreList(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnRestoreList(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     if (self->m_step == BROWSER_IDLE) {
@@ -3109,7 +3111,7 @@ bool C_MainMenu::OnRestoreList(void *menu, void *, C_Control *, uint32_t, uint32
     return true;
 }
 
-bool C_MainMenu::OnRefreshList(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnRefreshList(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     if (self->m_step == BROWSER_IDLE) {
@@ -3139,7 +3141,7 @@ bool C_MainMenu::OnRefreshList(void *menu, void *, C_Control *, uint32_t, uint32
     return true;
 }
 
-bool C_MainMenu::OnFavoriteToggle(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnFavoriteToggle(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     if (!self->m_server)
@@ -3165,7 +3167,7 @@ bool C_MainMenu::OnFavoriteToggle(void *menu, void *, C_Control *, uint32_t, uin
     return true;
 }
 
-bool C_MainMenu::OnFavorites(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_MainMenu::OnFavorites(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_MainMenu *>(menu);
     C_MpMenuSettings *settings = self->m_mpSettings;
@@ -3380,7 +3382,7 @@ bool C_MainMenu::DescribeAddServerScreen(S_ScreenDesc *desc, I3D_frame *model)
     return true;
 }
 
-bool C_MainMenu::OnAddServerButton(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_MainMenu::OnAddServerButton(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     if (!control)
         return false;
@@ -3424,10 +3426,10 @@ const char *RandomLetters(int minLength, int maxLength)     // 0x00636b80 (DS 0x
     static char s_text[100];
     if (minLength < 100 && maxLength < 100) {
         const float toUnit = 3.0518509e-05f;              // 1 / RAND_MAX
-        const int count = static_cast<int>(static_cast<float>(std::rand()) * toUnit * static_cast<float>(maxLength - minLength) +
+        const int count = static_cast<int>(static_cast<float>(MsRand()) * toUnit * static_cast<float>(maxLength - minLength) +
                                            static_cast<float>(minLength));
         for (int i = 0; i < count; ++i)
-            s_text[i] = static_cast<char>(static_cast<int>(static_cast<float>(std::rand()) * toUnit * 57.0f + 65.0f));
+            s_text[i] = static_cast<char>(static_cast<int>(static_cast<float>(MsRand()) * toUnit * 57.0f + 65.0f));
         s_text[count] = 0;
     }
     return s_text;

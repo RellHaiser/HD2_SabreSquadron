@@ -1,6 +1,6 @@
 #include "game/menu_state.h"
 
-#include <windows.h>
+#include "common/win_shim.h"
 
 #include "game/app.h"
 #include "game/campaign.h"
@@ -329,6 +329,8 @@ const S_vector CAMERA_POS(0.5f, -0.375f, -15.5f);
 constexpr float CAMERA_NEAR = 0.2f, CAMERA_FAR = 20.0f;
 constexpr float CAMERA_FOV = 1.5707964f;
 constexpr float CAMERA_ORTHO_SCALE = 2.0f;
+// The screens' shape (width / height).
+constexpr float MENU_ASPECT = 4.0f / 3.0f;
 // The light: ambient (type 4), white at 0.9.
 constexpr int LIGHT_AMBIENT = 4;
 constexpr float LIGHT_POWER = 0.9f;
@@ -415,6 +417,11 @@ bool C_MenuState::Start(void *arg)
     camera->SetPosInline(CAMERA_POS);
     camera->SetRange(CAMERA_NEAR, CAMERA_FAR);
     camera->SetFOV(CAMERA_FOV);
+    // Fix: the screens are 4:3, and their texts and controls are placed on the whole screen's width and
+    // height. The camera took the screen's shape: in a wider one (16:9) the backdrop filled the width,
+    // cut at the top and the bottom, and the texts no longer lay on it. (Before SetOrthogonal, which
+    // builds the projection; 4:3 screens unchanged.)
+    camera->SetAspectRatio(MENU_ASPECT);
     camera->SetOrthogonal(true);
     camera->SetOrthoScale(CAMERA_ORTHO_SCALE);
     camera->Update();

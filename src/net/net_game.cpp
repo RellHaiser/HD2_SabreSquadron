@@ -1,7 +1,11 @@
 // The network game (part 10d-i): C_NetGame's construction, its message streams and queues, the frame's sending and
 // receiving, the votes, closing, the player table's basics. See net_game.h.
-#include <winsock2.h>
+#include "common/win_shim.h"
+#include "net/sockets.h"
+#include "common/os_files.h"
+#if !LS3D_POSIX
 #include <mmsystem.h>
+#endif
 
 #include "net/net_game.h"
 
@@ -22,7 +26,6 @@
 #include "game/profile.h"
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"
-#include "net/dplay8.h"
 #include "net/net_autorestart.h"
 #include "net/net_channel.h"
 #include "net/net_object.h"
@@ -259,7 +262,11 @@ void C_NetGame::Close(bool now)
     // (DS 0x007886fc) The file the session wrote gone; the watchdog told it has ended.
     char file[52];
     std::sprintf(file, "XDServer_%5d.txt", g_gameProfile.m_mpSettings->port);
+#if !LS3D_POSIX
     DeleteFileA(file);
+#else
+    DeleteFileAt(file);
+#endif
     if (g_gameProfile.m_mpSettings->autoRestart)
         UnwatchSession(g_gameProfile.m_mpSettings->sessionName);
 #endif
@@ -281,22 +288,10 @@ void C_NetGame::Close(bool now)
         CloseHandle(g_netQueryThread);
         g_netQueryThread = nullptr;
     }
-    if (m_server) {
-        m_server->CancelAsyncOperation(0, DPNCANCEL_ALL_OPERATIONS);
-        m_server->Close(0);
-        if (m_server) {
-            m_server->Release();
-            m_server = nullptr;
-        }
-    }
-    if (m_client) {
-        m_client->CancelAsyncOperation(0, DPNCANCEL_ALL_OPERATIONS);
-        m_client->Close(0);
-        if (m_client) {
-            m_client->Release();
-            m_client = nullptr;
-        }
-    }
+    // (The session transport's host and client closed: DirectPlay's server and client cancelled, closed and
+    // released.)
+    SessionTransport().CloseHost();
+    SessionTransport().CloseClient();
     m_reporting = false;
     m_joinStatus = 0;
     g_gameRole = GAME_ROLE_LOCAL;
@@ -578,7 +573,7 @@ void C_NetGame::Process(int timeDelta, bool replicate)
             }
         }
     }
-    if (m_server || m_client)
+    if (SessionTransport().HostOpen() || SessionTransport().ClientOpen())
         m_transport->FlushAll(false);
 }
 
@@ -588,9 +583,9 @@ void C_NetGame::UpdateLags(int)
     timer.running = true;
     if (!timer.Fire() || g_gameRole == GAME_ROLE_LOCAL || g_gameRole == 0x12)
         return;
-    if (!(g_gameRole & GAME_ROLE_SERVER) && !m_client)
+    if (!(g_gameRole & GAME_ROLE_SERVER) && !SessionTransport().ClientOpen())
         return;
-    if ((g_gameRole & GAME_ROLE_SERVER) && !m_server)
+    if ((g_gameRole & GAME_ROLE_SERVER) && !SessionTransport().HostOpen())
         return;
     LockPlayers();
     if (!(g_gameRole & GAME_ROLE_SERVER)) {
@@ -615,7 +610,7 @@ void C_NetGame::UpdateLags(int)
         for (size_t i = 0; i < m_players.size(); ++i) {
             S_NetPlayerState &player = m_players[i];
             if (player.link && static_cast<int>(GetPerfTimeMs()) - player.link->m_lastReceive > 5000)
-                m_server->DestroyClient(static_cast<DPNID>(player.connection), nullptr, 0, 0);
+                SessionTransport().Disconnect(static_cast<net::ConnectionId>(player.connection));
             if (!player.human || !player.name[0])
                 continue;
             C_NetConnection *link = m_transport->FindById(static_cast<int>(i));
@@ -725,7 +720,7 @@ bool C_NetGame::Command(int command, const char *arg, int)
         if (slot > 0 && static_cast<size_t>(slot) < m_players.size()) {
             const int connection = m_players[static_cast<size_t>(slot)].connection;
             UnlockPlayers();
-            return m_server->DestroyClient(static_cast<DPNID>(connection), nullptr, 0, 0) == 0;
+            return SessionTransport().Disconnect(static_cast<net::ConnectionId>(connection)) == 0;
         }
     } else if (command == NET_COMMAND_SCAN_LEVEL) {
         for (int i = 0; i < 3; ++i) {

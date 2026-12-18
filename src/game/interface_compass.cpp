@@ -16,6 +16,7 @@
 #include "game/team.h"
 #include "ls3d/i3d.h"
 #include "ls3d/math.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -347,7 +348,7 @@ float C_Compass::UpdateWobble(int timeDelta)
                     m_wobble = 0.025f;
                     s_wobbleDecay = 0.00005f;
                 }
-                s_wobbleSkip = std::rand() % 4 + 3;
+                s_wobbleSkip = MsRand() % 4 + 3;
                 const float side = m_leftFoot ? 1.0f : -1.0f;
                 m_heading = m_heading - (RandFloat() * 2.5f + 1.5f) * side * m_wobble;
             } else {

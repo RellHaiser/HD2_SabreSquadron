@@ -1,8 +1,17 @@
 #include "game/console.h"
 
+#include <cstdio>
 #include <cstring>
 
 #include "game/pending.h"
+
+#include <csignal>
+#include <string>
+#if LS3D_POSIX
+#include <cerrno>
+#include <thread>
+#include <unistd.h>
+#endif
 
 namespace {
 
@@ -14,6 +23,81 @@ char *NewInputBuffer()
     std::strcpy(buffer, INPUT_PROMPT);
     return buffer;
 }
+
+// Set by the handlers below, read by the server's loop.
+volatile std::sig_atomic_t s_quitRequested = 0;
+
+#if LS3D_POSIX
+// A line of standard input, its end of line dropped; false at the input's end. (Not fgets: it holds standard input's
+// lock while it waits, and exit, flushing the streams, would wait for it: for the next line typed.)
+bool ReadLine(char *line, size_t size)
+{
+    size_t length = 0;
+    char ch;
+    for (;;) {
+        const ssize_t got = read(STDIN_FILENO, &ch, 1);
+        if (got < 0 && errno == EINTR)
+            continue;
+        if (got <= 0) {
+            line[length] = '\0';
+            return length > 0;
+        }
+        if (ch == '\n')
+            break;
+        if (length + 1 < size)
+            line[length++] = ch;
+    }
+    line[length] = '\0';
+    return true;
+}
+#else
+bool ReadLine(char *line, size_t size)
+{
+    return std::fgets(line, static_cast<int>(size), stdin) != nullptr;
+}
+#endif
+
+#if LS3D_POSIX
+void OnQuitSignal(int)
+{
+    s_quitRequested = 1;
+}
+#else
+BOOL WINAPI OnConsoleControl(DWORD type)
+{
+    // (A logoff is someone else's: a server run as a service keeps running.)
+    if (type == CTRL_LOGOFF_EVENT)
+        return TRUE;
+    s_quitRequested = 1;
+    // The console's closing and the shutdown end the process once this returns: the loop is given the time it
+    // takes to quit (main's return ends the process, and this thread with it).
+    if (type == CTRL_CLOSE_EVENT || type == CTRL_SHUTDOWN_EVENT)
+        Sleep(5000);
+    return TRUE;
+}
+
+// Standard input, output and error as they were given: a pipe or a file (a service, a server manager) is used as
+// it is. Those not given are a console's, a new one (this is a windowed program: none is open for it, and a
+// terminal it was started from goes on reading its own input).
+void OpenStandardStreams()
+{
+    const auto given = [](DWORD which) {
+        const HANDLE handle = GetStdHandle(which);
+        return handle && handle != INVALID_HANDLE_VALUE;
+    };
+    const bool in = given(STD_INPUT_HANDLE), out = given(STD_OUTPUT_HANDLE), err = given(STD_ERROR_HANDLE);
+    if (in && out && err)
+        return;
+    if (!AllocConsole())
+        return;
+    if (!in)
+        std::freopen("CONIN$", "r", stdin);
+    if (!out)
+        std::freopen("CONOUT$", "w", stdout);
+    if (!err)
+        std::freopen("CONOUT$", "w", stderr);
+}
+#endif
 
 } // namespace
 
@@ -37,6 +121,60 @@ C_Console::~C_Console()
     }
 }
 
+bool C_Console::IsStdio()
+{
+#if LS3D_POSIX
+    return true;
+#elif defined(HD2_DEDICATED)
+    // (The original's window with "-window".)
+    static const bool stdio = std::strstr(GetCommandLineA(), "-window") == nullptr;
+    return stdio;
+#else
+    return false;   // (the game's: its window)
+#endif
+}
+
+bool C_Console::QuitRequested()
+{
+    return s_quitRequested != 0;
+}
+
+// Each line typed on standard input is a command, as one typed into the window and submitted with Enter (the
+// prompt in front). The reader thread queues them under the lock, which PopCommand takes too. (At the input's end
+// the thread ends: a server given no input runs on.)
+void C_Console::ReadInput()
+{
+    char line[INPUT_BUFFER_SIZE];
+    while (ReadLine(line, sizeof line)) {
+        line[std::strcspn(line, "\r\n")] = '\0';
+        std::string text = std::string(INPUT_PROMPT) + line;
+        if (text.size() > MAX_INPUT_LENGTH + sizeof INPUT_PROMPT - 1)
+            text.resize(MAX_INPUT_LENGTH + sizeof INPUT_PROMPT - 1);
+        char *command = NewInputBuffer();
+        std::strcpy(command, text.c_str());
+        EnterCriticalSection(&m_lock);
+        m_commands.push_front(command);
+        LeaveCriticalSection(&m_lock);
+    }
+}
+
+#if LS3D_POSIX
+// Off Windows the console is the terminal: its lines go to standard output, the commands come from standard input.
+void C_Console::Create()
+{
+#ifdef HD2_DEDICATED   // (the game's are SDL's: its window's close request)
+    std::signal(SIGTERM, OnQuitSignal);
+    std::signal(SIGINT, OnQuitSignal);
+#endif
+    std::thread([this] { ReadInput(); }).detach();
+}
+#else
+DWORD WINAPI C_Console::ReadInputThread(void *console)
+{
+    static_cast<C_Console *>(console)->ReadInput();
+    return 0;
+}
+
 void C_Console::Create()
 {
     WNDCLASSEXA windowClass = {};
@@ -52,6 +190,17 @@ void C_Console::Create()
 
     m_window = CreateWindowExA(0, "WndConsole", "Hidden & Dangerous II Console", 0x10EE000D,
                                0, 0, 480, 360, nullptr, nullptr, nullptr, nullptr);
+    if (IsStdio()) {
+        // The window is made but not shown: the voice server needs one, and a service manager's WM_CLOSE closes
+        // the game as the window's close button does.
+        OpenStandardStreams();
+        // (Ctrl+C on: a process started in a group of its own, as cmd's "start" does, has it off.)
+        SetConsoleCtrlHandler(nullptr, FALSE);
+        SetConsoleCtrlHandler(OnConsoleControl, TRUE);
+        if (HANDLE thread = CreateThread(nullptr, 0, ReadInputThread, this, 0, nullptr))
+            CloseHandle(thread);
+        return;
+    }
     ShowWindow(m_window, SW_SHOW);
 
     // 10 point bold Courier.
@@ -60,13 +209,18 @@ void C_Console::Create()
     m_font = CreateFontA(-height, 0, 0, 0, FW_BOLD, 0, 0, 0, 0, 0, 0, 0, 0, "Courier");
     ReleaseDC(m_window, dc);
 }
+#endif
 
 char *C_Console::PopCommand()
 {
-    if (m_commands.empty())
-        return nullptr;
-    char *command = m_commands.back();
-    m_commands.pop_back();
+    // (Locked: with standard input the reader thread queues the commands.)
+    EnterCriticalSection(&m_lock);
+    char *command = nullptr;
+    if (!m_commands.empty()) {
+        command = m_commands.back();
+        m_commands.pop_back();
+    }
+    LeaveCriticalSection(&m_lock);
     return command;
 }
 
@@ -97,7 +251,14 @@ void C_Console::AddLine(const char *text)
         m_history.pop_back();
     }
     LeaveCriticalSection(&m_lock);
+    if (IsStdio()) {
+        std::printf("%s\n", text);
+        std::fflush(stdout);
+        return;
+    }
+#if !LS3D_POSIX
     InvalidateRect(m_window, nullptr, TRUE);
+#endif
 }
 
 void C_Console::MoveInputLineToHistory()
@@ -109,8 +270,16 @@ void C_Console::MoveInputLineToHistory()
         m_history.pop_back();
     }
     LeaveCriticalSection(&m_lock);
+    if (IsStdio()) {
+        // (A map's loading progress: its dots, in one line.)
+        std::printf("%s\n", m_input);
+        std::fflush(stdout);
+    }
     m_input = NewInputBuffer();
-    InvalidateRect(m_window, nullptr, TRUE);
+#if !LS3D_POSIX
+    if (!IsStdio())
+        InvalidateRect(m_window, nullptr, TRUE);
+#endif
 }
 
 void C_Console::SubmitInputLine()
@@ -130,6 +299,9 @@ RECT C_Console::InputLineRect(const RECT &client) const
 
 void C_Console::RedrawInputLine()
 {
+#if !LS3D_POSIX
+    if (IsStdio())
+        return;
     HDC dc = GetDC(m_window);
     SelectObject(dc, m_font);
     RECT rect = InputLineRect(m_client);
@@ -146,8 +318,10 @@ void C_Console::RedrawInputLine()
     for (C_ConsoleWidget *widget : m_widgets)
         widget->Draw(dc);
     ReleaseDC(m_window, dc);
+#endif
 }
 
+#if !LS3D_POSIX
 void C_Console::Paint(HDC dc, const RECT &client)
 {
     m_client = client;
@@ -206,3 +380,4 @@ LRESULT CALLBACK ConsoleWindowProc(HWND window, UINT message, WPARAM wParam, LPA
         return DefWindowProcA(window, message, wParam, lParam);
     }
 }
+#endif

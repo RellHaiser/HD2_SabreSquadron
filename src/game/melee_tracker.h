@@ -19,6 +19,7 @@
 #include "game/actor.h"
 #include "game/melee_tracker_ai.h"
 #include "game/melee_tracker_movement.h"
+#include "ls3d/layout.h"
 
 class C_chunk;
 class C_Human;
@@ -35,7 +36,7 @@ struct S_MeleeTrackerSighting {
     uint32_t time = 0;                                  // +0x18 when (microseconds, low half)
     int loudness = 0;                                   // +0x1C how loud / strong (the AI alarms when > 10)
 };
-static_assert(sizeof(S_MeleeTrackerSighting) == 0x20, "S_MeleeTrackerSighting layout");
+LS3D_LAYOUT32(sizeof(S_MeleeTrackerSighting) == 0x20, "S_MeleeTrackerSighting layout");
 
 // The tracker's tunables (0x10 bytes, saved raw). The script commands set the ranges; StartMission
 // keeps a copy that StopMission / RestartMission put back.
@@ -82,7 +83,7 @@ public:
     // lays the body down and leaves the sight / sound modules; a wound plays the hit reaction and
     // tells the controller who did it.
     void Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker,
-             int flags) override;                       // 0xD4 0x005d7180
+             T_ActorArg flags) override;                       // 0xD4 0x005d7180
     // The tracker's surface material.
     int GetMaterialId(I3D_frame * /*part*/) override { return 0x42; }   // 0xD8 0x005d4cb0 (DS 0x005ef2d0)
     // The tracker's own virtual (vtable +0xE0): reloads the model from its file and puts the frame

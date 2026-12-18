@@ -176,6 +176,11 @@ public:
     static void operator delete(void *p);
     static void *operator new(size_t, void *where) { return where; }
     static void operator delete(void *, void *) {}
+#if !LS3D_ABI32
+    // (64-bit: the 4 bytes MSVC leaves after the last member, named. The Itanium C++ ABI, GCC's and Clang's,
+    // would put a subclass's first member in them, not where the game reads it: _re/tools/engine_layout.py.)
+    uint32_t paddingTail;
+#endif
 };
 LS3D_LAYOUT32(sizeof(I3D_frame) == 0x120, "I3D_frame layout");
 LS3D_LAYOUT32(offsetof(I3D_frame, bound) == 0x10, "I3D_frame layout");

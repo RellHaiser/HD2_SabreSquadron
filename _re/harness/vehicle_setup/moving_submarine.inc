@@ -272,11 +272,12 @@
             g_restored.clear();
             reset();
             const S_vector pw = pf->GetWorldPos();
-            MA(r.subSeats, !a->LeaveSeat(1) && !a->GetSeatOccupant(1) && !a->IsSeatBlocked(1) && a->m_forward == 0.5f &&
+            // (1.12-improved: LeaveSeat returns the occupant that left; the original returned null.)
+            MA(r.subSeats, a->LeaveSeat(1) == &gunner && !a->GetSeatOccupant(1) && !a->IsSeatBlocked(1) && a->m_forward == 0.5f &&
                                a->m_side == -0.25f && a->m_up == 0.75f && g_restored.empty() &&
                                SaLogIs({"link ma.gunner sector 1"}));
             reset();
-            MA(r.subSeats, !a->LeaveSeat(0) && !a->GetSeatOccupant(0) && !a->IsSeatBlocked(0) && a->m_forward == 0.0f &&
+            MA(r.subSeats, a->LeaveSeat(0) == &pilot && !a->GetSeatOccupant(0) && !a->IsSeatBlocked(0) && a->m_forward == 0.0f &&
                                a->m_side == 0.0f && a->m_up == 0.0f && g_restored.size() == 1 &&
                                SaLogIs({"link ma.pilot sector 1"}) && RbSame(pf->GetWorldPos(), pw) && !a->LeaveSeat(2) &&
                                !a->LeaveSeat(-1));
@@ -764,8 +765,8 @@
         {
             // Slots 40..44 (on: 40, 42, 44); their pitches set near the first ones the engine asks.
             g_maSlotSounds = subSounds;
-            *reinterpret_cast<float *>(reinterpret_cast<uint8_t *>(subSounds[40]) + 0x174) = 0.62f;
-            *reinterpret_cast<float *>(reinterpret_cast<uint8_t *>(subSounds[44]) + 0x174) = 0.79f;
+            *reinterpret_cast<float *>(reinterpret_cast<uint8_t *>(subSounds[40]) + LS3D_OFFSET(0x174, 0x1B8)) = 0.62f;
+            *reinterpret_cast<float *>(reinterpret_cast<uint8_t *>(subSounds[44]) + LS3D_OFFSET(0x174, 0x1B8)) = 0.79f;
             g_sphereHookSetsHit = true;
             S_CollisionVolume wall;
             g_maSphereHit = &wall;

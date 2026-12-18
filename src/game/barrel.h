@@ -53,11 +53,11 @@ public:
     bool SaveGame(C_chunk &chunk) override;             // 0x48 0x00609a30
     bool LoadGame(C_chunk &chunk) override;             // 0x4C 0x00609c70
     // A bump: the surface sloshes and the body tips away from the other actor.
-    bool OnCollisionEx(C_Actor *other, const S_vector *pos, int, int, int, int, int) override;   // 0x5C 0x00609510
+    bool OnCollisionEx(C_Actor *other, const S_vector *pos, T_ActorArg, T_ActorArg, T_ActorArg, T_ActorArg, T_ActorArg) override;   // 0x5C 0x00609510
     // Damage (destroyed: see above); then a bullet into the surface (`part` it) or a bullet / an
     // explosion into the body: holes and a slosh.
     void Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker,
-             int part) override;                        // 0xD4 0x00608e40
+             T_ActorArg part) override;                        // 0xD4 0x00608e40
     // The part's material, else 11.
     int GetMaterialId(I3D_frame *part) override;        // 0xD8 0x006094f0
 

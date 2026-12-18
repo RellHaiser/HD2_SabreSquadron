@@ -6,6 +6,7 @@
 // The sectors it was added to (I3D_sector::AddLight) recount their lighting when it changes.
 #pragma once
 
+#include "core/layout.h"
 #include "dx/d3d8_types.h"
 
 #include "core/c_vector.h"
@@ -100,11 +101,11 @@ public:
     int16_t hardwareIndex;                  // +0x25C its index in g_lights: the device light it is set as
     int16_t padding25E;
 };
-static_assert(sizeof(I3D_light) == 0x260, "I3D_light layout");
-static_assert(offsetof(I3D_light, mode) == 0x160, "I3D_light layout");
-static_assert(offsetof(I3D_light, lightFlags) == 0x190, "I3D_light layout");
-static_assert(offsetof(I3D_light, d3dLight) == 0x1F0, "I3D_light layout");
-static_assert(offsetof(I3D_light, hardwareIndex) == 0x25C, "I3D_light layout");
+LS3D_LAYOUT32(sizeof(I3D_light) == 0x260, "I3D_light layout");
+LS3D_LAYOUT32(offsetof(I3D_light, mode) == 0x160, "I3D_light layout");
+LS3D_LAYOUT32(offsetof(I3D_light, lightFlags) == 0x190, "I3D_light layout");
+LS3D_LAYOUT32(offsetof(I3D_light, d3dLight) == 0x1F0, "I3D_light layout");
+LS3D_LAYOUT32(offsetof(I3D_light, hardwareIndex) == 0x25C, "I3D_light layout");
 
 namespace ls3d::i3d {
 

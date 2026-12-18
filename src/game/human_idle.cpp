@@ -13,7 +13,7 @@
 // 0x00755800..0x00755930 inline accessors of the work, the movement and the actors.)
 #include "game/human_movement.h"
 
-#include <windows.h>
+#include "common/win_shim.h"
 
 #include <cstddef>
 #include <cstdlib>
@@ -31,12 +31,14 @@
 #include "game/pending.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
+#include "ls3d/layout.h"
+#include "common/ms_rand.h"
 
-static_assert(sizeof(C_HumanIdle) == 0x20, "C_HumanIdle layout");
-static_assert(offsetof(C_HumanLocomotion, m_waterTestTime) == 0x94, "C_HumanLocomotion layout");
-static_assert(offsetof(C_HumanLocomotion, m_velocity) == 0xB0, "C_HumanLocomotion layout");
-static_assert(offsetof(C_HumanLocomotion, m_fallStartY) == 0xFC, "C_HumanLocomotion layout");
-static_assert(offsetof(C_HumanLocomotion, m_steadyTurnTime) == 0x130, "C_HumanLocomotion layout");
+LS3D_LAYOUT32(sizeof(C_HumanIdle) == 0x20, "C_HumanIdle layout");
+LS3D_LAYOUT32(offsetof(C_HumanLocomotion, m_waterTestTime) == 0x94, "C_HumanLocomotion layout");
+LS3D_LAYOUT32(offsetof(C_HumanLocomotion, m_velocity) == 0xB0, "C_HumanLocomotion layout");
+LS3D_LAYOUT32(offsetof(C_HumanLocomotion, m_fallStartY) == 0xFC, "C_HumanLocomotion layout");
+LS3D_LAYOUT32(offsetof(C_HumanLocomotion, m_steadyTurnTime) == 0x130, "C_HumanLocomotion layout");
 
 namespace {
 
@@ -148,7 +150,7 @@ void C_HumanIdle::Reset()
 {
     m_standTime = 0;
     m_fidgetTime = MOVE_NO_TIME;
-    m_vapourTime = std::rand() % 8000 + 5000;
+    m_vapourTime = MsRand() % 8000 + 5000;
 }
 
 bool C_HumanIdle::SaveStatics(C_chunk & /*chunk*/)
@@ -193,21 +195,21 @@ void C_HumanIdle::Update(int time)
     } else {
         // Standing still: a fidget every 15.5..25.5 s (the first after 15.5..40.5 s).
         if (m_standTime == 0)
-            m_fidgetTime = std::rand() % 25000 + 15500;
+            m_fidgetTime = MsRand() % 25000 + 15500;
         m_standTime += time;
         if (m_standTime > 100000000)
             m_standTime = 1;
         m_fidgetTime -= time;
         if (m_fidgetTime < 1 && (work->m_request.unknown5C == 0 || work->m_request.carryMode == 0)) {
-            m_fidgetTime = std::rand() % 10000 + 15500;
+            m_fidgetTime = MsRand() % 10000 + 15500;
             S_HumanAnimRef &asked = movement->m_nextAnimState.anim;
             switch (movement->m_animState.anim.stance) {
             case HUMAN_STANCE_STAND:
-                asked.anim = std::rand() % 7 + 0x2F;
+                asked.anim = MsRand() % 7 + 0x2F;
                 asked.Normalize();
                 break;
             case HUMAN_STANCE_CROUCH:
-                asked.anim = std::rand() % 5 + 0x39;
+                asked.anim = MsRand() % 5 + 0x39;
                 asked.Normalize();
                 break;
             case HUMAN_STANCE_PRONE:
@@ -232,22 +234,22 @@ void C_HumanIdle::Update(int time)
         return;
     bool moving = false;
     if (movement->m_animState.anim.anim < HUMAN_ANIM_FIRST_6X) {
-        m_vapourTime = std::rand() % 1500 + 3500;
+        m_vapourTime = MsRand() % 1500 + 3500;
     } else {
         // Moving: running and marching pant without vapour (only the timer).
         switch (work->m_request.gait) {
         case 0:
-            m_vapourTime = std::rand() % 750 + 3500;
+            m_vapourTime = MsRand() % 750 + 3500;
             break;
         case 1:
         case 2:
-            m_vapourTime = std::rand() % 250 + 1600;
+            m_vapourTime = MsRand() % 250 + 1600;
             return;
         case 5:
-            m_vapourTime = std::rand() % 250 + 1300;
+            m_vapourTime = MsRand() % 250 + 1300;
             return;
         default:
-            m_vapourTime = std::rand() % 750 + 3200;
+            m_vapourTime = MsRand() % 750 + 3200;
             break;
         }
         moving = true;
@@ -271,7 +273,7 @@ void C_HumanIdle::Update(int time)
 
 // ------------------------------------------------------------------ the interactions
 
-void C_HumanIdle::Interact(C_Actor *target, uint32_t interaction, int arg)
+void C_HumanIdle::Interact(C_Actor *target, uint32_t interaction, intptr_t arg)
 {
     OutputDebugStringA("Akce!!!!!!!!!!!!!!!!!!!!!\n");
     C_HumanMovement *movement = m_movement;
@@ -334,7 +336,7 @@ void C_HumanIdle::Interact(C_Actor *target, uint32_t interaction, int arg)
         // Opening (arg 1) or closing a door: from the side the body stands on.
         movement->m_seatMode = 0;
         work->m_blocked2 |= WORK_REQUEST_INTERACT;
-        movement->m_seat = arg;
+        movement->m_seat = static_cast<int>(arg);
         movement->m_interactionTime = MOVE_NO_TIME;
         movement->m_interaction = interaction;
         movement->m_vehicle = target;
@@ -383,7 +385,7 @@ void C_HumanIdle::Interact(C_Actor *target, uint32_t interaction, int arg)
             movement->m_interactionTime = m_owner->IsLocalPlayer() && IsLocalGame() ? 500 : 5;
         }
         work->m_blocked2 |= WORK_REQUEST_INTERACT;
-        movement->m_seat = arg;
+        movement->m_seat = static_cast<int>(arg);
         movement->m_seatMode = static_cast<int>(target->GetSeatFlags(movement->m_seat));
         movement->m_interaction = interaction;
         movement->m_vehicle = target;
@@ -436,7 +438,7 @@ void C_HumanIdle::Interact(C_Actor *target, uint32_t interaction, int arg)
             const S_vector4 pos = WorldPos4(m_owner->GetFrame());
             m_owner->SetPosition(XYZ(pos), pos.w);
         }
-        movement->m_seat = arg;
+        movement->m_seat = static_cast<int>(arg);
         movement->m_interaction = interaction;
         m_locomotion->m_fallStartY = 100000.0f;
         if (m_owner->IsLocalPlayer() && IsLocalGame()) {
@@ -456,7 +458,7 @@ void C_HumanIdle::Interact(C_Actor *target, uint32_t interaction, int arg)
             anim == ANIM_IN_SUBMARINE || anim == ANIM_SITTING || anim == ANIM_STAND_UP || anim == ANIM_STAND_UP_FAST)
             return;
         work->m_blocked2 |= WORK_REQUEST_INTERACT;
-        movement->m_seatFrame = reinterpret_cast<I3D_frame *>(static_cast<intptr_t>(arg));
+        movement->m_seatFrame = reinterpret_cast<I3D_frame *>(arg);
         if (interaction & INTERACT_FLAG_BODY) {
             movement->m_nextAnimState.anim.anim = ANIM_SIT_DOWN;
             movement->m_nextAnimState.anim.Normalize();

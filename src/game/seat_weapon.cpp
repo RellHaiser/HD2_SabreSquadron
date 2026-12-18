@@ -8,6 +8,7 @@
 // 0x004c3b60 ApplyControls, 0x004c4780 Fire, 0x004c4440 SpreadDirection, 0x004c3dc0 FireShot,
 // 0x004c4010 PlayShot, 0x004c6400 StartReload, 0x004c6270 Reload, 0x004c62e0 ShowReload, 0x004c5a30
 // CanTurnTo, 0x004c5f60 CanTiltTo, 0x004c6230 CanAim).
+#include "common/crt.h"
 #include "game/seat_weapon.h"
 
 #include <algorithm>
@@ -346,7 +347,7 @@ bool C_SeatWeapon::Init(C_Actor *owner, I3D_frame *frame, I3D_frame *seatFrame, 
         }
         // The barrel's animation notes eject the shells (its frame data points to the weapon).
         barrelFrame->SetCallback(&OnBarrelNote, I3DCALLBACK_ANIM_NOTE);
-        const uint32_t self = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(this));
+        const uintptr_t self = reinterpret_cast<uintptr_t>(this);
         if (S_FrameData *data = barrelFrame->GetData()) {
             data->unknown1C = self;
         } else {
@@ -512,12 +513,12 @@ void C_SeatWeapon::ReleaseSounds()                      // 0x004c7630 (__fastcal
 }
 
 int __stdcall C_SeatWeapon::OnBarrelNote(I3D_frame *frame, uint32_t message, uintptr_t note,
-                                         uintptr_t time)   // 0x004c1990
+                                         uint32_t time)   // 0x004c1990
 {
     (void)message;
     (void)time;
     const S_FrameData *data = frame ? frame->GetData() : nullptr;
-    auto *weapon = data ? reinterpret_cast<C_SeatWeapon *>(static_cast<uintptr_t>(data->unknown1C)) : nullptr;
+    auto *weapon = data ? reinterpret_cast<C_SeatWeapon *>(data->unknown1C) : nullptr;
     const char *text = reinterpret_cast<const char *>(note);
     if (text && weapon && *text == 'S')
         weapon->EjectShell(frame);

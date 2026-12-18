@@ -389,7 +389,7 @@ public:
             info.layer_count_or_depth = 1;
             info.num_levels = t->levels;
             unsigned freeMb = 0;
-#ifdef _WIN32
+#if !LS3D_POSIX
             MEMORYSTATUSEX memory = {};
             memory.dwLength = sizeof memory;
             if (GlobalMemoryStatusEx(&memory))

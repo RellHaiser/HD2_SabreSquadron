@@ -10,6 +10,7 @@
 #include "game/human.h"
 #include "game/human_controller.h"
 #include "ls3d/math.h"
+#include "common/ms_rand.h"
 
 struct S_Checkpoint;
 
@@ -37,7 +38,7 @@ inline bool SameEvent(const S_HumanEvent &a, const S_HumanEvent &b)
 // rand() as 0..1 (the original's rand() * (1 / 32767)).
 inline float Rand01()
 {
-    return static_cast<float>(std::rand()) * (1.0f / 32767.0f);
+    return static_cast<float>(MsRand()) * (1.0f / 32767.0f);
 }
 
 // (NormalizeBy and MagnitudeBy: game/controller_internal.h.)

@@ -68,16 +68,16 @@ struct S_CtDesc : S_ControlDesc {
 // The callbacks: logged ("cb<n> object argument control notification value"), their result `g_ctResult`.
 bool g_ctResult = true;
 int g_ctObjects[3];
-bool CtCallback(int n, void *object, void *argument, C_Control *control, uint32_t notification, uint32_t value)
+bool CtCallback(int n, void *object, void *argument, C_Control *control, uint32_t notification, uintptr_t value)
 {
     const auto index = [](void *p) { return p ? static_cast<int>(static_cast<int *>(p) - g_ctObjects) : -1; };
     GfLog("cb%d %d %d %s %x %u", n, index(object), index(argument), control ? static_cast<C_CtLogged *>(control)->name : "-",
-          notification, value);
+          notification, static_cast<unsigned>(value));
     return g_ctResult;
 }
-bool CtCallback1(void *o, void *a, C_Control *c, uint32_t n, uint32_t v) { return CtCallback(1, o, a, c, n, v); }
-bool CtCallback2(void *o, void *a, C_Control *c, uint32_t n, uint32_t v) { return CtCallback(2, o, a, c, n, v); }
-bool CtCallback3(void *o, void *a, C_Control *c, uint32_t n, uint32_t v) { return CtCallback(3, o, a, c, n, v); }
+bool CtCallback1(void *o, void *a, C_Control *c, uint32_t n, uintptr_t v) { return CtCallback(1, o, a, c, n, v); }
+bool CtCallback2(void *o, void *a, C_Control *c, uint32_t n, uintptr_t v) { return CtCallback(2, o, a, c, n, v); }
+bool CtCallback3(void *o, void *a, C_Control *c, uint32_t n, uintptr_t v) { return CtCallback(3, o, a, c, n, v); }
 
 S_ControlMessage CtMessage(uint32_t target, uint32_t id, uint32_t value = 0, uintptr_t value2 = 0, uintptr_t value3 = 0)
 {

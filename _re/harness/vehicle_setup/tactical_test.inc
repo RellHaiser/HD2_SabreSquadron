@@ -182,13 +182,13 @@ void TacticalTest(S_CameraResults &r)
 {
     C_game *game = GetGame();
     I3D_scene *scene = game->GetScene();
-    g_sceneVtable[0xE0 / 4] = reinterpret_cast<void *>(&F_TcGetSector);
+    g_sceneVtable[I3D_SLOT_INDEX(0xE0, 0x5C)] = reinterpret_cast<void *>(&F_TcGetSector);
     g_gfCameraVt[0x4C / 4] = reinterpret_cast<void *>(&F_TcDuplicate);
-    g_gfCameraVt[0x8C / 4] = reinterpret_cast<void *>(&F_TcAspect);
-    I3D_frame *const oldPrimary = WmField<I3D_frame *>(scene, 0x1F8);
+    g_gfCameraVt[I3D_SLOT_INDEX(0x8C, 0x5C)] = reinterpret_cast<void *>(&F_TcAspect);
+    I3D_frame *const oldPrimary = WmField<I3D_frame *>(scene, LS3D_OFFSET(0x1F8, 0x258));
     I3D_frame *primary = GfFrame(FRAME_SECTOR, "primary");
     I3D_frame *outside = GfFrame(FRAME_SECTOR, "outside");
-    WmField<I3D_frame *>(scene, 0x1F8) = primary;
+    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x1F8, 0x258)) = primary;
     g_tcSector = reinterpret_cast<I3D_sector *>(primary);
     g_sphereTestHook = &CmSphereHook;
     g_sphereHookSetsHit = true;
@@ -217,7 +217,7 @@ void TacticalTest(S_CameraResults &r)
     {
         C_CameraHumanEffects *e = TcNew();
         I3D_frame *sceneCam = CmCamera("scenecam", S_vector(0.0f, 0.0f, 0.0f));
-        WmField<float>(sceneCam, 0x138) = 1.5f;
+        WmField<float>(sceneCam, LS3D_OFFSET(0x138, 0x170)) = 1.5f;
         CmActive() = sceneCam;
         const float oldFov = game->m_fov, oldNear = game->m_nearClip, oldFar = game->m_farClip;
         game->m_fov = 1.1f;
@@ -1033,7 +1033,7 @@ void TacticalTest(S_CameraResults &r)
         WM(r.tcHumans, GfLogIs({"unknown94 b 0.0000", "unknown94 a 0.0000"}) && e->m_humans.empty());
     }
 
-    WmField<I3D_frame *>(scene, 0x1F8) = oldPrimary;
+    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x1F8, 0x258)) = oldPrimary;
     g_sphereTestHook = nullptr;
     g_sphereHookSetsHit = false;
     g_cmHit = false;

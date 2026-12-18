@@ -341,7 +341,11 @@ bool CanReceiveOnSocket(SOCKET socket)
     FD_ZERO(&read);
     FD_SET(socket, &read);
     timeval zero = {0, 0};
+#if !LS3D_POSIX
     const int ready = select(0x40, &read, nullptr, nullptr, &zero);
+#else
+    const int ready = select(socket + 1, &read, nullptr, nullptr, &zero);   // (the highest descriptor + 1)
+#endif
     return ready != SOCKET_ERROR && ready != 0;
 }
 
@@ -1003,7 +1007,7 @@ char s_uniqueId[0x104];                                 // 0x00982bb8
 }  // namespace
 
 // The id kept in HKCU\Software\GameSpy\GameSpy 3D\Registration "Crypt" (a new one written when it is missing or not 19 long),
-// without its dashes: 16 characters.
+// without its dashes: 16 characters. (A portable build keeps it in the settings store's section of that name: common/registry.h.)
 const char *GetUniqueId()                               // 0x00737fd0 (DS 0x007949e0)
 {
     static const char KEY[] = "Software\\GameSpy\\GameSpy 3D\\Registration";

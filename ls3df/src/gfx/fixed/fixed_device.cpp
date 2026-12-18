@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "core/enhance.h"
+#include "core/text.h"
 #include "diag/events.h"
 #include "gfx/trace/trace_format.h"
 #include "platform/sdl3/sdl3_api.h"
@@ -50,7 +51,7 @@ void Trace(const char *format, ...)
         return;
     if (!opened) {
         opened = true;
-#ifdef _WIN32
+#if !LS3D_POSIX
         HMODULE module = nullptr;
         char path[MAX_PATH];
         if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
@@ -123,10 +124,16 @@ void RampTexels(const D3DGAMMARAMP &ramp, uint8_t *bgra)
 void *EngineWindow(HWND hwnd, bool opengl, bool *own)
 {
     *own = false;
+#if !LS3D_POSIX
     if (sdl3::g_window &&
         api.SDL_GetPointerProperty(api.SDL_GetWindowProperties(sdl3::g_window), SDL_PROP_WINDOW_WIN32_HWND_POINTER,
                                    nullptr) == hwnd)
         return sdl3::g_window;
+#else
+    // (Off Windows the engine's window handle is the SDL window.)
+    if (sdl3::g_window && reinterpret_cast<HWND>(sdl3::g_window) == hwnd)
+        return sdl3::g_window;
+#endif
     const SDL_PropertiesID props = api.SDL_CreateProperties();
     api.SDL_SetPointerProperty(props, SDL_PROP_WINDOW_CREATE_WIN32_HWND_POINTER, hwnd);
     if (opengl)
@@ -155,11 +162,11 @@ E_presentMode ChoosePresentMode(const D3DPRESENT_PARAMETERS &present)
 {
     const char *asked = Enhancements().presentMode;
     E_presentMode mode = present.FullScreen_PresentationInterval == D3DPRESENT_INTERVAL_IMMEDIATE ? PRESENT_IMMEDIATE : PRESENT_VSYNC;
-    if (!_stricmp(asked, "vsync"))
+    if (!ls3d::StrICmp(asked, "vsync"))
         mode = PRESENT_VSYNC;
-    else if (!_stricmp(asked, "mailbox"))
+    else if (!ls3d::StrICmp(asked, "mailbox"))
         mode = PRESENT_MAILBOX;
-    else if (!_stricmp(asked, "immediate"))
+    else if (!ls3d::StrICmp(asked, "immediate"))
         mode = PRESENT_IMMEDIATE;
     return mode;
 }
@@ -1294,10 +1301,14 @@ private:
         present = p;
         if (!present.BackBufferWidth || !present.BackBufferHeight) {
             int w = 0, h = 0;
-#ifdef _WIN32
+#if !LS3D_POSIX
             RECT r = {};
             if (GetClientRect(p.hDeviceWindow, &r))
                 w = r.right - r.left, h = r.bottom - r.top;
+#else
+            // (The window's handle is its SDL window off Windows. Without this a windowed game drew into 1 x 1.)
+            if (p.hDeviceWindow)
+                api.SDL_GetWindowSizeInPixels(reinterpret_cast<SDL_Window *>(p.hDeviceWindow), &w, &h);
 #endif
             present.BackBufferWidth = static_cast<UINT>(std::max(w, 1));
             present.BackBufferHeight = static_cast<UINT>(std::max(h, 1));

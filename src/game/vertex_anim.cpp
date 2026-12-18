@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include <malloc.h>
+#include "common/crt.h"
 
 #include "common/c_str.h"
 #include "game/game.h"
@@ -12,6 +12,7 @@
 #include "game/profile.h"
 #include "ls3d/i3d.h"
 #include "ls3d/rw_data.h"
+#include "common/ms_rand.h"
 
 C_VertexAnimModule g_vertexAnimModule(MODULE_VERTEX_ANIM, "Vertex anim");   // 0x0089b474
 uint32_t g_vertexAnimSortTime;                          // 0x0089b4a8
@@ -378,11 +379,11 @@ void C_VertexAnimModule::StartMission(bool)             // 0x00474b40
             if (count < 1)
                 player->frame = 0;
             else if (!player->pingPong)
-                player->frame = std::rand() % count;
+                player->frame = MsRand() % count;
             else if (count == 1)
                 player->frame = 0;
             else
-                player->frame = std::rand() % (count - 1);
+                player->frame = MsRand() % (count - 1);
             player->nextFrame = player->frame + 1;
             if (player->nextFrame >= count)
                 player->nextFrame = 0;

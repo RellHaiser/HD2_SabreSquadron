@@ -17,6 +17,7 @@
 #pragma once
 
 #include "core/c_vector.h"
+#include "core/layout.h"
 #include "i3d/vb_manager.h"
 #include "i3d/visual.h"
 
@@ -83,7 +84,7 @@ struct S_emitorGroup {
     int loopStart;                          // +0x34 frameTime x numFrames: the age the loop starts at
     int loopLength;                         // +0x38 (numFrames - loopFrame) x frameTime
 };
-static_assert(sizeof(S_emitorGroup) == 0x3C, "S_emitorGroup layout");
+LS3D_LAYOUT32(sizeof(S_emitorGroup) == 0x3C, "S_emitorGroup layout");
 
 // A particle (0xD0 bytes, 16-byte aligned).
 struct S_particle {
@@ -150,9 +151,11 @@ public:
     void Draw(const ls3d::i3d::S_renderItem *item) override;
 
     virtual void __stdcall SetTexture(ITexture *newTexture);                  // 0x9C 0x1003af50
-    // 0xA0 0x1003af80: EMTP_* (I3DERR_INVALIDPARAMS for other indices and null colors).
-    virtual I3D_RESULT __stdcall SetParam(int index, uint32_t value);
-    virtual uint32_t __stdcall GetParam(int index);                            // 0xA4 0x1003b5e0 (0 for others)
+    // 0xA0 0x1003af80: EMTP_* (I3DERR_INVALIDPARAMS for other indices and null colors). The
+    // colors are passed as pointers, the rest as 32-bit values: uintptr_t, uint32_t's type in a
+    // 32-bit build.
+    virtual I3D_RESULT __stdcall SetParam(int index, uintptr_t value);
+    virtual uintptr_t __stdcall GetParam(int index);                           // 0xA4 0x1003b5e0 (0 for others)
     virtual void __stdcall SetDefaults();                                      // 0xA8 0x1003b8a0
     // 0xAC 0x1003bfb0: emitting on or off (on: the wait and the emitted count start again).
     virtual void __stdcall EmitOn(bool on);
@@ -234,10 +237,10 @@ private:
     S_particle *NewParticleSlot();
     void FreeGroups();
 };
-static_assert(sizeof(I3D_emitor) == 0x300, "I3D_emitor layout");
-static_assert(offsetof(I3D_emitor, texture) == 0x1F0, "I3D_emitor layout");
-static_assert(offsetof(I3D_emitor, active) == 0x218, "I3D_emitor layout");
-static_assert(offsetof(I3D_emitor, intervalMin) == 0x250, "I3D_emitor layout");
-static_assert(offsetof(I3D_emitor, startVelocity) == 0x290, "I3D_emitor layout");
-static_assert(offsetof(I3D_emitor, startColor) == 0x2D0, "I3D_emitor layout");
-static_assert(offsetof(I3D_emitor, opacity) == 0x2F0, "I3D_emitor layout");
+LS3D_LAYOUT32(sizeof(I3D_emitor) == 0x300, "I3D_emitor layout");
+LS3D_LAYOUT32(offsetof(I3D_emitor, texture) == 0x1F0, "I3D_emitor layout");
+LS3D_LAYOUT32(offsetof(I3D_emitor, active) == 0x218, "I3D_emitor layout");
+LS3D_LAYOUT32(offsetof(I3D_emitor, intervalMin) == 0x250, "I3D_emitor layout");
+LS3D_LAYOUT32(offsetof(I3D_emitor, startVelocity) == 0x290, "I3D_emitor layout");
+LS3D_LAYOUT32(offsetof(I3D_emitor, startColor) == 0x2D0, "I3D_emitor layout");
+LS3D_LAYOUT32(offsetof(I3D_emitor, opacity) == 0x2F0, "I3D_emitor layout");

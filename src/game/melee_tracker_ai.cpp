@@ -27,6 +27,7 @@
 #include "ls3d/i3d.h"
 #include "net/bitstream.h"                              // C_NetMessage
 #include "script/script.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -174,7 +175,7 @@ void C_MeleeTrackerAI::SetOwner(I3D_frame *owner)
 int C_MeleeTrackerScriptedAI::SetBarking(bool on)       // 0x005cfbb0
 {
     if (on) {
-        const int r = std::rand();
+        const int r = MsRand();
         m_barkTimer = r % 2000;
         return r / 2000;
     }
@@ -448,7 +449,7 @@ void C_MeleeTrackerScriptedAI::Tick(int timeDelta)      // 0x005cfa20
     m_barkTimer -= timeDelta;
     if (m_barkTimer > 0)
         return;
-    m_barkTimer = std::rand() % 25000 + 1000;
+    m_barkTimer = MsRand() % 25000 + 1000;
     // An idle bark from the mouth bone, positioned relative to (and moving with) the actor's frame.
     I3D_frame *frame = m_meleeTracker->GetFrame();
     const S_vector &mouth = frame->FindChildFrame("d", FRAME_MASK_ANY)->GetWorldPos();   // 0x008387e4
@@ -550,7 +551,7 @@ void C_MeleeTrackerController::SetAlarm(int value)     // 0x005ce700
 
 void C_MeleeTrackerAI::BeginAttack()
 {
-    m_0b4 = 200 - std::rand() % 400;
+    m_0b4 = 200 - MsRand() % 400;
     FindTarget(true);
     if (m_target) {
         if (CheckReached(1)) {
@@ -558,7 +559,7 @@ void C_MeleeTrackerAI::BeginAttack()
             return;
         }
         if (m_0b0 < 1) {
-            m_0b0 = std::rand() % 0x708 + 100;
+            m_0b0 = MsRand() % 0x708 + 100;
             m_flags |= 0x80000;
         }
     }
@@ -650,7 +651,7 @@ void C_MeleeTrackerAI::OnHeardSound(S_MeleeTrackerSighting *sighting)   // 0x005
     if (sighting->loudness > 9 && m_0bc < 1) {
         m_changed = 1;
         m_flags |= 0x80000;
-        m_0bc = std::rand() % 300 + 800;
+        m_0bc = MsRand() % 300 + 800;
     }
 }
 
@@ -659,7 +660,7 @@ void C_MeleeTrackerAI::OnSpottedEnemy(C_Actor * /*target*/)   // 0x005cde20 (the
     if (m_0bc < 1) {
         m_changed = 1;
         m_flags |= 0x80000;
-        m_0bc = std::rand() % 300 + 800;
+        m_0bc = MsRand() % 300 + 800;
     }
 }
 
@@ -668,7 +669,7 @@ void C_MeleeTrackerAI::OnSeenHuman(int /*type*/, C_Actor *actor)   // 0x005cdf30
     if (m_flags & 0x80000) {
         m_target = nullptr;
         m_flags &= ~0x80000u;
-        m_0b4 = 200 - std::rand() % 0x5DC;
+        m_0b4 = 200 - MsRand() % 0x5DC;
     }
     // (Fix: the original reads a missing actor's type here; the scripted variant's checks.)
     if ((m_flags & 0x200) != 0 && actor && actor->GetType() == ACTOR_HUMAN) {
@@ -1017,7 +1018,7 @@ void C_MeleeTrackerAI::DecideTarget(int timeDelta)      // 0x005cd1f0
                 const uint32_t flags = m_flags;
                 m_flags &= ~0xCu;
                 if ((flags & MELEE_TRACKER_ORDER_DEFENSIVE) != 0 && m_0b0 < 1) {
-                    m_0b0 = std::rand() % 1800 + 100;
+                    m_0b0 = MsRand() % 1800 + 100;
                     m_flags |= 0x80000;
                 }
             }

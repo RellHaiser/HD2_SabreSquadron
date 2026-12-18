@@ -2,7 +2,7 @@
 #include "game/store_list.h"
 
 #include <cstring>
-#include <malloc.h>
+#include "common/crt.h"
 
 #include "game/control.h"
 #include "game/controls.h"
@@ -229,7 +229,7 @@ void C_StoreList::ShowPage(int page)
     Post(m_shownPage, CONTROL_MSG_REFRESH);
 }
 
-bool C_StoreList::OnTab(void *object, void *, C_Control *control, uint32_t, uint32_t)
+bool C_StoreList::OnTab(void *object, void *, C_Control *control, uint32_t, uintptr_t)
 {
     if (control) {
         // (The tab control answers its chosen tab in the value.)
@@ -241,7 +241,7 @@ bool C_StoreList::OnTab(void *object, void *, C_Control *control, uint32_t, uint
     return true;
 }
 
-bool C_StoreList::OnItem(void *object, void *argument, C_Control *control, uint32_t notification, uint32_t value)
+bool C_StoreList::OnItem(void *object, void *argument, C_Control *control, uint32_t notification, uintptr_t value)
 {
     auto *list = static_cast<C_StoreList *>(object);
     C_EquipmentMenuBase *menu = list->m_menu;
@@ -249,7 +249,7 @@ bool C_StoreList::OnItem(void *object, void *argument, C_Control *control, uint3
         return true;
     switch (notification) {
     case CONTROL_NOTIFY_09:
-        menu->OnItemNotify09(argument, control, notification, value);
+        menu->OnItemNotify09(argument, control, notification, static_cast<uint32_t>(value));
         break;
     case CONTROL_NOTIFY_ENTER:
         if (control) {
@@ -258,19 +258,19 @@ bool C_StoreList::OnItem(void *object, void *argument, C_Control *control, uint3
             list->m_highlight->SetOn(true);
             list->m_highlight->Update();
         }
-        menu->OnItemHover(argument, control, notification, value);
+        menu->OnItemHover(argument, control, notification, static_cast<uint32_t>(value));
         break;
     case CONTROL_NOTIFY_LEAVE:
-        menu->OnItemHover(argument, control, notification, value);
+        menu->OnItemHover(argument, control, notification, static_cast<uint32_t>(value));
         break;
     case CONTROL_NOTIFY_08:
-        menu->OnItemNotify08(argument, control, notification, value);
+        menu->OnItemNotify08(argument, control, notification, static_cast<uint32_t>(value));
         break;
     case CONTROL_NOTIFY_0A:
-        menu->OnItemNotify0A(argument, control, notification, value);
+        menu->OnItemNotify0A(argument, control, notification, static_cast<uint32_t>(value));
         break;
     case CONTROL_NOTIFY_13:
-        menu->OnItemNotify13(argument, control, notification, value);
+        menu->OnItemNotify13(argument, control, notification, static_cast<uint32_t>(value));
         break;
     default:
         break;

@@ -1,4 +1,5 @@
 // C_Junkers88: see junkers88.h.
+#include "common/crt.h"
 #include "game/junkers88.h"
 
 #include <cmath>
@@ -24,6 +25,7 @@
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"                                // ISndGetDriver
 #include "script/script_module.h"                       // g_scriptModule
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -394,7 +396,7 @@ void C_Junkers88::Chatter(int group)                    // 0x005f17c0
         return;
     int sound = -1;
     // Fix: group 4 has no pause (the original divides by its leftover allocation).
-    const int random = std::rand();
+    const int random = MsRand();
     chatter.delay = (chatter.range ? random % chatter.range : 0) + chatter.minDelay;
     if (group == 5) {
         // A fighter between 20 and 60 m: its bearing (12 sectors from behind) picks the sound.
@@ -413,7 +415,7 @@ void C_Junkers88::Chatter(int group)                    // 0x005f17c0
         if (nearby.empty()) {
             chatter.delay = 0;
         } else {
-            const S_vector &p = nearby[static_cast<uint32_t>(std::rand()) % nearby.size()]->model->GetWorldPos();
+            const S_vector &p = nearby[static_cast<uint32_t>(MsRand()) % nearby.size()]->model->GetWorldPos();
             const float toX = p.x - at.x, toZ = p.z - at.z;
             const S_matrix &m = m_frame->GetMatrix();
             float hx = m.m[2][0], hz = m.m[2][2];
@@ -1125,7 +1127,7 @@ void C_Junkers88::UpdateDamage(int frameTime)           // 0x005f71e0 (DS 0x0061
             // Fix: none left to break (the original divides by 0).
             if (m_damage.parts.empty())
                 break;
-            const uint32_t pick = static_cast<uint32_t>(std::rand()) % m_damage.parts.size();
+            const uint32_t pick = static_cast<uint32_t>(MsRand()) % m_damage.parts.size();
             BreakPart(static_cast<int>(pick), m_damage.parts, m_damage.broken, m_outer.parts, m_engines.parts, 1);
         }
     }
@@ -1138,7 +1140,7 @@ void C_Junkers88::UpdateDamage(int frameTime)           // 0x005f71e0 (DS 0x0061
         while (target < m_engines.left) {
             --m_engines.left;
             if (!m_engines.parts.empty()) {
-                const uint32_t pick = static_cast<uint32_t>(std::rand()) % m_engines.parts.size();
+                const uint32_t pick = static_cast<uint32_t>(MsRand()) % m_engines.parts.size();
                 BreakPart(static_cast<int>(pick), m_engines.parts, m_engines.broken, m_outer.parts,
                           m_engines.broken, 1);
             } else {
@@ -1159,7 +1161,7 @@ void C_Junkers88::UpdateDamage(int frameTime)           // 0x005f71e0 (DS 0x0061
     Chatter(4);
     --m_outer.left;
     if (!m_outer.parts.empty()) {
-        const uint32_t pick = static_cast<uint32_t>(std::rand()) % m_outer.parts.size();
+        const uint32_t pick = static_cast<uint32_t>(MsRand()) % m_outer.parts.size();
         BreakPart(static_cast<int>(pick), m_outer.parts, m_outer.broken, m_outer.broken, m_outer.broken, 1);
     } else {
         for (size_t i = m_damage.parts.size(); i-- > 0;) {
@@ -1179,7 +1181,7 @@ void C_Junkers88::UpdateDamage(int frameTime)           // 0x005f71e0 (DS 0x0061
 
 void C_Junkers88::ShootDown()                           // 0x005f6ff0
 {
-    PlayAnimation(static_cast<I3D_model *>(m_frame), 1, C_fstr("#jushotdwn%d", std::rand() % 8 + 1).c_str(), 1);
+    PlayAnimation(static_cast<I3D_model *>(m_frame), 1, C_fstr("#jushotdwn%d", MsRand() % 8 + 1).c_str(), 1);
     GetGame()->SetPlayerInputEnabled(false);
     if (GetGame()->IsFirstPersonView())
         GetGame()->ShowFirstPersonView(false);
@@ -1564,7 +1566,7 @@ void C_Junkers88::S_Path::Load(C_chunk &chunk)          // 0x005f5d20
     SetCallback(&PathNote);
 }
 
-int __stdcall C_Junkers88::PathNote(I3D_frame *frame, uint32_t message, uintptr_t note, uintptr_t)   // 0x005f54c0
+int __stdcall C_Junkers88::PathNote(I3D_frame *frame, uint32_t message, uintptr_t note, uint32_t)   // 0x005f54c0
 {
     if (!g_junkers88 || !(message & 0x1000) || !note)
         return 0;
@@ -1631,7 +1633,7 @@ void C_Junkers88::SetState(int count)                   // 0x005f0a90
         if (paths.empty())
             break;
         const size_t n = paths.size();
-        const uint32_t pick = static_cast<uint32_t>(std::rand()) % n;
+        const uint32_t pick = static_cast<uint32_t>(MsRand()) % n;
         m_fighters.push_back(new S_Fighter(paths[pick], FIGHTER_MODEL, factor * m_fighterHealth));
         paths[pick] = paths.back();
         paths.pop_back();
@@ -1639,9 +1641,9 @@ void C_Junkers88::SetState(int count)                   // 0x005f0a90
 }
 
 void C_Junkers88::Hit(E_HitType, float amount, const S_vector &, const S_vector &, C_Actor *attacker,
-                      int flags)                        // 0x005f0d70
+                      T_ActorArg flags)                        // 0x005f0d70
 {
-    const auto *part = reinterpret_cast<const I3D_frame *>(static_cast<intptr_t>(flags));
+    const auto *part = reinterpret_cast<const I3D_frame *>(flags);
     auto *human = static_cast<C_Human *>(attacker);
     // Fix: a hit without the part (or an attacker) counts as nothing (the original reads
     // through null).
@@ -1807,8 +1809,8 @@ void C_Junkers88::S_Fighter::LoadSounds()               // 0x005f4740 (DS 0x0061
 {
     const S_vector origin(0.0f, 0.0f, 0.0f);
     gun = nullptr;
-    const C_fstr motorFile("motor%d.wav", std::rand() % 4 + 1);
-    LoadSound(motor, motorFile, model, origin, 20.0f, 400.0f, true, false, std::rand() % 5000);
+    const C_fstr motorFile("motor%d.wav", MsRand() % 4 + 1);
+    LoadSound(motor, motorFile, model, origin, 20.0f, 400.0f, true, false, MsRand() % 5000);
     if (motor)
         motor->SetVolume(1.0f);
     if (motor)
@@ -1816,7 +1818,7 @@ void C_Junkers88::S_Fighter::LoadSounds()               // 0x005f4740 (DS 0x0061
     for (int i = 1; i <= 5; ++i) {
         const C_fstr gunFile("kul_d%d.wav", i);
         I3D_sound *&sound = guns[i - 1];
-        LoadSound(sound, gunFile, model, origin, 10.0f, 300.0f, false, false, std::rand() % 5000);
+        LoadSound(sound, gunFile, model, origin, 10.0f, 300.0f, false, false, MsRand() % 5000);
         if (sound)
             sound->SetRange(10.0f, 300.0f, 0.3f, 0.3f);
     }
@@ -1863,7 +1865,7 @@ bool C_Junkers88::S_Fighter::Update(int frameTime)      // 0x005f3a70 (DS 0x0061
         motor->SetOn(true);
     if (attacking) {
         if (!gun || !gun->IsPlaying(0)) {
-            gun = guns[std::rand() % 5];
+            gun = guns[MsRand() % 5];
             if (gun) {
                 gun->SetOn(true);
                 gun->Play(0);
@@ -1923,7 +1925,7 @@ void C_Junkers88::S_Fighter::Fire(int frameTime)        // 0x005f36e0
         // Fix: a model without guns fires none (the original divides by 0).
         if (gunFrames.empty())
             continue;
-        I3D_frame *barrel = gunFrames[static_cast<uint32_t>(std::rand()) % gunFrames.size()];
+        I3D_frame *barrel = gunFrames[static_cast<uint32_t>(MsRand()) % gunFrames.size()];
         const S_vector dir = WorldDir(barrel);
         g_junkers88->Fire(barrel->GetWorldPos(), dir);
     }
@@ -1933,7 +1935,7 @@ void C_Junkers88::S_Fighter::HitBomber(int frameTime)   // 0x005f38f0
 {
     hitTime[0] -= frameTime;
     while (hitTime[0] < 0) {
-        hitTime[0] += std::rand() % 100 + 200;
+        hitTime[0] += MsRand() % 100 + 200;
         I3D_frame *bomber = g_junkers88->GetFrame();
         const float a = RandomFloat(1.0f) - 0.5f;
         const float b = RandomFloat(1.0f) - 0.5f;
@@ -1943,7 +1945,7 @@ void C_Junkers88::S_Fighter::HitBomber(int frameTime)   // 0x005f38f0
     }
     hitTime[1] -= frameTime;
     while (hitTime[1] < 0) {
-        hitTime[1] += std::rand() % 125 + 250;
+        hitTime[1] += MsRand() % 125 + 250;
         I3D_frame *bomber = g_junkers88->GetFrame();
         const float a = RandomFloat(1.0f) - 0.5f;
         const float b = RandomFloat(1.0f) - 0.5f;
@@ -1968,7 +1970,7 @@ void C_Junkers88::S_Fighter::ShootDown()                // 0x005f3510 (DS 0x0061
     Disengage();
     if (g_junkers88->m_health != 0.0f)
         g_junkers88->Chatter(3);
-    PlayAnimation(model, 1, C_fstr("#bfshotdwn%d", std::rand() % 3 + 1).c_str(), 1);
+    PlayAnimation(model, 1, C_fstr("#bfshotdwn%d", MsRand() % 3 + 1).c_str(), 1);
     fall.Start();
     I3D_frame *wings[2] = {model->FindChildFrame("left_wing", FRAME_MASK_ANY),
                            model->FindChildFrame("right_wing", FRAME_MASK_ANY)};

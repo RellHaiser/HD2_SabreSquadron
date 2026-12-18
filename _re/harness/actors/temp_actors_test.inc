@@ -638,12 +638,13 @@ void TestTempState()
     T().ReadState(&odd);
     CHECK(T().m_actors.empty() && !Logged("actor readstate"));
 
-    // Messages: an actor message (2-bit command 0, a 10-bit id) to that actor (none: nothing); a create-mine command.
+    // Messages: an actor message (2-bit command 0, a 10-bit id) to that actor (none: nothing, and false: the rest of
+    // the datagram is dropped, 1.12-improved C11); a create-mine command.
     Fresh(GAME_ROLE_CLIENT);
     C_Actor *d = Temp(ACTOR_DEBRIS, "d", S_vector(), 12);
     g_log.clear();
     CHECK(T().OnMessage(Msg({{0, 2}, {12, 10}, {91, 8}})) && Count("actor message 12 91") == 1);
-    CHECK(T().OnMessage(Msg({{0, 2}, {13, 10}, {92, 8}})) && !Logged("actor message 13"));
+    CHECK(!T().OnMessage(Msg({{0, 2}, {13, 10}, {92, 8}})) && !Logged("actor message 13"));
     {
         C_NetMessage *cmd = new C_NetMessage();
         cmd->WriteBits(1, 2);

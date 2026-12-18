@@ -1,11 +1,13 @@
 // The network game's messages (part 10d-v): the server's DirectPlay messages (players joining and leaving, the
 // hosts' queries, the connections asked for, data), the game messages C_GameApp queues and sends (SendGameMessage,
 // PostCommand), a soldier's state in a message. See net_game.h, game/game_app.h.
-#include <winsock2.h>
-#include <windows.h>
+#include "common/crt.h"
+#include "common/win_shim.h"
+#include "net/sockets.h"
+#if !LS3D_POSIX
 #include <mmsystem.h>
+#endif
 
-#include "net/dplay8.h"
 #include "net/net_game.h"
 
 #include <cmath>
@@ -28,64 +30,9 @@
 #include "ls3d/i3d.h"
 #include "net/net_channel.h"
 #include "net/net_transport.h"
+#include "net/transport_backends.h"
 
 namespace {
-
-// DirectPlay's server messages (their DPNMSG_* fields read).
-constexpr DWORD DPN_MSGID_CREATE_PLAYER = 0xFFFF0007;
-constexpr DWORD DPN_MSGID_DESTROY_PLAYER = 0xFFFF0009;
-constexpr DWORD DPN_MSGID_ENUM_HOSTS_QUERY = 0xFFFF000A;
-constexpr DWORD DPN_MSGID_INDICATE_CONNECT = 0xFFFF000E;
-constexpr DWORD DPN_MSGID_INDICATED_CONNECT_ABORTED = 0xFFFF000F;
-constexpr DWORD DPN_MSGID_SERVER_INFO = 0xFFFF0015;
-constexpr HRESULT DPNERR_BUFFERTOOSMALL_ = static_cast<HRESULT>(0x80158100);
-constexpr HRESULT DPNERR_INVALIDPLAYER_ = static_cast<HRESULT>(0x80158420);
-
-struct S_CreatePlayer {
-    DWORD size;
-    DPNID player;                                   // +0x04
-    void *context;                                  // +0x08 the slot INDICATE_CONNECT gave
-};
-struct S_DestroyPlayer {
-    DWORD size;
-    DPNID player;                                   // +0x04
-};
-struct S_EnumQuery {
-    DWORD size;
-    IDirectPlay8Address *sender;
-    IDirectPlay8Address *device;
-    const int *request;                             // +0x0C the 4 bytes EnumHosts sent
-    DWORD requestSize;
-    DWORD maxResponse;
-    void *response;                                 // +0x18
-    DWORD responseSize;                             // +0x1C
-    void *responseContext;
-};
-struct S_IndicateConnect {
-    DWORD size;
-    const S_JoinRequest *request;                   // +0x04
-    DWORD requestSize;                              // +0x08
-    uint8_t *reply;                                 // +0x0C
-    DWORD replySize;                                // +0x10
-    void *replyContext;
-    void *playerContext;                            // +0x18 the slot (CREATE_PLAYER's)
-    IDirectPlay8Address *player;                    // +0x1C
-};
-struct S_ConnectAborted {
-    DWORD size;
-    void *playerContext;                            // +0x04
-};
-struct S_ServerReceive {
-    DWORD size;
-    DPNID sender;
-    void *playerContext;                            // +0x08 the slot
-    void *data;                                     // +0x0C
-    DWORD dataSize;                                 // +0x10
-};
-struct S_ServerInfo {
-    DWORD size;
-    DPNID server;                                   // +0x04
-};
 
 // `name` with the lowest free number (2 and up) appended (the players locked by the caller or not, as the callers).
 void AppendFreeNumber(C_NetGame &net, char *name, int number)
@@ -282,257 +229,235 @@ C_BitStream *C_NetGame::BeginReply(int to, int id)
     return BeginGameMessage(to, id, true);
 }
 
-// ---- the server's DirectPlay messages -------------------------------------------------------------------------------
+// ---- the server's session events (net/transport.h; the cases of HandleServerMessage 0x00726470 (DS 0x0077e120),
+// whose DirectPlay half is net/transport_dplay8_server.cpp) ----------------------------------------------------------
 
-long __stdcall C_NetGame::HandleServerMessage(C_NetGame *net, void *, uint32_t type, void *message)
+void C_NetGame::OnPlayerJoined(net::ConnectionId connection, void *context, const wchar_t *playerName)
 {
-    switch (type) {
-    case DPN_MSGID_CREATE_PLAYER: {
-        // A player connected: its slot (INDICATE_CONNECT's) given its DirectPlay id and name (made unique), its link.
-        const auto *create = static_cast<const S_CreatePlayer *>(message);
-        DWORD size = 0;
-        long hr = net->m_server->GetClientInfo(create->player, nullptr, &size, 0);
-        if (hr >= 0 || hr == DPNERR_BUFFERTOOSMALL_) {
-            auto *info = static_cast<DPN_PLAYER_INFO *>(operator new(size));
-            std::memset(info, 0, size);
-            info->size = sizeof(DPN_PLAYER_INFO);
-            hr = net->m_server->GetClientInfo(create->player, info, &size, 0);
-            if (hr < 0) {
-                net->m_lastError = hr;
-                net->m_lastErrorText = "DPserver->GetClientInfo failed (2)";
-                return hr;
-            }
-            const auto slot = static_cast<size_t>(reinterpret_cast<intptr_t>(create->context));
-            net->m_playersLock.Enter();
-            S_NetPlayerState &player = net->m_players[slot];
-            player.connection = static_cast<int>(create->player);
-            char name[0x34];
-            if (g_gameProfile.UsesUnicodeFont() || HasCjkCharacters(reinterpret_cast<const uint16_t *>(info->name)))
-                NetWideToUtf8(name, info->name, 0x32);
-            else
-                NetWideToAnsi(name, info->name, 0x32);
-            const int number = net->FindFreeNameNumber(name, 1);
-            std::strcpy(player.name, name);
-            AppendFreeNumber(*net, player.name, number);
-            operator delete(info);
-            player.activityTime = timeGetTime();
-            player.admin = false;
-            player.link = new C_NetConnection(static_cast<int>(slot), player.address, &net->m_transport->m_socket);
-            player.stats = S_NetStats();
-            net->m_playersLock.Leave();
-            net->m_transport->Add(player.link);
-            return 0;
-        }
-        if (hr != DPNERR_INVALIDPLAYER_) {
-            net->m_lastError = hr;
-            net->m_lastErrorText = "DPserver->GetClientInfo failed (1)";
-            return hr;
-        }
-        // The server's own player (a playing server): a slot of its own at the end.
-        if (g_gameRole & GAME_ROLE_CLIENT_TEST) {
-            S_NetPlayerState own;
-            own.connection = static_cast<int>(create->player);
-            net->m_playersLock.Enter();
-            net->m_players.push_back(own);
-            net->m_playersLock.Leave();
-            return 0;
-        }
-        break;
+    // A player connected: its slot (INDICATE_CONNECT's) given its DirectPlay id and name (made unique), its link.
+    C_NetGame *net = this;
+    const auto slot = static_cast<size_t>(reinterpret_cast<intptr_t>(context));
+    net->m_playersLock.Enter();
+    S_NetPlayerState &player = net->m_players[slot];
+    player.connection = static_cast<int>(connection);
+    char name[0x34];
+    if (g_gameProfile.UsesUnicodeFont() || HasCjkCharacters(reinterpret_cast<const uint16_t *>(playerName)))
+        NetWideToUtf8(name, playerName, 0x32);
+    else
+        NetWideToAnsi(name, playerName, 0x32);
+    const int number = net->FindFreeNameNumber(name, 1);
+    std::strcpy(player.name, name);
+    AppendFreeNumber(*net, player.name, number);
+    player.activityTime = timeGetTime();
+    player.admin = false;
+    player.link = new C_NetConnection(static_cast<int>(slot), player.address, &net->m_transport->m_socket);
+    player.stats = S_NetStats();
+    net->m_playersLock.Leave();
+    net->m_transport->Add(player.link);
+}
+
+void C_NetGame::OnOwnPlayerJoined(net::ConnectionId connection)
+{
+    // The server's own player (a playing server): a slot of its own at the end.
+    if (g_gameRole & GAME_ROLE_CLIENT_TEST) {
+        S_NetPlayerState own;
+        own.connection = static_cast<int>(connection);
+        m_playersLock.Enter();
+        m_players.push_back(own);
+        m_playersLock.Leave();
     }
-    case DPN_MSGID_DESTROY_PLAYER: {
-        // A player gone: its link, its key check; told to the others.
-        const DPNID id = static_cast<const S_DestroyPlayer *>(message)->player;
-        net->m_playersLock.Enter();
-        size_t slot = 0;
-        for (; slot < net->m_players.size(); ++slot) {
-            if (static_cast<DPNID>(net->m_players[slot].connection) == id)
-                break;
+}
+
+void C_NetGame::OnPlayerLeft(net::ConnectionId connection)
+{
+    // A player gone: its link, its key check; told to the others.
+    C_NetGame *net = this;
+    const net::ConnectionId id = connection;
+    net->m_playersLock.Enter();
+    size_t slot = 0;
+    for (; slot < net->m_players.size(); ++slot) {
+        if (static_cast<net::ConnectionId>(net->m_players[slot].connection) == id)
+            break;
+    }
+    if (slot < net->m_players.size()) {
+        S_NetPlayerState &player = net->m_players[slot];
+        if (player.link) {
+            // (g_netGame's transport, as the original's absolute address.)
+            g_netGame.m_transport->Remove(player.link);
+            delete player.link;
+            player.link = nullptr;
         }
-        if (slot < net->m_players.size()) {
-            S_NetPlayerState &player = net->m_players[slot];
-            if (player.link) {
-                // (g_netGame's transport, as the original's absolute address.)
-                g_netGame.m_transport->Remove(player.link);
-                delete player.link;
-                player.link = nullptr;
-            }
-            g_netGame.DropKeyQuery(player.keyQuery);
-            player.keyQuery = -1;
-        }
+        g_netGame.DropKeyQuery(player.keyQuery);
+        player.keyQuery = -1;
+    }
+    net->m_playersLock.Leave();
+    if (GetGame() && slot != net->m_players.size())
+        GetGameApp()->SendGameMessage(2, 0, static_cast<intptr_t>(id), 0, false);
+}
+
+long C_NetGame::OnHostsQuery(const void *data, uint32_t size, void **response, uint32_t *responseSize)
+{
+    // A search's, ping's or status query's answer (a mission running): the request, the map, the version, the
+    // rules; a status query's: the status.
+    C_NetGame *net = this;
+    if (!GetGame() || GetGame()->GetMissionTime() <= 99)
+        return -1;
+    // Fix (1.12-improved, N8): the request is read only if the query has its 4 bytes (the original read it
+    // whatever its size, from anyone on the network).
+    if (!data || size < sizeof(int))
+        return -1;
+    void *buffer = operator new(1000);
+    C_GrowingBitStream stream;
+    stream.Attach(buffer, 0x1F40);
+    const int request = *static_cast<const int *>(data);
+    stream.WriteBits(static_cast<uint32_t>(request), 2);
+    stream.WriteString(g_gameProfile.m_mpSettings->GetCurrentMap()->GetName());
+    stream.WriteBits(static_cast<uint32_t>(g_versionMinor), 8);
+    stream.WriteBits(static_cast<uint32_t>(g_versionMajor), 8);
+    const S_MultiplayerSettings &settings = *g_gameProfile.m_mpSettings;
+    stream.WriteBits(static_cast<uint32_t>(settings.gameType), 3);
+    stream.WriteBits(settings.dedicated, 1);
+    stream.WriteBits(static_cast<uint32_t>(settings.maxClients), 6);
+    stream.WriteBits(static_cast<uint32_t>(net->CountPlayers()), 6);
+    stream.WriteBits(settings.password.Size() != 0, 1);
+    stream.WriteBits(static_cast<uint32_t>(settings.unknown174 == 1 ? settings.port : 0x7B4F), 16);
+#if NET_TRANSPORT_NATIVE
+    // (No voice over the native transport: none offered.)
+    stream.WriteBits(settings.unknown178 != 0 && net::TransportCarriesVoice(), 1);
+#else
+    stream.WriteBits(settings.unknown178 != 0, 1);
+#endif
+    stream.WriteBits(2, 2);
+    if (request == 1) {
+        S_ServerStatus status;
+        net->FillServerStatus(&status);
+        status.Write(&stream);
+    }
+    *response = buffer;
+    *responseSize = static_cast<uint32_t>(stream.ByteSize() + 1);
+    return 0;
+}
+
+long C_NetGame::OnConnectRequest(const void *data, uint32_t size, const net::PeerAddress &address, uint8_t *reply,
+                                 void **context)
+{
+    // A connection asked for: the version, the room, the password; a slot (a free one reused, else one more);
+    // GameSpy's listing: the CD key checked. The reply's byte: the refusal, or the slot (the transport's session
+    // bit at 0x80).
+    C_NetGame *net = this;
+    const auto *request = static_cast<const S_JoinRequest *>(data);
+    const S_MultiplayerSettings &settings = *g_gameProfile.m_mpSettings;
+    if (!request || size != sizeof(S_JoinRequest) || request->versionMajor != g_versionMajor ||
+        request->versionMinor != g_versionMinor || request->unknown1C == 1) {
+        *reply = NET_JOIN_BAD_VERSION;
+        return -1;
+    }
+    // Fix (1.12-improved, N8): the password and name, copied with their ends (the original used them with
+    // strcmp / strcpy as sent, unterminated if the joiner filled them).
+    S_JoinRequest terminated = *request;
+    terminated.password[sizeof terminated.password - 1] = 0;
+    terminated.name[sizeof terminated.name - 1] = 0;
+    request = &terminated;
+    if (settings.maxClients <= net->CountPlayers()) {
+        *reply = NET_JOIN_FULL;
+        return -1;
+    }
+    net->m_playersLock.Enter();
+    if (settings.password.Size() != 0 && std::strcmp(settings.password.c_str(), request->password) != 0) {
         net->m_playersLock.Leave();
-        if (GetGame() && slot != net->m_players.size()) {
-            GetGameApp()->SendGameMessage(2, 0, static_cast<intptr_t>(id), 0, false);
-            return 0;
-        }
-        break;
+        *reply = NET_JOIN_BAD_PASSWORD;
+        return -1;
     }
-    case DPN_MSGID_ENUM_HOSTS_QUERY: {
-        // A search's, ping's or status query's answer (a mission running): the request, the map, the version, the
-        // rules; a status query's: the status.
-        auto *query = static_cast<S_EnumQuery *>(message);
-        if (!GetGame() || GetGame()->GetMissionTime() <= 99)
-            return -1;
-        // Fix (1.12-improved, N8): the request is read only if the query has its 4 bytes (the original read it
-        // whatever its size, from anyone on the network).
-        if (!query->request || query->requestSize < sizeof(int))
-            return -1;
-        void *buffer = operator new(1000);
-        C_GrowingBitStream stream;
-        stream.Attach(buffer, 0x1F40);
-        const int request = *query->request;
-        stream.WriteBits(static_cast<uint32_t>(request), 2);
-        stream.WriteString(g_gameProfile.m_mpSettings->GetCurrentMap()->GetName());
-        stream.WriteBits(static_cast<uint32_t>(g_versionMinor), 8);
-        stream.WriteBits(static_cast<uint32_t>(g_versionMajor), 8);
-        const S_MultiplayerSettings &settings = *g_gameProfile.m_mpSettings;
-        stream.WriteBits(static_cast<uint32_t>(settings.gameType), 3);
-        stream.WriteBits(settings.dedicated, 1);
-        stream.WriteBits(static_cast<uint32_t>(settings.maxClients), 6);
-        stream.WriteBits(static_cast<uint32_t>(net->CountPlayers()), 6);
-        stream.WriteBits(settings.password.Size() != 0, 1);
-        stream.WriteBits(static_cast<uint32_t>(settings.unknown174 == 1 ? settings.port : 0x7B4F), 16);
-        stream.WriteBits(settings.unknown178 != 0, 1);
-        stream.WriteBits(2, 2);
-        if (request == 1) {
-            S_ServerStatus status;
-            net->FillServerStatus(&status);
-            status.Write(&stream);
-        }
-        query->response = buffer;
-        query->responseSize = static_cast<DWORD>(stream.ByteSize() + 1);
-        return 0;
+    S_NetPlayerState fresh;
+    fresh.connection = -1;
+    size_t slot = 0;
+    for (; slot < net->m_players.size(); ++slot) {
+        if (net->m_players[slot].connection == 0 && !net->m_players[slot].left)
+            break;
     }
-    case DPN_MSGID_INDICATE_CONNECT: {
-        // A connection asked for: the version, the room, the password; a slot (a free one reused, else one more);
-        // GameSpy's listing: the CD key checked. The reply's byte: the refusal, or the slot (the transport's session
-        // bit at 0x80).
-        auto *connect = static_cast<S_IndicateConnect *>(message);
-        const S_JoinRequest *request = connect->request;
-        auto *reply = static_cast<uint8_t *>(operator new(1));
-        connect->reply = reply;
-        connect->replySize = 1;
-        const S_MultiplayerSettings &settings = *g_gameProfile.m_mpSettings;
-        if (!request || connect->requestSize != sizeof(S_JoinRequest) || request->versionMajor != g_versionMajor ||
-            request->versionMinor != g_versionMinor || request->unknown1C == 1) {
-            *reply = NET_JOIN_BAD_VERSION;
-            return -1;
-        }
-        // Fix (1.12-improved, N8): the password and name, copied with their ends (the original used them with
-        // strcmp / strcpy as sent, unterminated if the joiner filled them).
-        S_JoinRequest terminated = *request;
-        terminated.password[sizeof terminated.password - 1] = 0;
-        terminated.name[sizeof terminated.name - 1] = 0;
-        request = &terminated;
-        if (settings.maxClients <= net->CountPlayers()) {
+    if (slot < net->m_players.size()) {
+        net->m_players[slot] = fresh;
+    } else {
+        if (net->m_players.size() == 32) {
+            net->m_playersLock.Leave();
             *reply = NET_JOIN_FULL;
             return -1;
         }
-        net->m_playersLock.Enter();
-        if (settings.password.Size() != 0 && std::strcmp(settings.password.c_str(), request->password) != 0) {
+        slot = net->m_players.size();
+        net->m_players.push_back(fresh);
+    }
+    S_NetPlayerState &player = net->m_players[slot];
+    player.address = address.Read();
+    if (settings.unknown174 != 1) {
+        player.keyQuery = -1;
+        net->m_playersLock.Leave();
+        *context = reinterpret_cast<void *>(static_cast<intptr_t>(slot));
+        *reply = static_cast<uint8_t>((net->m_transport->m_session & 0xFF) << 7 | slot);
+        return 0;
+    }
+    // The CD key: a good check of that name from that address (taken: 7, the slot's), in use: 6, none: 5.
+    char name[0x34 + 16];
+    std::strcpy(name, request->name);
+    net->LockPlayers();
+    const int number = net->FindFreeNameNumber(name, 1);
+    net->UnlockPlayers();
+    AppendFreeNumber(*net, name, number);
+    for (int i = 0; i < 100; ++i) {
+        S_KeyQuery &query = net->m_keyQueries[i];
+        if (query.address != player.address || std::strcmp(query.name, name) != 0)
+            continue;
+        bool good = false;
+        if (query.state == KEY_GOOD) {
+            query.state = KEY_KEPT;
+            player.keyQuery = i;
+            good = true;
+        }
+        if (query.state == KEY_IN_USE) {
+            ClearSlot(player);
+            *reply = NET_JOIN_KEY_IN_USE;
             net->m_playersLock.Leave();
-            *reply = NET_JOIN_BAD_PASSWORD;
             return -1;
         }
-        S_NetPlayerState fresh;
-        fresh.connection = -1;
-        size_t slot = 0;
-        for (; slot < net->m_players.size(); ++slot) {
-            if (net->m_players[slot].connection == 0 && !net->m_players[slot].left)
-                break;
-        }
-        if (slot < net->m_players.size()) {
-            net->m_players[slot] = fresh;
-        } else {
-            if (net->m_players.size() == 32) {
-                net->m_playersLock.Leave();
-                *reply = NET_JOIN_FULL;
-                return -1;
-            }
-            slot = net->m_players.size();
-            net->m_players.push_back(fresh);
-        }
-        S_NetPlayerState &player = net->m_players[slot];
-        player.address = GetHostAddress(connect->player);
-        if (settings.unknown174 != 1) {
-            player.keyQuery = -1;
+        if (good) {
             net->m_playersLock.Leave();
-            connect->playerContext = reinterpret_cast<void *>(static_cast<intptr_t>(slot));
+            *context = reinterpret_cast<void *>(static_cast<intptr_t>(slot));
             *reply = static_cast<uint8_t>((net->m_transport->m_session & 0xFF) << 7 | slot);
             return 0;
         }
-        // The CD key: a good check of that name from that address (taken: 7, the slot's), in use: 6, none: 5.
-        char name[0x34 + 16];
-        std::strcpy(name, request->name);
-        net->LockPlayers();
-        const int number = net->FindFreeNameNumber(name, 1);
-        net->UnlockPlayers();
-        AppendFreeNumber(*net, name, number);
-        for (int i = 0; i < 100; ++i) {
-            S_KeyQuery &query = net->m_keyQueries[i];
-            if (query.address != player.address || std::strcmp(query.name, name) != 0)
-                continue;
-            bool good = false;
-            if (query.state == KEY_GOOD) {
-                query.state = KEY_KEPT;
-                player.keyQuery = i;
-                good = true;
-            }
-            if (query.state == KEY_IN_USE) {
-                ClearSlot(player);
-                *reply = NET_JOIN_KEY_IN_USE;
-                net->m_playersLock.Leave();
-                return -1;
-            }
-            if (good) {
-                net->m_playersLock.Leave();
-                connect->playerContext = reinterpret_cast<void *>(static_cast<intptr_t>(slot));
-                *reply = static_cast<uint8_t>((net->m_transport->m_session & 0xFF) << 7 | slot);
-                return 0;
-            }
-            // (Not checked yet or refused: a bad key, as the original; the checks after it are not looked at.)
-            break;
-        }
-        ClearSlot(player);
-        *reply = NET_JOIN_BAD_CD_KEY;
-        net->m_playersLock.Leave();
-        return -1;
-    }
-    case DPN_MSGID_INDICATED_CONNECT_ABORTED: {
-        net->m_playersLock.Enter();
-        const auto slot = static_cast<size_t>(
-            reinterpret_cast<intptr_t>(static_cast<const S_ConnectAborted *>(message)->playerContext));
-        S_NetPlayerState &player = net->m_players[slot];
-        ClearSlot(player);
-        if (player.link) {
-            net->m_transport->Remove(player.link);
-            delete player.link;
-        }
-        net->m_playersLock.Leave();
-        return 0;
-    }
-    case DPN_MSGID_RECEIVE: {
-        const auto *receive = static_cast<const S_ServerReceive *>(message);
-        // (1.12-improved: the sender's slot is kept with the data, so the commands can check who sent them.)
-        if (receive->dataSize != 0)
-            net->QueueReceived(receive->data, static_cast<int>(receive->dataSize),
-                               static_cast<uint32_t>(reinterpret_cast<uintptr_t>(receive->playerContext)) | 0x80,
-                               static_cast<int>(reinterpret_cast<intptr_t>(receive->playerContext)));
+        // (Not checked yet or refused: a bad key, as the original; the checks after it are not looked at.)
         break;
     }
-    case DPN_MSGID_RETURN_BUFFER:
-        operator delete(static_cast<const DPNMSG_RETURN_BUFFER *>(message)->buffer);
-        return 0;
-    case DPN_MSGID_SERVER_INFO:
-        if (g_gameRole & GAME_ROLE_SERVER) {
-            net->m_players[static_cast<size_t>(g_localPlayerSlot)].connection =
-                static_cast<int>(static_cast<const S_ServerInfo *>(message)->server);
-            return 0;
-        }
-        break;
-    default:
-        break;
+    ClearSlot(player);
+    *reply = NET_JOIN_BAD_CD_KEY;
+    net->m_playersLock.Leave();
+    return -1;
+}
+
+void C_NetGame::OnConnectAborted(void *context)
+{
+    m_playersLock.Enter();
+    const auto slot = static_cast<size_t>(reinterpret_cast<intptr_t>(context));
+    S_NetPlayerState &player = m_players[slot];
+    ClearSlot(player);
+    if (player.link) {
+        m_transport->Remove(player.link);
+        delete player.link;
     }
-    return 0;
+    m_playersLock.Leave();
+}
+
+void C_NetGame::OnPlayerData(net::ConnectionId, void *context, const void *data, uint32_t size)
+{
+    // (1.12-improved: the sender's slot is kept with the data, so the commands can check who sent them.)
+    if (size != 0)
+        QueueReceived(data, static_cast<int>(size), static_cast<uint32_t>(reinterpret_cast<uintptr_t>(context)) | 0x80,
+                      static_cast<int>(reinterpret_cast<intptr_t>(context)));
+}
+
+void C_NetGame::OnHostIdentified(net::ConnectionId connection)
+{
+    if (g_gameRole & GAME_ROLE_SERVER)
+        m_players[static_cast<size_t>(g_localPlayerSlot)].connection = static_cast<int>(connection);
 }
 
 // ---- the game messages ----------------------------------------------------------------------------------------------
@@ -600,15 +525,16 @@ void C_GameApp::SendGameMessage(int type, int to, intptr_t a, int b, bool reliab
             break;
         case 3: {
             // A player spawned: its slot, place, facing, soldier state, stats (the block freed).
-            auto *spawn = reinterpret_cast<float *>(value);
-            auto *state = reinterpret_cast<S_SoldierState *>(reinterpret_cast<intptr_t *>(spawn)[8]);
-            auto *stats = reinterpret_cast<int *>(reinterpret_cast<intptr_t *>(spawn)[9]);
-            const int slot = reinterpret_cast<int *>(spawn)[10];
+            auto *pending = reinterpret_cast<S_PendingSpawn *>(value);
+            auto *spawn = &pending->pos.x;
+            S_SoldierState *state = pending->state;
+            int *stats = pending->stats;
+            const int slot = pending->slot;
             g_netGame.SetPlayerTeam(slot, state->team, false);
             g_netGame.SetPlayerTeam(slot, state->team, true);
             msg->WriteBits(static_cast<uint32_t>(slot), 32);
             msg->WriteQuantized(spawn, msg->GetSender(-1), 7);
-            msg->WriteDirection3D(*reinterpret_cast<const S_vector *>(spawn + 4), -1);
+            msg->WriteDirection3D(*reinterpret_cast<const S_vector *>(&pending->dir), -1);
             NetWriteSoldierState(msg, *state, false);
             msg->WriteBits(static_cast<uint32_t>(stats[0]), 10);
             for (int index : {2, 1, 3, 4, 5, 6, 7, 8, 9, 11, 10})

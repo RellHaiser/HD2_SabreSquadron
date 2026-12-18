@@ -244,7 +244,7 @@ void TestReporting()
           g_playerKey == ReportPlayerKey && g_teamKey == ReportTeamKey && g_keyList == ReportKeyList &&
           g_count == ReportCount && g_addError == ReportError);
     sockaddr_in bound = {};
-    int boundSize = sizeof bound;
+    socklen_t boundSize = sizeof bound;
     getsockname(net.m_keySocket, reinterpret_cast<sockaddr *>(&bound), &boundSize);
     CHECK(ntohs(bound.sin_port) == TestPort(2));
     // The queries answered (while reporting): qr2, gcd (the players locked), the key checks.
@@ -281,7 +281,7 @@ std::string RawReceive(SOCKET s)
     FD_ZERO(&readable);
     FD_SET(s, &readable);
     timeval wait = {0, 300000};
-    if (select(0, &readable, nullptr, nullptr, &wait) <= 0)
+    if (select(static_cast<int>(s) + 1, &readable, nullptr, nullptr, &wait) <= 0)
         return "";
     char data[600];
     const int got = recv(s, data, sizeof data, 0);
@@ -322,7 +322,7 @@ void RawSend(SOCKET s, uint16_t port, const std::string &text, bool corrupt = fa
 uint16_t SocketPort(uintptr_t s)
 {
     sockaddr_in bound = {};
-    int size = sizeof bound;
+    socklen_t size = sizeof bound;
     getsockname(s, reinterpret_cast<sockaddr *>(&bound), &size);
     return ntohs(bound.sin_port);
 }
@@ -355,7 +355,7 @@ void TestKeyPackets()
     size = sizeof data;
     CHECK(!net.ReceiveKeyPacket(data, &size, &address, &port) && size == 256);
     // Random names: lowercase, 32 at most.
-    std::srand(5);
+    MsSrand(5);
     const std::string eight = RandomName(8);
     bool lower = eight.size() == 8;
     for (char c : eight)
@@ -446,7 +446,7 @@ void TestKeyServer()
     net.m_keyQueries[0].state = KEY_GOOD;
     net.m_keyQueries[0].expiry = now + 5000;
     net.m_keyQueries[0].lastSend = now;
-    std::srand(7);
+    MsSrand(7);
     RawSend(peer, TestPort(22), std::string("c:pat", 6));
     Sleep(20);
     net.ProcessKeyQueries();

@@ -14,10 +14,13 @@
 // device calls too: every call goes through one lock.
 #include "gfx/trace/recorder.h"
 
+#include "platform/module.h"
+
 #include <array>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <map>
 #include <mutex>
 #include <set>
@@ -680,7 +683,7 @@ private:
     // ---- the capture
     bool CaptureAsked()
     {
-#ifdef _WIN32
+#if !LS3D_POSIX
         const bool down = (GetAsyncKeyState(VK_F11) & 0x8000) && (GetAsyncKeyState(VK_CONTROL) & 0x8000) &&
                           (GetAsyncKeyState(VK_SHIFT) & 0x8000);
 #else
@@ -751,7 +754,7 @@ private:
     // LS3DF_frames\frame_<n>.ls3dframe next to the DLL.
     bool CapturePath(char *path)
     {
-#ifdef _WIN32
+#if !LS3D_POSIX
         HMODULE module = nullptr;
         if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                                 reinterpret_cast<LPCSTR>(&FrameRecorder), &module))
@@ -771,6 +774,17 @@ private:
         for (unsigned i = 1; i < 100000; ++i) {
             std::snprintf(path, MAX_PATH, "%s\\frame_%05u.ls3dframe", dir, i);
             if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES)
+                return true;
+        }
+#else
+        char dir[MAX_PATH];
+        if (!platform::ModuleFilePath(reinterpret_cast<const void *>(&FrameRecorder), "LS3DF_frames", dir, sizeof dir))
+            return false;
+        std::error_code error;
+        std::filesystem::create_directory(dir, error);
+        for (unsigned i = 1; i < 100000; ++i) {
+            std::snprintf(path, MAX_PATH, "%s/frame_%05u.ls3dframe", dir, i);
+            if (!platform::FileExists(path))
                 return true;
         }
 #endif

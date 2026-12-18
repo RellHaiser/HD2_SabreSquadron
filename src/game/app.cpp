@@ -5,10 +5,13 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include "common/win_shim.h"
+#if !LS3D_POSIX
 #include <process.h>
 
 #include <objbase.h>
 #include <mmsystem.h>
+#endif
 
 #include "common/c_str.h"
 #include "common/chunk.h"
@@ -18,22 +21,31 @@
 #include "game/module.h"
 #include "game/pending.h"
 #include "game/profile.h"
+#include "game/console.h"
 #include "game/copy_protection.h"
 #include "game/crash_report.h"
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"
 #include "ls3d/rw_data.h"
 #include "net/net_autorestart.h"
+#include "net/transport_backends.h"
 #include "script/script_module.h"
 
 // The engine's diagnostic event schema (header only: this module keeps its own stream; nothing
 // crosses the DLL boundary). Off unless LS3DF.ini [Diagnostics] Events=1.
 #include "../../ls3df/src/diag/events.h"
+#include "common/ms_rand.h"
 namespace diag = ls3d::diag;
 
 static void LoadStringResource(HINSTANCE module, UINT id, LPSTR buffer, int size)    // 0x006ed840 (DS 0x00738bd0)
 {
+#if !LS3D_POSIX
     LoadStringA(module, id, buffer, size);
+#else
+    // No resources off Windows: hd2.rc's one string, the window's caption (3).
+    (void)module;
+    std::snprintf(buffer, static_cast<size_t>(size), "%s", id == 3 ? "HIDDEN & DANGEROUS II" : "");
+#endif
 }
 
 // Note: the original interleaves calls into the copy-protection layer and shuffled
@@ -58,6 +70,7 @@ uint64_t MicrosecondsNow()
     return static_cast<uint64_t>(counter.QuadPart) * 1000000ull / static_cast<uint64_t>(frequency.QuadPart);
 }
 
+#if !LS3D_POSIX
 namespace {
 
 // (1.12-improved) The user's Sticky Keys setting as it was at start-up, and its restoring (by WinMain on exit, by the
@@ -70,20 +83,25 @@ void RestoreStickyKeys()
 }
 
 } // namespace
+#endif
 
 namespace {
 
 const char REGISTRY_KEY[] = "Software\\Illusion Softworks\\Hidden & Dangerous 2";
 const char INSTANCE_GUID[] = "D54BD597-ACC7-4870-9122-C1D03E7F617D";   // 0x00843548
 
+#if !LS3D_POSIX
 UINT g_activateMessage;                            // 0x008aee34  broadcast to the running instance
 HANDLE g_instanceMutex;                            // 0x008aee38
+#endif
 HANDLE g_frameTimerEvent;                          // 0x008aee20
 C_GameApp *g_gameApp;                              // 0x008aee24
 bool g_lowPriority;                                // 0x008aee28
 uint32_t g_lastFrameMicros;                        // 0x008aee2c
 int g_timeScaleRemainder;                          // 0x008aee30
-LONG g_originalWndProc;                            // 0x008aee3c
+#if !LS3D_POSIX
+LONG_PTR g_originalWndProc;                        // 0x008aee3c
+#endif
 bool g_pollKeyboard = true;                        // 0x00843534
 C_DtaArchive *g_archives[16];                      // 0x008aeb08
 
@@ -116,7 +134,7 @@ bool ReadSetupFromRegistry(S_LS3DSetup &setup)
 #endif
 
 // (0x006db430)
-void __cdecl IgnoreEngineError(uint32_t, int, const char *, uint32_t)
+void __cdecl IgnoreEngineError(uint32_t, int, const char *, uintptr_t)
 {
 }
 
@@ -250,9 +268,9 @@ void MountDataArchives()
 
     // The random masks of the keys below. The numbers drawn matter to the modules started later
     // (the generator is seeded at the end of InitGame).
-    uint32_t maskHigh = std::rand() & 0xFFFF;
-    uint32_t maskLow = static_cast<uint32_t>(std::rand()) << 16;
-    maskLow |= std::rand() & 0xFFFF;
+    uint32_t maskHigh = MsRand() & 0xFFFF;
+    uint32_t maskLow = static_cast<uint32_t>(MsRand()) << 16;
+    maskLow |= MsRand() & 0xFFFF;
 
     const C_str language = g_gameProfile.GetLanguage();
     const C_fstr languageArchive("Lang%s.dta", static_cast<const char *>(language));
@@ -281,7 +299,7 @@ void MountDataArchives()
         if (C_DtaArchive *archive = g_archives[i]) {
             // The key is applied in two steps with a random mask in between; the resulting key is exactly keys[i].
             maskHigh = maskHigh << 16 | maskLow >> 16;
-            maskLow = maskLow << 16 | (std::rand() & 0xFFFF);
+            maskLow = maskLow << 16 | (MsRand() & 0xFFFF);
             archive->XorKey(keys[i].low ^ maskLow, keys[i].high ^ maskHigh);
             const uint64_t current = archive->GetKey();
             archive->XorKey(static_cast<uint32_t>(current) ^ keys[i].low,
@@ -312,7 +330,7 @@ bool InitModules()                                 // 0x006dc380
     return true;
 }
 
-#ifndef HD2_DEDICATED   // no window on the server, nor the message below
+#if !defined(HD2_DEDICATED) && !LS3D_POSIX   // no window on the server, nor the message below (nor its window elsewhere yet)
 // Restores the window position saved by ShutdownGame.
 void RestoreWindowPosition()
 {
@@ -350,7 +368,9 @@ struct S_RegisterActivateMessage {                 // static initializer 0x006dd
 
 bool InitGame(HINSTANCE instance)                  // 0x006dc390 (DS 0x00725690)
 {
+#if !LS3D_POSIX
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+#endif
     g_instance = instance;
     SetCurrentDirectoryToExe();
     if (!TEV("Game.exe :", 0x22F))
@@ -359,10 +379,15 @@ bool InitGame(HINSTANCE instance)                  // 0x006dc390 (DS 0x00725690)
 #ifndef HD2_DEDICATED   // the server keeps the default set-up: no registry, no setup.exe
     S_LS3DSetup setup;
     if (!ReadSetupFromRegistry(setup)) {
+#if !LS3D_POSIX
         // No (valid) configuration yet: run the setup program and try again.
         _spawnl(_P_WAIT, "setup.exe", "setup.exe", nullptr);
         if (!ReadSetupFromRegistry(setup))
             return false;
+#else
+        // No setup.exe elsewhere: the defaults above, until settings.ini (common/settings_store.h) has an LS3D_setup.
+        setup = g_setup;
+#endif
     }
     g_setup = setup;
 #endif
@@ -371,9 +396,9 @@ bool InitGame(HINSTANCE instance)                  // 0x006dc390 (DS 0x00725690)
     if (!InitGraphics())
         return false;
 
-#ifndef HD2_DEDICATED   // no window
+#if !defined(HD2_DEDICATED) && !LS3D_POSIX   // no window (no icon resource elsewhere)
     HWND window = GetIGraph()->GetHWND();
-    SetClassLongA(window, GCL_HICON, reinterpret_cast<LONG>(LoadIconA(GetModuleHandleA(nullptr), MAKEINTRESOURCEA(1))));
+    SetClassLongPtrA(window, GCLP_HICON, reinterpret_cast<LONG_PTR>(LoadIconA(GetModuleHandleA(nullptr), MAKEINTRESOURCEA(1))));
 #endif
     SetWindowTitle();
 #ifndef HD2_DEDICATED   // no sound on the server
@@ -388,11 +413,13 @@ bool InitGame(HINSTANCE instance)                  // 0x006dc390 (DS 0x00725690)
         return false;
 
 #ifndef HD2_DEDICATED   // no window, no debug font on the server
+#if !LS3D_POSIX
     RestoreWindowPosition();
+#endif
     InitUnknown8CA4C8();
 #endif
     InitHumanAnimTables();
-    std::srand(static_cast<unsigned>(std::time(nullptr)));
+    MsSrand(static_cast<unsigned>(std::time(nullptr)));
     return true;
 }
 
@@ -404,7 +431,9 @@ void ShutdownGame()                                // 0x006dc770 (DS 0x00725770)
     DoneHumanAnimTables();
 #ifndef HD2_DEDICATED   // (as in InitGame)
     FreeUnknown8CA4C8();
+#if !LS3D_POSIX
     SaveWindowPosition();
+#endif
 #endif
     FreeResourceCaches();
 
@@ -422,7 +451,9 @@ void ShutdownGame()                                // 0x006dc770 (DS 0x00725770)
             archive = nullptr;
         }
     }
+#if !LS3D_POSIX
     CoUninitialize();
+#endif
 }
 
 C_GameApp *GetGameApp()                            // 0x006dcd10
@@ -439,10 +470,14 @@ uint32_t LimitFrameTime(uint32_t minMs, uint32_t maxMs)
         return maxMs;
     }
     if (elapsedMs < minMs) {
+#if !LS3D_POSIX
         // Sleep the rest of the minimum frame time on a one-shot multimedia timer.
         timeSetEvent(minMs - elapsedMs, 0, reinterpret_cast<LPTIMECALLBACK>(g_frameTimerEvent), 0,
                      TIME_ONESHOT | TIME_CALLBACK_EVENT_PULSE);
         WaitForSingleObject(g_frameTimerEvent, 100);
+#else
+        Sleep(minMs - elapsedMs < 100 ? minMs - elapsedMs : 100);   // (the timer's wait, at most 100 ms)
+#endif
         g_lastFrameMicros = static_cast<uint32_t>(MicrosecondsNow());
         return minMs;
     }
@@ -462,7 +497,11 @@ namespace {
 // for a server that is not also the local client.
 void UpdateThreadPriority()
 {
+#if !LS3D_POSIX
     const bool background = GetIGraph()->GetHWND() != GetForegroundWindow();
+#else
+    const bool background = false;   // (the engine's window: its focus not asked yet)
+#endif
     const bool mayIdle = (g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL || !(g_gameRole & GAME_ROLE_SERVER);
     if (mayIdle && background) {
         if (!g_lowPriority) {
@@ -498,16 +537,24 @@ void SaveScreenshot()
         GetComputerNameA(computer, &size);
         char fileName[128];
         std::sprintf(fileName, "%s[%04i].tga", computer, i);
+#if !LS3D_POSIX
         WIN32_FIND_DATAA found;
         const HANDLE search = FindFirstFileA(fileName, &found);
         if (search == INVALID_HANDLE_VALUE) {
             FindClose(search);
+#else
+        if (FILE *existing = std::fopen(ci_path::Resolve(fileName).c_str(), "rb")) {
+            std::fclose(existing);
+        } else {
+#endif
 #ifndef HD2_DEDICATED   // no rendering in LS3DRF.dll
             GetIGraph()->SaveShot(fileName, 0, 0, 0);
 #endif
             return;
         }
+#if !LS3D_POSIX
         FindClose(search);
+#endif
     }
 }
 
@@ -546,7 +593,12 @@ int RunGame()
     C_GameApp *app = new C_GameApp();
     g_gameApp = app;
 
-    if (!InitGame(GetModuleHandleA(nullptr))) {
+#if !LS3D_POSIX
+    HINSTANCE const instance = GetModuleHandleA(nullptr);
+#else
+    HINSTANCE const instance = nullptr;
+#endif
+    if (!InitGame(instance)) {
         delete app;
         return -1;
     }
@@ -557,11 +609,11 @@ int RunGame()
     C_Human::GetSpeechSets();                      // (made here; the original also closes its file)
 
     // Route the window messages through the game first.
-#ifndef HD2_DEDICATED   // no window
+#if !defined(HD2_DEDICATED) && !LS3D_POSIX   // no window (nor its messages elsewhere)
     HWND window = GetIGraph()->GetHWND();
-    g_originalWndProc = GetWindowLongA(window, GWL_WNDPROC);
+    g_originalWndProc = GetWindowLongPtrA(window, GWLP_WNDPROC);
     if (g_originalWndProc)
-        SetWindowLongA(window, GWL_WNDPROC, reinterpret_cast<LONG>(GameWindowProc));
+        SetWindowLongPtrA(window, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(GameWindowProc));
 #endif
 
     // The loop's markers (LS3DF.ini [Diagnostics] Events), on this thread: timestamps only, no effect on the loop.
@@ -578,11 +630,16 @@ int RunGame()
         // (DS 0x00725d8c) The server's own message loop, for its console: LS3DRF.dll's ProcessWinMessages does
         // nothing. The frame is at most net rate `maxfreq` a second.
         const char key = 0;
+#if !LS3D_POSIX   // (elsewhere the console is the terminal: its reader thread queues the commands)
         MSG message;
         while (PeekMessageA(&message, nullptr, 0, 0, PM_REMOVE)) {
             TranslateMessage(&message);
             DispatchMessageA(&message);
         }
+#endif
+        // Ctrl+C, a service's stop, SIGTERM (console.h): as the console window's close button.
+        if (C_Console::QuitRequested() && app->m_state->GetState() != GAME_STATE_QUIT)
+            app->m_state->SetState(GAME_STATE_QUIT);
         diag::Mark(diag::EV_FRAME_FLOOR_BEGIN);
         // (1.12-improved, S5: maxfreq kept within 1..1000 here too: a config's or a rule's 0 divided by zero.)
         const int maxFreq = g_netMaxFreq < 1 ? 1 : g_netMaxFreq > 1000 ? 1000 : g_netMaxFreq;
@@ -642,6 +699,10 @@ int RunGame()
         }
 #endif
 
+#if NET_TRANSPORT_NATIVE
+        // A polled session transport's events (net/transport.h; DirectPlay's come on its own threads).
+        g_netGame.SessionTransport().Poll();
+#endif
         diag::Mark(diag::EV_NET_RECEIVE_BEGIN, 0, 1);
         g_netGame.ReceiveMessages(timeDelta, true);
         diag::Mark(diag::EV_NET_RECEIVE_END, 0, 1);
@@ -698,7 +759,9 @@ int RunGame()
         }
 #endif
         diag::Mark(diag::EV_LOOP_END, iteration);
+#if !LS3D_POSIX && LS3D_ABI32   // (x87's precision: x64's SSE2 and the other platforms' SSE / NEON have no such control)
         _controlfp(_PC_24, _MCW_PC);                // (0x006dd626: Direct3D's single precision, kept)
+#endif
     }
     if (diag::Enabled()) {
         char path[MAX_PATH];
@@ -707,9 +770,9 @@ int RunGame()
         diag::Stop();
     }
 
-#ifndef HD2_DEDICATED   // no window
+#if !defined(HD2_DEDICATED) && !LS3D_POSIX   // no window
     if (g_originalWndProc)
-        SetWindowLongA(GetIGraph()->GetHWND(), GWL_WNDPROC, g_originalWndProc);
+        SetWindowLongPtrA(GetIGraph()->GetHWND(), GWLP_WNDPROC, g_originalWndProc);
 #endif
     if (app->IsStateActive() && (g_gameRole & GAME_ROLE_SERVER))
         app->Shutdown();
@@ -724,6 +787,7 @@ int RunGame()
     return 1;
 }
 
+#if !LS3D_POSIX
 // (0x006dd8d0) The running instance woken by another; everything else to the window's own.
 LRESULT CALLBACK GameWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {
@@ -733,6 +797,7 @@ LRESULT CALLBACK GameWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     }
     return CallWindowProcA(reinterpret_cast<WNDPROC>(g_originalWndProc), hwnd, msg, wParam, lParam);
 }
+#endif
 
 // (The end of 0x006dceb0.) Made if it was not: the set-up it makes is deleted with it.
 void RunExitSequence()
@@ -750,6 +815,7 @@ void FreeResourceCaches()
     g_versionModelCache.Clear();
 }
 
+#if !LS3D_POSIX
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*prevInstance*/, LPSTR cmdLine, int /*showCmd*/)
 {
 #ifdef HD2_DEDICATED
@@ -808,3 +874,37 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*prevInstance*/, LPSTR cmdLine
         GetLastError();
     return result;
 }
+#else
+// WinMain's work off Windows. Not here yet: the single instance (and the message that wakes it), the Sticky Keys
+// setting (no such setting), the restart's spawn keeps the arguments but not a quoted path's spaces.
+int main(int, char **argv)
+{
+#ifdef HD2_DEDICATED
+    if (std::strstr(GetCommandLineA(), "-autorestart")) {
+        RunAutoRestartWatchdog();
+        return 0;
+    }
+    g_fatalErrorHandler = OnFatalError;
+    GetCDKey();
+#else
+    g_fatalErrorHandler = OnFatalError;
+
+    const char *cdKey = GetCDKey();
+    if (!cdKey || !ValidateCDKey(cdKey)) {
+        ShowMessage("Wrong CDKey. Please contact Illusion Softworks.", "Security", 0);
+        return -3000;
+    }
+#endif
+    const int result = RunGame();
+#if !defined(_WIN32)   // (a LS3D_FORCE_POSIX check build on Windows: no restart)
+    if (result == 2) {
+        // Restart requested (e.g. after changing the video setup): the same program and arguments.
+        execv("/proc/self/exe", argv);
+        execvp(argv[0], argv);
+    }
+#else
+    (void)argv;
+#endif
+    return result;
+}
+#endif

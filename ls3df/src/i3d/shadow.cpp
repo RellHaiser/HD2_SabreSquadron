@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <new>
+#include <utility>
 
 #include "core/debug.h"
 #include "core/fpu.h"
@@ -379,7 +380,7 @@ void I3D_shadow::SetSource(I3D_frame *source)
     faces = static_cast<uint16_t *>(::operator new(static_cast<size_t>(s_foundFaces) * 6));
     localVertices = static_cast<S_vector4 *>(AlignedAlloc(static_cast<size_t>(s_foundVertices) * 32, 16));
     points = static_cast<float(*)[2]>(::operator new(static_cast<size_t>(s_foundVertices) * 8));
-    auto *found = static_cast<S_shadowCaster *>(::operator new(static_cast<size_t>(s_found.Size()) * 8));
+    auto *found = static_cast<S_shadowCaster *>(::operator new(static_cast<size_t>(s_found.Size()) * sizeof(S_shadowCaster)));
     casters = found;
     if (!faces || !localVertices || !points || !found) {
         AlignedFree(localVertices);

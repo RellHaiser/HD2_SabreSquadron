@@ -1,7 +1,13 @@
 // C_ScriptModule's saved games, state and messages (part 11a: script/script_module_save.cpp) with the engine and the game
 // faked: frames with logging tables, a memory file behind rw_data, the module's other members logging. MinGW; build.bat; run
 // script_module_test.exe ("script_module: N checks, 0 failures"). Mutations: mutations/mutate_11a.py.
+#if defined(_WIN32)
 #include <windows.h>
+#else
+#include "common/win_shim.h"
+#include <string.h>
+#define _strdup strdup
+#endif
 
 #include <cmath>
 #include <cstdarg>
@@ -143,6 +149,9 @@ int __stdcall F_GetPosition(I3D_sound *) { return 1234; }
 void __stdcall F_SetActive(I3D_sound *s, bool on, bool immediate) { Log("active %s %d %d", NameOf(s), on, immediate); }
 void __stdcall F_SetVelocity(I3D_sound *s, const S_vector &v) { Log("velocity %s %g %g %g", NameOf(s), v.x, v.y, v.z); }
 
+// A frame's (a model's, a sound's, the scene's) table slot at x86 byte offset `off`: one more past the destructor (0x5C)
+// where it has two slots (I3D_SLOT_INDEX).
+constexpr int EngineSlot(int off) { return I3D_SLOT_INDEX(off, 0x5C); }
 void *g_frameVt[64];
 bool g_vtReady;
 void SetUpVt()
@@ -150,7 +159,7 @@ void SetUpVt()
     if (g_vtReady)
         return;
     g_vtReady = true;
-    const auto at = [](int offset, void *f) { g_frameVt[offset / 4] = f; };
+    const auto at = [](int offset, void *f) { g_frameVt[EngineSlot(offset)] = f; };
     at(0x00, reinterpret_cast<void *>(F_Release));
     at(0x04, reinterpret_cast<void *>(F_VisualType));
     at(0x20, reinterpret_cast<void *>(F_Tick));
@@ -169,17 +178,17 @@ void BuildKindTables()
     SetUpVt();
     std::memcpy(g_modelVt, g_frameVt, sizeof g_frameVt);
     std::memcpy(g_soundVt, g_frameVt, sizeof g_frameVt);
-    g_modelVt[0x8C / 4] = reinterpret_cast<void *>(F_StopAnim);
-    g_modelVt[0xAC / 4] = reinterpret_cast<void *>(F_AnimActive);
-    g_soundVt[0x84 / 4] = nullptr;
-    g_soundVt[0x88 / 4] = nullptr;
-    g_soundVt[0x9C / 4] = nullptr;
-    g_soundVt[0xA0 / 4] = nullptr;
-    g_soundVt[0x8C / 4] = reinterpret_cast<void *>(F_SetVolume);
-    g_soundVt[0x94 / 4] = reinterpret_cast<void *>(F_Play);
-    g_soundVt[0xA4 / 4] = reinterpret_cast<void *>(F_GetPosition);
-    g_soundVt[0xAC / 4] = reinterpret_cast<void *>(F_SetActive);
-    g_soundVt[0xB0 / 4] = reinterpret_cast<void *>(F_SetVelocity);
+    g_modelVt[EngineSlot(0x8C)] = reinterpret_cast<void *>(F_StopAnim);
+    g_modelVt[EngineSlot(0xAC)] = reinterpret_cast<void *>(F_AnimActive);
+    g_soundVt[EngineSlot(0x84)] = nullptr;
+    g_soundVt[EngineSlot(0x88)] = nullptr;
+    g_soundVt[EngineSlot(0x9C)] = nullptr;
+    g_soundVt[EngineSlot(0xA0)] = nullptr;
+    g_soundVt[EngineSlot(0x8C)] = reinterpret_cast<void *>(F_SetVolume);
+    g_soundVt[EngineSlot(0x94)] = reinterpret_cast<void *>(F_Play);
+    g_soundVt[EngineSlot(0xA4)] = reinterpret_cast<void *>(F_GetPosition);
+    g_soundVt[EngineSlot(0xAC)] = reinterpret_cast<void *>(F_SetActive);
+    g_soundVt[EngineSlot(0xB0)] = reinterpret_cast<void *>(F_SetVelocity);
 }
 
 std::map<std::string, I3D_frame *> g_sceneFrames, g_driverFrames;
@@ -343,7 +352,8 @@ void C_HumanVisual::RemoveShadow() { Log("human shadow off"); }
 void C_HumanMovement::UpdateModelNames() { Log("human names"); }
 void C_HumanMovement::PlayDubbing(int dubbing, I3D_frame *frame, C_Human *owner, float nearRange, float farRange)
 {
-    Log("dubbing %d %s %p %g %g", dubbing, NameOf(frame), static_cast<void *>(owner), nearRange, farRange);
+    // (The owner as 8 hex digits, as MinGW's %p shows a 32-bit pointer; glibc's shows a null one as "(nil)".)
+    Log("dubbing %d %s %08llX %g %g", dubbing, NameOf(frame), static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(owner)), nearRange, farRange);
 }
 void C_AnimationActor::SetCollisionsOn(bool on) { Log("collisions %d", on); }
 C_Human *C_Team::GetActivePlayer() const { extern C_Human *g_activePlayer; return g_activePlayer; }
@@ -396,9 +406,9 @@ int main()
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     g_scene.vtable = g_sceneVt;
-    g_sceneVt[0x7C / 4] = reinterpret_cast<void *>(F_FindFrame);
-    g_sceneVt[0x11C / 4] = reinterpret_cast<void *>(F_SetWeather);
-    g_sceneVt[0x120 / 4] = reinterpret_cast<void *>(F_GetWeather);
+    g_sceneVt[EngineSlot(0x7C)] = reinterpret_cast<void *>(F_FindFrame);
+    g_sceneVt[EngineSlot(0x11C)] = reinterpret_cast<void *>(F_SetWeather);
+    g_sceneVt[EngineSlot(0x120)] = reinterpret_cast<void *>(F_GetWeather);
     g_driver.vtable = g_driverVt;
     g_driverVt[0x88 / 4] = reinterpret_cast<void *>(F_DriverFind);
     GetGame()->m_scene = reinterpret_cast<I3D_scene *>(&g_scene);

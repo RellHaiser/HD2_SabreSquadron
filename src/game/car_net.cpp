@@ -24,6 +24,7 @@
 #include "game/team.h"                                  // g_teamManager
 #include "ls3d/i3d.h"
 #include "net/bitstream.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -644,7 +645,7 @@ void C_Car::ShowDestroyed()                             // 0x004dc780
         if (part.type == VEHICLE_PART_GLASS) {
             part.health = 0.0f;
             m_vehicle.CrackGlass(static_cast<uint32_t>(i), S_vector(dir.x * 0.1f, dir.y * 0.1f, dir.z * 0.1f));
-        } else if (std::rand() & 1) {
+        } else if (MsRand() & 1) {
             part.health = 0.0f;
             const S_vector velocity(0.0f, 0.0f, 0.0f);
             CarOnPartOff(this, static_cast<int>(i), &velocity, &dir);

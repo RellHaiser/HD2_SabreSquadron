@@ -18,6 +18,9 @@
 
 #include "input/backends.h"
 #include "platform/sdl3/sdl3_api.h"
+#if LS3D_POSIX
+#include "platform/sdl3/ansi_page.h"   // (the ANSI page off Windows)
+#endif
 
 namespace ls3d::input {
 
@@ -185,13 +188,13 @@ public:
         if (!name || !*name)
             return DIERR_NOTFOUND;
         auto *text = reinterpret_cast<DIPROPSTRING *>(header);
-#ifdef _WIN32
+#if !LS3D_POSIX
         if (!MultiByteToWideChar(CP_UTF8, 0, name, -1, text->wsz, MAX_PATH))
             return DIERR_NOTFOUND;
 #else
         size_t i = 0;
-        for (; name[i] && i + 1 < MAX_PATH; ++i)
-            text->wsz[i] = static_cast<unsigned char>(name[i]);
+        for (const char *p = name; *p && i + 1 < MAX_PATH; ++i)
+            text->wsz[i] = static_cast<WCHAR>(ansi_page::NextUtf8(p));
         text->wsz[i] = 0;
 #endif
         return DI_OK;

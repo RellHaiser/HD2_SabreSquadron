@@ -23,6 +23,7 @@
 #include "game/world.h"
 #include "ls3d/i3d.h"
 #include "ls3d/math.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -829,7 +830,7 @@ void C_SquadCommander::TakeCover(const S_ActionCommand &command, bool quiet)   /
         const S_vector4 pos = WorldPos4Of(members[m]->GetFrame());
         S_vector face(aim.x - pos.x, aim.y - pos.y, aim.z - pos.z);
         face.Normalize();
-        SquadOf(members[m])->MoveTo(pos, ToVector4(face, 0.0f), quiet, std::rand() % 3 ? MOVE_STANDING : MOVE_CROUCHING);
+        SquadOf(members[m])->MoveTo(pos, ToVector4(face, 0.0f), quiet, MsRand() % 3 ? MOVE_STANDING : MOVE_CROUCHING);
     }
 }
 

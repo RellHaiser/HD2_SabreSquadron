@@ -79,7 +79,7 @@
             I3D_frame *bare = AnFrame(FRAME_MODEL, "se.bare", nullptr);
             g_seModel = bare;
             reset();
-            std::srand(77);
+            MsSrand(77);
             b->StartMission(true);
             SE(r.fishStart, b->m_started && b->m_fish.empty() && b->m_state == 2 && b->m_speed == 0.5f &&
                                 SaLogIs({"getmodel ryba", "release se.bare"}));
@@ -138,9 +138,9 @@
         SeNormalize(dir0, (dir0.y * dir0.y + dir0.z * dir0.z) + dir0.x * dir0.x);
         dir0.y = 0.0f;
         SeNormalize(dir0, dir0.z * dir0.z + dir0.x * dir0.x);
-        std::srand(4242);
-        const int pause0 = std::rand() % 1000 + 1000;
-        std::srand(4242);
+        MsSrand(4242);
+        const int pause0 = MsRand() % 1000 + 1000;
+        MsSrand(4242);
         a->m_velocity = {9.0f, 9.0f, 9.0f, 9.0f};
         a->m_time = 55;
         reset();
@@ -241,7 +241,7 @@
                 if (o.speed < slow) {
                     o.speed = slow;
                     o.state = 2;
-                    o.pause = std::rand() % 2000 + 3000;
+                    o.pause = MsRand() % 2000 + 3000;
                 }
             } else if (o.state == 2) {
                 o.pause -= t;
@@ -424,9 +424,9 @@
             g_seSlideNormal = S_vector(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1));
             const int t = step % 11 == 0 ? 100 : static_cast<int>(rnd(1, 120));
             const bool tick = step % 3 != 2;
-            std::srand(1000 + step);
+            MsSrand(1000 + step);
             const S_SchoolO e = tick ? tickOracle(a, t) : updateOracle(a, t);
-            std::srand(1000 + step);
+            MsSrand(1000 + step);
             reset();
             if (tick)
                 a->Tick(t);
@@ -536,7 +536,7 @@
             SE(r.fishStop, g_deactivations == std::vector<bool>{true} && g_itLog.empty());
             // RestartMission: stopped and started on the server side whatever it is given.
             reset();
-            std::srand(5);
+            MsSrand(5);
             a->RestartMission(false);
             SE(r.fishStop, g_deactivations == std::vector<bool>{true} && g_activations == std::vector<bool>{true} &&
                                a->m_started && a->m_fish.size() == static_cast<size_t>(a->m_count));

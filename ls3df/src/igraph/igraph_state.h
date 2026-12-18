@@ -5,7 +5,7 @@
 
 #include <cstdint>
 
-#include <windows.h>
+#include "platform/win_types.h"
 
 #include "core/c_vector.h"
 #include "core/i3d_result.h"

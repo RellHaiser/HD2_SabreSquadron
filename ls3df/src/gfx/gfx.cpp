@@ -9,6 +9,11 @@
 
 namespace ls3d::gfx {
 
+#if LS3D_PORTABLE
+// (Only the portable backends, off Windows and in a 64-bit build: no Direct3D 8; OpenGL 3.3 unless LS3DF.ini asks for SDL_GPU.)
+Device *g_pGfx = OpenGlDevice();
+#endif
+
 void ChooseDevice()
 {
     static bool chosen;
@@ -24,7 +29,7 @@ void ChooseDevice()
             EnhancementLog("LS3DF.ini SDLGPU: SDL3.dll (3.2 or later) not found, drawing with Direct3D 8");
         }
     }
-    if (Enhancements().openGl && g_pGfx != SdlGpuDevice()) {
+    if ((Enhancements().openGl || LS3D_PORTABLE) && g_pGfx != SdlGpuDevice()) {
         Device *openGl = OpenGlDevice();
         if (openGl->Open()) {
             g_pGfx = openGl;

@@ -36,11 +36,11 @@ public:
     void ShowPage(int page);                            // 0x0067b9e0
     // The tabs' callback: the page the tab control answers.
     static bool OnTab(void *list, void *argument, C_Control *control, uint32_t notification,
-                      uint32_t value);              // 0x0067b950
+                      uintptr_t value);              // 0x0067b950
     // Every item control's callback (CONTROL_NOTIFY_ANY): the menu's slots by the notification (the
     // cursor entering also puts the highlight on the control's frame); true.
     static bool OnItem(void *list, void *argument, C_Control *control, uint32_t notification,
-                       uint32_t value);             // 0x0067bc00
+                       uintptr_t value);             // 0x0067bc00
     // An item type's entry (ammunition: the weapons that take it, their second count; behaviour 16:
     // the uniforms (behaviour 15) whose head gear it is) from the stock.
     bool UpdateType(int typeId);                        // 0x0067bd60

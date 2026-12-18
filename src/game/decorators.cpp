@@ -22,6 +22,7 @@
 #include "game/world.h"
 #include "ls3d/i3d.h"
 #include "script/script_module.h"
+#include "common/ms_rand.h"
 
 // (0x0047ab90..0x0047ac30, 0x0047e0c0 and 0x00480360: the file's static initialization.)
 C_Decorators *g_decorators;                             // 0x0089bbb0
@@ -523,7 +524,7 @@ void S_Decorator::PrepareAnimated(I3D_frame *model)
     }
     visual->Update();
     mesh = visualMesh;
-    ++*reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(visualMesh) + 0x40);   // (its reference count)
+    visualMesh->AddRef();
 }
 
 // 0x0047e240
@@ -562,7 +563,7 @@ void C_DecoratorGrid::Refill(int z, int x)
         hash = static_cast<float>(std::sin(static_cast<double>(baseZ - x + z)) * static_cast<double>(baseX - z + x));
     const float angle = hash + m_cellSize;
     const int seed = Ftol(static_cast<float>(std::cos(static_cast<double>(angle)) * 10000.0) + 123456.0f);
-    std::srand(static_cast<unsigned>(seed));
+    MsSrand(static_cast<unsigned>(seed));
     const float placeZ = ((RandomFloat(1.0f) - 0.5f) * 0.75f + static_cast<float>(baseZ + z)) * m_cellSize;
     const float placeX = ((RandomFloat(1.0f) - 0.5f) * 0.75f + static_cast<float>(worldX)) * m_cellSize;
     int column = x + m_shiftX;

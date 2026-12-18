@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <vector>
 
-#include <windows.h>
+#include "common/win_shim.h"
 
 #include "common/c_str.h"
 #include "game/menu_state.h"
@@ -107,26 +107,26 @@ protected:
 
     // ---- the screens' callbacks (later sub-parts but OnMainShown) ----
     static bool OnMainShown(void *menu, void *argument, C_Control *control, uint32_t notification,
-                            uint32_t value);            // 0x006276a0 (DS 0x00656f90)
+                            uintptr_t value);            // 0x006276a0 (DS 0x00656f90)
     // The profile screen shown: refreshed; the name's box, the list's refresh, the difficulties off; create on,
     // rename / delete only with a profile picked; back on. True.
     static bool OnProfileShown(void *menu, void *argument, C_Control *control, uint32_t notification,
-                               uint32_t value);         // 0x006237e0
+                               uintptr_t value);         // 0x006237e0
     static bool OnProfileButton(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                uint32_t value);        // 0x006214d0
+                                uintptr_t value);        // 0x006214d0
     // The profiles' list (another control: false): a click: its profile (a name) made current, refreshed; a
     // double click (13) on the current one: back. True.
     static bool OnProfileList(void *menu, void *argument, C_Control *control, uint32_t notification,
-                              uint32_t value);          // 0x00623b40
+                              uintptr_t value);          // 0x00623b40
     // A difficulty picked while creating a profile (else false): the list on, the difficulties off, the
     // buttons on; the difficulty set (easy 1 .. very hard 4; another control: false), its button white, the
     // step ended, the player's profile saved. True.
     static bool OnDifficulty(void *menu, void *argument, C_Control *control, uint32_t notification,
-                             uint32_t value);           // 0x00622b50
+                             uintptr_t value);           // 0x00622b50
     static bool OnSingleplayerShown(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                    uint32_t value);    // 0x0063b7f0
+                                    uintptr_t value);    // 0x0063b7f0
     static bool OnSingleplayerButton(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                     uint32_t value);   // 0x0063b9a0
+                                     uintptr_t value);   // 0x0063b9a0
 
     // ---- the screens' further descriptions (by kind; later sub-parts) ----
     // The profile screen: the profiles found (ScanProfiles) as the list's lines (its second control). True.
@@ -148,7 +148,7 @@ protected:
     // shown; load on, its picture, the description: the heading, the mission's texts (its text id 0x1194 on:
     // the title, the lines after it up to six more found), carnage's note. True.
     static bool OnMissionPick(void *menu, void *argument, C_Control *control, uint32_t notification,
-                              uint32_t value);          // 0x0063b310 (DS 0x0066fc00)
+                              uintptr_t value);          // 0x0063b310 (DS 0x0066fc00)
     // The play mode's save slot: its file the saved game picked; "load the last save" on only when the slot's
     // mission is `mission` (another mode: nothing).
     void ShowSaveSlot(int mission);                     // 0x0063b0f0
@@ -163,7 +163,7 @@ protected:
     // An operation's line picked (none: false; no line posts it): its index kept, an operation picked; load
     // on, the description cleared, the operation's name as the picture. True.
     static bool OnOperationPick(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                uint32_t value);        // 0x0063af20
+                                uintptr_t value);        // 0x0063af20
     // The cinematics screen: "video" and "text00" off, "screen_shot" its own mesh; the group GB_Cinematics made
     // under the model (none: false), the templates blong and bshort off (fix: missing: false); hidden:
     // OnCinematicsHidden, shown: OnCinematicsShown; the title, the picture, the movie, play (off; OnMoviePlay),
@@ -172,17 +172,17 @@ protected:
     bool DescribeCinematicsScreen(S_ScreenDesc *desc, I3D_frame *model);         // 0x00614140 (DS 0x0063e830)
     // The cinematics screen hidden: the movie closed, none picked. True.
     static bool OnCinematicsHidden(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                   uint32_t value);     // 0x00615660
+                                   uintptr_t value);     // 0x00615660
     // Shown: the movies' lines hidden but those of the movies seen. True.
     static bool OnCinematicsShown(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                  uint32_t value);      // 0x00615820
+                                  uintptr_t value);      // 0x00615820
     // Play (none: false): the movie picked played over the menu (GAME_STATE_PLAY_AVI). True.
     static bool OnMoviePlay(void *menu, void *argument, C_Control *control, uint32_t notification,
-                            uint32_t value);            // 0x00615450
+                            uintptr_t value);            // 0x00615450
     // A movie's line picked (none: false): its file kept (m_movie), play on, the movie closed and the file
     // played in the screen's movie control. True.
     static bool OnMoviePick(void *menu, void *argument, C_Control *control, uint32_t notification,
-                            uint32_t value);            // 0x00615470
+                            uintptr_t value);            // 0x00615470
     // The browser (part 9h-xix): its tick (OnBrowserTick), shown (OnBrowserShown); the title; the sort arrows and
     // the list's headers (OnServerSort); the server list (DescribeServerList); restore / refresh the list
     // (OnRestoreList, OnRefreshList); the address popup (off), the filters, join (off), create a server, the game
@@ -195,13 +195,13 @@ protected:
     bool DescribeServerList(S_ScreenDesc *desc, I3D_frame *model);          // 0x00634580
     // Shown: no single mission. True.
     static bool OnBrowserShown(void *menu, void *argument, C_Control *control, uint32_t notification,
-                               uint32_t value);         // 0x006356d0
+                               uintptr_t value);         // 0x006356d0
     // The screen's tick (part 9h-xx; other states: nothing): the list shown again (emptied, its lines from the
     // list shown, idle; no more); pinging the reachable ones: those answering listed once; else the servers
     // found listed (ListFoundServers). A search with no answer for 15 s stopped (its button's), the list
     // sorted every second, the network polled every 10 ms. True.
     static bool OnBrowserTick(void *menu, void *argument, C_Control *control, uint32_t notification,
-                              uint32_t value);          // 0x00635ba0
+                              uintptr_t value);          // 0x00635ba0
     // A server's line added (the servers found filtered: unreachable, the ping, the game type, empty, full,
     // dedicated, a password, the version).
     void AddServerLine(S_ServerEntry *server, int unused = 0);   // 0x00635f10
@@ -213,19 +213,19 @@ protected:
     // The arrows (the direction toggled) or a header (its key; already the key: the arrows flipped). No
     // control, another: false.
     static bool OnServerSort(void *menu, void *argument, C_Control *control, uint32_t notification,
-                             uint32_t value);           // 0x00636640
+                             uintptr_t value);           // 0x00636640
     // The pinged server's answer: nothing.
     static void __fastcall IgnoreServer(S_ServerEntry *server);   // 0x00635980
     // A server picked (m_server; none: nothing more): pinged, join and the game info on; listing the
     // Internet's: the favourite button on. True.
     static bool OnServerPicked(void *menu, void *argument, C_Control *control, uint32_t notification,
-                               uint32_t value);         // 0x006360c0
+                               uintptr_t value);         // 0x006360c0
     // A server picked: the join messages posted (as the join button's). True.
     static bool OnServerJoin(void *menu, void *argument, C_Control *control, uint32_t notification,
-                             uint32_t value);           // 0x00636280
+                             uintptr_t value);           // 0x00636280
     // The online line: the list's entries / the first list's servers, their players. True.
     static bool OnServerCountChanged(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                     uint32_t value);   // 0x006364b0
+                                     uintptr_t value);   // 0x006364b0
     // The browser's buttons (part 9h-xx). "REFRESH LIST": idle: the list shown pinged (its servers not answered
     // yet; with the unreachable ones hidden, emptied), the buttons off, "STOP"; pinging: stopped (sorted, its
     // text, the LAN's button on with the servers found). "UPDATE LIST": idle: the LAN searched (the servers
@@ -234,13 +234,13 @@ protected:
     // the list again. The favourites: the other list shown (the searches stopped, the buttons, the texts), the
     // list again. True.
     static bool OnRestoreList(void *menu, void *argument, C_Control *control, uint32_t notification,
-                              uint32_t value);          // 0x00634f90
+                              uintptr_t value);          // 0x00634f90
     static bool OnRefreshList(void *menu, void *argument, C_Control *control, uint32_t notification,
-                              uint32_t value);          // 0x00635360
+                              uintptr_t value);          // 0x00635360
     static bool OnFavoriteToggle(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                 uint32_t value);       // 0x00634950
+                                 uintptr_t value);       // 0x00634950
     static bool OnFavorites(void *menu, void *argument, C_Control *control, uint32_t notification,
-                            uint32_t value);            // 0x00634b30
+                            uintptr_t value);            // 0x00634b30
     // The create server screen: shown / hidden: OnCreateServerShown / OnCreateServerHidden; the host's name
     // (OnHostNameChanged), the game type (OnServerStyleChanged), the maps panel, the options panel, the voice
     // chat's codec, start (off; MAIN_MSG_START_SERVER), back, the texts, the map list presets
@@ -286,70 +286,70 @@ protected:
     // Shown (part 9h-xiv): the settings loaded; the host's name, the game type, internet (the session's listing
     // kind 1), dedicated, the password, the port, the voice codec, the rotation shown. True.
     static bool OnCreateServerShown(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                    uint32_t value);    // 0x0062c2a0 (DS 0x0065ced0)
+                                    uintptr_t value);    // 0x0062c2a0 (DS 0x0065ced0)
     // Hidden: the settings saved. True.
     static bool OnCreateServerHidden(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                     uint32_t value);   // 0x0062c290
+                                     uintptr_t value);   // 0x0062c290
     // The host's box edited (notification 0x0B): its text the server's name (none: the name shown again);
     // start refreshed. True.
     static bool OnHostNameChanged(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                  uint32_t value);      // 0x0062ca80
+                                  uintptr_t value);      // 0x0062ca80
     // The game type picked (part 9h-xv; GET_SELECTED's value; none, -1: nothing): set up; the picked maps,
     // start, its map list, its options shown. True.
     static bool OnServerStyleChanged(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                     uint32_t value);   // 0x0062cd50
+                                     uintptr_t value);   // 0x0062cd50
     // An option changed (none: false): internet / dedicated / the voice codec into the setup; a row into the
     // current rules (the difficulty + 1; the password: its text; the port: the setup's), inverse damage and
     // the respawn time then on by friendly fire / respawning. True.
     static bool OnServerOptionChanged(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                      uint32_t value);  // 0x0062d490
+                                      uintptr_t value);  // 0x0062d490
     // A preset picked (none: nothing): that rotation set up, the picked maps shown, start refreshed. True.
     static bool OnMapPresetPicked(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                  uint32_t value);      // 0x0062c970
+                                  uintptr_t value);      // 0x0062c970
     // A map line double-clicked (notification 0x13; part 9h-xvi): a picked one taken off the rotation, a list's
     // added to it; the picked maps, start. True.
     static bool OnMapLineDoubleClick(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                     uint32_t value);   // 0x0062ca10
+                                     uintptr_t value);   // 0x0062ca10
     // A drag started (no highlight frame / no copy made: false): a copy of the line's frame in the scene; the
     // menu's hint the drag (its index, from a list or the picked one, the copy, the map's name). True.
     static bool OnMapLineDragStart(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                   uint32_t value);     // 0x0062e870
+                                   uintptr_t value);     // 0x0062e870
     // Moved (no copy: false): the copy with the cursor; a picked map over another picked line moved there.
     static bool OnMapLineDragMove(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                  uint32_t value);      // 0x0062e9f0 (DS 0x0065ff00)
+                                  uintptr_t value);      // 0x0062e9f0 (DS 0x0065ff00)
     // Dropped: the copy released; a picked map over the lists taken off, a list's over the picked ones added
     // (moved to the line under the cursor); the drag ended, the picked maps, start. True.
     static bool OnMapLineDrop(void *menu, void *argument, C_Control *control, uint32_t notification,
-                              uint32_t value);          // 0x0062eb60 (DS 0x00660080)
+                              uintptr_t value);          // 0x0062eb60 (DS 0x00660080)
     // The password screen (over the browser: a server's password; over the options: the parental lock's code):
     // the model placed as the quit question's; the question, the box (no blanks, '>', '-', '"'; Return and
     // Escape: OnPasswordInput), yes and no (the same), the two other boxes hidden. True.
     bool DescribePasswordScreen(S_ScreenDesc *desc, I3D_frame *model);      // 0x00637890
     // The box's and the buttons' callback: a server's password while m_step is 7, else the parental lock's.
     static bool OnPasswordInput(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                uint32_t value);        // 0x00637a40 (DS 0x0066b620)
+                                uintptr_t value);        // 0x00637a40 (DS 0x0066b620)
     // A server's password (none: false; another control: false): Return in the box / yes: a password typed
     // kept (g_mpSettings, g_sessionPasswordSet), the connection started (the popup replaced by the connect
     // screen); Escape / no: the kept messages dropped, the popup closed. The step ended (yes with no password:
     // not). True.
     static bool OnServerPassword(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                 uint32_t value);       // 0x00637c10
+                                 uintptr_t value);       // 0x00637c10
     // The parental lock's code (none / another control: false): Return in the box / yes: the lock cleared with
     // the code (when set) or set with it, the options' check box as the lock is, the kept messages posted,
     // the popup closed; Escape / no: the check box, the kept messages dropped, closed. The step ended. True.
     static bool OnParentalLockCode(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                   uint32_t value);     // 0x00637fd0
+                                   uintptr_t value);     // 0x00637fd0
     // The filters screen (the model unused): shown: OnFiltersShown; the game types (any, 0 .. 3), the ping
     // box (digits, 0 .. 9999), six check boxes (responding, dedicated, not empty, not full, no password, the
     // current version), accept (back; OnFiltersAccept), back, the texts. True.
     bool DescribeFiltersScreen(S_ScreenDesc *desc, I3D_frame *model);       // 0x00638660
     // Shown: the controls set from m_mpSettings' filter (no ping filter: 9999). True.
     static bool OnFiltersShown(void *menu, void *argument, C_Control *control, uint32_t notification,
-                               uint32_t value);         // 0x00638aa0
+                               uintptr_t value);         // 0x00638aa0
     // Accept: the filter set from the controls (a change marks it changed), saved; the browser's server list
     // cleared, the browser's step 6 (the servers asked for again). True.
     static bool OnFiltersAccept(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                uint32_t value);        // 0x00638910
+                                uintptr_t value);        // 0x00638910
     // A copy of `message` handled by the control `id` (none: nothing).
     void SendToControl(uint32_t id, const S_ControlMessage &message);   // 0x0062c5b0
     // The control `id`'s value: check boxes, spin controls, check groups: their state (GET_CHECKED's value);
@@ -363,12 +363,12 @@ protected:
     // No server picked: false. The boxes emptied, "Reading Data from server ...", the axis' score hidden in a
     // cooperative game; the server's status asked for (OnGameInfoStatus). True.
     static bool OnGameInfoRefresh(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                  uint32_t value);      // 0x006319a0
+                                  uintptr_t value);      // 0x006319a0
     // The query's answer (its thread): kept for the tick while the main menu runs and no password was asked.
     static void __fastcall OnGameInfoStatus(S_ServerStatus *status);   // 0x00631c60
     // The screen's tick: a status kept shown (ShowGameInfo), then dropped. True.
     static bool OnGameInfoTick(void *menu, void *argument, C_Control *control, uint32_t notification,
-                               uint32_t value);         // 0x00631c20
+                               uintptr_t value);         // 0x00631c20
     // On the game info screen with a server picked: the players (the last first: a team's mark, name,
     // kills, points), the teams' scores, the server's lines (name, address, ping, players, its flags) and
     // its rules (the cooperative ones too).
@@ -378,13 +378,13 @@ protected:
     bool DescribeConnectScreen(S_ScreenDesc *desc, I3D_frame *model);       // 0x00632150
     // Hidden: the console emptied, no wait. True.
     static bool OnConnectHidden(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                uint32_t value);        // 0x00632270
+                                uintptr_t value);        // 0x00632270
     // The screen's tick (another screen's, hidden: false): waiting (the tick's time off); else the connection's
     // state: start (the squad and roster cleared; hosting: the dedicated server's or the server's host; joining:
     // connect; else an error), connect, joining (connected: done; refused: its lines, failed), host / host the
     // dedicated server (failed: its lines), hosted (the network handler's start / the menu quits). True.
     static bool OnConnectTick(void *menu, void *argument, C_Control *control, uint32_t notification,
-                              uint32_t value);          // 0x00632560
+                              uintptr_t value);          // 0x00632560
     // The add server popup (part 9h-xxiii): the model placed as the quit question's; "ENTER THE IP ADDRESS", the
     // address (255.255.255.255, 15 characters at most) and port (11001, digits) boxes, yes / no
     // (OnAddServerButton), the third box hidden. True.
@@ -392,7 +392,7 @@ protected:
     // Yes: both boxes filled, a server at the address (its first number the lowest byte) and port added to the
     // list shown, its line; yes / no: closed, idle. True; another control (none): false.
     static bool OnAddServerButton(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                  uint32_t value);      // 0x00637510
+                                  uintptr_t value);      // 0x00637510
 
     // ---- the screens' message handlers (true: taken; later sub-parts) ----
     // The profile screen's messages: Escape while a difficulty is picked: taken. CONTROL_MSG_REMOVE_SELECTED (the
@@ -404,8 +404,8 @@ protected:
     void RefreshProfile();                              // 0x00622ed0 (__fastcall)
     // ScanProfiles' callbacks: a profile's line added to the list's description (`context`) / posted to the
     // list (part 9h-vi's).
-    static void AddProfileLine(const char *name, int context);    // 0x00621110 (__fastcall)
-    static void PostProfileLine(const char *name, int context);   // 0x00620fb0 (__fastcall)
+    static void AddProfileLine(const char *name, intptr_t context);    // 0x00621110 (__fastcall)
+    static void PostProfileLine(const char *name, intptr_t context);   // 0x00620fb0 (__fastcall)
     // The network's messages (part 9h-xxi): LAN / Internet games (the settings, the browser opened; LAN: searched;
     // Internet: the server list read, shown again); the server started (the next map); leaving the browser (the
     // Internet's servers saved); the create server screen's start (startable: the settings saved, the session set
@@ -428,7 +428,7 @@ protected:
     // The profile screen's pick: the profile named m_profileName (none: no player) made current, the
     // options to be filled again, the game reset. True. (A button's callback; OnMessage calls it too.)
     static bool SelectProfile(void *menu, void *argument, C_Control *control, uint32_t notification,
-                              uint32_t value);          // 0x00622af0
+                              uintptr_t value);          // 0x00622af0
 
     CRITICAL_SECTION m_foundLock;                       // +0x1B0 (OnStart .. OnStop)
     // The step of a screen's dialog (the profile screen's: 3 picking a difficulty; the browser's too).

@@ -1,16 +1,17 @@
 // See copy_protection.h. Beside it in the original, the game data of an engine frame (0x006e9ea0..0x006e9f40).
 #include "game/copy_protection.h"
 
-#include <windows.h>
+#include "common/win_shim.h"
 
 #include <cstdlib>
 
 #include "game/pending.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 void InitProtectionTables()
 {
-    std::srand(GetTickCount());
+    MsSrand(GetTickCount());
 }
 
 // ---- a frame's game data -------------------------------------------------------------------------------------------------

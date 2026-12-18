@@ -7,9 +7,10 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <malloc.h>                                     // _aligned_malloc, _aligned_free
+#include "common/crt.h"
 
 #include "ls3d/math.h"
+#include "ls3d/layout.h"
 
 class C_MeleeTracker;
 class C_MeleeTrackerMovement;
@@ -420,12 +421,12 @@ public:
 };
 
 // (The layouts follow the original's offsets; the controllers are reached through pointers only.)
-static_assert(sizeof(C_MeleeTrackerController) == 0x70, "C_MeleeTrackerController layout");
-static_assert(sizeof(C_MeleeTrackerAI) == 0xC0, "C_MeleeTrackerAI layout");
-static_assert(sizeof(C_MeleeTrackerScriptedAI) == 0xD0, "C_MeleeTrackerScriptedAI layout");
-static_assert(sizeof(C_MeleeTrackerAutoAI) == 0xC0, "C_MeleeTrackerAutoAI layout");
-static_assert(sizeof(C_MeleeTrackerRemote) == 0x270, "C_MeleeTrackerRemote layout");
-static_assert(sizeof(C_MeleeTrackerPlayerControl) == 0x4B0, "C_MeleeTrackerPlayerControl layout");
+LS3D_LAYOUT32(sizeof(C_MeleeTrackerController) == 0x70, "C_MeleeTrackerController layout");
+LS3D_LAYOUT32(sizeof(C_MeleeTrackerAI) == 0xC0, "C_MeleeTrackerAI layout");
+LS3D_LAYOUT32(sizeof(C_MeleeTrackerScriptedAI) == 0xD0, "C_MeleeTrackerScriptedAI layout");
+LS3D_LAYOUT32(sizeof(C_MeleeTrackerAutoAI) == 0xC0, "C_MeleeTrackerAutoAI layout");
+LS3D_LAYOUT32(sizeof(C_MeleeTrackerRemote) == 0x270, "C_MeleeTrackerRemote layout");
+LS3D_LAYOUT32(sizeof(C_MeleeTrackerPlayerControl) == 0x4B0, "C_MeleeTrackerPlayerControl layout");
 
 // The meleeTracker's checkpoint path uses the same waypoint node as the human AI (S_AIWaypoint), from the
 // meleeTracker's own pool (0x008ac920, separate from the human AI's). AllocMeleeTrackerWaypoint fills one in (the

@@ -341,10 +341,18 @@ void ListTest(I3D_scene *scene)
         // refreshed; an id already there: not; the description deleted either way.
         g_ctCreateChild = &LsCreate;
         g_gfLog.clear();
+        // (The root frame's address in the message's 32-bit value: only a 32-bit build's fits; a 64-bit one sends none.)
+#if LS3D_ABI32
         m = CsMessage(CONTROL_MSG_ADD_ITEM, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(selector)),
                       reinterpret_cast<uintptr_t>(new S_LsDesc("ia", 0x10103000)));
+        const char *const rootName = "selectorls";
+#else
+        m = CsMessage(CONTROL_MSG_ADD_ITEM, 0, reinterpret_cast<uintptr_t>(new S_LsDesc("ia", 0x10103000)));
+        const char *const rootName = "0";
+#endif
         handled &= l->HandleMessage(&m);
-        WM(r.lsAdd, LsOrder(*l) == "it0 ia it1 it2 " && !g_gfLog.empty() && g_gfLog[0] == "child lsframe selectorls ia 11" &&
+        WM(r.lsAdd, LsOrder(*l) == "it0 ia it1 it2 " && !g_gfLog.empty() &&
+                        g_gfLog[0] == std::string("child lsframe ") + rootName + " ia 11" &&
                         g_gfLog.back() == "desc ia deleted" && l->m_children[1]->GetFrame()->GetPos() == S_vector(1.0f, 1.5f, 3.0f));
         g_gfLog.clear();
         m = CsMessage(CONTROL_MSG_ADD_ITEM, 0, reinterpret_cast<uintptr_t>(new S_LsDesc("ib", 0x10104000)));

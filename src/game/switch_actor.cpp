@@ -1,4 +1,5 @@
 // Switches (C_Switch; original 0x006131d0..0x006140c0).
+#include "common/crt.h"
 #include "game/switch_actor.h"
 
 #include <cstdio>

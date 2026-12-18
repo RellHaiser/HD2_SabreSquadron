@@ -1,4 +1,5 @@
 // C_Barrel: see barrel.h.
+#include "common/crt.h"
 #include "game/barrel.h"
 
 #include <cmath>
@@ -554,7 +555,7 @@ C_BitStream *C_Barrel::CreateMessage(uint32_t kind)
     return msg;
 }
 
-void C_Barrel::Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *, int part)   // 0x00608e40 (DS 0x00630d50)
+void C_Barrel::Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *, T_ActorArg part)   // 0x00608e40 (DS 0x00630d50)
 {
     if (m_health > 0.0f) {
         m_health = m_health - amount;
@@ -645,7 +646,7 @@ int C_Barrel::GetMaterialId(I3D_frame *part)            // 0x006094f0
     return id == -1 ? 11 : id;
 }
 
-bool C_Barrel::OnCollisionEx(C_Actor *other, const S_vector *, int, int, int, int, int)   // 0x00609510 (DS 0x00631420)
+bool C_Barrel::OnCollisionEx(C_Actor *other, const S_vector *, T_ActorArg, T_ActorArg, T_ActorArg, T_ActorArg, T_ActorArg)   // 0x00609510 (DS 0x00631420)
 {
     if (!m_body || m_bodyTipping)
         return false;

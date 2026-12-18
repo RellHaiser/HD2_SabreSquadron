@@ -1,8 +1,9 @@
 // The movement of a human: lifecycle, saved games, the per-frame updates and the network replay of
 // moves (original source 0x00784430..0x0078a0b0).
+#include "common/crt.h"
 #include "game/human_movement.h"
 
-#include <windows.h>
+#include "common/win_shim.h"
 
 #include <cmath>
 #include <cstring>
@@ -22,6 +23,7 @@
 #include "game/surface_marks.h"
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -664,7 +666,7 @@ void C_HumanMovement::AddBloodPool(const S_vector &pos, const S_vector &normal, 
         return;
     // (0.0013 a double, the product rounded to a float under the game's 24-bit precision: 0x007875a9; the sizes are
     // floats' values.)
-    const float spread = static_cast<float>(static_cast<double>(std::rand() % 150) * 0.0013);
+    const float spread = static_cast<float>(static_cast<double>(MsRand() % 150) * 0.0013);
     const float size = spread + (m_bloodZone == 0 ? 0.35f : 0.25f);
     if (m_bloodZone != 5) {
         // On the ground under the frame of the wound.
@@ -1011,7 +1013,7 @@ bool g_soundDecksBuilt = false;                         // 0x0098a698
 void InsertAtRandom(std::vector<int> &order, int variant, int from)
 {
     const int size = static_cast<int>(order.size());
-    const int at = std::rand() % (size - from + 2) + from;
+    const int at = MsRand() % (size - from + 2) + from;
     if (at < 0 || at > size - 1)
         order.push_back(variant);
     else
@@ -1137,7 +1139,7 @@ I3D_sound *C_MovementSounds::Play(int group, I3D_frame *frame, const S_vector *p
     else
         --deck.split;
     if (deck.split == 0) {
-        const int at = std::rand() % (size + 1) + 1;
+        const int at = MsRand() % (size + 1) + 1;
         if (at >= 0 && at <= size - 1)
             deck.order.insert(deck.order.begin() + at, variant);
         else

@@ -269,7 +269,7 @@ bool C_HumanController::IsSpectating()
     return m_spectating;
 }
 
-bool C_HumanController::OnCollisionEx(C_Actor * /*other*/, const S_vector * /*pos*/, int, int, int, int, int)
+bool C_HumanController::OnCollisionEx(C_Actor * /*other*/, const S_vector * /*pos*/, T_ActorArg, T_ActorArg, T_ActorArg, T_ActorArg, T_ActorArg)
 {
     return true;
 }
@@ -761,7 +761,7 @@ void ShowAction(C_Human *human, int time, int text)
     human->SetActionProgress(time, text);
 }
 
-S_BodyCommand Interact(uint32_t interaction, C_Actor *target, int arg = 0)
+S_BodyCommand Interact(uint32_t interaction, C_Actor *target, intptr_t arg = 0)
 {
     return MakeBodyCommand(BODY_COMMAND_INTERACT, static_cast<int>(interaction), arg, target);
 }

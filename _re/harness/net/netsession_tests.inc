@@ -4,6 +4,32 @@
 
 // ---- the fakes ---------------------------------------------------------------------------------------------------------
 
+// The DirectPlay structures' sizes the game writes (dwSize): the 32-bit layouts', larger where pointers take 8 bytes
+// (DPN_APPLICATION_DESC, DPN_PLAYER_INFO, DVSOUNDDEVICECONFIG).
+#if UINTPTR_MAX == 0xFFFFFFFFu
+#define APP_DESC_SIZE "72"
+#define PLAYER_INFO_SIZE "24"
+#define SOUND_CONFIG_SIZE "64"
+#else
+#define APP_DESC_SIZE "96"
+#define PLAYER_INFO_SIZE "32"
+#define SOUND_CONFIG_SIZE "80"
+#endif
+// A pointer as the logs write it: MinGW's %p (8 hex digits, upper case); elsewhere the same, more digits where pointers
+// are wider.
+std::string Ptr(const void *p)
+{
+    char text[24];
+#if defined(_WIN32)
+    std::snprintf(text, sizeof text, "%p", p);
+#else
+    std::snprintf(text, sizeof text, "%08llX", static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(p)));
+#endif
+    return text;
+}
+// An HRESULT failure code as `long` (negative where long is wider than HRESULT, too).
+constexpr long Hr(uint32_t code) { return static_cast<HRESULT>(code); }
+
 std::string Narrow(const wchar_t *text)
 {
     std::string out;
@@ -198,8 +224,8 @@ struct T_VoiceTest final : IDirectPlayVoiceTest {
     }
     HRESULT STDMETHODCALLTYPE CheckAudioSetup(const GUID *playback, const GUID *capture, HWND window, DWORD flags) override
     {
-        Log("voice test %d %d %p %u", std::memcmp(playback, &g_netVoicePlayback, sizeof(GUID)) == 0,
-            std::memcmp(capture, &g_netVoiceCapture, sizeof(GUID)) == 0, static_cast<void *>(window), flags);
+        Log("voice test %d %d %s %u", std::memcmp(playback, &g_netVoicePlayback, sizeof(GUID)) == 0,
+            std::memcmp(capture, &g_netVoiceCapture, sizeof(GUID)) == 0, Ptr(window).c_str(), flags);
         return flags == 2 ? g_voiceTestResult : g_voiceSecondTestResult;
     }
 };
@@ -215,7 +241,7 @@ struct T_VoiceServer final : IDirectPlayVoiceServer {
     HRESULT STDMETHODCALLTYPE Initialize(IUnknown *session, PDVMESSAGEHANDLER handler, void *context, DWORD *mask,
                                          DWORD count) override
     {
-        Log("voice server init %p %d %d %d %u", static_cast<void *>(session),
+        Log("voice server init %s %d %d %d %u", Ptr(session).c_str(),
             handler == reinterpret_cast<PDVMESSAGEHANDLER>(VoiceServerHandler), context != nullptr, mask != nullptr, count);
         return 0;
     }
@@ -244,26 +270,35 @@ struct T_VoiceClient final : IDirectPlayVoiceClient {
     HRESULT STDMETHODCALLTYPE Initialize(IUnknown *session, PDVMESSAGEHANDLER handler, void *context, DWORD *mask,
                                          DWORD count) override
     {
-        Log("voice client init %p %d %p %d %u", static_cast<void *>(session),
-            handler == reinterpret_cast<PDVMESSAGEHANDLER>(VoiceClientHandler), context, mask != nullptr, count);
+        Log("voice client init %s %d %s %d %u", Ptr(session).c_str(),
+            handler == reinterpret_cast<PDVMESSAGEHANDLER>(VoiceClientHandler), Ptr(context).c_str(), mask != nullptr, count);
         return 0;
     }
     HRESULT STDMETHODCALLTYPE Connect(void *sound, void *config, DWORD flags) override
     {
+        struct T_SoundConfig {                      // DVSOUNDDEVICECONFIG (0x40 bytes on 32 bits)
+            DWORD size;
+            DWORD flags;
+            GUID playbackDevice;
+            void *playback;
+            GUID captureDevice;                     // +0x1C
+            void *capture;
+            void *window;                           // +0x30
+        };
         const auto *s = static_cast<const uint8_t *>(sound);
         DWORD size, soundFlags;
         GUID playback, capture;
         void *window;
         std::memcpy(&size, s, 4);
         std::memcpy(&soundFlags, s + 4, 4);
-        std::memcpy(&playback, s + 8, 16);
-        std::memcpy(&capture, s + 0x1C, 16);
-        std::memcpy(&window, s + 0x30, 4);
+        std::memcpy(&playback, s + offsetof(T_SoundConfig, playbackDevice), 16);
+        std::memcpy(&capture, s + offsetof(T_SoundConfig, captureDevice), 16);
+        std::memcpy(&window, s + offsetof(T_SoundConfig, window), sizeof window);
         static const DWORD none[8] = {};
         const auto *c = config ? static_cast<const DWORD *>(config) : none;
-        Log("voice client connect %u %u %d %d %p %u %u %u %d %u", size, soundFlags,
+        Log("voice client connect %u %u %d %d %s %u %u %u %d %u", size, soundFlags,
             std::memcmp(&playback, &g_netVoicePlayback, 16) == 0, std::memcmp(&capture, &g_netVoiceCapture, 16) == 0,
-            window, c[0], c[1], c[2], static_cast<int>(c[4]), flags);
+            Ptr(window).c_str(), c[0], c[1], c[2], static_cast<int>(c[4]), flags);
         return 0;
     }
     HRESULT STDMETHODCALLTYPE Disconnect(DWORD flags) override
@@ -380,8 +415,8 @@ void __fastcall NetReadControlBits(void *, C_BitStream *) {}
 C_NetObjectMessage *__fastcall MakeSeatWeaponMessage(void *, C_BitStream *, bool) { return nullptr; }
 void __fastcall CarNetReadState(void *, C_BitStream *) {}
 #ifndef NET_MESSAGES_TEST
-// (The messages' build links the real one: net_messages.cpp.)
-long __stdcall C_NetGame::HandleServerMessage(C_NetGame *net, void *, uint32_t type, void *)
+// (The messages' build links the real one: net/transport_dplay8_server.cpp.)
+long __stdcall net::DirectPlay8ServerMessage(C_NetGame *net, void *, uint32_t type, void *)
 {
     Log("server message %08x %d", type, net == &g_netGame);
     return 7;
@@ -459,7 +494,7 @@ void TestHost()
     std::snprintf(line, sizeof line, "address 1 add port %d 4", TestPort(70));
     // (Flags 0x41: client-server and, the port's fix (38a422a7), DPNSESSION_NODPNSVR; the original's were 1.)
     CHECK(Logged(line) && Logged("server caps 20 0 2000 -1 4000 0") && Logged("app print Creating H&D2 Server v1.02") &&
-          Logged("server host 72 65 game Srv 1 1 0 0 0 0") && Logged("address 1 release"));
+          Logged("server host " APP_DESC_SIZE " 65 game Srv 1 1 0 0 0 0") && Logged("address 1 release"));
     std::snprintf(line, sizeof line, "firewall %d 1", TestPort(70));
     CHECK(Logged(line) && net.m_string501C == "pw" && g_localPlayerSlot == 0 &&
           std::strcmp(net.m_players[0].name, "Hoster") == 0 && net.m_players[0].left && net.m_joinStatus == NET_JOIN_CONNECTED);
@@ -468,7 +503,7 @@ void TestHost()
           !net.m_unknown8 && Logged("graph flags 5"));
     {
         sockaddr_in bound = {};
-        int size = sizeof bound;
+        socklen_t size = sizeof bound;
         getsockname(net.m_transport->m_socket.m_socket, reinterpret_cast<sockaddr *>(&bound), &size);
         CHECK(ntohs(bound.sin_port) == TestPort(71));
     }
@@ -618,17 +653,17 @@ void TestClientObjects()
     g_clientInitResult = 0;
     // The addresses: TCP/IP; the host's hostname and port (none: the port 31567).
     IDirectPlay8Address *device = nullptr, *host = nullptr;
-    S_ServerEntry server;
+    net::HostAddress server;
     server.address = inet_addr("1.2.3.4");
     server.port = 4242;
     g_log.clear();
-    net.CreateAddresses(&server, &device, &host);
+    net::CreateAddresses(&server, &device, &host);
     CHECK(Logged("address 1 sp tcpip") && Logged("address 2 sp tcpip") && Logged("address 2 add hostname 1.2.3.4 16 1") &&
           Logged("address 2 add port 4242 4") && g_log.size() == 6);
     device->Release();
     host->Release();
     g_log.clear();
-    net.CreateAddresses(nullptr, &device, &host);
+    net::CreateAddresses(nullptr, &device, &host);
     CHECK(Logged("address 4 add port 31567 4") && !Logged("address 4 add hostname 1.2.3.4 16 1") && g_log.size() == 5);
     device->Release();
     host->Release();
@@ -643,12 +678,12 @@ void TestEnumHosts()
     server.port = 1000;
     // A server: once, 1 s; the request; the role 0x12; the addresses released.
     g_log.clear();
-    CHECK(net.EnumHosts(&server, 1) == 0 && g_gameRole == 0x12u && Logged("client enum 72 game 1 1 1 4 1 0 1000 1 1 0") &&
+    CHECK(net.EnumHosts(&server, 1) == 0 && g_gameRole == 0x12u && Logged("client enum " APP_DESC_SIZE " game 1 1 1 4 1 0 1000 1 1 0") &&
           Logged("address 1 release") && Logged("address 2 release"));
     // The LAN: until cancelled.
     g_log.clear();
-    CHECK(net.EnumHosts(nullptr, 0) == 0 && Logged("client enum 72 game 1 1 0 4 -1 0 -1 0 1 0"));
-    for (long result : {0x0015800EL, static_cast<long>(0x80158040), static_cast<long>(0x80158320)}) {
+    CHECK(net.EnumHosts(nullptr, 0) == 0 && Logged("client enum " APP_DESC_SIZE " game 1 1 0 4 -1 0 -1 0 1 0"));
+    for (long result : {0x0015800EL, Hr(0x80158040), Hr(0x80158320)}) {
         g_enumHostsResult = result;
         g_gameRole = 0;
         CHECK(net.EnumHosts(nullptr, 2) == 0 && g_gameRole == 0x12u);
@@ -669,7 +704,7 @@ void TestEnumHosts()
     auto status = reinterpret_cast<void(__fastcall *)(S_ServerStatus *)>(+[](S_ServerStatus *) {});
     g_log.clear();
     net.PingServer(search, &server);
-    CHECK(net.m_searchCallback == search && Logged("client enum 72 game 1 1 0 4 1 0 1000 1 1 0"));
+    CHECK(net.m_searchCallback == search && Logged("client enum " APP_DESC_SIZE " game 1 1 0 4 1 0 1000 1 1 0"));
     std::vector<S_ServerEntry *> servers = {&server, &server};
     g_log.clear();
     net.m_searchCallback = nullptr;
@@ -677,11 +712,11 @@ void TestEnumHosts()
     CHECK(net.m_searchCallback == search);
     int twos = 0;
     for (const std::string &l : g_log)
-        twos += l == "client enum 72 game 1 1 2 4 1 0 1000 1 1 0";
+        twos += l == "client enum " APP_DESC_SIZE " game 1 1 2 4 1 0 1000 1 1 0";
     CHECK(twos == 2);
     g_log.clear();
     CHECK(net.QueryServerStatus(status, &server) == 0 && net.m_statusCallback == status &&
-          Logged("client enum 72 game 1 1 1 4 1 0 1000 1 1 0"));
+          Logged("client enum " APP_DESC_SIZE " game 1 1 1 4 1 0 1000 1 1 0"));
     net.m_client->Release();
     net.m_client = nullptr;
     g_gameRole = GAME_ROLE_LOCAL;
@@ -723,12 +758,12 @@ void TestConnect()
     CHECK(net.m_serverLink != nullptr && net.m_serverLink->m_port == 31568 && net.m_serverLink->m_address == server.address &&
           net.m_transport->m_connections.size() == 1 && net.m_unknown338 == static_cast<int>(server.address) &&
           reinterpret_cast<S_ServerEntry *>(net.m_serverEntry)->port == 1234);
-    CHECK(Logged("client cancel 0 32768") && Logged("client info 24 1 Joiner 0 0 80000000") &&
+    CHECK(Logged("client cancel 0 32768") && Logged("client info " PLAYER_INFO_SIZE " 1 Joiner 0 0 80000000") &&
           Logged("client caps 20 0 2000 -1 4000 0") && Logged("client connect game 1 1 0 0 secret 1 2 2 Joiner 84 0 1 0") &&
           net.m_joinStatus == NET_JOIN_JOINING && g_gameRole == GAME_ROLE_CLIENT && net.m_joinTime == 0);
     // The connect's failures: role 7 (not E_PENDING).
     net.Close(true);
-    g_connectResult = static_cast<long>(0x8000000A);
+    g_connectResult = Hr(0x8000000A);
     CHECK(net.Connect(&server) == static_cast<int>(0x8000000A) && g_gameRole == GAME_ROLE_CLIENT);
     net.Close(true);
     g_connectResult = -4;
@@ -747,7 +782,7 @@ void TestConnect()
     net.Connect(&server);
     bool named = false;
     for (const std::string &l : g_log)
-        named = named || (l.rfind("client info 24 1 J", 0) == 0 && static_cast<unsigned char>(l[18]) == 0xE9);
+        named = named || (l.rfind("client info " PLAYER_INFO_SIZE " 1 J", 0) == 0 && static_cast<unsigned char>(l[18]) == 0xE9);
     CHECK(named);
     char cut[64];
     std::snprintf(cut, sizeof cut, "J\xC3\xA9%.48s 84", "0123456789012345678901234567890123456789012345678901234567");
@@ -764,7 +799,7 @@ void TestConnect()
     HANDLE later = CreateThread(nullptr, 0, S_ExpireLater::Run, nullptr, 0, nullptr);
     g_log.clear();
     CHECK(net.Connect(&server) == 0 && net.m_joinStatus == NET_JOIN_TIMED_OUT &&
-          !Logged("client info 24 1 Joiner 0 0 80000000") && net.m_keyClient.port == TestPort(82) &&
+          !Logged("client info " PLAYER_INFO_SIZE " 1 Joiner 0 0 80000000") && net.m_keyClient.port == TestPort(82) &&
           server.port == TestPort(80));
     WaitForSingleObject(later, INFINITE);
     CloseHandle(later);
@@ -828,15 +863,15 @@ void TestClientMessages()
     net.m_serverLink = &link;
     const uint8_t accept[1] = {0x83};
     DPNMSG_CONNECT_COMPLETE complete = {sizeof complete, 0, nullptr, 0, accept, 1};
-    CHECK(C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_CONNECT_COMPLETE, &complete) == 0 &&
+    CHECK(net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_CONNECT_COMPLETE, &complete) == 0 &&
           g_localPlayerSlot == 3 && link.m_id == 3);
     const uint8_t refuse[1] = {4};
     complete.result = -1;
     complete.replyData = refuse;
-    CHECK(C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_CONNECT_COMPLETE, &complete) == 0 && net.m_joinStatus == 4);
+    CHECK(net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_CONNECT_COMPLETE, &complete) == 0 && net.m_joinStatus == 4);
     net.m_joinStatus = 9;
     complete.replySize = 0;
-    C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_CONNECT_COMPLETE, &complete);
+    net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_CONNECT_COMPLETE, &complete);
     CHECK(net.m_joinStatus == 9 && g_localPlayerSlot == 3);
     // A host's answer: a search's (a new entry to the search callback).
     net.m_searchCallback = AnsweredServer;
@@ -850,7 +885,7 @@ void TestClientMessages()
                                            static_cast<DWORD>(data.size()), nullptr, 77};
     g_answered = nullptr;
     g_cjk = false;
-    CHECK(C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response) == 0 && g_answered);
+    CHECK(net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response) == 0 && g_answered);
     S_ServerEntry *entry = g_answered;
     CHECK(std::strcmp(entry->name, "Hosted") == 0 && std::strcmp(entry->map, "Mapped") == 0 && entry->ping == 77 &&
           entry->address == 0x0302010Au && entry->gameType == MP_GAME_OBJECTIVES && entry->dedicated &&
@@ -864,7 +899,7 @@ void TestClientMessages()
     data = EnumAnswer(0, "M2", true);
     response.responseData = data.data();
     response.responseSize = static_cast<DWORD>(data.size());
-    C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response);
+    net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response);
     CHECK(g_answered == &listed && listed.versionMinor == 30 && listed.versionMajor == 1 &&
           listed.gameType == MP_GAME_COOPERATIVE && !listed.dedicated && listed.maxPlayers == 8 && listed.players == 2 &&
           listed.port == 4000 && listed.unknown94 == 3 && std::strcmp(listed.map, "M2") == 0 && !listed.password &&
@@ -878,14 +913,14 @@ void TestClientMessages()
         patch.WriteBits(20, 8);
         response.responseData = twenty.data();
         response.responseSize = static_cast<DWORD>(twenty.size());
-        C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response);
+        net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response);
         CHECK(listed.versionMinor == 20 && listed.gameType == MP_GAME_OBJECTIVES && listed.port == -3);
     }
     application.sessionName = L"A DEMO";
     data = EnumAnswer(0, "M3", true, true);
     response.responseData = data.data();
     response.responseSize = static_cast<DWORD>(data.size());
-    C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response);
+    net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response);
     CHECK(listed.unknown94 == 2);
     // A Chinese name: from UTF-8.
     g_cjk = true;
@@ -893,7 +928,7 @@ void TestClientMessages()
     data = EnumAnswer(0, "M", false);
     response.responseData = data.data();
     response.responseSize = static_cast<DWORD>(data.size());
-    C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response);
+    net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response);
     CHECK(std::strcmp(listed.name, "\xC3\xA9") == 0);
     g_cjk = false;
     // A status query's: the status read, the status callback; 1.
@@ -924,7 +959,7 @@ void TestClientMessages()
     response.responseSize = static_cast<DWORD>(statusData.size());
     g_statusAnswered = nullptr;
     g_answered = nullptr;
-    CHECK(C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response) == 1 &&
+    CHECK(net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response) == 1 &&
           g_statusAnswered == &net.m_status && g_answered == nullptr);
     const S_ServerStatus &got = net.m_status;
     CHECK(got.players.size() == 2 && std::strcmp(got.players[1].name, "p2") == 0 && got.players[1].team == 1 &&
@@ -933,19 +968,19 @@ void TestClientMessages()
     // In a game: ignored.
     g_game = reinterpret_cast<C_game *>(g_gameStorage);
     g_statusAnswered = nullptr;
-    CHECK(C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response) == 0 && !g_statusAnswered);
+    CHECK(net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_ENUM_HOSTS_RESPONSE, &response) == 0 && !g_statusAnswered);
     // Data: queued as outgoing (0x80).
     uint8_t bytes[3] = {1, 2, 3};
     DPNMSG_RECEIVE receive = {sizeof receive, 0, nullptr, bytes, 3, 0};
     net.m_outgoing.clear();
-    C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_RECEIVE, &receive);
+    net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_RECEIVE, &receive);
     receive.dataSize = 0;
-    C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_RECEIVE, &receive);
+    net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_RECEIVE, &receive);
     CHECK(net.m_outgoing.size() == 1 && net.m_outgoing.front().flags == 0x80 && net.m_outgoing.front().size == 3);
     net.m_outgoing.clear();
     // A send done: its data freed.
     DPNMSG_RETURN_BUFFER done = {sizeof done, 0, operator new(16)};
-    C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_RETURN_BUFFER, &done);
+    net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_RETURN_BUFFER, &done);
     // The end: the link gone; back to the menus (0xB).
     auto *own = new C_NetConnection(1, 0, &socket);
     net.m_serverLink = own;
@@ -955,14 +990,14 @@ void TestClientMessages()
         slot = reinterpret_cast<void *>(&FakeSetPendingState);   // (g++'s slots: two destructors)
     GetGameApp()->m_state = reinterpret_cast<C_GameState *>(&g_stateObject);
     g_log.clear();
-    C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_TERMINATE_SESSION, nullptr);
+    net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_TERMINATE_SESSION, nullptr);
     CHECK(net.m_serverLink == nullptr && net.m_transport->m_connections.empty() && net.m_joinStatus == 0 &&
           Logged("pending state 11"));
     GetGameApp()->m_state = nullptr;
     g_log.clear();
-    C_NetGame::HandleClientMessage(&net, nullptr, DPN_MSGID_TERMINATE_SESSION, nullptr);
+    net::DirectPlay8ClientMessage(&net, nullptr, DPN_MSGID_TERMINATE_SESSION, nullptr);
     CHECK(g_log.empty());
-    CHECK(C_NetGame::HandleClientMessage(&net, nullptr, 0x1234, nullptr) == 0);
+    CHECK(net::DirectPlay8ClientMessage(&net, nullptr, 0x1234, nullptr) == 0);
     // The handlers: the client's not in role 7; the server's for the server only (g_netGame's).
     g_gameRole = GAME_ROLE_LOCAL;
     CHECK(ClientMessageHandler(nullptr, DPN_MSGID_RECEIVE, &receive) == 0);
@@ -995,7 +1030,7 @@ void TestVoice()
     CHECK(g_log.size() > 8 && g_log[0] == "create d3f5b8e6 1" && g_log[2] == "voice server session 36 0 3 codec5 0 0 0" &&
           g_log[3] == "create 0f0f094b 1" && g_log[4] == "voice test 1 1 00000099 2" && g_log[5] == "voice test release" &&
           g_log[6] == "create b9f3eb85 1");
-    std::snprintf(line0, sizeof line0, "voice server init %p 1 0 0 0", static_cast<void *>(static_cast<IUnknown *>(session)));
+    std::snprintf(line0, sizeof line0, "voice server init %s 1 0 0 0", Ptr(static_cast<IUnknown *>(session)).c_str());
     CHECK(Logged(line0));
     uint32_t config[8] = {0x20, 0x28, 1, 0, 0xFFFFFFFE, 0, 0, 0};
     C_NetVoice client(VoiceClientHandler, nullptr);
@@ -1003,17 +1038,17 @@ void TestVoice()
     g_log.clear();
     CHECK(client.StartClient(reinterpret_cast<void *>(0x77), session, config, 0) == 0 && client.m_halfDuplex == 1);
     char line[128];
-    std::snprintf(line, sizeof line, "voice client init %p 1 00000077 0 0", static_cast<void *>(session));
-    CHECK(Logged(line) && Logged("voice client connect 64 0 1 1 00000077 32 40 1 -2 1") &&
-          Logged("voice client targets 1 0 1 0") && Logged("voice client device 64 72"));
+    std::snprintf(line, sizeof line, "voice client init %s 1 00000077 0 0", Ptr(session).c_str());
+    CHECK(Logged(line) && Logged("voice client connect " SOUND_CONFIG_SIZE " 0 1 1 00000077 32 40 1 -2 1") &&
+          Logged("voice client targets 1 0 1 0") && Logged("voice client device " SOUND_CONFIG_SIZE " 72"));
     g_voiceSoundFlags = 3;
     C_NetVoice full(VoiceClientHandler, nullptr);
     full.StartClient(nullptr, session, config, 0);
     CHECK(full.m_halfDuplex == 0);
     // The config: set (its success 0); none: CO_E_NOTINITIALIZED.
-    CHECK(client.SetClientConfig(config) == 0 && C_NetVoice(nullptr, nullptr).SetClientConfig(config) == static_cast<long>(0x800401F0));
+    CHECK(client.SetClientConfig(config) == 0 && C_NetVoice(nullptr, nullptr).SetClientConfig(config) == Hr(0x800401F0));
     // The audio check: the wizard when the setup must run.
-    g_voiceTestResult = static_cast<long>(0x80150183);
+    g_voiceTestResult = Hr(0x80150183);
     g_voiceSecondTestResult = 5;
     g_log.clear();
     CHECK(C_NetVoice::CheckAudio(nullptr) == 5 && Logged("voice test 1 1 00000000 16"));
@@ -1077,16 +1112,16 @@ void TestVoice()
     return;
 #endif
     net.StartVoiceClient(true);
-    CHECK(Logged("voice client connect 64 0 1 1 00001234 32 40 1 -2 1"));
-    std::snprintf(line, sizeof line, "voice client init %p 1 00001234 0 0", static_cast<void *>(static_cast<IUnknown *>(session)));
+    CHECK(Logged("voice client connect " SOUND_CONFIG_SIZE " 0 1 1 00001234 32 40 1 -2 1"));
+    std::snprintf(line, sizeof line, "voice client init %s 1 00001234 0 0", Ptr(static_cast<IUnknown *>(session)).c_str());
     CHECK(Logged(line) && net.m_voiceClient != nullptr);
     g_log.clear();
     net.StopVoiceClient();
     CHECK(net.m_voiceClient == nullptr && Logged("voice client release"));
     g_log.clear();
     net.StartVoiceClient(false);
-    std::snprintf(line, sizeof line, "voice client init %p 1 00001234 0 0",
-                  static_cast<void *>(static_cast<IUnknown *>(net.m_client)));
+    std::snprintf(line, sizeof line, "voice client init %s 1 00001234 0 0",
+                  Ptr(static_cast<IUnknown *>(net.m_client)).c_str());
     CHECK(Logged(line));
     // A player's 3D buffer: 5 m to 20 m.
     net.m_players.clear();

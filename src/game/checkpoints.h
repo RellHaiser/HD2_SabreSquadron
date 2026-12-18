@@ -9,6 +9,7 @@
 // checkpoints.cpp) and the point (0x00524450..0x00524b50, checkpoint.cpp).
 #pragma once
 
+#include "common/crt.h"
 #include <cstdint>
 #include <vector>
 

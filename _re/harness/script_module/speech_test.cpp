@@ -1,6 +1,12 @@
 // The speech slots, the material tables and the debug lines (part 11b: game/speech_slots.cpp), the engine faked: a logging sound
 // frame, a mouth's weights kept, files from memory. MinGW; build_speech.bat; run speech_test.exe ("speech: N checks, 0 failures").
+#if defined(_WIN32)
 #include <windows.h>
+#else
+#include "common/win_shim.h"
+#include <string.h>
+#define _strdup strdup
+#endif
 
 #include <cmath>
 #include <cstdarg>
@@ -99,7 +105,7 @@ namespace {
 
 const char *NameOf(const I3D_frame *f) { return f ? f->GetName() : "(null)"; }
 
-// A frame with a mouth (its morph interface at +0x120).
+// A frame with a mouth (its morph interface at +0x120: I3D_GetMorph).
 struct S_Weights {
     float w[3][5];
     bool set[3][5];
@@ -145,7 +151,8 @@ void *g_frameVt[64];
 void *g_soundVt[64];
 void BuildTables()
 {
-    const auto at = [](void **t, int offset, void *f) { t[offset / 4] = f; };
+    // (Past the frame's destructor, 0x5C: one more slot where it has two, I3D_SLOT_INDEX.)
+    const auto at = [](void **t, int offset, void *f) { t[I3D_SLOT_INDEX(offset, 0x5C)] = f; };
     for (void **t : {g_frameVt, g_soundVt}) {
         at(t, 0x00, reinterpret_cast<void *>(F_Release));
         at(t, 0x04, reinterpret_cast<void *>(F_VisualType));
@@ -172,7 +179,7 @@ I3D_frame *NewFrame(const char *name, void **vt = g_frameVt)
     std::memset(buf, 0, 0x400);
     auto *f = reinterpret_cast<I3D_frame *>(buf);
     *reinterpret_cast<void ***>(buf) = vt;
-    *reinterpret_cast<void ***>(buf + 0x120) = g_morphVt;
+    *reinterpret_cast<void ***>(I3D_GetMorph(f)) = g_morphVt;
     f->m_name = _strdup(name);
     f->m_frameFlags = 0x28;
     return f;
@@ -190,7 +197,7 @@ I3D_frame *NewSpeaker(const char *name, bool withHead = false)
     return f;
 }
 I3D_frame *MouthOf(const char *name) { return g_children[std::string(name) + "/a"]; }
-const S_Weights &WeightsOf(I3D_frame *mouth) { return g_weights[reinterpret_cast<char *>(mouth) + 0x120]; }
+const S_Weights &WeightsOf(I3D_frame *mouth) { return g_weights[I3D_GetMorph(mouth)]; }
 bool Near(float a, float b) { return std::fabs(a - b) < 1e-4f; }
 
 bool IsNeutral(I3D_frame *mouth)
@@ -245,6 +252,7 @@ alignas(16) unsigned char g_humanStorage[0x800];
 }  // namespace
 
 C_game *GetGame() { return reinterpret_cast<C_game *>(g_gameStorage); }
+static_assert(sizeof(C_game) <= sizeof(g_gameStorage) && sizeof(C_Human) <= sizeof(g_humanStorage), "the fakes' bytes hold them");
 namespace { std::vector<S_Checkpoint *> g_checkpoints; }
 S_Checkpoint *C_CheckpointNetwork::Get(int index) { return g_checkpoints[static_cast<size_t>(index)]; }
 I3D_driver *I3DGetDriver() { return reinterpret_cast<I3D_driver *>(&g_driver); }
@@ -338,7 +346,7 @@ void TestPlay()
     if (got != want)
         std::printf("%s", got.c_str());
     CHECK(g_created->m_localMatrix(3).x == 0.0f && g_created->m_localMatrix(3).y == 0.0f && Near(g_created->m_localMatrix(3).z, 0.1f));
-    CHECK(g_created->Field<uint32_t>(0x128) == 0x80);
+    CHECK(g_created->Field<uint32_t>(LS3D_OFFSET(0x128, 0x160)) == 0x80);
     CHECK(IsHumanSpeaking(HumanFor(f)));
     // Again in the slot: its sound kept, no subtitle, another's kind, no head: at the frame, 1.6 m up.
     g_children.erase("h.a/f");
@@ -605,10 +613,10 @@ void TestPauseAndFree()
     a->m_frameFlags |= 1;
     b->m_frameFlags |= 1;
     C_Human *withExtras = HumanFor(f);
-    withExtras->m_unknown2bc = reinterpret_cast<int>(a);
-    withExtras->m_unknown2b8 = reinterpret_cast<int>(b);
+    withExtras->m_unknown2bc = a;
+    withExtras->m_unknown2b8 = b;
     AttachSpeechSlot(15, withExtras);
-    withExtras->m_unknown2bc = reinterpret_cast<int>(off);
+    withExtras->m_unknown2bc = off;
     withExtras->m_unknown2b8 = 0;
     AttachSpeechSlot(14, withExtras);
     a->m_localMatrix(3) = S_vector(4, 5, 6);

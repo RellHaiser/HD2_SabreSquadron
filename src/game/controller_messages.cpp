@@ -79,6 +79,26 @@ void SetXYZ(S_vector4 &v, const S_vector &xyz)
     v.z = xyz.z;
 }
 
+// A pointer in a local game's message (it never leaves the process): 32 bits, as the original's, and in a
+// 64-bit build its high half after them.
+void WritePointer(C_NetMessage &msg, const void *pointer)
+{
+    const auto bits = reinterpret_cast<uintptr_t>(pointer);
+    msg.WriteBits(static_cast<uint32_t>(bits), 32);
+#if UINTPTR_MAX > 0xFFFFFFFFu
+    msg.WriteBits(static_cast<uint32_t>(static_cast<uint64_t>(bits) >> 32), 32);
+#endif
+}
+
+uintptr_t ReadPointer(C_NetMessage &msg)
+{
+    uintptr_t bits = msg.ReadBits(32);
+#if UINTPTR_MAX > 0xFFFFFFFFu
+    bits |= static_cast<uintptr_t>(msg.ReadBits(32)) << 32;
+#endif
+    return bits;
+}
+
 } // namespace
 
 // --- the control state ----------------------------------------------------------------------
@@ -348,8 +368,8 @@ void S_MsgAction::Read(C_NetMessage &msg)               // 0x005b1290
     command.value = -1;
     command.member = nullptr;
     if (IsLocalGame()) {
-        command.member = reinterpret_cast<C_Human *>(static_cast<uintptr_t>(msg.ReadBits(32)));
-        command.actor = reinterpret_cast<C_Actor *>(static_cast<uintptr_t>(msg.ReadBits(32)));
+        command.member = reinterpret_cast<C_Human *>(ReadPointer(msg));
+        command.actor = reinterpret_cast<C_Actor *>(ReadPointer(msg));
         command.command = static_cast<int>(msg.ReadBits(32));
         command.value = static_cast<int>(msg.ReadBits(32));
     }
@@ -367,8 +387,8 @@ void S_MsgAction::Write(C_NetMessage &msg)              // 0x005b13f0
     msg.WriteBits(FloatBits(command.dir.y), 32);
     msg.WriteBits(FloatBits(command.dir.z), 32);
     if (IsLocalGame()) {
-        msg.WriteBits(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(command.member)), 32);
-        msg.WriteBits(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(command.actor)), 32);
+        WritePointer(msg, command.member);
+        WritePointer(msg, command.actor);
         msg.WriteBits(static_cast<uint32_t>(command.command), 32);
         msg.WriteBits(static_cast<uint32_t>(command.value), 32);
     }

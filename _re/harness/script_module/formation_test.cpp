@@ -1,7 +1,12 @@
 // The shape of a formation (part 12b: game/formation.cpp). MinGW; build_formation.bat; run formation_test.exe ("formation: N checks, 0 failures").
+#if defined(_WIN32)
 #include <windows.h>
+#else
+#include "common/win_shim.h"
+#endif
 
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -212,7 +217,7 @@ std::map<int, C_Actor *> g_byId;
 S_vector g_viewDir(0, 0, 1);
 void SetFramePos(unsigned char *frameBytes, float x, float y, float z)
 {
-    float *matrix = reinterpret_cast<float *>(frameBytes + 0x40);
+    float *matrix = reinterpret_cast<float *>(frameBytes + offsetof(I3D_frame, m_worldMatrix));
     for (int i = 0; i < 16; ++i) matrix[i] = 0;
     for (int i = 0; i < 4; ++i) matrix[i * 5] = 1.0f;
     matrix[12] = x; matrix[13] = y; matrix[14] = z;
@@ -1024,9 +1029,9 @@ void TestMembersMore()
 
     // In the last slot: found. Its matrix's w and direction.
     C_FormationShape a;
-    reinterpret_cast<float *>(fakes[0]->frameBytes + 0x40)[15] = 2.5f;
-    reinterpret_cast<float *>(fakes[0]->frameBytes + 0x40)[8] = 3.0f;
-    reinterpret_cast<float *>(fakes[0]->frameBytes + 0x40)[10] = 4.0f;
+    reinterpret_cast<float *>(fakes[0]->frameBytes + offsetof(I3D_frame, m_worldMatrix))[15] = 2.5f;
+    reinterpret_cast<float *>(fakes[0]->frameBytes + offsetof(I3D_frame, m_worldMatrix))[8] = 3.0f;
+    reinterpret_cast<float *>(fakes[0]->frameBytes + offsetof(I3D_frame, m_worldMatrix))[10] = 4.0f;
     a.m_slots[5].member = h[1];
     int slot = -1;
     CHECK(a.FindSlot(h[1], &slot) && slot == 5);
@@ -1079,7 +1084,7 @@ void TestMembersMore()
     // Places around a leader turned to +x, of every slot; its w; its own place even if the table has it elsewhere.
     BigWorld();
     S_Fake *l = MakeHuman(3, 2);
-    float *world = reinterpret_cast<float *>(l->frameBytes + 0x40);
+    float *world = reinterpret_cast<float *>(l->frameBytes + offsetof(I3D_frame, m_worldMatrix));
     world[8] = 2.0f; world[10] = 0.0f;                  // (not of unit length: made so)
     world[15] = 1.5f;
     C_FormationShape e;

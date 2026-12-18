@@ -1,5 +1,6 @@
 // Physics objects — see physics.h. Doors are in physics_door.cpp, boxes in
 // physics_box.cpp.
+#include "common/crt.h"
 #include "game/physics.h"
 
 #include <algorithm>

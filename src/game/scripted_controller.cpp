@@ -2,8 +2,10 @@
 // (game/human_controller.h; original source 0x0058d810..0x00591ee0, 0x005a4290..0x005a43e0).
 #include "game/human_controller.h"
 
-#include <windows.h>
+#include "common/win_shim.h"
+#if !LS3D_POSIX
 #include <mmsystem.h>
+#endif
 
 #include <cstdlib>
 #include <cstring>
@@ -30,6 +32,7 @@
 #include "game/world.h"
 #include "ls3d/i3d.h"
 #include "script/script.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -110,7 +113,7 @@ void SeeRandomEnemy(C_HumanController *controller, const C_Human *human)
     const std::vector<C_Human *> &enemies = human->GetSeenEnemies();
     if (enemies.empty())
         return;
-    controller->OnEnemySeen(enemies[static_cast<unsigned>(std::rand()) % enemies.size()]);
+    controller->OnEnemySeen(enemies[static_cast<unsigned>(MsRand()) % enemies.size()]);
 }
 
 }  // namespace
@@ -283,7 +286,7 @@ void C_ScriptedController::OnFriendHeard(C_Actor *source)
     if (enemies.empty())
         frame = source->GetFrame();
     else
-        frame = enemies[std::rand() % static_cast<int>(enemies.size())]->GetFrame();
+        frame = enemies[MsRand() % static_cast<int>(enemies.size())]->GetFrame();
     RaiseAlarm(ALARM_FRIEND_HEARD, WorldPos4Of(frame));
 }
 

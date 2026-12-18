@@ -1,8 +1,9 @@
 // Diagnostic events: the one schema of the low-latency Stage A markers (docs: niche_engine_features
 // docs/latency). Two streams use it, one in each module: LS3DF.dll (the engine's markers) and
-// HD2_Port.exe (the game loop's), each with its own ring. Both stamp QueryPerformanceCounter, the
-// clock std::chrono::steady_clock and the game's MicrosecondsNow already use, so the two files merge
-// by time exactly, with nothing passed across the DLL boundary.
+// HD2_Port.exe (the game loop's), each with its own ring. Both stamp the high-resolution counter
+// (platform::Counter: QueryPerformanceCounter on Windows, the clock std::chrono::steady_clock and the
+// game's MicrosecondsNow already use), so the two files merge by time exactly, with nothing passed
+// across the DLL boundary.
 //
 // Off unless LS3DF.ini (next to the module) says
 //   [Diagnostics]
@@ -24,21 +25,26 @@
 // is open joins it; no free slot: the hitch is counted as dropped. Nothing is written on the main thread.
 //
 // A ring has one producer, the thread that started it (the main thread: the game loop, the window,
-// the renderer). A mark is a QueryPerformanceCounter and a 24-byte store: no lock, no allocation, no
+// the renderer). A mark is a counter reading and a 24-byte store: no lock, no allocation, no
 // formatting, no file. A mark from another thread is not recorded, only counted. When the ring is
 // full the oldest events are overwritten (it is a flight recorder) and counted. Off, a mark is one
 // test of a bool.
 //
 // Header only: each module that includes it has its own stream (an inline variable is one per module).
+// The game includes it from its own sources, so its includes are relative to this folder.
 #pragma once
 
-#include <windows.h>
-
+#include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <new>
+#include <thread>
+
+#include "../platform/module.h"
 
 namespace ls3d::diag {
 
@@ -183,7 +189,7 @@ inline const char *EventName(uint16_t type)
 }
 
 struct S_event {
-    int64_t qpc;                    // QueryPerformanceCounter ticks (the frequency is in the file's header)
+    int64_t qpc;                    // platform::Counter ticks (the frequency is in the file's header)
     uint64_t value;
     uint32_t id;
     uint16_t type;                  // E_event
@@ -198,8 +204,8 @@ struct S_stream {
     S_event *events = nullptr;
     uint32_t mask = 0;              // capacity - 1
     uint64_t written = 0;           // events recorded since Start (the ring holds the last capacity of them)
-    volatile LONG foreign = 0;      // marks from another thread, not recorded
-    DWORD thread = 0;               // the producer
+    std::atomic<long> foreign{0};   // marks from another thread, not recorded
+    std::thread::id thread;         // the producer
     bool on = false;
 };
 inline S_stream g_stream;           // (one per module)
@@ -214,21 +220,20 @@ inline void Mark(E_event type, uint32_t id = 0, uint64_t value = 0)
     S_stream &s = g_stream;
     if (!s.on)
         return;
-    if (GetCurrentThreadId() != s.thread) {
-        InterlockedIncrement(&s.foreign);
+    if (std::this_thread::get_id() != s.thread) {
+        ++s.foreign;
         return;
     }
-    LARGE_INTEGER now;
-    QueryPerformanceCounter(&now);
+    const int64_t now = platform::Counter();
     S_event &e = s.events[static_cast<uint32_t>(s.written) & s.mask];
-    e.qpc = now.QuadPart;
+    e.qpc = now;
     e.value = value;
     e.id = id;
     e.type = type;
     e.reserved = 0;
     ++s.written;
     if (s.hitches)
-        HitchStep(type, id, now.QuadPart);
+        HitchStep(type, id, now);
 }
 
 // The ring made, on the calling thread (its producer). `capacity` 0: stays off. Allocates once.
@@ -246,7 +251,7 @@ inline bool Start(uint32_t capacity)
     s.mask = n - 1;
     s.written = 0;
     s.foreign = 0;
-    s.thread = GetCurrentThreadId();
+    s.thread = std::this_thread::get_id();
     s.on = true;
     return true;
 }
@@ -273,15 +278,14 @@ inline bool WriteCsv(const char *path, const char *stream)
     FILE *f = std::fopen(path, "w");
     if (!f)
         return false;
-    LARGE_INTEGER frequency;
-    QueryPerformanceFrequency(&frequency);
+    const int64_t frequency = platform::CounterFrequency();
     const uint64_t capacity = static_cast<uint64_t>(s.mask) + 1;
     const uint64_t first = s.written > capacity ? s.written - capacity : 0;
     std::fprintf(f, "# ls3d diagnostic events, version 1\n# stream,%s\n# qpc_frequency,%lld\n", stream,
-                 static_cast<long long>(frequency.QuadPart));
+                 static_cast<long long>(frequency));
     std::fprintf(f, "# capacity,%llu\n# recorded,%llu\n# overwritten,%llu\n# other_thread_marks,%ld\n",
                  static_cast<unsigned long long>(capacity), static_cast<unsigned long long>(s.written),
-                 static_cast<unsigned long long>(first), static_cast<long>(s.foreign));
+                 static_cast<unsigned long long>(first), s.foreign.load());
     std::fprintf(f, "qpc,type,name,id,value\n");
     for (uint64_t i = first; i < s.written; ++i) {
         const S_event &e = s.events[static_cast<uint32_t>(i) & s.mask];
@@ -294,29 +298,21 @@ inline bool WriteCsv(const char *path, const char *stream)
 // `name` next to the module that includes this header (the DLL or the EXE); false if it does not fit.
 inline bool ModuleFilePath(const char *name, char *path, size_t size)
 {
-    HMODULE module = nullptr;
-    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            reinterpret_cast<LPCSTR>(&g_stream), &module))
-        return false;
-    const DWORD n = GetModuleFileNameA(module, path, static_cast<DWORD>(size));
-    if (!n || n >= size)
-        return false;
-    char *slash = std::strrchr(path, '\\');
-    if (!slash || static_cast<size_t>(slash + 1 - path) + std::strlen(name) + 1 > size)
-        return false;
-    std::strcpy(slash + 1, name);
-    return true;
+    return platform::ModuleFilePath(&g_stream, name, path, size);
 }
+
+// The paths this header makes (LS3DF.ini, the hitch file next to the module).
+constexpr size_t kPathSize = 1024;
 
 // [Diagnostics] Events / EventBuffer of the LS3DF.ini next to the module: the ring's capacity, 0 when off.
 inline uint32_t ConfiguredCapacity()
 {
-    char ini[MAX_PATH];
-    if (!ModuleFilePath("LS3DF.ini", ini, sizeof ini) || GetFileAttributesA(ini) == INVALID_FILE_ATTRIBUTES)
+    char ini[kPathSize];
+    if (!ModuleFilePath("LS3DF.ini", ini, sizeof ini) || !platform::FileExists(ini))
         return 0;
-    if (!GetPrivateProfileIntA("Diagnostics", "Events", 0, ini))
+    if (!platform::IniInt("Diagnostics", "Events", 0, ini))
         return 0;
-    const int n = static_cast<int>(GetPrivateProfileIntA("Diagnostics", "EventBuffer", 65536, ini));
+    const int n = platform::IniInt("Diagnostics", "EventBuffer", 65536, ini);
     return n < 1024 ? 1024u : n > (1 << 22) ? (1u << 22) : static_cast<uint32_t>(n);
 }
 
@@ -334,12 +330,12 @@ struct S_hitchConfig {
 inline bool ConfiguredHitches(S_hitchConfig *c)
 {
     *c = S_hitchConfig();
-    char ini[MAX_PATH];
-    if (!ModuleFilePath("LS3DF.ini", ini, sizeof ini) || GetFileAttributesA(ini) == INVALID_FILE_ATTRIBUTES ||
-        !GetPrivateProfileIntA("Diagnostics", "Events", 0, ini) || !GetPrivateProfileIntA("Diagnostics", "Hitches", 1, ini))
+    char ini[kPathSize];
+    if (!ModuleFilePath("LS3DF.ini", ini, sizeof ini) || !platform::FileExists(ini) ||
+        !platform::IniInt("Diagnostics", "Events", 0, ini) || !platform::IniInt("Diagnostics", "Hitches", 1, ini))
         return false;
     auto get = [&](const char *key, uint32_t fallback, uint32_t low, uint32_t high) {
-        const int v = static_cast<int>(GetPrivateProfileIntA("Diagnostics", key, static_cast<int>(fallback), ini));
+        const int v = platform::IniInt("Diagnostics", key, static_cast<int>(fallback), ini);
         return v < static_cast<int>(low) ? low : v > static_cast<int>(high) ? high : static_cast<uint32_t>(v);
     };
     c->gapMs = get("HitchMs", 50, 0, 60000);
@@ -361,7 +357,7 @@ struct S_hitchTrigger {
 };
 
 struct S_hitchSlot {
-    volatile LONG state = 0;        // 0 free, 1 ready for the writer, 2 being written
+    std::atomic<long> state{0};     // 0 free, 1 ready for the writer, 2 being written
     S_hitchTrigger trigger;
     uint32_t record = 0, count = 0, truncated = 0;
     uint8_t ringShort = 0;          // the window began before the oldest event the ring still had
@@ -381,9 +377,12 @@ struct S_hitches {
     uint32_t records = 0, skipped = 0, dropped = 0, capturesLeft = 0, suppress = 0;
     void (*requestCapture)() = nullptr;
     S_hitchSlot slots[kSlots];
-    HANDLE wake = nullptr, thread = nullptr;
-    volatile LONG quit = 0;
-    char path[MAX_PATH] = {};
+    std::mutex lock;                // with `wake`: the writer's wake-up (`signalled`)
+    std::condition_variable wake;
+    bool signalled = false;
+    std::thread thread;
+    std::atomic<long> quit{0};
+    char path[kPathSize] = {};
     char stream[16] = {};
     char header[2048] = {};         // the file's first line
     bool headerWritten = false;
@@ -561,23 +560,38 @@ inline void WriteRecord(S_hitches &h, const S_hitchSlot &slot)
     std::fclose(f);
 }
 
-inline DWORD WINAPI HitchWriter(void *param)
+// Wakes the writer (an auto-reset event: one wake-up covers any number of signals before it).
+inline void HitchWake(S_hitches &h)
 {
-    S_hitches &h = *static_cast<S_hitches *>(param);
+    {
+        std::lock_guard<std::mutex> guard(h.lock);
+        h.signalled = true;
+    }
+    h.wake.notify_one();
+}
+
+inline void HitchWriter(S_hitches &h)
+{
     for (;;) {
-        WaitForSingleObject(h.wake, INFINITE);
+        {
+            std::unique_lock<std::mutex> guard(h.lock);
+            h.wake.wait(guard, [&] { return h.signalled; });
+            h.signalled = false;
+        }
         bool any = true;
         while (any) {
             any = false;
-            for (S_hitchSlot &slot : h.slots)
-                if (InterlockedCompareExchange(&slot.state, 2, 1) == 1) {
+            for (S_hitchSlot &slot : h.slots) {
+                long ready = 1;
+                if (slot.state.compare_exchange_strong(ready, 2)) {
                     WriteRecord(h, slot);
-                    InterlockedExchange(&slot.state, 0);
+                    slot.state = 0;
                     any = true;
                 }
+            }
         }
         if (h.quit)
-            return 0;
+            return;
     }
 }
 
@@ -613,8 +627,8 @@ inline void HitchSnapshot(S_hitches &h)
         slot->events[i] = s.events[static_cast<uint32_t>(first + i) & s.mask];
     slot->trigger = h.trigger;
     slot->record = ++h.records;
-    InterlockedExchange(&slot->state, 1);
-    SetEvent(h.wake);
+    slot->state = 1;
+    HitchWake(h);
 }
 
 inline void HitchTrigger(S_hitches &h, uint16_t type, uint32_t id, int64_t ticks, int64_t qpc, bool gap)
@@ -700,13 +714,12 @@ inline bool StartHitches(const S_hitchConfig &config, const char *stream, E_even
         }
     }
     h->config = config;
-    LARGE_INTEGER frequency;
-    QueryPerformanceFrequency(&frequency);
-    h->frequency = frequency.QuadPart;
-    h->gapTicks = frequency.QuadPart * config.gapMs / 1000;
-    h->waitTicks = frequency.QuadPart * config.waitMs / 1000;
-    h->beforeTicks = frequency.QuadPart * config.beforeMs / 1000;
-    h->afterTicks = frequency.QuadPart * config.afterMs / 1000;
+    const int64_t frequency = platform::CounterFrequency();
+    h->frequency = frequency;
+    h->gapTicks = frequency * config.gapMs / 1000;
+    h->waitTicks = frequency * config.waitMs / 1000;
+    h->beforeTicks = frequency * config.beforeMs / 1000;
+    h->afterTicks = frequency * config.afterMs / 1000;
     h->capturesLeft = config.captures;
     h->requestCapture = requestCapture;
     h->kind[boundary] = 1;
@@ -729,27 +742,20 @@ inline bool StartHitches(const S_hitchConfig &config, const char *stream, E_even
     if (FILE *f = std::fopen(h->path, "w"))
         std::fclose(f);
     // The module (its file name and link time: which build) and the settings.
-    char module[MAX_PATH] = "?";
-    unsigned long linked = 0;
-    HMODULE self = nullptr;
-    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                           reinterpret_cast<LPCSTR>(&g_stream), &self)) {
-        char full[MAX_PATH];
-        if (GetModuleFileNameA(self, full, MAX_PATH)) {
-            const char *slash = std::strrchr(full, '\\');
-            std::snprintf(module, sizeof module, "%s", slash ? slash + 1 : full);
-        }
-        const auto *dos = reinterpret_cast<const IMAGE_DOS_HEADER *>(self);
-        linked = reinterpret_cast<const IMAGE_NT_HEADERS *>(reinterpret_cast<const uint8_t *>(self) + dos->e_lfanew)->FileHeader.TimeDateStamp;
+    char module[kPathSize] = "?";
+    const unsigned long linked = platform::ModuleLinkTime(&g_stream);
+    char full[kPathSize];
+    if (platform::ModulePath(&g_stream, full, sizeof full)) {
+        const char *slash = std::strrchr(full, platform::kPathSeparator);
+        std::snprintf(module, sizeof module, "%s", slash ? slash + 1 : full);
     }
-    LARGE_INTEGER now;
-    QueryPerformanceCounter(&now);
+    const int64_t now = platform::Counter();
     std::snprintf(h->header, sizeof h->header,
                   "{\"format\":\"ls3d.hitches\",\"version\":1,\"stream\":\"%s\",\"module\":\"%s\",\"module_link_time\":%lu,"
                   "\"qpc_frequency\":%lld,\"session_start_qpc\":%lld,\"config\":{\"hitch_ms\":%u,\"wait_ms\":%u,\"before_ms\":%u,"
                   "\"after_ms\":%u,\"max_records\":%u,\"captures\":%u},\"metadata\":{%s},\"event_format\":[\"qpc\",\"type\",\"id\",\"value\"],"
                   "\"types\":{",
-                  stream, module, linked, static_cast<long long>(frequency.QuadPart), static_cast<long long>(now.QuadPart), config.gapMs,
+                  stream, module, linked, static_cast<long long>(frequency), static_cast<long long>(now), config.gapMs,
                   config.waitMs, config.beforeMs, config.afterMs, config.maxRecords, config.captures, metadata ? metadata : "");
     bool firstType = true;
     for (uint16_t t = 1; t < 128; ++t)
@@ -760,11 +766,9 @@ inline bool StartHitches(const S_hitchConfig &config, const char *stream, E_even
         }
     const size_t used = std::strlen(h->header);
     std::snprintf(h->header + used, sizeof h->header - used, "}}");
-    h->wake = CreateEventA(nullptr, FALSE, FALSE, nullptr);
-    h->thread = h->wake ? CreateThread(nullptr, 0, HitchWriter, h, 0, nullptr) : nullptr;
-    if (!h->thread) {
-        if (h->wake)
-            CloseHandle(h->wake);
+    try {
+        h->thread = std::thread([h] { HitchWriter(*h); });
+    } catch (...) {
         for (S_hitchSlot &slot : h->slots)
             std::free(slot.events);
         delete h;
@@ -789,11 +793,9 @@ inline S_hitchTotals StopHitchesWithTotals()
     if (h->pending)
         HitchSnapshot(*h);
     s.hitches = nullptr;
-    InterlockedExchange(&h->quit, 1);
-    SetEvent(h->wake);
-    WaitForSingleObject(h->thread, INFINITE);
-    CloseHandle(h->thread);
-    CloseHandle(h->wake);
+    h->quit = 1;
+    HitchWake(*h);
+    h->thread.join();
     totals = {h->records, h->skipped, h->dropped};
     if (FILE *f = std::fopen(h->path, "a")) {
         if (!h->headerWritten)

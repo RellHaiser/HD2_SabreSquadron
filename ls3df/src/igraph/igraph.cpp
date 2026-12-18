@@ -6,10 +6,15 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#if !LS3D_POSIX
 #include <direct.h>
+#else
+#include <filesystem>
+#endif
 
 #include "core/cpu.h"
 #include "core/debug.h"
+#include "core/text.h"
 #include "core/enhance.h"
 #include "diag/events.h"
 #include "gfx/trace/recorder.h"
@@ -249,10 +254,10 @@ HRESULT __stdcall IGraph::LoadTexture(const char *fileName, const char *alphaFil
             ITexture *texture = g_cachedTextures[i];
             if (texture->requestedFlags != flags && texture->flags != flags)
                 continue;
-            if (_stricmp(texture->fileName ? texture->fileName : "", fileName))
+            if (ls3d::StrICmp(texture->fileName ? texture->fileName : "", fileName))
                 continue;
             if ((flags & ITC_USE_ALPHA) &&
-                _stricmp(texture->alphaFileName ? texture->alphaFileName : "", alphaFileName))
+                ls3d::StrICmp(texture->alphaFileName ? texture->alphaFileName : "", alphaFileName))
                 continue;
             ++texture->refCount;
             *out = texture;
@@ -347,13 +352,23 @@ const char *__stdcall IGraph::GetAppName()
 // 0x1006a340
 bool __stdcall IGraph::AddDlg(HWND dialog)
 {
+#if !LS3D_POSIX
     return platform::AddDialog(dialog);
+#else
+    (void)dialog;               // (the editors' dialogs are Windows')
+    return false;
+#endif
 }
 
 // 0x1006a3d0
 bool __stdcall IGraph::DelDlg(HWND dialog)
 {
+#if !LS3D_POSIX
     return platform::RemoveDialog(dialog);
+#else
+    (void)dialog;
+    return false;
+#endif
 }
 
 // 0x1006a470
@@ -774,7 +789,15 @@ bool IGraphWindowEvents::OnClose(int code)
     if (!g_initialized)
         return false;
     g_pIGraph->Close();
+#if LS3D_POSIX
+    // Close has released the textures the game still holds (its soldiers' faces among them): the game's
+    // static destructors, which std::exit runs, would release them again. Windows' heap let the original
+    // get away with it; glibc's faults. They only free memory: the streams flushed, then out without them.
+    std::fflush(nullptr);
+    std::_Exit(code);
+#else
     std::exit(code);
+#endif
 }
 
 bool IGraphWindowEvents::OnDestroy()
@@ -1059,6 +1082,7 @@ static bool Find16BitTextureFormat(D3DFORMAT display)
 // 0x1006c2d0
 HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
 {
+#if !LS3D_POSIX
     CoInitialize(nullptr);
     // dpnhpast.dll comes with DirectX 8.1.
     if (HMODULE probe = LoadLibraryA("dpnhpast.dll")) {
@@ -1067,6 +1091,14 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
         dbgPrintf("ERROR! DirectX version is lower than 8.1 !");
         return I3DERR_UNSUPPORTED;
     }
+#else
+    // (No COM here. What every window and render device needs, in place of DirectX 8.1: SDL3.)
+    const char *missing = "";
+    if (!platform::SystemReady(&missing)) {
+        dbgPrintf("ERROR! %s is missing !", missing);
+        return I3DERR_UNSUPPORTED;
+    }
+#endif
     if (!init)
         return I3DERR_INVALIDPARAMS;
     g_init = *init;
@@ -1080,10 +1112,20 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
         return I3DERR_GENERIC;
     }
 
+#if LS3D_POSIX
+    // The editors' windows (a menu, a child window to draw in) are Windows' only.
+    if (g_init.flags & (IG_MENU | IG_CHILD_WINDOW)) {
+        dbgPrintf("IGraph::Init() - IG_MENU and IG_CHILD_WINDOW are Windows only, ignored");
+        g_init.flags &= ~(IG_MENU | IG_CHILD_WINDOW);
+        g_init.menu = nullptr;
+    }
+#endif
     if (!(g_init.flags & IG_FULLSCREEN)) {
         const bool withMenu = (g_init.flags & IG_MENU) != 0;
+#if !LS3D_POSIX
         if (withMenu && !g_init.menu)
             g_init.menu = platform::LoadDefaultMenu();
+#endif
         g_mainWnd = platform::CreateMainWindow(g_init.instance, false, g_init.x, g_init.y, g_init.width,
                                                g_init.height, withMenu, g_init.menu);
         if (!g_mainWnd) {
@@ -1091,6 +1133,7 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
             return I3DERR_GENERIC;
         }
         platform::Refresh(g_mainWnd);
+#if !LS3D_POSIX
         if (g_init.flags & IG_CHILD_WINDOW) {
             g_childWnd = platform::CreateChildWindow(g_init.instance, g_mainWnd, g_init.childX, g_init.childY,
                                                      g_init.childWidth, g_init.childHeight);
@@ -1100,6 +1143,7 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
             }
             platform::Refresh(g_childWnd);
         }
+#endif
     } else {
         g_init.flags &= ~IG_CHILD_WINDOW;
         SetRect(reinterpret_cast<RECT *>(&g_init.childX), 0, 0, 0, 0);
@@ -1151,6 +1195,19 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
 
     S_cpuInfo cpu = {};
     _cpuid(&cpu);
+#if LS3D_POSIX
+    // (The system's name only: the log's line keeps its form.)
+#if defined(__linux__)
+    const char *osName = "Linux";
+#elif defined(__APPLE__)
+    const char *osName = "macOS";
+#elif defined(__FreeBSD__)
+    const char *osName = "FreeBSD";
+#else
+    const char *osName = "POSIX";
+#endif
+    dbgPrintf("\nDetected OS: %s ver. %i.%i.%i %s", osName, 0, 0, 0, "");
+#else
     OSVERSIONINFOA os = {};
     os.dwOSVersionInfoSize = sizeof os;
 #pragma warning(suppress : 4996)  // GetVersionExA is deprecated (and lies about newer Windows)
@@ -1171,6 +1228,7 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
     }
     dbgPrintf("\nDetected OS: %s ver. %i.%i.%i %s", osName, os.dwMajorVersion, os.dwMinorVersion,
               os.dwBuildNumber & 0xffff, os.szCSDVersion);
+#endif
     const uint32_t mhz = GetCpuSpeed();
     dbgPrintf("Detected CPU: %s, %s %iMHz, family:%i, model:%i, stepping:%i", cpu.vendor, cpu.name, mhz,
               cpu.family, cpu.model, cpu.stepping);
@@ -1287,6 +1345,16 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
                 break;
             }
         }
+#if LS3D_POSIX
+        // Off Windows full screen is the desktop's mode, the back buffer scaled into it with its aspect
+        // kept (gfx/fixed FitWindow, PictureRectangle), and there is no setup program to choose another
+        // size: a size the display does not list is drawn at that size all the same.
+        if (!g_presentParams.BackBufferFormat) {
+            dbgPrintf("IGraph::Init() - %ix%i is not a display mode: drawn at that size, scaled to the desktop's",
+                      g_init.width, g_init.height);
+            g_presentParams.BackBufferFormat = g_bitDepth == 16 ? D3DFMT_R5G6B5 : D3DFMT_X8R8G8B8;
+        }
+#endif
         if (!g_presentParams.BackBufferFormat) {
             dbgPrintf("IGraph::Init() - Error. Useful BackBuffer format not found !!");
             return I3DERR_GENERIC;
@@ -1524,7 +1592,12 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
     Flip();
     g_inScene = false;
     g_initialized = true;
+#if !LS3D_POSIX
     if (!_mkdir("Maps"))
+#else
+    std::error_code error;
+    if (std::filesystem::create_directory("Maps", error))
+#endif
         dbgPrintf("Directory '\\Maps' was successfully created.\n");
 
     g_defaultTexture = CreateITexture();
@@ -1569,6 +1642,11 @@ HRESULT __stdcall IGraph::Close()
         g_textureThreadRun = false;
         platform::Join(g_textureThread);
         platform::Release(g_textureThread);
+#if LS3D_PORTABLE
+        // (The standard library's thread is gone with its handle: the Terminate below must not see it.
+        // Windows' TerminateThread fails on the closed handle.)
+        g_textureThread = nullptr;
+#endif
     }
     SetSwapMouseButtons(false);
     platform::RestoreAccessibilityKeys();
@@ -1638,7 +1716,9 @@ HRESULT __stdcall IGraph::Close()
     }
     if (gfx::g_pGfx->IsOpen()) {
         gfx::g_pGfx->Close();
+#if !LS3D_POSIX
         CoUninitialize();
+#endif
     }
     g_initialized = false;
     return 0;

@@ -1,7 +1,7 @@
 // Port enhancements: LS3DF.ini (core/enhance.h).
 #include "core/enhance.h"
 
-#include <windows.h>
+#include "platform/module.h"
 
 #include <cstdarg>
 #include <cstdio>
@@ -17,21 +17,11 @@ namespace {
 S_enhancements ReadIni()
 {
     S_enhancements o = {};
-    HMODULE module = nullptr;
-    if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                            reinterpret_cast<LPCSTR>(&ReadIni), &module))
+    char path[1024];
+    if (!platform::ModuleFilePath(reinterpret_cast<const void *>(&ReadIni), "LS3DF.ini", path, sizeof path) ||
+        !platform::FileExists(path))
         return o;
-    char path[MAX_PATH];
-    const DWORD n = GetModuleFileNameA(module, path, MAX_PATH);
-    if (!n || n >= MAX_PATH)
-        return o;
-    char *slash = std::strrchr(path, '\\');
-    if (!slash || static_cast<size_t>(slash + 1 - path) + sizeof "LS3DF.ini" > MAX_PATH)
-        return o;
-    std::strcpy(slash + 1, "LS3DF.ini");
-    if (GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES)
-        return o;
-    auto get = [&](const char *key) { return static_cast<int>(GetPrivateProfileIntA("Graphics", key, 0, path)); };
+    auto get = [&](const char *key) { return platform::IniInt("Graphics", key, 0, path); };
     const int aniso = get("AnisotropicFiltering");
     o.anisotropy = aniso < 2 ? 0 : aniso > 16 ? 16 : aniso;
     o.trilinear = get("TrilinearFiltering") != 0;
@@ -41,22 +31,22 @@ S_enhancements ReadIni()
     o.trueColorLightmaps = get("TrueColorLightmaps") != 0;
     const int nearPortal = get("NearPortalDistance");
     o.nearPortalDistance = nearPortal <= 0 ? 0.0f : (nearPortal > 1000 ? 1000 : nearPortal) * 0.01f;
-    o.openal = GetPrivateProfileIntA("Sound", "OpenAL", 0, path) != 0;
-    o.ffmpeg = GetPrivateProfileIntA("Video", "FFmpeg", 0, path) != 0;
-    o.sdl3 = GetPrivateProfileIntA("Platform", "SDL3", 0, path) != 0;
-    o.captureFrames = GetPrivateProfileIntA("Render", "CaptureFrames", 0, path) != 0;
-    o.sdlGpu = GetPrivateProfileIntA("Render", "SDLGPU", 0, path) != 0;
-    o.openGl = GetPrivateProfileIntA("Render", "OpenGL", 0, path) != 0;
-    o.openGlStreaming = GetPrivateProfileIntA("Render", "OpenGLStreaming", 0, path) != 0;
-    GetPrivateProfileStringA("Render", "SDLGPUDriver", "", o.sdlGpuDriver, sizeof o.sdlGpuDriver, path);
-    o.sdlGpuDebug = GetPrivateProfileIntA("Render", "SDLGPUDebug", 0, path) != 0;
-    o.sdlGpuStats = GetPrivateProfileIntA("Render", "SDLGPUStats", 0, path) != 0;
-    GetPrivateProfileStringA("Render", "PresentMode", "", o.presentMode, sizeof o.presentMode, path);
-    o.msaa = GetPrivateProfileIntA("Render", "MSAA", 0, path);
-    o.alphaToCoverage = GetPrivateProfileIntA("Render", "AlphaToCoverage", 0, path) != 0;
-    o.occlusion = GetPrivateProfileIntA("Render", "AmbientOcclusion", 0, path) != 0;
-    o.occlusionStrength = GetPrivateProfileIntA("Render", "AmbientOcclusionStrength", 75, path);
-    o.occlusionRadius = GetPrivateProfileIntA("Render", "AmbientOcclusionRadius", 60, path);
+    o.openal = platform::IniInt("Sound", "OpenAL", 0, path) != 0;
+    o.ffmpeg = platform::IniInt("Video", "FFmpeg", 0, path) != 0;
+    o.sdl3 = platform::IniInt("Platform", "SDL3", 0, path) != 0;
+    o.captureFrames = platform::IniInt("Render", "CaptureFrames", 0, path) != 0;
+    o.sdlGpu = platform::IniInt("Render", "SDLGPU", 0, path) != 0;
+    o.openGl = platform::IniInt("Render", "OpenGL", 0, path) != 0;
+    o.openGlStreaming = platform::IniInt("Render", "OpenGLStreaming", 0, path) != 0;
+    platform::IniString("Render", "SDLGPUDriver", "", o.sdlGpuDriver, sizeof o.sdlGpuDriver, path);
+    o.sdlGpuDebug = platform::IniInt("Render", "SDLGPUDebug", 0, path) != 0;
+    o.sdlGpuStats = platform::IniInt("Render", "SDLGPUStats", 0, path) != 0;
+    platform::IniString("Render", "PresentMode", "", o.presentMode, sizeof o.presentMode, path);
+    o.msaa = platform::IniInt("Render", "MSAA", 0, path);
+    o.alphaToCoverage = platform::IniInt("Render", "AlphaToCoverage", 0, path) != 0;
+    o.occlusion = platform::IniInt("Render", "AmbientOcclusion", 0, path) != 0;
+    o.occlusionStrength = platform::IniInt("Render", "AmbientOcclusionStrength", 75, path);
+    o.occlusionRadius = platform::IniInt("Render", "AmbientOcclusionRadius", 60, path);
     return o;
 }
 

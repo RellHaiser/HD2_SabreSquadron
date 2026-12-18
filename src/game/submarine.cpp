@@ -1,5 +1,6 @@
 // Submarines (C_Submarine; original 0x005de660..0x005e2070: the actor 0x005de660..0x005dfde0, the
 // properties 0x005dfde0..0x005e0240, the seats 0x005e0240..0x005e0da0, the movement 0x005e0da0..).
+#include "common/crt.h"
 #include "game/submarine.h"
 
 #include <cmath>

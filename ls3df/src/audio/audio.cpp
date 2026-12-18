@@ -6,6 +6,16 @@
 
 namespace ls3d::audio {
 
+#if LS3D_PORTABLE
+// (Only the portable backends, off Windows and in a 64-bit build: no DirectSound; OpenAL Soft always, null when it cannot be loaded.)
+Device *g_pAudio = nullptr;
+
+void ChooseDevice()
+{
+    g_pAudio = OpenALDevice();
+    EnhancementLog(g_pAudio ? "sound through OpenAL Soft" : "OpenAL Soft not found: no sound");
+}
+#else
 void ChooseDevice()
 {
     Device *device = DirectSoundDevice();
@@ -19,5 +29,6 @@ void ChooseDevice()
     }
     g_pAudio = device;
 }
+#endif
 
 }  // namespace ls3d::audio

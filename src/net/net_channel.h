@@ -8,7 +8,7 @@
 #include <list>
 #include <vector>
 
-#include <windows.h>
+#include "common/win_shim.h"
 
 class C_BitStream;
 

@@ -1,6 +1,7 @@
 // C_Car: the mission's start, stop and restart, and the model's meshes (original 0x004d16a0
 // StartMission, 0x004d25c0 StopMission, 0x004dd0d0 RestartMission; 0x004dce40 RestoreModel,
 // 0x004dcd10 ShowWreck, 0x004dd040 RefreshPartMeshes, 0x004dcfe0 / 0x004dcde0 their mesh copies).
+#include "common/crt.h"
 #include "game/car.h"
 
 #include <cstdlib>

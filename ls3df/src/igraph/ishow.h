@@ -13,9 +13,10 @@
 
 #include <cstdint>
 
-#include <windows.h>
+#include "platform/win_types.h"
 
 #include "core/c_vector.h"
+#include "core/layout.h"
 #include "dx/d3d8_types.h"
 
 class ITexture;
@@ -67,7 +68,7 @@ struct S_showTile {
     int x, y;                           // +0x84 position in the picture
     int width, height;                  // +0x8C
 };
-static_assert(sizeof(S_showTile) == 0x94, "S_showTile layout");
+LS3D_LAYOUT32(sizeof(S_showTile) == 0x94, "S_showTile layout");
 
 // SetRect / GetRect / GetVideoSize: position and size.
 struct S_showRect {
@@ -179,7 +180,7 @@ private:
     void CopyFrameToTiles(bool all);                            // 0x10071330
     static DWORD WINAPI StreamThread(void *show);               // 0x10071a70
 };
-static_assert(sizeof(IShow) == 0x8c, "IShow layout");
+LS3D_LAYOUT32(sizeof(IShow) == 0x8c, "IShow layout");
 
 namespace ls3d::ig {
 // Creates the tiles of a width x height picture; returns the first tile's texture format

@@ -1,4 +1,5 @@
 // The soldier of the equipment menus (original 0x007d0200..0x007d3650).
+#include "common/crt.h"
 #include "game/menu_soldier.h"
 
 #include <cmath>
@@ -14,6 +15,7 @@
 #include "game/items_module.h"
 #include "game/resource_cache.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 using namespace equipment;
 
@@ -684,8 +686,8 @@ void C_MenuSoldier::UpdateAnims(int time)
     // Another idle animation every 11 to 13 seconds.
     m_idleTime -= time;
     if (m_idleTime < 1) {
-        PlayIdle(std::rand() % 3);
-        m_idleTime = std::rand() % 2000 + 11000;
+        PlayIdle(MsRand() % 3);
+        m_idleTime = MsRand() % 2000 + 11000;
     }
 }
 

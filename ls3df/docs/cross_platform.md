@@ -58,10 +58,10 @@ wrong value, and the port marked the end of an Ogg stream too early; see [portin
 The built DLL then ran in the game for the first time (October 2026): menus, two cooperative
 multiplayer missions, music, the intro and credits movies.
 
-Left on Win32 for now, small and only needed for another platform
-([platform.md](platform.md#not-covered-yet)): the DirectX 8.1 check, the OS name in the log, COM
-start-up, `RECT` helpers, the texture directories' enumeration, resource lookups and `MessageBox`,
-the INI path from the module name, the command line.
+Left on Win32 then, small and only needed for another platform: the DirectX 8.1 check, the OS name
+in the log, COM start-up, `RECT` helpers, the texture directories' enumeration, resource lookups and
+`MessageBox`, the INI path from the module name, the command line. Each has had a POSIX side since
+December 2026 ([platform.md](platform.md#outside-the-seam)).
 
 Known escape hatch: Bink plays its own sound through DirectSound, handed the sound device's object
 (`audio::Device::Native`); an FFmpeg backend plays its sound through the sound device instead.
@@ -89,9 +89,11 @@ be compared in the same tests:
   (`platform::WindowEvents`), and the clock is SDL's, counted on from `timeGetTime`. The keyboard
   and mouse are SDL's state, with DirectInput's key codes (DIK) kept as the engine's vocabulary.
   The window functions became a `platform::Windowing` object chosen at start-up rather than at
-  build time. Left on Win32 for now: threads, locks and events (DirectSound sets the events
-  itself, so they have to be Windows events while it can be in use), and the editors' child
-  windows, menu and dialogs, which SDL has no notion of. The library (SDL 3.4.20, built 32-bit
+  build time. Left on Win32: threads, locks and events (DirectSound sets the events itself, so
+  they have to be Windows events while it can be in use), and the editors' child windows, menu and
+  dialogs, which SDL has no notion of. Since December 2026 the portable builds, which have no
+  DirectSound, use the standard library's threads, locks and events, and the POSIX builds have no
+  editors' windows ([platform.md](platform.md#threads-locks-and-events-in-the-portable-builds)). The library (SDL 3.4.20, built 32-bit
   with the static C runtime) is loaded at run time, so the DLL still works without it.
 - **Video on FFmpeg:** Bink movies stepped frame by frame (the `video::Device` movie model), their
   sound through the sound device, so the escape hatch above is gone with this backend; the

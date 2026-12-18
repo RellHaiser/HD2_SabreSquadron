@@ -63,7 +63,7 @@ public:
     bool LoadGame(C_chunk &chunk) override;             // 0x4C 0x0060d0c0
     void WriteState(C_BitStream *msg) override;         // 0x50 0x0060ce60
     void ReadState(C_BitStream *msg) override;          // 0x54 0x0060cea0
-    void Hit(E_HitType, float, const S_vector &, const S_vector &, C_Actor *, int) override {}   // 0xD4 0x0060da70
+    void Hit(E_HitType, float, const S_vector &, const S_vector &, C_Actor *, T_ActorArg) override {}   // 0xD4 0x0060da70
     // The part's material, else the frame's, else 11.
     int GetMaterialId(I3D_frame *part) override;        // 0xD8 0x0060cee0 (DS 0x00635df0)
 

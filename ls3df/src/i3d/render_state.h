@@ -10,6 +10,7 @@
 #include <cstdint>
 
 #include "core/c_vector.h"
+#include "core/layout.h"
 #include "math/ls3d_math.h"
 
 class I3D_area;
@@ -32,7 +33,7 @@ struct S_renderItem {
     ITexture *texture;                  // +0x14 (object visuals: the material's textures)
     ITexture *texture2;                 // +0x18
 };
-static_assert(sizeof(S_renderItem) == 0x1C, "S_renderItem layout");
+LS3D_LAYOUT32(sizeof(S_renderItem) == 0x1C, "S_renderItem layout");
 
 // Sort key bits: opaque items carry their texture id (0x7FFF), the color-keyed ones with
 // RIKEY_COLORKEY after the plain ones; blended items RIKEY_BLENDED and their view depth (30 bits),

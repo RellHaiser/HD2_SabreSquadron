@@ -1,7 +1,9 @@
 // The network game's LAN search, its GameSpy reporting and the CD-key checks (part 10d-iii): GameSpy's browser
 // finding servers for the main menu, the server's qr2 keys, the key socket's exchange (the server's hundred checks,
 // the client's own). See net_game.h, net/gamespy.h.
-#include <winsock2.h>
+#include "common/crt.h"
+#include "common/win_shim.h"
+#include "net/sockets.h"
 
 #include "net/net_game.h"
 
@@ -17,6 +19,7 @@
 #include "game/perf_timer.h"
 #include "game/profile.h"
 #include "net/gamespy.h"
+#include "common/ms_rand.h"
 
 char g_randomName[33];                               // 0x0097d048
 
@@ -309,6 +312,11 @@ void C_NetGame::OpenKeyServer()
 
 bool C_NetGame::ReceiveKeyPacket(char *data, int *size, uint32_t *address, uint32_t *port)
 {
+#if LS3D_POSIX && !defined(_WIN32)
+    // (No socket (-1): FD_SET of it is undefined off Windows. Winsock's select and recvfrom fail on it: nothing read.)
+    if (static_cast<SOCKET>(m_keySocket) < 0 || static_cast<SOCKET>(m_keySocket) >= FD_SETSIZE)
+        return false;
+#endif
     fd_set readable;
     FD_ZERO(&readable);
     FD_SET(m_keySocket, &readable);
@@ -321,7 +329,7 @@ bool C_NetGame::ReceiveKeyPacket(char *data, int *size, uint32_t *address, uint3
         !FD_ISSET(m_keySocket, &readable))
         return false;
     sockaddr_in from = {};
-    int fromSize = sizeof from;
+    socklen_t fromSize = sizeof from;
     const int got = recvfrom(m_keySocket, data, *size, 0, reinterpret_cast<sockaddr *>(&from), &fromSize);
     // Fix (1.12-improved, C14, N9): a datagram under the checksum's 4 bytes is not a packet (the original's length
     // went negative and the checksum was read before the buffer).
@@ -364,7 +372,7 @@ const char *RandomName(int length)
         length = 32;
     g_randomName[length] = 0;
     for (; length != 0; --length)
-        g_randomName[length - 1] = static_cast<char>(std::rand() % 26 + 'a');
+        g_randomName[length - 1] = static_cast<char>(MsRand() % 26 + 'a');
     return g_randomName;
 }
 

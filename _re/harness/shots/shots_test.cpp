@@ -13,7 +13,11 @@
 //     unless dir . normal < -0.95 or one was made already, then the end; cost <= power: damage -= cost, on;
 //     else the end; velocity.y -= dt * 0.001 * 9.8 after the hits; the distance += |end - pos|, > 600 ends;
 //     a finished bullet returns true on a server-only machine, one tick later on a client.
+#if defined(_WIN32)
 #include <windows.h>
+#else
+#include "common/win_shim.h"
+#endif
 
 #include <algorithm>
 #include <map>
@@ -464,8 +468,8 @@ I3D_frame *__stdcall F_IntersectFrame(void *, const S_vector &from, const S_vect
     return answer.part;
 }
 
-int &SceneStamp() { return *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(&g_scene) + 0x11C); }
-int &FrameStamp(I3D_frame *frame) { return *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(frame) + 0x11C); }
+int &SceneStamp() { return *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(&g_scene) + LS3D_OFFSET(0x11C, 0x150)); }
+int &FrameStamp(I3D_frame *frame) { return *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(frame) + LS3D_OFFSET(0x11C, 0x150)); }
 
 // Frames: zeroed bytes with a vtable; the engine calls the code makes are logged ("<call> <name> ...").
 void *g_frameVt[128];
@@ -520,7 +524,7 @@ I3D_frame *__stdcall F_CreateVisual(void *, uint32_t type)
     I3D_frame *f = MakeFrame(FRAME_VISUAL, ((type == I3DVISUAL_PROJECTOR ? "decal" : "visual") + std::to_string(++g_visualsMade)).c_str(),
                              type == I3DVISUAL_PROJECTOR ? g_projVt : g_objVt);
     g_sceneLog.push_back("create " + std::to_string(type));
-    S_vector &base = *reinterpret_cast<S_vector *>(reinterpret_cast<unsigned char *>(f) + 0x1F0);
+    S_vector &base = *reinterpret_cast<S_vector *>(reinterpret_cast<unsigned char *>(f) + LS3D_OFFSET(0x1F0, 0x230));
     base = S_vector(0.5f, 0.25f, 1.0f);
     return f;
 }
@@ -1495,7 +1499,7 @@ S_TestHuman MakeHuman(const char *name)
     g_frameChildren[{h.frame, "a"}] = h.mesh;
     for (int j = 0; j < 22; ++j)
         h.joints[j] = MakeFrameAt(S_vector(static_cast<float>(j), 10.0f + j, 100.0f + j));
-    *reinterpret_cast<I3D_frame ***>(reinterpret_cast<unsigned char *>(h.mesh) + 0x214) = h.joints;
+    *reinterpret_cast<I3D_frame ***>(reinterpret_cast<unsigned char *>(h.mesh) + LS3D_OFFSET(0x214, 0x260)) = h.joints;
     h.human = reinterpret_cast<C_Human *>(MakeActor(ACTOR_HUMAN, h.frame));
     h.human->m_stats[STAT_HEALTH] = 100;
     h.human->m_role = HUMAN_ROLE_PLAYER;
@@ -1553,9 +1557,9 @@ void TestHitZones()
     CHECK(g_hitZones.GetHitZone(h.human, pos, dir) == HIT_ZONE_NONE && g_intersectFrames.empty());
     g_hitZones.m_model = model;
     // No joints: none.
-    *reinterpret_cast<I3D_frame ***>(reinterpret_cast<unsigned char *>(h.mesh) + 0x214) = nullptr;
+    *reinterpret_cast<I3D_frame ***>(reinterpret_cast<unsigned char *>(h.mesh) + LS3D_OFFSET(0x214, 0x260)) = nullptr;
     CHECK(g_hitZones.GetHitZone(h.human, pos, dir) == HIT_ZONE_NONE && g_intersectFrames.empty());
-    *reinterpret_cast<I3D_frame ***>(reinterpret_cast<unsigned char *>(h.mesh) + 0x214) = h.joints;
+    *reinterpret_cast<I3D_frame ***>(reinterpret_cast<unsigned char *>(h.mesh) + LS3D_OFFSET(0x214, 0x260)) = h.joints;
     // Every zone in turn: the first hit wins; each zone tested so far was put on its joint (its world
     // matrix as the zone's local one), at scale 1, and updated; the later ones not touched.
     static const int joints[10] = {1, 6, 13, 14, 9, 10, 20, 21, 16, 17};
@@ -1726,7 +1730,7 @@ void TestBulletsAndHumans()
 
 // ---- the trace and the flare (C_BulletShot::Update) ----
 
-float &FlareScale(I3D_frame *glow) { return *reinterpret_cast<float *>(reinterpret_cast<unsigned char *>(glow) + 0x1E4); }
+float &FlareScale(I3D_frame *glow) { return *reinterpret_cast<float *>(reinterpret_cast<unsigned char *>(glow) + LS3D_OFFSET(0x1E4, 0x224)); }
 std::vector<std::string> Without(const std::vector<std::string> &log, const char *prefix)
 {
     std::vector<std::string> out;
@@ -2072,7 +2076,7 @@ void TestBulletDecals()
     g_visualTypes[wall] = I3DVISUAL_PROJECTOR;
     CHECK(refused(20, wall));
     g_visualTypes[wall] = I3DVISUAL_OBJECT;
-    uint32_t &flags = *reinterpret_cast<uint32_t *>(reinterpret_cast<unsigned char *>(wall) + 0x1D0);
+    uint32_t &flags = *reinterpret_cast<uint32_t *>(reinterpret_cast<unsigned char *>(wall) + LS3D_OFFSET(0x1D0, 0x20C));
     flags = 0x1000;
     CHECK(refused(20, wall));
     flags = 0x2000;
@@ -3312,8 +3316,8 @@ void TestShells()
     m.RemoveEffects(false);
     g_fpv = true;
     I3D_frame *fpRoot = MakeFrame(FRAME_DUMMY, "fproot");
-    *reinterpret_cast<I3D_frame **>(reinterpret_cast<unsigned char *>(&g_scene) + 0x1E4) = fpRoot;
-    *reinterpret_cast<I3D_frame **>(reinterpret_cast<unsigned char *>(&g_scene) + 0x204) = fpRoot;
+    *reinterpret_cast<I3D_frame **>(reinterpret_cast<unsigned char *>(&g_scene) + LS3D_OFFSET(0x1E4, 0x240)) = fpRoot;
+    *reinterpret_cast<I3D_frame **>(reinterpret_cast<unsigned char *>(&g_scene) + LS3D_OFFSET(0x204, 0x270)) = fpRoot;
     m.EjectShell(shooter, dummy, 6);
     CHECK(m.m_shells.size() == 1 && Count(g_frameLog, "updatesector " + v + " 1,2,3") == 0);
     std::string fv;
@@ -3377,25 +3381,27 @@ void TestBlood()
                                                 "link " + v + " sector 1", "color " + v + " " + Vec(kBase * 0.2f),
                                                 "buffered " + v + " 3", "update " + v}));
     CHECK((g_sceneLog == std::vector<std::string>{"create " + std::to_string(I3DVISUAL_PROJECTOR), "sector 1,0.05,1"}));
-    const float* f = reinterpret_cast<const float *>(m.m_bloodPools[0]);
-    CHECK(Same(f[1], 0.01f) && Same(f[2], 0.3f));                        // size, the most (0.25 + 0.5 * 0.1)
+    // (C_BloodPool, private to shots.cpp: the visual, then size, the most, the time; the floats after a pointer.)
+    struct S_PoolView { void *visual; float size, maxSize; int time; };
+    const S_PoolView *pool = reinterpret_cast<const S_PoolView *>(m.m_bloodPools[0]);
+    CHECK(Same(pool->size, 0.01f) && Same(pool->maxSize, 0.3f));   // size, the most (0.25 + 0.5 * 0.1)
     g_frameLog.clear();
     m.Update(100);                                                        // 100: not yet (> 100)
     CHECK(LogOf(v).empty());
     m.Update(1);
-    CHECK((LogOf(v) == std::vector<std::string>{"buffered " + v + " 3", "update " + v}) && Same(f[1], 0.01f + 0.001f));
+    CHECK((LogOf(v) == std::vector<std::string>{"buffered " + v + " 3", "update " + v}) && Same(pool->size, 0.01f + 0.001f));
     {
         I3D_frame *pv = reinterpret_cast<I3D_frame *const *>(m.m_bloodPools[0])[0];
         CHECK(Same(pv->m_scale, S_vector(0.01f + 0.001f, 0.01f + 0.001f, 0.1f)));
     }
     // The cadence: 1 ms over 100 kept (101 - 100); 99 more: 100, no growth; 1 more: grows.
     m.Update(99);
-    CHECK(Same(f[1], 0.01f + 0.001f));
+    CHECK(Same(pool->size, 0.01f + 0.001f));
     m.Update(1);
-    CHECK(Same(f[1], 0.01f + 0.001f + 0.001f));
-    for (int i = 0; i < 400 && reinterpret_cast<const int *>(f)[3] != -1; ++i)
+    CHECK(Same(pool->size, 0.01f + 0.001f + 0.001f));
+    for (int i = 0; i < 400 && pool->time != -1; ++i)
         m.Update(101);
-    CHECK(reinterpret_cast<const int *>(f)[3] == -1 && f[1] >= 0.3f && f[1] < 0.3f + 0.0015f);
+    CHECK(pool->time == -1 && pool->size >= 0.3f && pool->size < 0.3f + 0.0015f);
     g_frameLog.clear();
     m.Update(1000);
     CHECK(LogOf(v).empty());                                              // grown: no more
@@ -3527,11 +3533,11 @@ void TestMuzzleLight()
     g_frameNames[nearSec] = "nearsector";
     g_frameNames[farSec] = "farsector";
     static unsigned char portals[2][0x200];
-    *reinterpret_cast<I3D_frame **>(portals[0] + 0x194) = nearSec;
-    *reinterpret_cast<I3D_frame **>(portals[1] + 0x194) = farSec;
+    *reinterpret_cast<I3D_frame **>(portals[0] + LS3D_OFFSET(0x194, 0x198)) = nearSec;
+    *reinterpret_cast<I3D_frame **>(portals[1] + LS3D_OFFSET(0x194, 0x198)) = farSec;
     static void *portalList[2] = {portals[0], portals[1]};
-    *reinterpret_cast<void ***>(reinterpret_cast<unsigned char *>(g_sectorFrame) + 0x25C) = portalList;
-    *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(g_sectorFrame) + 0x264) = 2;
+    *reinterpret_cast<void ***>(reinterpret_cast<unsigned char *>(g_sectorFrame) + LS3D_OFFSET(0x25C, 0x2C0)) = portalList;
+    *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(g_sectorFrame) + LS3D_OFFSET(0x264, 0x2CC)) = 2;
     *reinterpret_cast<void ***>(g_sectorFrame) = g_sectorVt;
     // A client's shot from the muzzle: the weapon's effect at it when the shooter was drawn in the last frame;
     // a muzzle light (100 ms) and the flash shown.
@@ -3583,8 +3589,8 @@ void TestMuzzleLight()
         static I3D_frame *lit[2];
         lit[0] = g_sectorFrame;
         lit[1] = nearSec;
-        *reinterpret_cast<I3D_frame ***>(reinterpret_cast<unsigned char *>(light) + 0x120) = lit;
-        *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(light) + 0x128) = 2;
+        *reinterpret_cast<I3D_frame ***>(reinterpret_cast<unsigned char *>(light) + LS3D_OFFSET(0x120, 0x158)) = lit;
+        *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(light) + LS3D_OFFSET(0x128, 0x164)) = 2;
     }
     m.Update(50);
     g_frameLog.clear();
@@ -4058,13 +4064,13 @@ void TestSegmentInView()
     // The camera at the origin looking along +z: 90 degrees, aspect 1, 1..100 m.
     I3D_frame *camera = MakeFrame(FRAME_CAMERA, "camera");
     unsigned char *c = reinterpret_cast<unsigned char *>(camera);
-    *reinterpret_cast<float *>(c + 0x120) = 1.57079637f;
-    *reinterpret_cast<float *>(c + 0x124) = 1.0f;
-    *reinterpret_cast<float *>(c + 0x128) = 100.0f;
-    *reinterpret_cast<float *>(c + 0x138) = 1.0f;
+    *reinterpret_cast<float *>(c + LS3D_OFFSET(0x120, 0x158)) = 1.57079637f;
+    *reinterpret_cast<float *>(c + LS3D_OFFSET(0x124, 0x15C)) = 1.0f;
+    *reinterpret_cast<float *>(c + LS3D_OFFSET(0x128, 0x160)) = 100.0f;
+    *reinterpret_cast<float *>(c + LS3D_OFFSET(0x138, 0x170)) = 1.0f;
     unsigned char *s = reinterpret_cast<unsigned char *>(&g_scene);
-    *reinterpret_cast<I3D_frame **>(s + 0x13C) = camera;
-    *reinterpret_cast<I3D_frame **>(s + 0x15C) = camera;
+    *reinterpret_cast<I3D_frame **>(s + LS3D_OFFSET(0x13C, 0x188)) = camera;
+    *reinterpret_cast<I3D_frame **>(s + LS3D_OFFSET(0x15C, 0x1B8)) = camera;
     // A remote player's shot not drawn: shown (a client bullet) only when its first metre is in the view.
     struct S_Case {
         S_vector pos, dir;
@@ -4100,8 +4106,8 @@ void TestSegmentInView()
         ++i;
     }
     // No camera: never shown.
-    *reinterpret_cast<I3D_frame **>(s + 0x13C) = nullptr;
-    *reinterpret_cast<I3D_frame **>(s + 0x15C) = nullptr;
+    *reinterpret_cast<I3D_frame **>(s + LS3D_OFFSET(0x13C, 0x188)) = nullptr;
+    *reinterpret_cast<I3D_frame **>(s + LS3D_OFFSET(0x15C, 0x1B8)) = nullptr;
     Reset(GAME_ROLE_CLIENT);
     m.m_clientBullets.clear();
     m.FireBulletFrom(shooter, gun, S_vector(0, 0, 10), S_vector(0, 0, 1), nullptr, nullptr, false, 0, -1);
@@ -4280,11 +4286,14 @@ void TestPoolWithoutTexture()
 }
 }  // namespace
 
+// A slot of a fake engine frame's table at x86 byte offset `off` (the destructor's at 0x5C: two slots in g++'s ABI).
+constexpr int EngineSlot(int off) { return I3D_SLOT_INDEX(off, 0x5C); }
+
 int main()
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     for (void *&slot : g_sceneVt) slot = nullptr;
-    g_sceneVt[0x104 / 4] = reinterpret_cast<void *>(F_IntersectFrame);
+    g_sceneVt[EngineSlot(0x104)] = reinterpret_cast<void *>(F_IntersectFrame);
     g_frameVt[0x00 / 4] = reinterpret_cast<void *>(F_FrRelease);
     g_frameVt[0x04 / 4] = reinterpret_cast<void *>(F_FrGetVisualType);
     g_frameVt[0x08 / 4] = reinterpret_cast<void *>(F_FrSetPos);
@@ -4300,29 +4309,29 @@ int main()
     g_frameVt[0x50 / 4] = reinterpret_cast<void *>(F_FrSetLightLevel);
     for (void **vt : {g_projVt, g_objVt, g_lightVt, g_soundVt, g_sectorVt})
         std::memcpy(vt, g_frameVt, sizeof g_frameVt);
-    g_projVt[0x9C / 4] = reinterpret_cast<void *>(F_PrSetTexture);
-    g_projVt[0xA4 / 4] = reinterpret_cast<void *>(F_PrSetOrthogonal);
-    g_projVt[0xB0 / 4] = reinterpret_cast<void *>(F_PrSetColor);
-    g_projVt[0xB4 / 4] = reinterpret_cast<void *>(F_PrSetMode);
-    g_projVt[0xB8 / 4] = reinterpret_cast<void *>(F_PrSetBuffered);
-    g_objVt[0xA8 / 4] = reinterpret_cast<void *>(F_ObSetAlpha);
-    g_lightVt[0x74 / 4] = reinterpret_cast<void *>(F_LiSetType);
-    g_lightVt[0x7C / 4] = reinterpret_cast<void *>(F_LiSetColor);
-    g_lightVt[0x80 / 4] = reinterpret_cast<void *>(F_LiSetSpecularColor);
-    g_lightVt[0x88 / 4] = reinterpret_cast<void *>(F_LiSetPower);
-    g_lightVt[0x8C / 4] = reinterpret_cast<void *>(F_LiSetSpecularPower);
-    g_lightVt[0x94 / 4] = reinterpret_cast<void *>(F_LiSetMode);
-    g_lightVt[0x98 / 4] = reinterpret_cast<void *>(F_LiSetRange);
-    g_lightVt[0x9C / 4] = reinterpret_cast<void *>(F_LiSetAttenuation);
-    g_soundVt[0x7C / 4] = reinterpret_cast<void *>(F_SoSetType);
-    g_soundVt[0x80 / 4] = reinterpret_cast<void *>(F_SoSetRange);
-    g_soundVt[0x8C / 4] = reinterpret_cast<void *>(F_SoSetVolume);
-    g_soundVt[0x90 / 4] = reinterpret_cast<void *>(F_SoSetLoop);
-    g_sectorVt[0x74 / 4] = reinterpret_cast<void *>(F_SeAddLight);
-    g_sectorVt[0x78 / 4] = reinterpret_cast<void *>(F_SeRemoveLight);
-    g_sceneVt[0xEC / 4] = reinterpret_cast<void *>(F_UpdateFrameSector);
-    g_sceneVt[0x8C / 4] = reinterpret_cast<void *>(F_GetLightIntensity);
-    g_sceneVt[0xE0 / 4] = reinterpret_cast<void *>(F_GetSector);
+    g_projVt[EngineSlot(0x9C)] = reinterpret_cast<void *>(F_PrSetTexture);
+    g_projVt[EngineSlot(0xA4)] = reinterpret_cast<void *>(F_PrSetOrthogonal);
+    g_projVt[EngineSlot(0xB0)] = reinterpret_cast<void *>(F_PrSetColor);
+    g_projVt[EngineSlot(0xB4)] = reinterpret_cast<void *>(F_PrSetMode);
+    g_projVt[EngineSlot(0xB8)] = reinterpret_cast<void *>(F_PrSetBuffered);
+    g_objVt[EngineSlot(0xA8)] = reinterpret_cast<void *>(F_ObSetAlpha);
+    g_lightVt[EngineSlot(0x74)] = reinterpret_cast<void *>(F_LiSetType);
+    g_lightVt[EngineSlot(0x7C)] = reinterpret_cast<void *>(F_LiSetColor);
+    g_lightVt[EngineSlot(0x80)] = reinterpret_cast<void *>(F_LiSetSpecularColor);
+    g_lightVt[EngineSlot(0x88)] = reinterpret_cast<void *>(F_LiSetPower);
+    g_lightVt[EngineSlot(0x8C)] = reinterpret_cast<void *>(F_LiSetSpecularPower);
+    g_lightVt[EngineSlot(0x94)] = reinterpret_cast<void *>(F_LiSetMode);
+    g_lightVt[EngineSlot(0x98)] = reinterpret_cast<void *>(F_LiSetRange);
+    g_lightVt[EngineSlot(0x9C)] = reinterpret_cast<void *>(F_LiSetAttenuation);
+    g_soundVt[EngineSlot(0x7C)] = reinterpret_cast<void *>(F_SoSetType);
+    g_soundVt[EngineSlot(0x80)] = reinterpret_cast<void *>(F_SoSetRange);
+    g_soundVt[EngineSlot(0x8C)] = reinterpret_cast<void *>(F_SoSetVolume);
+    g_soundVt[EngineSlot(0x90)] = reinterpret_cast<void *>(F_SoSetLoop);
+    g_sectorVt[EngineSlot(0x74)] = reinterpret_cast<void *>(F_SeAddLight);
+    g_sectorVt[EngineSlot(0x78)] = reinterpret_cast<void *>(F_SeRemoveLight);
+    g_sceneVt[EngineSlot(0xEC)] = reinterpret_cast<void *>(F_UpdateFrameSector);
+    g_sceneVt[EngineSlot(0x8C)] = reinterpret_cast<void *>(F_GetLightIntensity);
+    g_sceneVt[EngineSlot(0xE0)] = reinterpret_cast<void *>(F_GetSector);
     g_driverVt[0x50 / 4] = reinterpret_cast<void *>(F_CreateVisual);
     g_driverVt[0x54 / 4] = reinterpret_cast<void *>(F_CreateFrame);
     g_actorVt[0xD4 / 4 + 1] = reinterpret_cast<void *>(F_Hit);            // (g++: two destructor slots)

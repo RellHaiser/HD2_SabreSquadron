@@ -1,4 +1,5 @@
 // Items lying in the world (C_ItemActor; original 0x005b6710..0x005b7fd9).
+#include "common/crt.h"
 #include "game/item_actor.h"
 
 #include <cmath>
@@ -300,7 +301,7 @@ void C_ItemActor::Update(int frameTime)                 // 0x005b7480
 }
 
 void C_ItemActor::Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *,
-                      int)                              // 0x005b74d0
+                      T_ActorArg)                              // 0x005b74d0
 {
     if (m_age < PUSH_DELAY || IsPickUp(m_item))
         return;

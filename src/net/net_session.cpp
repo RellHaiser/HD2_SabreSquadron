@@ -1,9 +1,13 @@
-// The network game's DirectPlay session (part 10d-iv): hosting, the dedicated server's process, the client's object
-// and addresses, the hosts' enumeration (searches, pings, status queries), connecting, the client's DirectPlay
-// messages, the replication made, the voice chat, the bandwidth, a server status in a message. See net_game.h.
-#define _WINSOCK_DEPRECATED_NO_WARNINGS             // (inet_ntoa, as the original)
-#include <winsock2.h>
-#include <windows.h>
+// The network game's session (part 10d-iv): hosting, the dedicated server's process, the client's side, the hosts'
+// enumeration (searches, pings, status queries), connecting, the client's session events, the replication made, the
+// voice chat, the bandwidth, a server status in a message. See net_game.h. The session's DirectPlay calls are behind
+// the session transport (net/transport.h; DirectPlay 8: net/transport_dplay8*.cpp); the voice chat's stay here.
+#include "common/win_shim.h"
+#include "net/sockets.h"
+#if LS3D_POSIX && !defined(_WIN32)
+#include <spawn.h>
+extern char **environ;
+#endif
 
 #include "net/dplay8.h"
 #include "net/net_autorestart.h"
@@ -34,22 +38,14 @@
 #include "net/net_socket.h"
 #include "net/net_track.h"
 #include "net/net_transport.h"
+#include "net/transport_backends.h"
 
 namespace {
 
 // The port the game uses without GameSpy's listing.
 constexpr int kDefaultPort = 0x7B4F;
-// DirectPlay's codes and flags the session uses.
-constexpr HRESULT DPNSUCCESS_PENDING = 0x0015800E;
-constexpr HRESULT DPNERR_ENUMQUERYTOOLARGE_ = static_cast<HRESULT>(0x80158040);
-constexpr HRESULT DPNERR_USERCANCEL_ = static_cast<HRESULT>(0x80158320);
-constexpr HRESULT E_PENDING_ = static_cast<HRESULT>(0x8000000A);
-constexpr DWORD DPNA_DATATYPE_STRING = 1;
-constexpr DWORD DPNA_DATATYPE_DWORD = 2;
-constexpr DWORD DPNSESSION_CLIENT_SERVER = 1;
-constexpr DWORD DPNSESSION_NODPNSVR = 0x40;
-constexpr DWORD DPNINFO_NAME = 1;
-constexpr DWORD DPNSETCLIENTINFO_SYNC = 0x80000000;
+// Connect's result while the connection is under way (DirectPlay's E_PENDING; an HRESULT, negative where long is wider).
+constexpr long E_PENDING_ = static_cast<HRESULT>(0x8000000AU);
 
 S_ServerEntry &Entry(uint8_t *storage)
 {
@@ -64,19 +60,7 @@ long Fail(C_NetGame &net, long hr, const char *text)
     return hr;
 }
 
-// The caps both sides set: 2 s to connect, retried for ever, kept alive after 4 s.
-DPN_CAPS SessionCaps()
-{
-    DPN_CAPS caps;
-    caps.size = sizeof caps;
-    caps.flags = 0;
-    caps.connectTimeout = 2000;
-    caps.connectRetries = static_cast<DWORD>(-1);
-    caps.timeoutUntilKeepAlive = 4000;
-    return caps;
-}
-
-// The player's name as DirectPlay's wide text (the Unicode font: from UTF-8).
+// The player's name as the transport's wide text (the Unicode font: from UTF-8).
 void WideName(wchar_t *out, const char *name)
 {
     if (g_gameProfile.UsesUnicodeFont())
@@ -156,24 +140,6 @@ void NetWideToUtf8(char *out, const wchar_t *text, int length)
     out[length - 1] = 0;
 }
 
-bool DirectPlayMissing()
-{
-    return false;
-}
-
-uint32_t GetHostAddress(IDirectPlay8Address *address)
-{
-    wchar_t name[0x32] = {};
-    DWORD size = 0x32;
-    DWORD type = 0;
-    address->GetComponentByName(L"hostname", name, &size, &type);
-    char text[72];
-    NetWideToAnsi(text, name, -1);
-    unsigned a = 0, b = 0, c = 0, d = 0;
-    std::sscanf(text, "%u.%u.%u.%u", &a, &b, &c, &d);
-    return ((d << 8 | c) << 8 | b) << 8 | a;
-}
-
 // ---- hosting -------------------------------------------------------------------------------------------------------
 
 int C_NetGame::Host(const S_NetSessionDesc &desc, bool firewall)
@@ -206,88 +172,28 @@ int C_NetGame::Host(const S_NetSessionDesc &desc, bool firewall)
     entry.port = g_gameProfile.m_mpSettings->port;
     m_unknown448 = 0;
     m_unknown8 = false;
-    CoInitialize(nullptr);
-    IDirectPlay8Address *address = nullptr;
-    if (DirectPlayMissing())
+    net::Transport transport = SessionTransport();
+    transport.Startup();
+    net::PendingHost host;
+    if (transport.Missing())
         return -1;
     GetIGraph()->SetFlags(g_graphFlags & ~0x20u);
-    HRESULT hr = NetCreateInstance(CLSID_NetDirectPlay8Server, CLSCTX_INPROC_SERVER, IID_NetDirectPlay8Server,
-                                   reinterpret_cast<void **>(&m_server));
-    if (hr < 0) {
-        if (m_server) {
-            m_server->Release();
-            m_server = nullptr;
-        }
-        return Fail(*this, hr, "DirectX 8 not installed. Can't create server");
-    }
-    hr = m_server->Initialize(nullptr, ServerMessageHandler, 0);
-    if (hr < 0) {
-        m_server->Release();
-        m_server = nullptr;
-        return Fail(*this, hr, "Can't initialize server");
-    }
-    // The service provider's first device.
-    const auto *provider = reinterpret_cast<const GUID *>(desc.serviceProvider);
-    DWORD size = 0;
-    DWORD count = 0;
-    m_server->EnumServiceProviders(provider, nullptr, nullptr, &size, &count, 0);
-    auto *devices = static_cast<uint8_t *>(operator new(size));
-    hr = m_server->EnumServiceProviders(provider, nullptr, devices, &size, &count, 0);
-    if (!devices || hr < 0) {
-        // (Fix: the buffer freed; the original leaked it.)
-        operator delete(devices);
-        m_server->CancelAsyncOperation(0, DPNCANCEL_ALL_OPERATIONS);
-        m_server->Close(0);
-        m_server->Release();
-        m_server = nullptr;
-        return Fail(*this, hr, "Enumeration of devices failed.");
-    }
-    GUID device;
-    std::memcpy(&device, devices + 4, sizeof device);
-    operator delete(devices);
-    hr = NetCreateInstance(CLSID_NetDirectPlay8Address, CLSCTX_ALL, IID_NetDirectPlay8Address,
-                           reinterpret_cast<void **>(&address));
-    if (hr < 0) {
-        if (address)
-            address->Release();
-        m_server->Release();
-        m_server = nullptr;
-        return Fail(*this, hr, "Can't create address object");
-    }
-    hr = address->SetSP(provider);
-    if (hr < 0) {
-        address->Release();
-        m_server->Release();
-        m_server = nullptr;
-        return Fail(*this, hr, "Can't set self address");
-    }
-    address->SetDevice(&device);
-    if (std::memcmp(provider, &CLSID_NetDP8SP_TCPIP, sizeof(GUID)) == 0 && port != 0) {
-        const DWORD value = static_cast<DWORD>(port);
-        address->AddComponent(L"port", &value, sizeof value, DPNA_DATATYPE_DWORD);
-    }
+    // The server opened on the service provider's first device and the port; its timeouts.
+    const char *error = nullptr;
+    long hr = transport.OpenHost(desc.serviceProvider, port, &host, &error);
+    if (hr < 0)
+        return Fail(*this, hr, error);
     wchar_t name[200];
     WideName(name, desc.name);
-    DPN_APPLICATION_DESC application;
-    // (Fix: without DPNSVR. On current Windows, with DirectPlay's address family forced to IPv4, Host fails with
-    // 0x80158185 and nothing is bound; clients always name the port, so they don't need it. The original: only the first.)
-    application.flags = DPNSESSION_CLIENT_SERVER | DPNSESSION_NODPNSVR;
-    application.application = g_netApplicationGuid;
-    application.sessionName = name;
-    DPN_CAPS caps = SessionCaps();
-    m_server->SetCaps(&caps, 0);
+    transport.ApplyHostSettings();
     char line[1000];
     std::sprintf(line, "Creating H&D2 Server v%d.%02d", g_versionMajor, g_versionMinor);
     GetGameApp()->PrintMessage(line);
     g_gameRole = g_gameProfile.m_mpSettings->dedicated ? GAME_ROLE_SERVER : GAME_ROLE_SERVER | GAME_ROLE_CLIENT;
-    hr = m_server->Host(&application, reinterpret_cast<void **>(&address), 1, nullptr, nullptr, nullptr, 0);
+    hr = transport.StartHost(name, &host, &error);
     if (hr < 0) {
-        if (address)
-            address->Release();
-        m_server->Release();
-        m_server = nullptr;
         g_gameRole = GAME_ROLE_LOCAL;
-        return Fail(*this, hr, "Server::Host failed");
+        return Fail(*this, hr, error);
     }
     if (firewall)
         ConfigureFirewall(port, true);
@@ -305,8 +211,7 @@ int C_NetGame::Host(const S_NetSessionDesc &desc, bool firewall)
         ShowWindow(GetIGraph()->GetHWND(), SW_HIDE);
 #endif
     }
-    if (address)
-        address->Release();
+    transport.FinishHost(&host);
     m_joinStatus = NET_JOIN_CONNECTED;
     if (g_gameProfile.m_mpSettings->unknown178) {
         StartVoiceServer();
@@ -330,6 +235,19 @@ bool C_NetGame::HostDedicated(bool firewall)
     char file[52];
     std::sprintf(file, "XDServer_%5d.txt", g_gameProfile.m_mpSettings->port);
     g_gameProfile.m_mpSettings->WriteDescription(file);
+#if LS3D_POSIX
+    // The server beside the game (its working directory's), with the same arguments.
+#if !defined(_WIN32)   // (a LS3D_FORCE_POSIX check build on Windows: no posix_spawn)
+    char program[] = "./hd2ds_sabresquadron";
+    char cmd[] = "-cmd", exec[] = "-exec";
+    char *arguments[] = {program, cmd, exec, file, nullptr};
+    pid_t process;
+    if (posix_spawn(&process, program, nullptr, nullptr, arguments, environ) != 0)
+        return false;
+#else
+    return false;
+#endif
+#else
     char command[256];
     std::sprintf(command, "hd2ds_sabresquadron.exe -cmd -exec %s", file);
     STARTUPINFOA startup;
@@ -338,6 +256,7 @@ bool C_NetGame::HostDedicated(bool firewall)
     if (!CreateProcessA("hd2ds_sabresquadron.exe", command, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup,
                         &process))
         return false;
+#endif
     GetGameApp()->m_state->SetPendingState(4);
     return true;
 }
@@ -346,74 +265,31 @@ bool C_NetGame::HostDedicated(bool firewall)
 
 long C_NetGame::CreateClient()
 {
-    if (m_client)
-        return 0;
-    HRESULT hr = NetCreateInstance(CLSID_NetDirectPlay8Client, CLSCTX_INPROC_SERVER, IID_NetDirectPlay8Client,
-                                   reinterpret_cast<void **>(&m_client));
+    const char *error = nullptr;
+    const long hr = SessionTransport().OpenClient(&error);
     if (hr < 0)
-        return Fail(*this, hr, "DirectX 8 not installed. Can't create client");
-    hr = m_client->Initialize(nullptr, ClientMessageHandler, 0);
-    if (hr < 0) {
-        if (m_client) {
-            m_client->Release();
-            m_client = nullptr;
-        }
-        return Fail(*this, hr, "Client::Initialize failed");
-    }
+        return Fail(*this, hr, error);
     return 0;
-}
-
-void C_NetGame::CreateAddresses(const S_ServerEntry *server, IDirectPlay8Address **device, IDirectPlay8Address **host)
-{
-    NetCreateInstance(CLSID_NetDirectPlay8Address, CLSCTX_ALL, IID_NetDirectPlay8Address, reinterpret_cast<void **>(device));
-    (*device)->SetSP(&CLSID_NetDP8SP_TCPIP);
-    NetCreateInstance(CLSID_NetDirectPlay8Address, CLSCTX_ALL, IID_NetDirectPlay8Address, reinterpret_cast<void **>(host));
-    (*host)->SetSP(&CLSID_NetDP8SP_TCPIP);
-    if (server) {
-        in_addr address;
-        address.s_addr = server->address;
-        wchar_t name[20];
-        NetAnsiToWide(name, inet_ntoa(address), static_cast<unsigned>(-1));
-        (*host)->AddComponent(L"hostname", name, static_cast<DWORD>(wcslen(name) * 2 + 2), DPNA_DATATYPE_STRING);
-    }
-    const DWORD port = static_cast<DWORD>(server ? server->port : kDefaultPort);
-    (*host)->AddComponent(L"port", &port, sizeof port, DPNA_DATATYPE_DWORD);
 }
 
 int C_NetGame::EnumHosts(S_ServerEntry *server, int request)
 {
-    IDirectPlay8Address *device = nullptr;
-    IDirectPlay8Address *host = nullptr;
-    if (DirectPlayMissing())
+    // (The LAN discovery's query, on the session transport's client.)
+    if (SessionTransport().Missing())
         return -1;
-    CoInitializeEx(nullptr, 0);
+    net::LanDiscovery discovery = Discovery();
+    discovery.Startup();
     long hr = CreateClient();
     if (hr < 0)
         return Fail(*this, hr, "Client::Create failed");
-    CreateAddresses(server, &device, &host);
-    DPN_APPLICATION_DESC application;
-    application.application = g_netApplicationGuid;
-    // A server: asked once (1 s); the LAN: until cancelled.
-    hr = m_client->EnumHosts(&application, host, device, &request, sizeof request, server ? 1 : static_cast<DWORD>(-1), 0,
-                             server ? 1000 : static_cast<DWORD>(-1), server, &m_enumHandle, 0);
-    if (device) {
-        device->Release();
-        device = nullptr;
-    }
-    if (host) {
-        host->Release();
-        host = nullptr;
-    }
-    if (hr == 0 || hr == DPNSUCCESS_PENDING || hr == DPNERR_ENUMQUERYTOOLARGE_ || hr == DPNERR_USERCANCEL_) {
+    net::HostAddress address;
+    if (server)
+        address = {server->address, server->port};
+    if (discovery.Query(server ? &address : nullptr, request, server, &m_enumHandle, &hr)) {
         g_gameRole = 0x12;
         return 0;
     }
-    m_client->CancelAsyncOperation(0, DPNCANCEL_ALL_OPERATIONS);
-    m_client->Close(0);
-    if (m_client) {
-        m_client->Release();
-        m_client = nullptr;
-    }
+    SessionTransport().CloseClient();
     return Fail(*this, hr, "Client::EnumHosts failed");
 }
 
@@ -438,7 +314,7 @@ int C_NetGame::QueryServerStatus(void(__fastcall *callback)(S_ServerStatus *stat
 
 int C_NetGame::Connect(S_ServerEntry *server)
 {
-    if (DirectPlayMissing())
+    if (SessionTransport().Missing())
         return -1;
     GetIGraph()->SetFlags(g_graphFlags & ~0x20u);
     std::memcpy(m_serverEntry, server, sizeof(S_ServerEntry));
@@ -460,27 +336,19 @@ int C_NetGame::Connect(S_ServerEntry *server)
     m_serverLink->m_port = port + 1;
     m_transport->Add(m_serverLink);
     m_transport->FlushAll(true);
+    net::Transport transport = SessionTransport();
     CreateClient();
-    m_client->CancelAsyncOperation(0, DPNCANCEL_ALL_OPERATIONS);
+    transport.CancelClient();
     m_unknown448 = 0;
     m_unknown8 = false;
     m_joinTime = 0;
     const char *playerName = g_gameProfile.GetPlayerProfile()->GetProfileName().c_str();
     wchar_t name[112];
     WideName(name, playerName);
-    DPN_PLAYER_INFO info = {};
-    info.size = sizeof info;
-    info.infoFlags = DPNINFO_NAME;
-    info.name = name;
-    HRESULT hr = m_client->SetClientInfo(&info, nullptr, nullptr, DPNSETCLIENTINFO_SYNC);
+    long hr = transport.SetPlayerName(name);
     if (hr < 0)
         return Fail(*this, hr, "SetClientInfo failed");
-    DPN_APPLICATION_DESC application;
-    application.application = g_netApplicationGuid;
     g_gameRole = GAME_ROLE_CLIENT;
-    IDirectPlay8Address *device = nullptr;
-    IDirectPlay8Address *host = nullptr;
-    CreateAddresses(server, &device, &host);
     S_JoinRequest request;
     std::strncpy(request.password, g_gameProfile.m_mpSettings->password.c_str(), sizeof request.password);
     request.versionMajor = g_versionMajor;
@@ -489,17 +357,9 @@ int C_NetGame::Connect(S_ServerEntry *server)
     // (Fix: the name within its room; the original's strcpy took any length.)
     std::strncpy(request.name, playerName, sizeof request.name - 1);
     request.name[sizeof request.name - 1] = 0;
-    DPN_CAPS caps = SessionCaps();
-    m_client->SetCaps(&caps, 0);
-    DPNHANDLE handle = 0;
-    hr = m_client->Connect(&application, host, device, nullptr, nullptr, &request, sizeof request, nullptr, &handle, 0);
+    // (DirectPlay: the server's addresses made, the timeouts set, Connect, the addresses released.)
+    hr = transport.Connect({server->address, server->port}, &request, sizeof request);
     m_joinStatus = NET_JOIN_JOINING;
-    if (device) {
-        device->Release();
-        device = nullptr;
-    }
-    if (host)
-        host->Release();
     if (hr != E_PENDING_ && hr < 0) {
         g_gameRole = GAME_ROLE_LOCAL;
         Fail(*this, hr, "Connect failed");
@@ -515,20 +375,6 @@ void C_NetGame::OnConnected()
     MakeReplication();
 }
 
-long __stdcall ClientMessageHandler(void *context, unsigned long type, void *message)
-{
-    if (g_gameRole == GAME_ROLE_LOCAL)
-        return 0;
-    return C_NetGame::HandleClientMessage(&g_netGame, context, type, message);
-}
-
-long __stdcall ServerMessageHandler(void *context, unsigned long type, void *message)
-{
-    if (!(g_gameRole & GAME_ROLE_SERVER))
-        return 0;
-    return C_NetGame::HandleServerMessage(&g_netGame, context, type, message);
-}
-
 long __stdcall VoiceClientHandler(void *, unsigned long, void *)
 {
     return 0;
@@ -539,106 +385,104 @@ long __stdcall VoiceServerHandler(void *, unsigned long, void *)
     return 0;
 }
 
-long __stdcall C_NetGame::HandleClientMessage(C_NetGame *net, void *, uint32_t type, void *message)
+// ---- the client's session events (net/transport.h; the cases of HandleClientMessage 0x00722550, whose DirectPlay
+// half is net/transport_dplay8_setup.cpp) -----------------------------------------------------------------------------
+
+void C_NetGame::OnConnectComplete(long result, const uint8_t *reply, uint32_t replySize)
 {
-    switch (type) {
-    case DPN_MSGID_CONNECT_COMPLETE: {
-        // Accepted: the slot the server gave in the reply; refused: the reason (its join status).
-        const auto *complete = static_cast<const DPNMSG_CONNECT_COMPLETE *>(message);
-        if (complete->result == 0) {
-            g_localPlayerSlot = complete->replyData[0] & 0x7F;
-            net->m_serverLink->m_id = g_localPlayerSlot;
-        } else if (complete->replySize != 0) {
-            net->m_joinStatus = complete->replyData[0];
-        }
-        break;
+    // Accepted: the slot the server gave in the reply; refused: the reason (its join status).
+    if (result == 0) {
+        g_localPlayerSlot = reply[0] & 0x7F;
+        m_serverLink->m_id = g_localPlayerSlot;
+    } else if (replySize != 0) {
+        m_joinStatus = reply[0];
     }
-    case DPN_MSGID_ENUM_HOSTS_RESPONSE: {
-        // A host's answer (not in a game): the server's entry (the one pinged, or a new one) from the answer's data;
-        // a search's or a ping's to the search callback, a status query's to the status callback.
-        if (GetGame())
-            break;
-        const auto *response = static_cast<const DPNMSG_ENUM_HOSTS_RESPONSE *>(message);
-        auto *entry = static_cast<S_ServerEntry *>(response->context);
-        if (!entry) {
-            entry = new S_ServerEntry;
-            entry->Reset();
-            *reinterpret_cast<uint32_t *>(entry->name) = 0;
-        }
-        C_GrowingBitStream data;
-        data.Attach(response->responseData, response->responseSize * 8);
-        entry->ping = response->roundTripLatency;
-        const wchar_t *name = response->application->sessionName;
-        if (HasCjkCharacters(reinterpret_cast<const uint16_t *>(name)))
-            NetWideToUtf8(entry->name, name, 0x32);
-        else
-            NetWideToAnsi(entry->name, name, 0x32);
-        entry->address = GetHostAddress(response->sender);
-        const uint32_t kind = data.ReadBits(2);
-        data.ReadString(entry->map, 0x32);
-        const uint32_t afterMap = data.BitPosition();
-        entry->gameType = static_cast<int>(data.ReadBits(2));
+}
+
+bool C_NetGame::WantsHostAnswers() const
+{
+    return !GetGame();
+}
+
+long C_NetGame::OnHostAnswer(const net::HostAnswer &answer)
+{
+    // A host's answer (not in a game): the server's entry (the one pinged, or a new one) from the answer's data;
+    // a search's or a ping's to the search callback, a status query's to the status callback.
+    C_NetGame *net = this;
+    auto *entry = static_cast<S_ServerEntry *>(answer.context);
+    if (!entry) {
+        entry = new S_ServerEntry;
+        entry->Reset();
+        *reinterpret_cast<uint32_t *>(entry->name) = 0;
+    }
+    C_GrowingBitStream data;
+    data.Attach(const_cast<void *>(answer.data), answer.size * 8);
+    entry->ping = answer.roundTripMs;
+    const wchar_t *name = answer.sessionName;
+    if (HasCjkCharacters(reinterpret_cast<const uint16_t *>(name)))
+        NetWideToUtf8(entry->name, name, 0x32);
+    else
+        NetWideToAnsi(entry->name, name, 0x32);
+    entry->address = answer.sender.Read();
+    const uint32_t kind = data.ReadBits(2);
+    data.ReadString(entry->map, 0x32);
+    const uint32_t afterMap = data.BitPosition();
+    entry->gameType = static_cast<int>(data.ReadBits(2));
+    entry->dedicated = data.ReadBits(1) != 0;
+    entry->maxPlayers = data.ReadBits(6);
+    entry->players = data.ReadBits(6);
+    entry->password = data.ReadBits(1) != 0;
+    entry->versionMinor = static_cast<int>(data.ReadBits(8));
+    entry->versionMajor = static_cast<int>(data.ReadBits(8));
+    entry->port = static_cast<int16_t>(data.ReadBits(16));
+    entry->internet = false;
+    entry->voice = data.ReadBits(1) != 0;
+    entry->unknown94 = 1;
+    if (entry->versionMajor != 1 || entry->versionMinor > 20) {
+        // A newer server's layout: the version first, a 3-bit game type, the expansion.
+        data.SetBitPosition(afterMap);
+        entry->versionMinor = static_cast<int>(data.ReadBits(8));
+        entry->versionMajor = static_cast<int>(data.ReadBits(8));
+        entry->gameType = static_cast<int>(data.ReadBits(3));
         entry->dedicated = data.ReadBits(1) != 0;
         entry->maxPlayers = data.ReadBits(6);
         entry->players = data.ReadBits(6);
         entry->password = data.ReadBits(1) != 0;
-        entry->versionMinor = static_cast<int>(data.ReadBits(8));
-        entry->versionMajor = static_cast<int>(data.ReadBits(8));
         entry->port = static_cast<int16_t>(data.ReadBits(16));
         entry->internet = false;
         entry->voice = data.ReadBits(1) != 0;
-        entry->unknown94 = 1;
-        if (entry->versionMajor != 1 || entry->versionMinor > 20) {
-            // A newer server's layout: the version first, a 3-bit game type, the expansion.
-            data.SetBitPosition(afterMap);
-            entry->versionMinor = static_cast<int>(data.ReadBits(8));
-            entry->versionMajor = static_cast<int>(data.ReadBits(8));
-            entry->gameType = static_cast<int>(data.ReadBits(3));
-            entry->dedicated = data.ReadBits(1) != 0;
-            entry->maxPlayers = data.ReadBits(6);
-            entry->players = data.ReadBits(6);
-            entry->password = data.ReadBits(1) != 0;
-            entry->port = static_cast<int16_t>(data.ReadBits(16));
-            entry->internet = false;
-            entry->voice = data.ReadBits(1) != 0;
-            if (std::strstr(entry->name, "DEMO"))
-                entry->unknown94 = 2;
-            else
-                entry->unknown94 = static_cast<int>(data.ReadBits(2));
-        }
-        if (kind == 0) {
-            net->m_searchCallback(entry);
-        } else if (kind == 1) {
-            net->m_status.Read(&data);
-            net->m_statusCallback(&net->m_status);
-            return 1;
-        }
-        break;
+        if (std::strstr(entry->name, "DEMO"))
+            entry->unknown94 = 2;
+        else
+            entry->unknown94 = static_cast<int>(data.ReadBits(2));
     }
-    case DPN_MSGID_RECEIVE: {
-        const auto *receive = static_cast<const DPNMSG_RECEIVE *>(message);
-        if (receive->dataSize != 0)
-            net->QueueOutgoing(receive->data, static_cast<int>(receive->dataSize), 0x80);
-        break;
-    }
-    case DPN_MSGID_RETURN_BUFFER:
-        operator delete(static_cast<const DPNMSG_RETURN_BUFFER *>(message)->buffer);
-        break;
-    case DPN_MSGID_TERMINATE_SESSION:
-        // The session ended: the server's link gone, back to the menus.
-        if (net->m_serverLink) {
-            net->m_transport->Remove(net->m_serverLink);
-            delete net->m_serverLink;
-            net->m_serverLink = nullptr;
-        }
-        net->m_joinStatus = 0;
-        if (GetGameApp()->m_state)
-            GetGameApp()->m_state->SetPendingState(0xB);
-        break;
-    default:
-        break;
+    if (kind == 0) {
+        net->m_searchCallback(entry);
+    } else if (kind == 1) {
+        net->m_status.Read(&data);
+        net->m_statusCallback(&net->m_status);
+        return 1;
     }
     return 0;
+}
+
+void C_NetGame::OnServerData(const void *data, uint32_t size)
+{
+    if (size != 0)
+        QueueOutgoing(data, static_cast<int>(size), 0x80);
+}
+
+void C_NetGame::OnSessionTerminated()
+{
+    // The session ended: the server's link gone, back to the menus.
+    if (m_serverLink) {
+        m_transport->Remove(m_serverLink);
+        delete m_serverLink;
+        m_serverLink = nullptr;
+    }
+    m_joinStatus = 0;
+    if (GetGameApp()->m_state)
+        GetGameApp()->m_state->SetPendingState(0xB);
 }
 
 // ---- the replication ---------------------------------------------------------------------------------------------------
@@ -680,6 +524,10 @@ void C_NetGame::StartVoiceServer()
     const int codec = g_gameProfile.m_mpSettings->unknown178;
     if (!codec)
         return;
+#if NET_TRANSPORT_NATIVE
+    if (!net::TransportCarriesVoice())              // (the native transport: no voice, net/transport_native.h)
+        return;
+#endif
     m_voiceServer = new C_NetVoice(nullptr, VoiceServerHandler);
     const GUID &guid = codec >= 1 && codec <= 7 ? g_netVoiceCodecs[codec] : g_netVoiceCodecs[0];
 #ifndef HD2_DEDICATED
@@ -691,6 +539,10 @@ void C_NetGame::StartVoiceServer()
 
 void C_NetGame::StartVoiceClient(bool onServer)
 {
+#if NET_TRANSPORT_NATIVE
+    if (!net::TransportCarriesVoice())              // (the native transport: no voice, net/transport_native.h)
+        return;
+#endif
 #ifndef HD2_DEDICATED
     m_voiceClient = new C_NetVoice(VoiceClientHandler, nullptr);
     uint32_t config[8] = {};
@@ -768,17 +620,18 @@ void C_NetGame::UpdateVoiceTeam()
 
 void C_NetGame::TakeBandwidth(int *figures)
 {
-    // The ping, DirectPlay's bytes sent and received since the last time, the transport socket's, the replication's.
+    // The ping, the session transport's bytes sent and received since the last time, the transport socket's, the
+    // replication's.
     static int lastSent;                             // 0x0097c8a4
     static int lastReceived;                         // 0x0097c8a8
     int result[7] = {};
-    DPN_CONNECTION_INFO info;
-    info.size = sizeof info;
+    net::Transport transport = SessionTransport();
+    net::ConnectionInfo info;
     if (!(g_gameRole & GAME_ROLE_SERVER)) {
-        m_client->GetConnectionInfo(&info, 0);
+        transport.GetServerConnectionInfo(&info);
         result[0] = m_serverLink ? static_cast<int>(m_serverLink->m_roundTrip) : 0;
-        const int sent = static_cast<int>(info.bytesSentGuaranteed + info.bytesSentNonGuaranteed);
-        const int received = static_cast<int>(info.bytesReceivedGuaranteed + info.bytesReceivedNonGuaranteed);
+        const int sent = static_cast<int>(info.bytesSentReliable + info.bytesSentUnreliable);
+        const int received = static_cast<int>(info.bytesReceivedReliable + info.bytesReceivedUnreliable);
         result[1] = sent - lastSent;
         lastSent = sent;
         result[2] = received - lastReceived;
@@ -796,10 +649,10 @@ void C_NetGame::TakeBandwidth(int *figures)
                 if (m_players[id].connection == 0)
                     continue;
                 C_NetConnection *link = m_transport->FindById(static_cast<int>(id));
-                m_server->GetConnectionInfo(static_cast<DPNID>(m_players[id].connection), &info, 0);
-                result[0] = link ? static_cast<int>(link->m_roundTrip) : static_cast<int>(info.roundTripLatency);
-                sent = static_cast<int>(info.bytesSentGuaranteed + info.bytesSentNonGuaranteed);
-                received = static_cast<int>(info.bytesReceivedGuaranteed + info.bytesReceivedNonGuaranteed);
+                transport.GetConnectionInfo(static_cast<net::ConnectionId>(m_players[id].connection), &info);
+                result[0] = link ? static_cast<int>(link->m_roundTrip) : static_cast<int>(info.roundTripMs);
+                sent = static_cast<int>(info.bytesSentReliable + info.bytesSentUnreliable);
+                received = static_cast<int>(info.bytesReceivedReliable + info.bytesReceivedUnreliable);
             }
             result[1] = sent - lastSent;
             result[2] = received - lastReceived;

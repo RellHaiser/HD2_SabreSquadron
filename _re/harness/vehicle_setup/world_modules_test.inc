@@ -1,7 +1,7 @@
 // Part 8's world modules (WORLD_TEST): game/vertex_anim.cpp, lightmap_groups.cpp and tshift.cpp
 // (8a). Each argument names a mission ("mission NAME" in a .txt file): the vertex animations load
 // tables\Vertanim.def and that mission's Vertanim.bin from H:/HD2_Unpacked (WORLD_DATA: another
-// folder) into the harness's memory files; the rest are made up.
+// folder; else HD2_UNPACKED) into the harness's memory files; the rest are made up.
 //
 // Prints per mission "== NAME" and the lines vanim:, lmaps:, tshift: with 1 per check met.
 
@@ -9,7 +9,7 @@ extern bool g_dtaArchivesFirst;                        // (car_stubs.cpp: dtaOpe
 
 namespace {
 
-std::string g_wmData = "H:/HD2_Unpacked";
+std::string g_wmData = std::getenv("HD2_UNPACKED") ? std::getenv("HD2_UNPACKED") : "H:/HD2_Unpacked";
 std::vector<std::string> g_wmLog;
 bool g_wmTrace;
 
@@ -49,7 +49,7 @@ bool WmLogIs(std::initializer_list<std::string> expected)
 
 bool WmReadFile(const std::string &path, std::vector<uint8_t> &out)
 {
-    FILE *f = std::fopen(path.c_str(), "rb");
+    FILE *f = std::fopen(ci_path::Resolve(path.c_str()).c_str(), "rb");   // (the name unchanged on Windows)
     if (!f)
         return false;
     std::fseek(f, 0, SEEK_END);
@@ -74,7 +74,7 @@ void __stdcall F_WmRefreshLevels(I3D_frame *self) { ++g_wmRefreshes[self]; }
 void __stdcall F_WmSelectLightmap(I3D_frame *self, int index)
 {
     WmLog("select %s %d", ItName(self).c_str(), index);
-    *reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(self) + 0x210) = index;
+    *reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(self) + LS3D_OFFSET(0x210, 0x258)) = index;
 }
 void __stdcall F_WmUpdate(I3D_frame *self) { WmLog("update %s", ItName(self).c_str()); }
 uint32_t __stdcall F_WmRelease(I3D_frame *self)
@@ -99,9 +99,9 @@ void WmInitVtables()
     for (int i = 0; i < SLOTS; ++i)
         g_wmObjVtable[i] = g_wmLmapVtable[i] = g_wmDummyVtable[i] = g_frameVtable[i];
     g_wmObjVtable[0x04 / 4] = reinterpret_cast<void *>(&F_WmObjType);
-    g_wmObjVtable[0xB0 / 4] = reinterpret_cast<void *>(&F_WmRefreshLevels);
+    g_wmObjVtable[I3D_SLOT_INDEX(0xB0, 0x5C)] = reinterpret_cast<void *>(&F_WmRefreshLevels);
     g_wmLmapVtable[0x04 / 4] = reinterpret_cast<void *>(&F_WmLmapType);
-    g_wmLmapVtable[0xC8 / 4] = reinterpret_cast<void *>(&F_WmSelectLightmap);
+    g_wmLmapVtable[I3D_SLOT_INDEX(0xC8, 0x5C)] = reinterpret_cast<void *>(&F_WmSelectLightmap);
     g_wmLmapVtable[0x24 / 4] = reinterpret_cast<void *>(&F_WmUpdate);
     g_wmLmapVtable[0x00 / 4] = reinterpret_cast<void *>(&F_WmRelease);
     g_wmDummyVtable[0x04 / 4] = reinterpret_cast<void *>(&F_WmDummyType);
@@ -140,12 +140,12 @@ I3D_frame *WmObject(const std::string &name, int levels, int count)
         level->data = level->own.data();
         mesh->levels.push_back(level);
     }
-    WmField<S_Mesh *>(f, 0x1E0) = mesh;
+    WmField<S_Mesh *>(f, LS3D_OFFSET(0x1E0, 0x220)) = mesh;
     return f;
 }
 S_Level *WmLevel(I3D_frame *f, int level)
 {
-    return WmField<S_Mesh *>(f, 0x1E0)->levels[static_cast<size_t>(level)];
+    return WmField<S_Mesh *>(f, LS3D_OFFSET(0x1E0, 0x220))->levels[static_cast<size_t>(level)];
 }
 
 // --- the vertex animations -----------------------------------------------------------------------------
@@ -262,7 +262,7 @@ bool WmUntouched(I3D_frame *visual, int level)
 }
 void WmClear(I3D_frame *visual)
 {
-    for (S_Level *lv : WmField<S_Mesh *>(visual, 0x1E0)->levels) {
+    for (S_Level *lv : WmField<S_Mesh *>(visual, LS3D_OFFSET(0x1E0, 0x220))->levels) {
         for (int i = 0; i < lv->count * 8; ++i)
             lv->data[i] = i % 8 == 6 ? 7.0f : i % 8 == 7 ? 8.0f : 0.0f;
     }
@@ -413,8 +413,8 @@ void VertexAnimTest(const std::string &mission, S_VanimResults &r)
     WM(r.vaFind, !m.FindAnimation(C_str()));
 
     // --- the mission's Vertanim.bin -------------------------------------------------------------------
-    void *const oldFind = g_sceneVtable[0x7C / 4];
-    g_sceneVtable[0x7C / 4] = reinterpret_cast<void *>(&F_WmSceneFind);
+    void *const oldFind = g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)];
+    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_WmSceneFind);
     g_wmScene.clear();
     std::vector<uint8_t> bin;
     const std::string binPath = "Missions\\" + mission + "\\Vertanim.bin";
@@ -584,8 +584,8 @@ void VertexAnimTest(const std::string &mission, S_VanimResults &r)
     p.frameTime = 100;
     int stamp = 0;
     auto drawLevel = [&](int level, bool textureLod) {
-        WmField<int>(pv, 0x1E4) = level;
-        uint32_t &flags = WmField<uint32_t>(pv, 0x1D0);
+        WmField<int>(pv, LS3D_OFFSET(0x1E4, 0x228)) = level;
+        uint32_t &flags = WmField<uint32_t>(pv, LS3D_OFFSET(0x1D0, 0x20C));
         flags = textureLod ? flags | VISFLAGS_TEXTURE_LOD : flags & ~VISFLAGS_TEXTURE_LOD;
     };
     drawLevel(1, false);
@@ -624,11 +624,11 @@ void VertexAnimTest(const std::string &mission, S_VanimResults &r)
     }
     // Culled: only after the visual was drawn in the scene's last frame.
     p.cull = 1;
-    WmField<int>(scene, 0x11C) = 41;
-    WmField<int>(pv, 0x11C) = 40;
+    WmField<int>(scene, LS3D_OFFSET(0x11C, 0x150)) = 41;
+    WmField<int>(pv, LS3D_OFFSET(0x11C, 0x150)) = 40;
     p.Update(5);
     WM(r.vaBlend, p.time == 85 && WmUntouched(pv, 2) && g_wmRefreshes[pv] == 3);
-    WmField<int>(pv, 0x11C) = 41;
+    WmField<int>(pv, LS3D_OFFSET(0x11C, 0x150)) = 41;
     p.Update(5);
     WM(r.vaBlend, p.time == 90 && WmBlended(pv, 2, made, 0, 1, 0.9f) && g_wmRefreshes[pv] == 4);
     WmClear(pv);
@@ -732,7 +732,7 @@ void VertexAnimTest(const std::string &mission, S_VanimResults &r)
     p.backwards = true;
     p.stopped = true;
     p.cull = 1;
-    WmField<int>(pv, 0x11C) = 40;                       // (Reset does not ask)
+    WmField<int>(pv, LS3D_OFFSET(0x11C, 0x150)) = 40;                       // (Reset does not ask)
     drawLevel(1, false);
     WmClear(pv);
     const int before = g_wmRefreshes[pv];
@@ -760,10 +760,10 @@ void VertexAnimTest(const std::string &mission, S_VanimResults &r)
 
     // --- the module's Tick / Update: near ones every frame, far ones in the ticks ----------------------
     I3D_frame *cam = NewFrame(FRAME_CAMERA, "wm_cam", nullptr);
-    I3D_frame *oldCamera = WmField<I3D_frame *>(scene, 0x15C);
-    WmField<I3D_frame *>(scene, 0x15C) = cam;
-    WmField<float>(cam, 0x120) = 1.2f;
-    WmField<float>(cam, 0x138) = 1.25f;
+    I3D_frame *oldCamera = WmField<I3D_frame *>(scene, LS3D_OFFSET(0x15C, 0x1B8));
+    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x15C, 0x1B8)) = cam;
+    WmField<float>(cam, LS3D_OFFSET(0x120, 0x158)) = 1.2f;
+    WmField<float>(cam, LS3D_OFFSET(0x138, 0x170)) = 1.25f;
     cam->m_localMatrix(3) = S_vector(10.0f, 2.0f, -3.0f);
     const float scale = std::tan(1.2f * 0.5f) / 1.25f;
     const float edge = 1.7f / (0.02f * scale * 2.0f);  // the distance where the size is 0.02
@@ -787,7 +787,7 @@ void VertexAnimTest(const std::string &mission, S_VanimResults &r)
         pl->maxLevel = 2;
         pl->frameTime = 1000;
         pl->distant = 1 - at[i].distant;
-        WmField<int>(v, 0x11C) = WmField<int>(scene, 0x11C);
+        WmField<int>(v, LS3D_OFFSET(0x11C, 0x150)) = WmField<int>(scene, LS3D_OFFSET(0x11C, 0x150));
         players.push_back(pl);
         pvs.push_back(v);
         m.AddPlayer(pl);
@@ -818,7 +818,7 @@ void VertexAnimTest(const std::string &mission, S_VanimResults &r)
         WM(r.vaTick, players[i]->distant == at[i].distant);
     // A wide view (the size's edge at 1.2 m): 1 m exactly near, 0 m near.
     {
-        WmField<float>(cam, 0x138) = std::tan(0.6f) / (1.7f / (0.04f * 1.2f));
+        WmField<float>(cam, LS3D_OFFSET(0x138, 0x170)) = std::tan(0.6f) / (1.7f / (0.04f * 1.2f));
         I3D_frame *v1 = WmObject("wm_one", 3, 5), *v0 = WmObject("wm_zero", 3, 5), *v2 = WmObject("wm_far", 3, 5);
         v1->m_localMatrix(3) = S_vector(11.0f, 2.0f, -3.0f);
         v0->m_localMatrix(3) = S_vector(10.0f, 2.0f, -3.0f);
@@ -837,13 +837,13 @@ void VertexAnimTest(const std::string &mission, S_VanimResults &r)
         m.Tick(0);
         WM(r.vaTick, q1.distant == 0 && q0.distant == 0 && q2.distant == 1);
         // (The edge at 0.4 m: 0 m still near, 1 m far.)
-        WmField<float>(cam, 0x138) = std::tan(0.6f) / (1.7f / (0.04f * 0.4f));
+        WmField<float>(cam, LS3D_OFFSET(0x138, 0x170)) = std::tan(0.6f) / (1.7f / (0.04f * 0.4f));
         q0.distant = 1;
         g_vertexAnimSortTime = 300;
         m.Tick(0);
         WM(r.vaTick, q1.distant == 1 && q0.distant == 0 && q2.distant == 1);
         m.m_players.swap(kept);
-        WmField<float>(cam, 0x138) = 1.25f;
+        WmField<float>(cam, LS3D_OFFSET(0x138, 0x170)) = 1.25f;
     }
     // (Unsigned: a negative frame time gathers a huge time, then sorts.)
     for (S_VertexAnimPlayer *pl : players)
@@ -897,14 +897,14 @@ void VertexAnimTest(const std::string &mission, S_VanimResults &r)
         m.AddPlayer(pl);
     }
     auto expectStart = [&](unsigned seed) {
-        std::srand(seed);
+        MsSrand(seed);
         bool ok = true;
         for (size_t i = 0; i < sp.size(); ++i) {
             const auto &s = starts[i];
             int frame = 0, next = 1;
             if (s.start < 0) {
                 const int count = s.a->lastFrame;
-                frame = !s.ping ? std::rand() % count : count == 1 ? 0 : std::rand() % (count - 1);
+                frame = !s.ping ? MsRand() % count : count == 1 ? 0 : MsRand() % (count - 1);
                 next = frame + 1 >= count ? 0 : frame + 1;
             }
             ok = ok && sp[i]->frame == frame && sp[i]->nextFrame == next && !sp[i]->backwards;
@@ -912,7 +912,7 @@ void VertexAnimTest(const std::string &mission, S_VanimResults &r)
         return ok;
     };
     m.m_started = 0;
-    std::srand(1234);
+    MsSrand(1234);
     m.StartMission(false);
     WM(r.vaStart, expectStart(1234) && m.m_started == 1);
     // Started already: nothing.
@@ -923,7 +923,7 @@ void VertexAnimTest(const std::string &mission, S_VanimResults &r)
     m.StartMission(true);
     WM(r.vaStart, sp[0]->frame == 9 && sp[5]->frame == 9 && sp[0]->backwards);
     // RestartMission: again from the start.
-    std::srand(99);
+    MsSrand(99);
     m.RestartMission(true);
     WM(r.vaStart, expectStart(99) && m.m_started == 1);
     // A server alone: no restart.
@@ -991,8 +991,8 @@ void VertexAnimTest(const std::string &mission, S_VanimResults &r)
     delete made;
     delete one;
     delete three;
-    WmField<I3D_frame *>(scene, 0x15C) = oldCamera;
-    g_sceneVtable[0x7C / 4] = oldFind;
+    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x15C, 0x1B8)) = oldCamera;
+    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = oldFind;
     g_gameRole = oldRole;
 }
 
@@ -1030,8 +1030,8 @@ void LightmapGroupsTest(S_LmapsResults &r)
 {
     C_LightMapGroupsModule &m = g_lightMapGroupsModule;
     I3D_scene *scene = GetGame()->m_scene;
-    void *const oldFind = g_sceneVtable[0x7C / 4];
-    g_sceneVtable[0x7C / 4] = reinterpret_cast<void *>(&F_WmSceneFind);
+    void *const oldFind = g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)];
+    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_WmSceneFind);
     void *const oldDriverFind = g_driverVtable[0x88 / 4];
     g_driverVtable[0x88 / 4] = reinterpret_cast<void *>(&F_WmDriverFind);
     g_wmScene.clear();
@@ -1051,7 +1051,7 @@ void LightmapGroupsTest(S_LmapsResults &r)
     g_wmScene["o1"] = object;
     int index = 0;
     for (auto &kv : lm)
-        WmField<int>(kv.second, 0x210) = 10 + index++;   // l1 10, l2 11, l3 12, l4 13, m1 14
+        WmField<int>(kv.second, LS3D_OFFSET(0x210, 0x258)) = 10 + index++;   // l1 10, l2 11, l3 12, l4 13, m1 14
 
     // --- LoadGroups ----------------------------------------------------------------------------------
     WM(r.lmLoad, !m.LoadGroups(nullptr));
@@ -1101,8 +1101,8 @@ void LightmapGroupsTest(S_LmapsResults &r)
                      std::string(m.m_groups[3]->name) == "groupD" && frames(0) == "l1,m1,d1,o1," &&
                      frames(1) == "l2,l3,nosuch," && frames(2) == "nested," && frames(3) == "l4," &&
                      m.m_changes.empty() && WmLogIs({"release l4"}) && lm["l4"]->m_refCount == 1 &&
-                     WmField<int>(lm["l4"], 0x210) == 3);
-    WmField<int>(lm["l4"], 0x210) = 13;
+                     WmField<int>(lm["l4"], LS3D_OFFSET(0x210, 0x258)) == 3);
+    WmField<int>(lm["l4"], LS3D_OFFSET(0x210, 0x258)) = 13;
     // Again: the same (the old groups replaced).
     WM(r.lmLoad, load(bytes) && m.m_groups.size() == 4 && frames(0) == "l1,m1,d1,o1,");
     // A container ending in a header cut short: its id is the last one's, so a frame name is read from
@@ -1146,11 +1146,11 @@ void LightmapGroupsTest(S_LmapsResults &r)
     m.SetFrameLightmap(nullptr, 4);
     m.SetFrameLightmap(lm["l1"], 4);
     WM(r.lmSet, m.m_changes.size() == 1 && m.m_changes[0]->frame == lm["l1"] && m.m_changes[0]->original == 10 &&
-                    lm["l1"]->m_refCount == 2 && WmField<int>(lm["l1"], 0x210) == 4 && WmLogIs({"select l1 4", "update l1"}));
+                    lm["l1"]->m_refCount == 2 && WmField<int>(lm["l1"], LS3D_OFFSET(0x210, 0x258)) == 4 && WmLogIs({"select l1 4", "update l1"}));
     m.SetFrameLightmap(lm["l2"], 0);
     m.SetFrameLightmap(lm["l3"], 1);
     m.SetFrameLightmap(lm["l1"], 5);
-    WM(r.lmSet, m.m_changes.size() == 3 && m.m_changes[0]->original == 10 && WmField<int>(lm["l1"], 0x210) == 5 &&
+    WM(r.lmSet, m.m_changes.size() == 3 && m.m_changes[0]->original == 10 && WmField<int>(lm["l1"], LS3D_OFFSET(0x210, 0x258)) == 5 &&
                     lm["l1"]->m_refCount == 2 && m.m_changes[1]->original == 11 && m.m_changes[2]->original == 12);
     g_wmLog.clear();
     m.SetFrameLightmap(lm["l1"], 10);
@@ -1295,7 +1295,7 @@ void LightmapGroupsTest(S_LmapsResults &r)
     m.RestartMission(true);
     WM(r.lmRestart, WmLogIs({"select l3 12", "update l3", "select m1 14", "update m1", "select l1 10", "update l1",
                              "release l3", "release m1", "release l1"}) &&
-                        m.m_changes.empty() && WmField<int>(lm["l1"], 0x210) == 10);
+                        m.m_changes.empty() && WmField<int>(lm["l1"], LS3D_OFFSET(0x210, 0x258)) == 10);
     m.SetFrameLightmap(lm["l2"], 4);
     g_wmLog.clear();
     m.StopMission(true);
@@ -1307,11 +1307,11 @@ void LightmapGroupsTest(S_LmapsResults &r)
     m.FreeMissionData(true);
     WM(r.lmFree, m.m_groups.size() == 4 && m.m_changes.size() == 1 && g_wmLog.empty());
     m.FreeMissionData(false);
-    WM(r.lmFree, m.m_groups.empty() && m.m_changes.empty() && WmLogIs({"release l2"}) && WmField<int>(lm["l2"], 0x210) == 4);
+    WM(r.lmFree, m.m_groups.empty() && m.m_changes.empty() && WmLogIs({"release l2"}) && WmField<int>(lm["l2"], LS3D_OFFSET(0x210, 0x258)) == 4);
     for (auto &kv : lm)
         WM(r.lmFree, kv.second->m_refCount == 1);
 
-    g_sceneVtable[0x7C / 4] = oldFind;
+    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = oldFind;
     g_driverVtable[0x88 / 4] = oldDriverFind;
 }
 

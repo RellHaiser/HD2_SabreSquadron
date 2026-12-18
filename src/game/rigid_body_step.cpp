@@ -1,6 +1,7 @@
 // The rigid body's integration steps (C_RigidBody; part 5b): the rolling disc's step (StepWheel),
 // the box's (StepBox), the turn and move (Integrate), the contact impulse (Collide) and the contact
 // filter (FilterContact). The sums keep the original's order: each place has its own.
+#include "common/crt.h"
 #include "game/rigid_body.h"
 
 #include <cmath>

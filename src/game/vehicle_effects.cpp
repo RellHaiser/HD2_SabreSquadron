@@ -23,7 +23,7 @@ uint32_t Bits(float value)
     std::memcpy(&bits, &value, sizeof bits);
     return bits;
 }
-uint32_t Bits(const void *pointer) { return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(pointer)); }
+uintptr_t Bits(const void *pointer) { return reinterpret_cast<uintptr_t>(pointer); }
 
 // The velocity the body gives a world point as these take it: `velocity` less `turn` x the arm
 // from the centre of mass.

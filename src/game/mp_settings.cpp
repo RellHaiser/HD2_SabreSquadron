@@ -1,5 +1,6 @@
 // The multiplayer session's settings (S_MultiplayerSettings, g_mpSettings; original 0x006acc10..0x006ad840): their
 // defaults, the set-up they take the rules and maps from, the session's maps (part 9i-ii).
+#include "common/crt.h"
 #include "game/pending.h"
 
 #include <cstddef>

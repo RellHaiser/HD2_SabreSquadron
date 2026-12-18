@@ -2,7 +2,8 @@
 // client shares its socket through. The game's build of the SDK is __fastcall throughout; the port's is plain C++.
 #pragma once
 
-#include <winsock2.h>
+#include "common/win_shim.h"
+#include "net/sockets.h"
 
 #include <cstdint>
 

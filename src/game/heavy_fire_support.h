@@ -7,7 +7,7 @@
 
 #include <cstdint>
 #include <vector>
-#include <malloc.h>                                     // _aligned_malloc, _aligned_free
+#include "common/crt.h"
 
 #include "common/c_str.h"
 #include "game/module.h"

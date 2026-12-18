@@ -13,8 +13,10 @@
 
 #include <cstdint>
 
+// (Off Windows there is no original DLL to match: no import declaration and the compiler's own
+// calling conventions.)
 #ifndef RW_DATA_API
-#ifdef RW_DATA_BUILD
+#if defined(RW_DATA_BUILD) || !defined(_WIN32)
 #define RW_DATA_API
 #else
 #define RW_DATA_API __declspec(dllimport)
@@ -22,10 +24,21 @@
 #endif
 
 #ifndef RW_DATA_CALL
+#ifdef _WIN32
 #define RW_DATA_CALL __stdcall
+#else
+#define RW_DATA_CALL
+#endif
 #endif
 
-#ifdef _MSC_VER
+// The error callback's convention: __cdecl on Windows, the default elsewhere.
+#ifdef _WIN32
+#define RW_DATA_CDECL __cdecl
+#else
+#define RW_DATA_CDECL
+#endif
+
+#if defined(_MSC_VER) || !defined(_WIN32)
 #define RW_DATA_THISCALL
 #else
 #define RW_DATA_THISCALL __attribute__((thiscall))
@@ -71,7 +84,7 @@ enum E_DtaError {
 
 // Called for archive errors. `archive` is null for errors that happen while an archive is
 // being opened and for errors of the FQL file (then `fileName` is the FQL file's name).
-typedef void(__cdecl *dtaErrorCallback)(C_DtaArchive *archive, const char *fileName, int error);
+typedef void(RW_DATA_CDECL *dtaErrorCallback)(C_DtaArchive *archive, const char *fileName, int error);
 
 // dtaOpenWrite flags.
 enum {

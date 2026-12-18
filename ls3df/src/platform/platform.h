@@ -1,9 +1,15 @@
 // The platform: the operating system services the engine uses besides drawing, sound and input -
 // the window and its messages, the mouse cursor, time, threads and locks.
 //
-// Unlike the devices (gfx, audio, input), the platform is chosen when the DLL is built: one backend
-// source is compiled in (platform/win32 so far). Nothing needs two platforms in one process, and
-// the engine reads the clock from static initialisers, before any object could be set up.
+// Unlike the devices (gfx, audio, input), the platform is chosen when the DLL is built:
+// platform/win32 on Windows, platform/posix elsewhere (and in a LS3D_FORCE_POSIX check build). The
+// threads, locks and events are Windows' in the 32-bit Windows build, the reference, and the
+// standard library's (platform/std) in the portable ones. Nothing needs two platforms in one
+// process, and the engine reads the clock from static initialisers, before any object could be set
+// up. The window functions go to an implementation chosen at start-up (platform/windowing.h).
+//
+// The editors' windows (a child window, the window menu, modeless dialogs) are Windows' only: the
+// POSIX builds have none of those functions, and IGraph refuses IG_MENU and IG_CHILD_WINDOW there.
 //
 // The engine keeps its decisions: IGraph decides what activating, deactivating or closing the
 // window does, when the message loop waits, what a typed character or a key message means
@@ -14,7 +20,11 @@
 
 #include <cstdint>
 
-#include <windows.h>
+#include "platform/win_types.h"
+
+#if LS3D_POSIX
+#include <string>
+#endif
 
 namespace ls3d::platform {
 
@@ -64,10 +74,31 @@ Event *EventFromNative(HANDLE handle);
 
 struct Library;                 // opaque: a shared library loaded at run time
 
-// Null when the library cannot be loaded (the system's search order).
+// Null when the library cannot be loaded. A bare name: the executable's folder first, then the system's search order.
 Library *OpenLibrary(const char *name);
 void *LibrarySymbol(Library *library, const char *name);
 void CloseLibrary(Library *library);
+
+#if LS3D_POSIX
+// ---------------------------------------------------------------- the process
+//
+// What the Windows build does with Windows' own calls in place (the command line, MessageBoxA, the
+// DirectX check, COM): their POSIX counterparts. There is no COM off Windows; nothing here needs it.
+
+// The directory of the running program, ending in '/' (empty when the system does not tell): where
+// the log goes, as the original's was the command line's directory.
+std::string ExecutableDirectory();
+// A stop message (the version check's): SDL's message box when SDL3 can be loaded, otherwise the
+// error output. Returns IDOK.
+int StopMessage(const char *caption, const char *text);
+// The file system's name for a path the game wrote the Windows way ('\\' between the parts, any
+// case): the case-insensitive path layer's (platform/posix/ci_path.h, a copy of rw_data's).
+std::string FileSystemPath(const char *path);
+// What IGraph::Init checks first, as the Windows build checks for DirectX 8.1: SDL3, which every
+// window and render device here goes through (true when a window implementation is already in
+// use). False, with what is missing in `missing`, otherwise.
+bool SystemReady(const char **missing);
+#endif
 
 // ---------------------------------------------------------------- the window
 
@@ -98,17 +129,20 @@ public:
 // The engine's decisions (IGraph's, set when it is constructed: the game may pump messages before
 // it initialises IGraph).
 void SetWindowEvents(WindowEvents *events);
-// Registers the engine's window class. False on failure.
+// Registers the engine's window class (the POSIX builds have no window class: true). False on
+// failure.
 bool RegisterWindowClass(HINSTANCE instance);
 // The main window. Windowed: a captioned window whose client area of width x height is at (x, y)
 // (with `menu`, which is drawn when `withMenu`). Fullscreen: a topmost popup of that size at
 // (x, y). Null on failure.
 HWND CreateMainWindow(HINSTANCE instance, bool fullscreen, int x, int y, int width, int height, bool withMenu,
                       HMENU menu);
+#if !LS3D_POSIX
 // A child window of `parent` (IG_CHILD_WINDOW: the editors' view).
 HWND CreateChildWindow(HINSTANCE instance, HWND parent, int x, int y, int width, int height);
 // The engine's own window menu (IG_MENU without one of the game's).
 HMENU LoadDefaultMenu();
+#endif
 // Paints the window now (what needs painting).
 void Refresh(HWND window);
 void Focus(HWND window);
@@ -121,9 +155,11 @@ bool ForegroundIsOwn(HWND window);
 // frame and caption (and `withMenu`, its menu) come before the client area; otherwise the
 // window's own top left.
 POINT ClientOrigin(HWND window, bool framed, bool withMenu);
+#if !LS3D_POSIX
 // Modeless dialogs (the editors'): their messages go to them first.
 bool AddDialog(HWND dialog);
 bool RemoveDialog(HWND dialog);
+#endif
 // Handles the waiting messages; while events->WaitWhileIdle() it waits for more instead of
 // returning.
 void PumpMessages();

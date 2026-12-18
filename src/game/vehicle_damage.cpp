@@ -6,6 +6,7 @@
 #include <cstdlib>
 
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -155,7 +156,7 @@ void C_Vehicle::Deform(const S_vector4 &point, const S_vector4 &direction, float
                 }
                 if (part.frames)
                     continue;
-                const float scale = static_cast<float>(std::rand() % 10) * 0.1f * 0.3f + 0.7f;
+                const float scale = static_cast<float>(MsRand() % 10) * 0.1f * 0.3f + 0.7f;
                 const float moved[3] = {dent.x * scale * share + to[0], scale * dent.y * share + to[1],
                                         scale * dent.z * share + to[2]};
                 const float x = Limit(moved[0] - from[0], part.maxDent.x);

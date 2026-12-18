@@ -4,10 +4,11 @@
 // network replay of remote humans' actions and the saved games of all that.
 #include "game/human_movement.h"
 
-#include <malloc.h>
+#include "common/crt.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <new>
@@ -30,6 +31,7 @@
 #include "game/surface_marks.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -258,9 +260,40 @@ void S_MoveRequest::Reset()
     hitPos = S_vector(0.0f, 0.0f, 0.0f);
 }
 
+#if !LS3D_ABI32
+namespace {
+
+// A 64-bit build's record has wider pointers: it is saved as the original's 0xA0 bytes, the pointers as their
+// low 32 bits (a load clears them) and the rest at the original's offsets.
+constexpr int MOVE_REQUEST_SAVED_SIZE = 0xA0;
+static_assert(offsetof(S_MoveRequest, interaction) + 4 - offsetof(S_MoveRequest, unknown10) == 0x84,
+              "unknown10..interaction as in the original");
+
+void StorePointer(uint8_t *at, const void *pointer)
+{
+    const uint32_t low = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(pointer));
+    std::memcpy(at, &low, 4);
+}
+
+} // namespace
+#endif
+
 bool S_MoveRequest::SaveGame(C_chunk &chunk) const
 {
+#if LS3D_ABI32
     chunk.WriteChunk(0x308, this, sizeof(*this));
+#else
+    uint8_t image[MOVE_REQUEST_SAVED_SIZE] = {};
+    StorePointer(image + 0x00, killer);
+    StorePointer(image + 0x04, workingFrame);
+    StorePointer(image + 0x08, interactTarget);
+    std::memcpy(image + 0x0C, &unknown0C, 4);
+    std::memcpy(image + 0x10, &unknown10, 0x84);
+    const int32_t arg = static_cast<int32_t>(interactArg);
+    std::memcpy(image + 0x94, &arg, 4);
+    std::memcpy(image + 0x98, unknown98, sizeof(unknown98));
+    chunk.WriteChunk(0x308, image, sizeof(image));
+#endif
     return true;
 }
 
@@ -273,8 +306,20 @@ bool S_MoveRequest::LoadGame(C_chunk &chunk)
         chunk.Ascend();
         return false;
     }
+#if LS3D_ABI32
     if (chunk.RemainingSize() >= static_cast<int>(sizeof(*this)))
         chunk.Read(this, sizeof(*this));
+#else
+    uint8_t image[MOVE_REQUEST_SAVED_SIZE];
+    if (chunk.RemainingSize() >= MOVE_REQUEST_SAVED_SIZE && chunk.Read(image, sizeof(image))) {
+        std::memcpy(&unknown0C, image + 0x0C, 4);
+        std::memcpy(&unknown10, image + 0x10, 0x84);
+        int32_t arg;
+        std::memcpy(&arg, image + 0x94, 4);
+        interactArg = arg;
+        std::memcpy(unknown98, image + 0x98, sizeof(unknown98));
+    }
+#endif
     killer = nullptr;
     workingFrame = nullptr;
     interactTarget = nullptr;
@@ -462,10 +507,10 @@ void C_HumanMovement::InitBase()
     m_morph.Init(m_owner);
     m_morph.SetBlinking(true);
     SetXYZ(m_unknown740, XYZ(m_stanceSpheres[2]) - m_owner->GetPosition());
-    m_timer200 = std::rand() % 200;
-    m_timer300 = std::rand() % 300;
-    m_timer400 = std::rand() % 400;
-    m_timer600 = std::rand() % 600;
+    m_timer200 = MsRand() % 200;
+    m_timer300 = MsRand() % 300;
+    m_timer400 = MsRand() % 400;
+    m_timer600 = MsRand() % 600;
     ++g_movementBases;
 }
 
@@ -531,10 +576,10 @@ void C_HumanMovement::RestartBase()
             g_collisionWorld.AddVolume(m_hitVolumes[i]);
         }
     }
-    m_timer200 = std::rand() % 200;
-    m_timer300 = std::rand() % 300;
-    m_timer400 = std::rand() % 400;
-    m_timer600 = std::rand() % 600;
+    m_timer200 = MsRand() % 200;
+    m_timer300 = MsRand() % 300;
+    m_timer400 = MsRand() % 400;
+    m_timer600 = MsRand() % 600;
 }
 
 // ------------------------------------------------------------------ dummies and volumes
@@ -1367,7 +1412,7 @@ void C_HumanMovement::UpdateBreath(int time, bool underWater)
                      S_vector(0.0f, 0.0f, 0.0f), nullptr, 0);
     }
     if (m_owner->IsLocalPlayer() && (m_gaspTime < 1 || m_owner->GetHealth() < 1)) {
-        m_gaspTime = std::rand() % 1900 + 2000;
+        m_gaspTime = MsRand() % 1900 + 2000;
         PlaySound(MOVE_SOUND_DROWNING);
     }
     m_breathTime = 30000;
@@ -1779,10 +1824,10 @@ bool C_HumanMovement::LoadBase(C_chunk &chunk)
     for (int i = 0; i < m_hitVolumeCount; ++i)
         g_collisionWorld.RemoveVolume(m_hitVolumes[i]);
     UpdateSounds(true);
-    m_timer200 = std::rand() % 200;
-    m_timer300 = std::rand() % 300;
-    m_timer400 = std::rand() % 400;
-    m_timer600 = std::rand() % 600;
+    m_timer200 = MsRand() % 200;
+    m_timer300 = MsRand() % 300;
+    m_timer400 = MsRand() % 400;
+    m_timer600 = MsRand() % 600;
 
     char name[1000];
     while (!chunk.AtEnd() && chunk.Descend(id)) {
