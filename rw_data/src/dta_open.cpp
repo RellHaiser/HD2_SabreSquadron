@@ -315,7 +315,7 @@ void ReportArchiveError(HANDLE archiveFile, int error)
     ReportSlotError(slot, error);
 }
 
-int OpenFromArchives(const char *fileName)   // 0x1000c110
+int OpenFromArchives(const char *fileName, E_DtaSearch which)   // 0x1000c110
 {
     // The original copied the name into a 264-byte buffer.
     std::string upperName = fileName;
@@ -332,6 +332,8 @@ int OpenFromArchives(const char *fileName)   // 0x1000c110
 
     const uint32_t slotCount = static_cast<uint32_t>(g_searchOrder.size());
     for (uint32_t slot = 0; slot < slotCount; ++slot) {
+        if (which != DTA_SEARCH_ALL && g_searchOrder[slot].prefer != (which == DTA_SEARCH_PREFERRED))
+            continue;   // (port, see E_DtaSearch)
         const int table = g_searchOrder[slot].table;
         const uint32_t entryCount = static_cast<uint32_t>(g_archiveTables[table].entries.size());
         const int first = ArchiveFindEntry(table, hash);
@@ -380,9 +382,15 @@ RW_DATA_API int RW_DATA_CALL dtaOpen(const char *fileName, bool archivesFirst)  
     C_DtaLock lock;
     int handle;
     if (!archivesFirst && !g_preferArchives) {
-        handle = OpenFromDisk(fileName);
+        // (port) The archives marked `prefer` (mods marked '+' in Mods/load_order.txt) come before
+        // the disk, the others after it. Without such archives this is the original's order.
+        handle = -1;
+        if (std::any_of(g_searchOrder.begin(), g_searchOrder.end(), [](const S_DtaSearchSlot &s) { return s.prefer; }))
+            handle = OpenFromArchives(fileName, DTA_SEARCH_PREFERRED);
         if (handle == -1)
-            handle = OpenFromArchives(fileName);
+            handle = OpenFromDisk(fileName);
+        if (handle == -1)
+            handle = OpenFromArchives(fileName, DTA_SEARCH_OTHERS);
     } else {
         handle = OpenFromArchives(fileName);
         if (handle == -1)

@@ -137,7 +137,7 @@
       "options": {}
     },
     "rw_data": {
-      "description": "rw_data.dll and its import library (build_rw_data.py); rw_data.def pins the original's 26 exports and ordinals.",
+      "description": "rw_data.dll and its import library (build_rw_data.py); rw_data.def pins the original's 26 exports and ordinals (and the port's 27th, dtaModsMounted).",
       "kind": "shared_library",
       "sources": {"glob": ["rw_data/src/*.cpp"]},
       "include_dirs": ["rw_data/include"],

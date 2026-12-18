@@ -1,7 +1,7 @@
 """Build rw_data.dll and its import library from the rw_data/ subtree (RellHaiser/rw_data has no build script).
 
 Output: rw_data/build/msvc/rw_data.dll, .lib, .pdb (ignored by git); objects in %TEMP%\\rw_data_build. The flags are the game's
-release ones (/O2 /MT, x87 floats); rw_data.def pins the original's 26 exports and ordinals.
+release ones (/O2 /MT, x87 floats); rw_data.def pins the original's 26 exports and ordinals (and the port's 27th, dtaModsMounted).
 The sources and flags are the "rw_data" target of tools/build/targets.json.
 
 Usage: python build_rw_data.py [--toolchain T] [--arch A] [--test]
@@ -9,8 +9,8 @@ Usage: python build_rw_data.py [--toolchain T] [--arch A] [--test]
     (its exports by the .def's names, undecorated as that arch has them, and ordinals); clang-cl only compiles. GCC, Clang and Apple Clang build
     the POSIX side (dta_posix.cpp in place of Win32's files and locks) into librw_data.so / .dylib there. On Windows,
     CXXFLAGS=-DLS3D_FORCE_POSIX with MinGW's g++ builds that POSIX side too (rw_data.dll), to check it here.
-    --test then builds and runs rw_data/tests: test_ci_path (the case-insensitive path layer) and test_dta (the library
-    on an archive packed by tools/dta_pack.py, writing a log). test_dta's log must equal rw_data/tests/test_dta.expected,
+    --test then builds and runs rw_data/tests: test_ci_path (the case-insensitive path layer), test_dta (the library
+    on an archive packed by tools/dta_pack.py, writing a log) and test_mods (the port's Mods folder and LZ4 blocks). test_dta's log must equal rw_data/tests/test_dta.expected,
     which the original rw_data.dll wrote; with MSVC x86 the test also runs the original DLL when RW_DATA_ORIGINAL names
     it or a rw_data.dll is on PATH (H:\\HD2_Unmodified), and compares the logs.
 """
@@ -144,6 +144,56 @@ def make_fixture(work):
     return fixture
 
 
+def mods_pattern(k):
+    """lz4.bin / lz4hc.bin of the mods fixture (test_mods.cpp's Pattern)."""
+    size = 3 * 0x8000 + 777
+    return bytes((i // 7 + (i >> 11) * k + (i // 251 if i % 251 == 0 else 0)) & 0xFF for i in range(size))
+
+
+def make_mods_fixture(work):
+    """test_mods' folder: the game's Game.dta, a loose file and a Mods folder (see test_mods.cpp)."""
+    fixture = os.path.join(work, "mods_fixture")
+    shutil.rmtree(fixture, ignore_errors=True)
+    loose = "Loose/loose.txt"
+
+    def pack(archive, key, files, *options):
+        src = os.path.join(fixture, "src", os.path.splitext(os.path.basename(archive))[0])
+        for name, data in files.items():
+            path = os.path.join(src, *name.split("/"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(data)
+        os.makedirs(os.path.dirname(archive), exist_ok=True)
+        r = subprocess.run([sys.executable, os.path.join(RW, "tools", "dta_pack.py"), src, archive, "--key", key,
+                            "--workers", "1", *options], capture_output=True, text=True, errors="replace")
+        if r.returncode != 0:
+            sys.exit("dta_pack.py failed:\n" + r.stdout + r.stderr)
+
+    mods = os.path.join(fixture, "Mods")
+    pack(os.path.join(fixture, "Game.dta"), TEST_KEY, {"readme.txt": b"game", "game_only.txt": b"game only", loose: b"game"})
+    pack(os.path.join(mods, "a_mod.dta"), "blank", {"readme.txt": b"mod a", "a.txt": b"a", "lz4.bin": mods_pattern(13)},
+         "--compression", "lz4")
+    pack(os.path.join(mods, "B_Mod.DTA"), "blank", {"readme.txt": b"mod b", "b.txt": b"b", loose: b"mod b",
+                                                    "lz4hc.bin": mods_pattern(29)}, "--compression", "lz4hc")
+    pack(os.path.join(mods, "Keyed.dta"), TEST_KEY, {"keyed.txt": b"k"})
+    pack(os.path.join(mods, "Off.dta"), "blank", {"off.txt": b"off"})
+    with open(os.path.join(mods, "NotAnArchive.dta"), "wb") as f:
+        f.write(b"nope")
+    os.makedirs(os.path.join(fixture, "Loose"))
+    with open(os.path.join(fixture, *loose.split("/")), "wb") as f:
+        f.write(b"disk")
+    return fixture
+
+
+def run_mods_test(cmd, env=None):
+    """test_mods on a fresh fixture; True when it passed."""
+    rc, text = run_test(cmd, env)
+    print("test_mods:", "passed" if rc == 0 else "FAILED")
+    if rc != 0:
+        print(text)
+    return rc == 0
+
+
 def run_test(cmd, env=None):
     r = subprocess.run(cmd, capture_output=True, text=True, errors="replace", env=env)
     return r.returncode, r.stdout + r.stderr
@@ -174,7 +224,9 @@ def tests_msvc(tc, dll):
     lines = ['cl %s /I"%s" /Fe"%s" /Fo"%s\\\\" "%s" || exit /b 1' % (common, os.path.join(RW, "src"), os.path.join(work, "test_ci_path.exe"),
                                                         work, os.path.join(TESTS, "test_ci_path.cpp")),
              'cl %s /I"%s" /Fe"%s" /Fo"%s\\\\" "%s" || exit /b 1' % (common, os.path.join(RW, "include"), os.path.join(work, "test_dta.exe"),
-                                                        work, os.path.join(TESTS, "test_dta.cpp"))]
+                                                        work, os.path.join(TESTS, "test_dta.cpp")),
+             'cl %s /I"%s" /Fe"%s" /Fo"%s\\\\" "%s" || exit /b 1' % (common, os.path.join(RW, "include"), os.path.join(work, "test_mods.exe"),
+                                                        work, os.path.join(TESTS, "test_mods.cpp"))]
     r = tc.run_bat(os.path.join(work, "tests.bat"), lines)
     if r.returncode != 0:
         print(r.stdout + r.stderr)
@@ -198,6 +250,7 @@ def tests_msvc(tc, dll):
         print("test_dta: the original rw_data.dll not found (RW_DATA_ORIGINAL or PATH): not compared with it")
     same = compare_logs("port", port_log, open(EXPECTED_LOG).read())
     print("test_dta: the log %s %s" % ("equals" if same else "DIFFERS from", os.path.relpath(EXPECTED_LOG, ROOT)))
+    ok &= run_mods_test([os.path.join(work, "test_mods.exe"), make_mods_fixture(work), dll])
     return ok and same
 
 
@@ -215,6 +268,8 @@ def tests_gnu(tc):
         # rw_data's objects linked in, so the test calls them directly (no import declarations).
         [*base, "-DRW_DATA_API=", "-I" + os.path.join(RW, "include"), "-I" + os.path.join(RW, "src"), os.path.join(TESTS, "test_dta.cpp"), *objects,
          "-o", os.path.join(work, "test_dta" + exe), *gnu_link_flags()],
+        [*base, "-DRW_DATA_API=", "-I" + os.path.join(RW, "include"), "-I" + os.path.join(RW, "src"), os.path.join(TESTS, "test_mods.cpp"), *objects,
+         "-o", os.path.join(work, "test_mods" + exe), *gnu_link_flags()],
     ]
     for cmd in builds:
         rc, text = run_test(cmd)
@@ -233,7 +288,8 @@ def tests_gnu(tc):
         print(log)
     same = compare_logs(tc.describe(), log, open(EXPECTED_LOG).read())
     print("test_dta: the log %s %s" % ("equals" if same else "DIFFERS from", os.path.relpath(EXPECTED_LOG, ROOT)))
-    return ok and rc == 0 and same
+    mods_ok = run_mods_test([os.path.join(work, "test_mods" + exe), make_mods_fixture(work)], env)
+    return ok and rc == 0 and same and mods_ok
 
 
 def main():

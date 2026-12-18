@@ -97,6 +97,9 @@ struct S_DtaArchiveTable {
 struct S_DtaSearchSlot {
     C_DtaRead *archive;
     int table;          // index in g_archiveTables
+    // (port) Searched before the disk even when archives are not preferred: a mod archive marked
+    // with '+' in Mods/load_order.txt (see dta_mods.cpp).
+    bool prefer = false;
 };
 
 // S_DtaOpenFile::flags
@@ -201,6 +204,7 @@ struct S_DtaLeakCounter {
     int references = 0;
     int objects = 0;
     bool report = false;   // dtaDumpMemoryLeaks
+    int modArchives = 0;   // (port) the mounted mod archives, the DLL's own: left out of the report
     ~S_DtaLeakCounter();   // 0x100096ee
 };
 
@@ -241,6 +245,15 @@ extern dtaErrorCallback g_errorCallback;              // 0x100478d8
 extern bool g_preferArchives;                         // 0x100478dc
 extern S_DtaFql g_fql;                                // 0x100478e0..0x1004790b, 0x100437b0
 
+// (port) The mod archives of the Mods folder (dta_mods.cpp).
+struct S_DtaMods {
+    std::vector<C_DtaRead *> archives;   // mounted now, one reference each (owned by the DLL)
+    bool mounted = false;                // the Mods folder was looked at for the archives mounted now
+    bool logStarted = false;             // Mods/mods.log was started in this process (then appended to)
+    int savedPreferArchives = -1;        // g_preferArchives before load_order.txt set it, or -1
+};
+extern S_DtaMods g_mods;
+
 // Helpers -------------------------------------------------------------------------------
 
 // dta_crypt.cpp
@@ -272,7 +285,10 @@ uint32_t WavDecompressRetail(const uint8_t *src, uint32_t srcSize, const uint8_t
                              uint8_t *dst, uint32_t capacity);               // 0x100097f7
 
 // dta_open.cpp
-int OpenFromArchives(const char *fileName);                                  // 0x1000c110
+// (port) Which archives OpenFromArchives searches: all of them, or only the search slots with or
+// without `prefer` (dtaOpen searches the preferred ones before the disk, the others after it).
+enum E_DtaSearch { DTA_SEARCH_ALL, DTA_SEARCH_PREFERRED, DTA_SEARCH_OTHERS };
+int OpenFromArchives(const char *fileName, E_DtaSearch which = DTA_SEARCH_ALL);   // 0x1000c110
 int OpenFromDisk(const char *fileName);                                      // 0x1000dea0
 // Puts an open file in the first free slot (or a new one); returns its handle.
 int StoreOpenFile(S_DtaOpenFile file);
@@ -290,6 +306,12 @@ bool FqlRead(void *data, uint32_t size);                                     // 
 bool FqlWrite(const void *data, uint32_t size);                              // 0x10002129
 bool FqlIsExtensionFiltered(const char *fileName);                           // 0x1000e920
 void FqlRecordOpen(int handle, const char *fileName);                        // 0x1000e880
+
+// dta_mods.cpp (port only). ModsMount mounts the Mods folder's archives at the end of the search
+// order (dtaCreate moves its own archive ahead of them); ModsUnmount releases them. Both run under
+// the lock.
+void ModsMount();
+void ModsUnmount();
 
 // dta_filelog.cpp
 void FileLogRecord(const char *fileName);                                    // 0x1000e3d0

@@ -49,7 +49,8 @@ The DLL is a small virtual file system:
   archives.
 
 All 26 exports are `extern "C" __stdcall` and exported only under their decorated names
-(`_dtaOpen@8` and so on), with ordinals 1–26 in alphabetical order.
+(`_dtaOpen@8` and so on), with ordinals 1–26 in alphabetical order. (The port adds a 27th,
+`_dtaModsMounted@0`.)
 
 | Group | Functions |
 |---|---|
@@ -94,6 +95,10 @@ order.
 Whether the disk or the archives are searched first is chosen per `dtaOpen` call
 (`archivesFirst`) or globally (`C_DtaArchive::SetPreferArchives`): by default a loose file on
 disk overrides the archived one.
+
+(Port only) The archives of the `Mods` folder are mounted by the host's first `dtaCreate`, ahead
+of the host's archives, and some of them can be searched before the disk on their own (a search
+slot's `prefer` flag); see the README's "Mods" section and `src/dta_mods.cpp`.
 
 ### 2.3 The key
 
@@ -531,7 +536,13 @@ size checks), so without one they cost nothing.
 
 When enabled, the DLL shows a message box when it is unloaded if archives were not released:
 "Not released: N reference(s) of Dta_read." and "Not released: N Dta_read(s).". It counts
-`AddRef` / `Release` calls and live archive objects.
+`AddRef` / `Release` calls and live archive objects. (The port leaves out the mod archives,
+which the DLL owns.)
+
+#### `int dtaModsMounted(void)` (port only, ordinal 27)
+
+The number of mod archives mounted from the `Mods` folder now (see the README's "Mods"
+section). The export also tells a host that the DLL mounts the mods itself.
 
 ### 5.6 File logs
 
@@ -722,6 +733,7 @@ The other functions of the original, with their port names:
 | 0x1000ecd0 / 0x1000f030 | `LzssCompress` / `FindMatch` | LZSS encoder and its match finder |
 | 0x100097f7 | `WavDecompress` | WAV DPCM decoder ([4.5](#45-compressed-wav)) |
 | — (port only) | `Lz4Decompress` | LZ4 block decoder ([4.6](#46-lz4-port-only)) |
+| — (port only) | `ModsMount` / `ModsUnmount` | mounting / releasing the `Mods` folder's archives (`dta_mods.cpp`) |
 | 0x10009bf3 / 0x10009d24 | `DecryptBuffer` / `EncryptBuffer` | the cipher ([4.2](#42-cipher)) |
 | 0x10009e97 | `Checksum16` | the checksum ([4.3](#43-checksum)) |
 | 0x1000e3d0 | `FileLogRecord` | writes an opened name to the matching file log |
