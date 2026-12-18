@@ -137,6 +137,12 @@ the join (`in_game` false, `team` 2, the client's `address`); a chat line typed 
 (`player_left` with `kicked: <reason>`) and without one (`kicked`); `player_left` without a `reason` when the client's
 process ends. The player's `team`, `score`, `deaths` and `ping` were the UDP status reply's.
 
-Not checked: a `score`, `deaths` or `ping` other than 0 (one client on the server's own machine, nobody to shoot);
+The test passes natively on FreeBSD 14.5 (clang 21) and Linux Mint 22.3 (g++ 13.3), as in CI on Linux, macOS and
+FreeBSD. On FreeBSD 14.5 the server (clang, x64) was also run with `-rpc` and `-rpctokenfile`: every method and error as
+on Windows, `status.get` equal to the UDP reply, and with the x64 Windows client joined over the LAN `player_joined`,
+`chat`, `round_ended`, `player_in_game`, a `ping` of 2, `players.kick` with a reason, and `server.quit` (the
+process ended, no core file).
+
+Not checked: a `score` or `deaths` other than 0 (one client, nobody to shoot); the server with a client on Linux or macOS;
 `team_only` true and the two sides' scores (a team game with players on both sides); the kicks the game makes itself
 (team kills, ping, idle); two players of one name.
