@@ -1,0 +1,97 @@
+# Makes a draft GitHub Release for a tag (v*, e.g. v2026-12-17) from build.yml's packages.
+#
+# The build is build.yml itself (workflow_call), so a change to how the port is built (e.g. CMake + Ninja) is made
+# there once and this file stays as it is. A release goes out only if build.yml's required job (windows-x86) passes.
+#
+# What it publishes: the Linux tarballs (hd2-port-linux-x64, -arm64) renamed with the tag, and SHA256SUMS.txt. The
+# Windows package is not built here yet (the 32-bit engine needs SDL3, OpenAL Soft and FFmpeg x86 builds that CI does
+# not have): attach it to the draft by hand, then publish the draft.
+#
+# Run it by pushing a tag, or from the Actions tab (Run workflow) with the tag chosen as the ref. Running it again
+# for the same tag replaces the assets of that tag's release and leaves its text alone.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Ref is a tag
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check
+        run: |
+          if [ "${{ github.ref_type }}" != "tag" ]; then
+            echo "::error::Run this workflow on a tag (choose it as the ref), not on ${{ github.ref }}."
+            exit 1
+          fi
+
+  build:
+    name: Build
+    needs: check
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+
+  release:
+    name: Draft release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Download the packages
+        uses: actions/download-artifact@v4
+        with:
+          pattern: hd2-port-*
+          path: ${{ runner.temp }}/artifacts
+          merge-multiple: true
+
+      - name: Name them with the tag, and checksum them
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir assets
+          for f in artifacts/hd2-port-*.tar.gz; do
+            [ -e "$f" ] || continue
+            base=$(basename "$f")
+            cp "$f" "assets/hd2-port-${TAG}-${base#hd2-port-}"
+          done
+          if [ -z "$(ls assets)" ]; then
+            echo "::error::build.yml uploaded no packages (its Linux jobs are allowed to fail: see their logs)."
+            exit 1
+          fi
+          (cd assets && sha256sum hd2-port-* > SHA256SUMS.txt)
+          ls -l assets
+          cat assets/SHA256SUMS.txt
+          for arch in x64 arm64; do
+            [ -e "assets/hd2-port-${TAG}-linux-${arch}.tar.gz" ] || echo "::warning::No Linux ${arch} package: its build failed."
+          done
+
+      - name: Create or update the draft release
+        working-directory: ${{ runner.temp }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" assets/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            cat > notes.md <<'EOF'
+          Extract all files to your game folder. The .pdb files are optional but recommended for troubleshooting.
+
+          Please report all bugs and send a copy of any generated HD2_Port.RPT file from your game folder.
+
+          Linux: see README-port.txt in the tarball. SHA256SUMS.txt lists every file's checksum.
+          EOF
+            gh release create "$TAG" assets/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title "HD2 Community Edition $TAG" --notes-file notes.md --generate-notes
+          fi

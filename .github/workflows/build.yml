@@ -12,6 +12,8 @@ on:
     branches: [main, devel32, devel64]
   pull_request:
   workflow_dispatch:
+  # release.yml runs this same build for a tag, then publishes the packages it uploads.
+  workflow_call:
 
 permissions:
   contents: read
