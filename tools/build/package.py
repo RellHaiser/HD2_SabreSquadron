@@ -1,7 +1,14 @@
-"""Gathers a GCC or Clang build of the game into one folder and a tarball, to be copied into an installed game's
-folder (phase 3's packaging: a tarball first).
+"""Gathers a build of the game into one folder and an archive, to be copied into an installed game's folder
+(phase 3's packaging: a tarball first; the Windows release's 7z).
 
 Usage: python tools/build/package.py [--toolchain T] [--arch A] [--bundle DIR] [--out DIR]
+
+    MSVC x86 (the reference, the Windows release): HD2_Port.exe from build_game.py's work folder and LS3DF.dll from
+    ls3df/build/msvc, each with its PDB, in hd2-port-windows-x86.7z (.zip without 7-Zip). Nothing else: the game's
+    own rw_data.dll, binkw32.dll and vorbisfile.dll are used, and LS3DF's optional backends (SDL3, OpenAL Soft,
+    FFmpeg) are not brought along.
+
+GCC and Clang:
 
     The game (HD2_Port) and the server (HD2DS_Port) from build_game.py's and hd2ds_sabresquadron/build.py's work
     folders, and the shared libraries they link (libls3df.so, libls3drf.so, librw_data.so: targets.json's
@@ -18,6 +25,7 @@ import os
 import platform
 import shutil
 import sys
+import subprocess
 import tarfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -47,8 +55,10 @@ def main():
     ap.add_argument("--out")
     args = ap.parse_args()
     tc = Toolchain.select(args.toolchain, args.arch)
+    if tc.name == "msvc" and tc.arch == "x86":
+        return package_windows(tc, args.out)
     if tc.family != "gnu":
-        sys.exit("package: GCC or Clang builds only (%s)" % tc.describe())
+        sys.exit("package: MSVC x86, GCC or Clang builds only (%s)" % tc.describe())
     files, missing = [], []
     for name in EXECUTABLES:
         tgt = toolchain.target(name)
@@ -84,6 +94,38 @@ def main():
     for name in sorted(os.listdir(folder)):
         print("  %s" % name)
     print("package:", tarball)
+    return 0
+
+
+def package_windows(tc, out):
+    """The Windows release's files (see the docstring) in a folder and a .7z (a .zip without 7-Zip)."""
+    exe = os.path.join(tc.work_dir(toolchain.target("game")), toolchain.target("game")["outputs"]["binary"])
+    dll = os.path.join(toolchain.ROOT, "ls3df", "build", "msvc", "LS3DF.dll")
+    files = [exe, exe[:-4] + ".pdb", dll, dll[:-4] + ".pdb"]
+    missing = [f for f in files if not os.path.exists(f)]
+    for f in missing:
+        print("package: not built:", f)
+    if missing:
+        return 1
+    stem = "hd2-port-windows-x86"
+    out = out or tc.work_dir(toolchain.target("game"))
+    folder = os.path.join(out, stem)
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder)
+    for f in files:
+        shutil.copy2(f, folder)
+    sevenzip = shutil.which("7z") or shutil.which("7z.exe")
+    if sevenzip:
+        archive = os.path.join(out, stem + ".7z")
+        if os.path.exists(archive):
+            os.remove(archive)
+        subprocess.run([sevenzip, "a", "-t7z", "-mx=9", "-bd", archive, os.path.join(folder, "*")],
+                       check=True, stdout=subprocess.DEVNULL)
+    else:
+        archive = shutil.make_archive(os.path.join(out, stem), "zip", folder)
+    for name in sorted(os.listdir(folder)):
+        print("  %s" % name)
+    print("package:", archive)
     return 0
 
 

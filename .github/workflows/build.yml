@@ -1,7 +1,8 @@
 # Builds the port with the shared toolchain (tools/build/toolchain.py, tools/build/targets.json).
 # Needs no game files: nothing here runs the game or reads the original's data.
 #
-# windows-x86 is the reference (32-bit MSVC, x87) and the only required job. windows-x64 builds and links the 64-bit
+# windows-x86 is the reference (32-bit MSVC, x87) and the only required job; it links the game and packages the
+# Windows release (hd2-port-windows-x86). windows-x64 builds and links the 64-bit
 # game, server and engines (only the portable backends); the others compile. Every job but the reference is allowed to
 # fail (continue-on-error) until the game is 64-bit clean and portable (docs/Cross_Platform_64bit_Plan.md, work streams
 # B and D): their logs are the backlog.
@@ -36,16 +37,37 @@ jobs:
           python-version: "3.12"
       - name: rw_data.dll
         run: python _re/tools/build_rw_data.py --test
-      - name: Game (compile)
-        run: python _re/tools/build_game.py --compile-only
+      # 32-bit MinGW's dlltool, for the import libraries LS3DF and IJoy make from their .def files (decorated
+      # __stdcall names, which lib.exe cannot keep): ls3df/build.py finds it in C:\msys64\mingw32\bin.
+      - name: MinGW i686 binutils
+        run: C:\msys64\usr\bin\pacman.exe -S --noconfirm --needed mingw-w64-i686-binutils
+      - name: Engine headers (SDL3, OpenAL Soft, FFmpeg)
+        shell: bash
+        run: sh tools/build/engine_headers.sh "$RUNNER_TEMP/engine-headers" >> "$GITHUB_ENV"
+      - name: LS3DF.dll
+        run: python ls3df/build.py dll
+      - name: Game
+        run: python _re/tools/build_game.py
       - name: Dedicated server (compile)
+        if: ${{ !cancelled() }}
         run: python hd2ds_sabresquadron/build.py --compile-only
       - name: Compile check (default SSE2 flags)
+        if: ${{ !cancelled() }}
         run: python _re/tools/build_check.py
       - name: IJoy.dll
-        # (Needs MinGW's dlltool for DINPUT.dll's import library; the runner's MinGW may not target i386.)
+        if: ${{ !cancelled() }}
         continue-on-error: true
         run: python ijoy/build.py dll
+      # The Windows release: HD2_Port.exe and LS3DF.dll with their PDBs (the exe without the game's icon,
+      # which is taken from an installed copy and never kept here).
+      - name: Package
+        run: python tools/build/package.py --out "${{ runner.temp }}\package"
+      - name: Upload the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: hd2-port-windows-x86
+          path: ${{ runner.temp }}/package/*.7z
+          retention-days: 14
 
   windows-x64:
     name: Windows x64 MSVC

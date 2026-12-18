@@ -120,14 +120,17 @@ def extract_icon(exe, out):
 
 
 def build_resources(out):
-    """The .res, or None without the game's icon (the exe then has no title or icon, and still works)."""
+    """The .res: the title, and the game's icon when there is an installed copy to take it from (the CI has none:
+    its exe has the title only). None if rc failed (the exe then has neither, and still works)."""
     ico = os.path.join(out, "hd2.ico")
-    if not extract_icon(ICON_SOURCE, ico):
-        print("no icon from", ICON_SOURCE, ": the exe has no resources")
-        return None
+    icon = extract_icon(ICON_SOURCE, ico)
+    if not icon:
+        print("no icon from", ICON_SOURCE, ": the exe has the title only")
     rc = os.path.join(out, "hd2.rc")
     with open(rc, "w") as fh:
-        fh.write('1 ICON "%s"\nSTRINGTABLE\nBEGIN\n    3 "%s"\nEND\n' % (ico.replace("\\", "\\\\"), TITLE))
+        if icon:
+            fh.write('1 ICON "%s"\n' % ico.replace("\\", "\\\\"))
+        fh.write('STRINGTABLE\nBEGIN\n    3 "%s"\nEND\n' % TITLE)
     res = os.path.join(out, "hd2.res")
     r = run_bat(os.path.join(out, "rc.bat"), ['rc /nologo /fo "%s" "%s"' % (res, rc)])
     if r.returncode:

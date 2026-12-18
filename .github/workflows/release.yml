@@ -3,9 +3,9 @@
 # The build is build.yml itself (workflow_call), so a change to how the port is built (e.g. CMake + Ninja) is made
 # there once and this file stays as it is. A release goes out only if build.yml's required job (windows-x86) passes.
 #
-# What it publishes: the Linux tarballs (hd2-port-linux-x64, -arm64) renamed with the tag, and SHA256SUMS.txt. The
-# Windows package is not built here yet (the 32-bit engine needs SDL3, OpenAL Soft and FFmpeg x86 builds that CI does
-# not have): attach it to the draft by hand, then publish the draft.
+# What it publishes: HD2_Community_<tag>.7z (the Windows release: HD2_Port.exe and LS3DF.dll with their PDBs), the
+# Linux tarballs (hd2-port-<tag>-linux-x64, -arm64), and SHA256SUMS.txt. The draft's text is for you to finish
+# before you publish it.
 #
 # Run it by pushing a tag, or from the Actions tab (Run workflow) with the tag chosen as the ref. Running it again
 # for the same tag replaces the assets of that tag's release and leaves its text alone.
@@ -63,16 +63,18 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           mkdir assets
+          if [ -e artifacts/hd2-port-windows-x86.7z ]; then
+            cp artifacts/hd2-port-windows-x86.7z "assets/HD2_Community_${TAG}.7z"
+          else
+            echo "::error::No Windows package (hd2-port-windows-x86.7z) from build.yml."
+            exit 1
+          fi
           for f in artifacts/hd2-port-*.tar.gz; do
             [ -e "$f" ] || continue
             base=$(basename "$f")
             cp "$f" "assets/hd2-port-${TAG}-${base#hd2-port-}"
           done
-          if [ -z "$(ls assets)" ]; then
-            echo "::error::build.yml uploaded no packages (its Linux jobs are allowed to fail: see their logs)."
-            exit 1
-          fi
-          (cd assets && sha256sum hd2-port-* > SHA256SUMS.txt)
+          (cd assets && sha256sum * > SHA256SUMS.txt)
           ls -l assets
           cat assets/SHA256SUMS.txt
           for arch in x64 arm64; do
