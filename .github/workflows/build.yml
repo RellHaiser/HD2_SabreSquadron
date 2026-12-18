@@ -1,7 +1,8 @@
 # Builds the port with the shared toolchain (tools/build/toolchain.py, tools/build/targets.json).
 # Needs no game files: nothing here runs the game or reads the original's data.
 #
-# windows-x86 is the reference (32-bit MSVC, x87) and the only required job. windows-x64 builds and links the 64-bit
+# windows-x86 is the reference (32-bit MSVC, x87) and the only required job; it links the game and packages the
+# Windows release (hd2-port-windows-x86). windows-x64 builds and links the 64-bit
 # game, server and engines (only the portable backends); the others compile. Every job but the reference is allowed to
 # fail (continue-on-error) until the game is 64-bit clean and portable (docs/Cross_Platform_64bit_Plan.md, work streams
 # B and D): their logs are the backlog.
@@ -12,6 +13,8 @@ on:
     branches: [main, devel32, devel64]
   pull_request:
   workflow_dispatch:
+  # release.yml runs this same build for a tag, then publishes the packages it uploads.
+  workflow_call:
 
 permissions:
   contents: read
@@ -24,9 +27,36 @@ env:
   PYTHONUNBUFFERED: "1"
 
 jobs:
+  # The 32-bit FFmpeg DLLs the Windows package brings along (MinGW-w64 i686, cross-compiled), kept in the cache until
+  # the script or the pinned tag changes.
+  ffmpeg-win32:
+    name: FFmpeg x86 DLLs (MinGW cross)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ffmpeg-win32
+          key: ffmpeg-win32-${{ hashFiles('tools/build/ffmpeg_win32.sh', 'tools/build/engine_headers.sh') }}
+      - name: MinGW-w64 i686
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-i686 > /dev/null
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: sh tools/build/ffmpeg_win32.sh "$RUNNER_TEMP/ffmpeg-win32"
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-win32
+          path: ${{ runner.temp }}/ffmpeg-win32
+          retention-days: 1
+
   windows-x86:
     name: Windows x86 MSVC (reference)
     runs-on: windows-2025
+    needs: ffmpeg-win32
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -34,16 +64,47 @@ jobs:
           python-version: "3.12"
       - name: rw_data.dll
         run: python _re/tools/build_rw_data.py --test
-      - name: Game (compile)
-        run: python _re/tools/build_game.py --compile-only
+      - name: Engine headers (SDL3, OpenAL Soft, FFmpeg)
+        shell: bash
+        run: sh tools/build/engine_headers.sh "$RUNNER_TEMP/engine-headers" >> "$GITHUB_ENV"
+      # The import libraries LS3DF makes from its .def files (decorated __stdcall names, which lib.exe cannot
+      # keep) with the runner's LLVM dlltool: MSYS2's binutils (2.4x) writes libraries whose __head_ symbol
+      # MSVC's link cannot resolve. The DLL's imports are the same as with MinGW's dlltool 2.36.
+      - name: LS3DF.dll
+        env:
+          DLLTOOL: C:\Program Files\LLVM\bin\llvm-dlltool.exe
+        run: python ls3df/build.py dll
+      - name: Game
+        run: python _re/tools/build_game.py
       - name: Dedicated server (compile)
+        if: ${{ !cancelled() }}
         run: python hd2ds_sabresquadron/build.py --compile-only
       - name: Compile check (default SSE2 flags)
+        if: ${{ !cancelled() }}
         run: python _re/tools/build_check.py
       - name: IJoy.dll
-        # (Needs MinGW's dlltool for DINPUT.dll's import library; the runner's MinGW may not target i386.)
+        # (Needs a 32-bit MinGW dlltool on the PATH for DINPUT.dll's import library; the runner has none.)
+        if: ${{ !cancelled() }}
         continue-on-error: true
         run: python ijoy/build.py dll
+      # The Windows release: HD2_Port.exe and LS3DF.dll with their PDBs (the exe without the game's icon,
+      # which is taken from an installed copy and never kept here), and the DLLs LS3DF's optional backends load
+      # (SDL3, OpenAL Soft, FFmpeg) with their licences.
+      - name: FFmpeg x86 DLLs
+        uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-win32
+          path: ${{ runner.temp }}/ffmpeg-win32
+      - name: SDL3, OpenAL Soft and FFmpeg to bring along
+        run: python tools/build/windows_bundle.py --ffmpeg "${{ runner.temp }}\ffmpeg-win32" "${{ runner.temp }}\bundle"
+      - name: Package
+        run: python tools/build/package.py --bundle "${{ runner.temp }}\bundle" --out "${{ runner.temp }}\package"
+      - name: Upload the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: hd2-port-windows-x86
+          path: ${{ runner.temp }}/package/*.7z
+          retention-days: 14
 
   windows-x64:
     name: Windows x64 MSVC
