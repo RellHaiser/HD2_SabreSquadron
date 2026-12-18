@@ -37,14 +37,15 @@ jobs:
           python-version: "3.12"
       - name: rw_data.dll
         run: python _re/tools/build_rw_data.py --test
-      # 32-bit MinGW's dlltool, for the import libraries LS3DF and IJoy make from their .def files (decorated
-      # __stdcall names, which lib.exe cannot keep): ls3df/build.py finds it in C:\msys64\mingw32\bin.
-      - name: MinGW i686 binutils
-        run: C:\msys64\usr\bin\pacman.exe -S --noconfirm --needed mingw-w64-i686-binutils
       - name: Engine headers (SDL3, OpenAL Soft, FFmpeg)
         shell: bash
         run: sh tools/build/engine_headers.sh "$RUNNER_TEMP/engine-headers" >> "$GITHUB_ENV"
+      # The import libraries LS3DF makes from its .def files (decorated __stdcall names, which lib.exe cannot
+      # keep) with the runner's LLVM dlltool: MSYS2's binutils (2.4x) writes libraries whose __head_ symbol
+      # MSVC's link cannot resolve. The DLL's imports are the same as with MinGW's dlltool 2.36.
       - name: LS3DF.dll
+        env:
+          DLLTOOL: C:\Program Files\LLVM\bin\llvm-dlltool.exe
         run: python ls3df/build.py dll
       - name: Game
         run: python _re/tools/build_game.py
@@ -55,6 +56,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: python _re/tools/build_check.py
       - name: IJoy.dll
+        # (Needs a 32-bit MinGW dlltool on the PATH for DINPUT.dll's import library; the runner has none.)
         if: ${{ !cancelled() }}
         continue-on-error: true
         run: python ijoy/build.py dll
