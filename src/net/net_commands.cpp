@@ -33,6 +33,9 @@
 #include "game/spawn_point.h"
 #include "game/team.h"
 #include "game/text_box.h"
+#ifdef HD2_DEDICATED
+#include "net/rpc_game.h"
+#endif
 
 namespace {
 
@@ -216,7 +219,13 @@ void C_GameApp::HandleServerCommand(int id, C_BitStream *stream)
                     std::snprintf(shown, sizeof shown, player.team ? "%s <TEAM_ALIED>: %s" : "%s <TEAM_AXIS>: %s", player.name, line);
                 else
                     std::snprintf(shown, sizeof shown, "%s: %s", player.name, line);
+                char name[sizeof player.name];
+                std::memcpy(name, player.name, sizeof name);
+                name[sizeof name - 1] = 0;
                 g_netGame.UnlockPlayers();
+                // (The management protocol's `chat` event, net/rpc_game.h: the port's own. The line is the
+                // server's until the queued message is sent, as for the console's line above.)
+                rpc::OnChat(name, line, line[0x10C] != 0);
             }
             GetConsole()->AddLine(shown);
             return;

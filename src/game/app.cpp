@@ -28,6 +28,9 @@
 #include "ls3d/igraph.h"
 #include "ls3d/rw_data.h"
 #include "net/net_autorestart.h"
+#ifdef HD2_DEDICATED
+#include "net/rpc_game.h"
+#endif
 #include "net/transport_backends.h"
 #include "script/script_module.h"
 
@@ -735,6 +738,11 @@ int RunGame()
         diag::Mark(diag::EV_NET_SEND_BEGIN);
         g_netGame.SendMessages(timeDelta);
         diag::Mark(diag::EV_NET_SEND_END);
+#ifdef HD2_DEDICATED
+        // The management protocol's connections (the port's own: net/rpc_game.h), where the console's typed
+        // commands are run too: on this thread, between two frames. It never waits.
+        rpc::Poll();
+#endif
 
         if (app->IsStateActive() && key == 'W')
             SaveScreenshot();
@@ -763,6 +771,9 @@ int RunGame()
         _controlfp(_PC_24, _MCW_PC);                // (0x006dd626: Direct3D's single precision, kept)
 #endif
     }
+#ifdef HD2_DEDICATED
+    rpc::Shutdown();                    // (the managers told, their connections closed)
+#endif
     if (diag::Enabled()) {
         char path[MAX_PATH];
         if (diag::ModuleFilePath("HD2_events.csv", path, sizeof path))
@@ -822,11 +833,12 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*prevInstance*/, LPSTR cmdLine
     // (DS 0x007263d0) Any number of servers may run, beside a client too; the key is read but not checked.
     SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
-    // (DS 0x007263fa)
-    if (std::strstr(GetCommandLineA(), "-autorestart")) {
+    // (DS 0x007263fa; looked for outside the management switches' values: rpc_game.h)
+    if (std::strstr(rpc::CommandLine(), "-autorestart")) {
         RunAutoRestartWatchdog();
         return 0;
     }
+    rpc::ReadCommandLine();
     g_fatalErrorHandler = OnFatalError;
     GetCDKey();
 #else
@@ -880,10 +892,11 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*prevInstance*/, LPSTR cmdLine
 int main(int, char **argv)
 {
 #ifdef HD2_DEDICATED
-    if (std::strstr(GetCommandLineA(), "-autorestart")) {
+    if (std::strstr(rpc::CommandLine(), "-autorestart")) {
         RunAutoRestartWatchdog();
         return 0;
     }
+    rpc::ReadCommandLine();
     g_fatalErrorHandler = OnFatalError;
     GetCDKey();
 #else

@@ -4,6 +4,9 @@
 #include <cstring>
 
 #include "game/pending.h"
+#ifdef HD2_DEDICATED
+#include "net/rpc_game.h"
+#endif
 
 #include <csignal>
 #include <string>
@@ -126,8 +129,8 @@ bool C_Console::IsStdio()
 #if LS3D_POSIX
     return true;
 #elif defined(HD2_DEDICATED)
-    // (The original's window with "-window".)
-    static const bool stdio = std::strstr(GetCommandLineA(), "-window") == nullptr;
+    // (The original's window with "-window". Looked for outside the management switches' values: rpc_game.h.)
+    static const bool stdio = std::strstr(rpc::CommandLine(), "-window") == nullptr;
     return stdio;
 #else
     return false;   // (the game's: its window)
@@ -250,6 +253,10 @@ void C_Console::AddLine(const char *text)
         delete[] m_history.back();
         m_history.pop_back();
     }
+#ifdef HD2_DEDICATED
+    if (m_capture)
+        m_capture->push_back(text);
+#endif
     LeaveCriticalSection(&m_lock);
     if (IsStdio()) {
         std::printf("%s\n", text);
@@ -260,6 +267,15 @@ void C_Console::AddLine(const char *text)
     InvalidateRect(m_window, nullptr, TRUE);
 #endif
 }
+
+#ifdef HD2_DEDICATED
+void C_Console::Capture(std::vector<std::string> *lines)
+{
+    EnterCriticalSection(&m_lock);
+    m_capture = lines;
+    LeaveCriticalSection(&m_lock);
+}
+#endif
 
 void C_Console::MoveInputLineToHistory()
 {

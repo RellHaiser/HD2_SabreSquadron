@@ -25,6 +25,9 @@
 #include "net/net_channel.h"
 #include "net/net_object.h"
 #include "net/net_transport.h"
+#ifdef HD2_DEDICATED
+#include "net/rpc_game.h"
+#endif
 
 C_NetQuantizationTable g_netQuantizations;           // 0x00982de8
 
@@ -190,6 +193,9 @@ void C_NetGame::KickPlayer(int slot, int reason)
     const S_NetPlayerState &player = m_players[static_cast<size_t>(slot)];
     if (player.connection == 0)
         return;
+#ifdef HD2_DEDICATED
+    rpc::OnPlayerKicked(slot, reason);  // (the management protocol's `player_left` says why)
+#endif
     if (g_gameRole & GAME_ROLE_SERVER)
         GetGameApp()->SendGameMessage(0x11, 0, reason, slot, false);
     char line[512];

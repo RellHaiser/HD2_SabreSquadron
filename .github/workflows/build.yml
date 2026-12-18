@@ -75,6 +75,9 @@ jobs:
       - name: Dedicated server
         if: ${{ !cancelled() }}
         run: python hd2ds_sabresquadron/build.py --arch x64
+      - name: Management protocol (JSON, requests, the listener over the loopback)
+        if: ${{ !cancelled() }}
+        run: python _re/tools/test_rpc.py --arch x64
 
   portable:
     name: ${{ matrix.name }}
@@ -117,6 +120,9 @@ jobs:
       - name: Crash report (a child crashes; its report is checked)
         if: ${{ !cancelled() }}
         run: python _re/tools/test_crash_report.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }}
+      - name: Management protocol (JSON, requests, the listener over the loopback)
+        if: ${{ !cancelled() }}
+        run: python _re/tools/test_rpc.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }}
       # The engines (build.py gcc: the POSIX platform and the portable backends) build and link their shared
       # libraries. On Linux against rw_data's and the system's libvorbisfile, nothing left undefined; on macOS
       # (no libvorbisfile here) rw_data's and vorbisfile's functions stay undefined, and the game is only compiled.
@@ -187,6 +193,7 @@ jobs:
             python3 _re/tools/build_rw_data.py --toolchain clang --arch x64 --test || status=1
             python3 _re/tools/build_game.py --toolchain clang --arch x64 --compile-only || status=1
             python3 _re/tools/test_crash_report.py --toolchain clang --arch x64 || status=1
+            python3 _re/tools/test_rpc.py --toolchain clang --arch x64 || status=1
             CXX=c++ python3 ls3df/build.py gcc || status=1
             CXX=c++ python3 ls3drf/build.py gcc || status=1
             # The server linked: the platform phase 4 targets (the client is compiled only).
