@@ -66,7 +66,7 @@ The `bans` capability is not offered.
 | `ping` | Answers `{}`. |
 | `status.get` | The values of the GameSpy status reply, from the same functions that answer the UDP query (so `game_type` is `Deathmatch`, `Occupation`, `Objectives` or `Cooperative`, the teams `axis` and `allied`, `game_mode` and `voice_chat` the reply's `0` / `1`). `hosting` is true once the session's first map runs; before, the texts are empty. |
 | `players.list` | Every connected player with a name, as the console's `listplayers`: `slot`, `address` (the IP alone), `team`, `score`, `deaths`, `ping`, `in_game`. |
-| `players.kick` | As the console's `kickplayer`, by slot. A `reason` is not shown to the player (the game's kick carries none); it is in the `player_left` event. |
+| `players.kick` | As the console's `kickplayer`, by slot. A `reason` is not shown to the player (the game's kick carries none); it is in the `player_left` event. The answer comes at once; the player is gone a few seconds later (4 s when checked), and `player_left` follows then. |
 | `chat.say` | The console's `asay`, a chat line each for the text's lines, wrapped at 98 characters. |
 | `map.next` | The console's `nextmap`; with `map`, a change to that map of the rotation (`-32012` if it is not in it). |
 | `round.restart` | The console's `restart`. |
@@ -101,7 +101,7 @@ and before the session starts `autorestart`, `port`, `sessionname`, `style`. Any
 | `player_left` | The slot is empty again, or holds another connection. Params: `name`, `slot`, and `reason` only after a kick: `kicked`, `kicked for team kills`, `kicked for a high ping`, `kicked for being idle`, or `kicked: <the manager's reason>`. |
 | `chat` | A player's chat line as the server's console gets it: `name`, `text`, `team_only` (true for a line to the player's side). The admin's own lines (`chat.say`, `asay`) are not echoed. |
 | `map_changed` | A map is loaded and its game runs: `from` (empty for the first map), `to`. |
-| `round_ended` | The game announces a round's end: `teams`, as in the status. |
+| `round_ended` | A round ends: where the game announces its winner (occupation, objectives, cooperative), and where a deathmatch round reaches its time or point limit. Params: `teams`, as in the status. The last round of a map is followed by `map_changed` about five seconds later. |
 | `shutdown` | The server's loop ends: `reason` is `quit` after `server.quit`, else `stopped`. Sent before the connections are closed. |
 
 `in_game` (and `player_in_game`) means "has had a soldier in this map": false from the join until the player's first
@@ -130,5 +130,13 @@ connections, the line limit, the hello deadline, events, `server.quit`). The gam
 checked by hand against a running server (hello, a wrong token, `status.get` against the UDP status reply,
 `players.list`, the settings' limits, a map change with its event, `server.quit`), with no player connected.
 
-Not yet checked with a client in the game: `player_joined`, `player_in_game`, `player_left`, `chat`, `round_ended`,
-`players.kick` of a real player, and the values of a player's `team`, `score`, `deaths`, `ping`, `address`.
+Checked with one client of the port's in the game (x64 server, deathmatch, `roundlimit 1`, LAN): `player_joined` at
+the join (`in_game` false, `team` 2, the client's `address`); a chat line typed on the Player Setup screen as `chat`;
+`player_in_game` at the first spawn, and `in_game` kept over a round's restart and false again after the map change;
+`round_ended` at each round's time limit; `chat.say` shown to the player; `players.kick` with a reason
+(`player_left` with `kicked: <reason>`) and without one (`kicked`); `player_left` without a `reason` when the client's
+process ends. The player's `team`, `score`, `deaths` and `ping` were the UDP status reply's.
+
+Not checked: a `score`, `deaths` or `ping` other than 0 (one client on the server's own machine, nobody to shoot);
+`team_only` true and the two sides' scores (a team game with players on both sides); the kicks the game makes itself
+(team kills, ping, idle); two players of one name.
