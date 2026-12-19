@@ -80,7 +80,7 @@ test machinery keeps working the whole way.
 - **LS3DF's `build.py gcc`. Done** (2026-12-14), as LS3DRF's: the POSIX platform
   (`platform/posix`: threads, locks, events, `dlopen`, a window-less clock until SDL3 takes the
   window; the threads, locks and events are `platform/std`'s since 2026-12-16) and the portable backends only, which off Windows are the defaults (OpenGL 3.3 unless
-  LS3DF.ini asks for SDL_GPU, OpenAL Soft, FFmpeg, SDL3's input), loading the systems' library
+  LS3DF.ini asks for SDL_GPU or the driver has no 3.3 context, OpenAL Soft, FFmpeg, SDL3's input), loading the systems' library
   names. With MinGW it is a check of the POSIX side that refuses MSVC's own C library names (GCC's
   poison): `_stricmp`, `_itoa`, `_mkdir`, `_strdate` and `_aligned_malloc` went behind
   `core/text.h` and POSIX branches. It compiles and links there (32-bit: this machine has no 64-bit
@@ -643,7 +643,7 @@ without dxc; a windowed back buffer the window's size; Microsoft's `rand()` ever
 glibc's RAND_MAX broke `RandFloat` and the first-person animations); the default user presets without
 a profile; movies opened by the file system's name (FFmpeg bypassed the path layer), and they
 play; a fullscreen size the display lacks drawn at that size, pillarboxed; the menus, HUD and loader screen kept to their 4:3 layout in a
-16:9 size (stretched alike, not cut); SIGTERM and SIGINT close the game. Open: arm64, the harness suites and the README checklist
+16:9 size (stretched alike, not cut); SIGTERM and SIGINT close the game. Open: the harness suites and the README checklist (arm64: played on a Raspberry Pi 5, below)
 not run.)*
 
 *(2026-12-17, the harness suites natively on Linux Mint 22.3, x86_64, g++ 13.3: `run_suites.py` runs on POSIX
@@ -692,6 +692,11 @@ CI now links the server in its FreeBSD job. The client remains untested there.)*
 
 *(arm64, Linux and FreeBSD alike: no arm64 hardware is at hand. CI builds and packages Linux arm64 and
 runs its crash-report test there; the game itself has not run on arm64.)*
+
+*(2026-12-18: Linux arm64 tested by a colleague on a Raspberry Pi 5: CI's arm64 package plays. Its GPU's
+driver (Mesa's V3D) gives OpenGL 3.1 at most, so the OpenGL renderer could not start and `[Render] SDLGPU=1`
+(Vulkan) was needed. Since then the portable builds try for OpenGL's 3.3 context when they make the window
+and, without one, draw through SDL_GPU on their own (`platform/sdl3`; checked on Mint with Mesa held to 3.1).)*
 
 ### Phase 5: macOS (arm64 and x86_64)
 

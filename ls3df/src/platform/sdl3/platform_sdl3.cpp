@@ -35,6 +35,31 @@ namespace {
 
 using sdl3::api;
 
+#if LS3D_PORTABLE
+// Whether the driver gives the OpenGL renderer the 3.3 core context it asks for (gfx/opengl): the
+// Raspberry Pi 5's, for one, stops at 3.1. (Without SDL_GPU's functions, nothing to choose instead.)
+bool OpenGl33(SDL_Window *window)
+{
+    if (!sdl3::StartGpu())
+        return true;
+    if (!window) {
+        EnhancementLog("OpenGL: no window for OpenGL (%s)", api.SDL_GetError());
+        return false;
+    }
+    api.SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    api.SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+    api.SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    api.SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
+    const SDL_GLContext context = api.SDL_GL_CreateContext(window);
+    if (!context) {
+        EnhancementLog("OpenGL: no OpenGL 3.3 context (%s)", api.SDL_GetError());
+        return false;
+    }
+    api.SDL_GL_DestroyContext(context);
+    return true;
+}
+#endif
+
 // The window's title in UTF-8 (the engine's strings are in the system's ANSI code page).
 std::string Utf8(const char *text)
 {
@@ -112,14 +137,28 @@ public:
     HWND CreateMainWindow(HINSTANCE, bool fullscreen, int x, int y, int width, int height, bool, HMENU menu) override
     {
         const SDL_WindowFlags flags =
-            SDL_WINDOW_HIDDEN | (fullscreen ? SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP : 0) |
+            SDL_WINDOW_HIDDEN | (fullscreen ? SDL_WINDOW_BORDERLESS | SDL_WINDOW_ALWAYS_ON_TOP : 0);
 #if LS3D_PORTABLE
-            // (OpenGL draws in it: the portable builds' default, which SDL_GPU replaces.)
-            (Enhancements().openGl || !Enhancements().sdlGpu ? SDL_WINDOW_OPENGL : 0);
+        // (OpenGL draws in it: the portable builds' default, which SDL_GPU replaces.)
+        const bool openGl = Enhancements().openGl || !Enhancements().sdlGpu;
 #else
-            (Enhancements().openGl ? SDL_WINDOW_OPENGL : 0);
+        const bool openGl = Enhancements().openGl;
 #endif
-        SDL_Window *window = api.SDL_CreateWindow("LS3D engine", width, height, flags);
+        SDL_Window *window = api.SDL_CreateWindow("LS3D engine", width, height, flags | (openGl ? SDL_WINDOW_OPENGL : 0));
+#if LS3D_PORTABLE
+        if (openGl && !OpenGl33(window)) {
+            // The portable builds have no Direct3D 8 to fall back on: SDL_GPU draws instead (Vulkan;
+            // Direct3D 12 on Windows), in a window made again without OpenGL.
+            if (window)
+                api.SDL_DestroyWindow(window);
+            S_enhancements options = Enhancements();
+            options.openGl = false;
+            options.sdlGpu = true;
+            SetEnhancements(options);
+            EnhancementLog("No OpenGL 3.3: drawing through SDL_GPU instead, as with LS3DF.ini [Render] SDLGPU=1");
+            window = api.SDL_CreateWindow("LS3D engine", width, height, flags);
+        }
+#endif
         if (!window)
             return nullptr;
         api.SDL_SetWindowPosition(window, x, y);
