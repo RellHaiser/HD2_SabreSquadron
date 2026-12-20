@@ -3,8 +3,8 @@
 # The build is build.yml itself (workflow_call), so a change to how the port is built (e.g. CMake + Ninja) is made
 # there once and this file stays as it is. A release goes out only if build.yml's required job (windows-x86) passes.
 #
-# What it publishes: HD2_Community_<tag>.7z (the Windows release: HD2_Port.exe and
-# LS3DF.dll with their PDBs, the SDL3, OpenAL Soft and FFmpeg DLLs, and their licences), the
+# What it publishes: HD2_Community_<tag>.7z (the Windows release: HD2_Port.exe,
+# LS3DF.dll and rw_data.dll with their PDBs, the SDL3, OpenAL Soft and FFmpeg DLLs, and their licences), the
 # Linux tarballs (hd2-port-<tag>-linux-x64, -arm64), the FreeBSD server's (hd2-port-<tag>-server-freebsd-x64), and
 # SHA256SUMS.txt. The draft's text is for you to finish
 # before you publish it.
@@ -95,6 +95,8 @@ jobs:
           Please report all bugs and send a copy of any generated HD2_Port.RPT file from your game folder.
 
           Linux, and the FreeBSD dedicated server: see README-port.txt in the tarball. SHA256SUMS.txt lists every file's checksum.
+
+          Mods: put mod .dta archives in a Mods folder beside the executable; their files replace the game's.
           EOF
             gh release create "$TAG" assets/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
               --title "HD2 Community Edition $TAG" --notes-file notes.md --generate-notes
