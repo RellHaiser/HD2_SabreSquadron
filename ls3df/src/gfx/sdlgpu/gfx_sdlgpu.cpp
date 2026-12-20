@@ -8,7 +8,9 @@
 // target, kept from pass to pass, and resolves into the back buffer at its end. With ambient occlusion
 // the frame's scene first draws its depth alone into a plain depth texture (a multisampled one cannot be
 // read), and the render pass ends after the scene for the occlusion's passes, then goes on. Soft particles
-// read that texture too (slot 3), so it is made and drawn for them alone as well.
+// read that texture too (slot 3), so it is made and drawn for them alone as well, and so does see-through water's
+// shore (WaterShoreline). With WaterReflections the scene is first drawn mirrored in the water's plane into a
+// target of half the size, which the water's draws read (slot 2).
 #include "gfx/sdlgpu/sdlgpu_device.h"
 
 #include <algorithm>
@@ -36,6 +38,10 @@ using sdl3::api;
 // draw's descriptors, not that they all fit: with 3 a draw, a write straddles the heap's end and
 // fails (CopyDescriptorsSimple, an invalid handle). 4 divides both sizes.
 constexpr int kSamplerSlots = 4;
+
+// What a run of commands draws into (each its own pipelines): the frame's targets; a depth texture alone (the sun's
+// shadow map, the scene's depth); the reflection's target, one sample a pixel (LS3DF.ini WaterReflections).
+enum E_pass { PASS_FRAME, PASS_DEPTH, PASS_REFLECTION };
 
 SDL_GPUBlendFactor Blend(DWORD d3d)
 {
@@ -249,10 +255,12 @@ public:
         for (auto &s : samplers)
             api.SDL_ReleaseGPUSampler(gpu, s.second);
         samplers.clear();
-        for (auto &p : depthPipelines)
-            if (p.second)
-                api.SDL_ReleaseGPUGraphicsPipeline(gpu, p.second);
-        depthPipelines.clear();
+        for (auto *cache : {&depthPipelines, &reflectionPipelines}) {
+            for (auto &p : *cache)
+                if (p.second)
+                    api.SDL_ReleaseGPUGraphicsPipeline(gpu, p.second);
+            cache->clear();
+        }
         if (nearestSampler)
             api.SDL_ReleaseGPUSampler(gpu, nearestSampler);
         nearestSampler = nullptr;
@@ -363,6 +371,7 @@ public:
         }
         samples = settled;
         MakeOcclusionTargets();
+        MakeReflectionTargets();
         cleared = false;
         // (What this GPU cannot do falls back to vsync, always there.)
         const E_presentMode asked = ChoosePresentMode(p);
@@ -385,6 +394,7 @@ public:
             api.SDL_ReleaseGPUTexture(gpu, multisampled);
         backBuffer = depth = multisampled = nullptr;
         ReleaseOcclusionTargets();
+        ReleaseReflectionTargets();
     }
     void WaitIdle() override { api.SDL_WaitForGPUIdle(gpu); }
     bool SupportsFormat(E_gpuFormat f) override
@@ -492,10 +502,29 @@ public:
             map.clear_depth = 1;
             map.store_op = SDL_GPU_STOREOP_STORE;
             SDL_GPURenderPass *pass = api.SDL_BeginGPURenderPass(cmd, nullptr, 0, &map);
-            DrawCommands(pass, frame, frame.sun.commands, 0, static_cast<uint32_t>(frame.sun.commands.size()), true, nullptr);
+            DrawCommands(pass, frame, frame.sun.commands, 0, static_cast<uint32_t>(frame.sun.commands.size()), PASS_DEPTH, nullptr);
             api.SDL_EndGPURenderPass(pass);
         }
         sunMapBound = sunShadows ? sunMapTexture : nullptr;
+        // The scene mirrored in the water (LS3DF.ini WaterReflections).
+        const bool reflecting = frame.reflection.active && reflectionColor;
+        if (reflecting) {
+            SDL_GPUColorTargetInfo target = {};
+            target.texture = reflectionColor;
+            target.load_op = SDL_GPU_LOADOP_CLEAR;
+            target.clear_color = {frame.reflection.clear[0], frame.reflection.clear[1], frame.reflection.clear[2], 1};
+            target.store_op = SDL_GPU_STOREOP_STORE;
+            SDL_GPUDepthStencilTargetInfo targetDepth = {};
+            targetDepth.texture = reflectionDepth;
+            targetDepth.load_op = SDL_GPU_LOADOP_CLEAR;
+            targetDepth.clear_depth = 1;
+            targetDepth.store_op = SDL_GPU_STOREOP_DONT_CARE;
+            SDL_GPURenderPass *pass = api.SDL_BeginGPURenderPass(cmd, &target, 1, &targetDepth);
+            DrawCommands(pass, frame, frame.reflection.commands, 0, static_cast<uint32_t>(frame.reflection.commands.size()),
+                         PASS_REFLECTION, nullptr);
+            api.SDL_EndGPURenderPass(pass);
+        }
+        reflectionBound = reflecting ? reflectionColor : nullptr;
         // The scene's depth alone, for the ambient occlusion and the soft particles.
         const bool sceneDepthPass = frame.occlusion.active && occlusionDepth;
         const bool occlusion = frame.occlusion.active && OcclusionReady();
@@ -508,7 +537,7 @@ public:
             only.clear_depth = 1;
             only.store_op = SDL_GPU_STOREOP_STORE;
             SDL_GPURenderPass *pass = api.SDL_BeginGPURenderPass(cmd, nullptr, 0, &only);
-            DrawCommands(pass, frame, frame.commands, 0, frame.occlusion.split, true, nullptr);
+            DrawCommands(pass, frame, frame.commands, 0, frame.occlusion.split, PASS_DEPTH, nullptr);
             api.SDL_EndGPURenderPass(pass);
         }
         // The draws.
@@ -533,7 +562,7 @@ public:
         if (occlusion)                  // (the pass that ends the frame resolves)
             sceneColor.store_op = SDL_GPU_STOREOP_STORE, sceneColor.resolve_texture = nullptr;
         SDL_GPURenderPass *pass = api.SDL_BeginGPURenderPass(cmd, &sceneColor, 1, depth ? &depthTarget : nullptr);
-        DrawCommands(pass, frame, frame.commands, 0, split, false, depthTexture);
+        DrawCommands(pass, frame, frame.commands, 0, split, PASS_FRAME, depthTexture);
         if (occlusion) {
             api.SDL_EndGPURenderPass(pass);
             RunOcclusionPasses(frame.occlusion);
@@ -549,18 +578,20 @@ public:
             api.SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof u);
             BindOcclusionSamplers(pass, occlusionBlurred[1]);
             api.SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
-            DrawCommands(pass, frame, frame.commands, split, static_cast<uint32_t>(frame.commands.size()), false, depthTexture);
+            DrawCommands(pass, frame, frame.commands, split, static_cast<uint32_t>(frame.commands.size()), PASS_FRAME, depthTexture);
         }
         api.SDL_EndGPURenderPass(pass);
         return true;
     }
 
-    // Commands [first, last) of a frame's `commands` (its own, or its sun shadows' casters); `depthOnly`: those that
-    // write depth, into a plain depth texture. `depthTexture`: the scene's, which a soft particle reads (slot 3; none:
-    // white, as far as can be); a draw that takes sun shadows reads the shadow map there instead.
+    // Commands [first, last) of a frame's `commands` (its own, its sun shadows' casters, its reflection's) into
+    // `target`'s kind of pass; into a depth texture (PASS_DEPTH), those that write depth. `depthTexture`: the scene's,
+    // which a soft particle reads (slot 3; none: white, as far as can be); a draw that takes sun shadows reads the
+    // shadow map there instead. A water draw reads the reflection at slot 2.
     void DrawCommands(SDL_GPURenderPass *pass, const S_frame &frame, const std::vector<S_command> &commands, uint32_t first,
-                      uint32_t last, bool depthOnly, SDL_GPUTexture *depthTexture)
+                      uint32_t last, E_pass target, SDL_GPUTexture *depthTexture)
     {
+        const bool depthOnly = target == PASS_DEPTH;
         SDL_GPUGraphicsPipeline *boundPipeline = nullptr;
         S_pipelineKey boundKey = {};
         uint32_t boundVertexUniforms = ~0u, boundPixelUniforms = ~0u;
@@ -570,7 +601,7 @@ public:
             if (depthOnly && !(c.key.depthTest && c.key.depthWrite))
                 continue;
             if (!boundPipeline || !(c.key == boundKey)) {
-                SDL_GPUGraphicsPipeline *pipeline = Pipeline(c.key, *c.layout, depthOnly);
+                SDL_GPUGraphicsPipeline *pipeline = Pipeline(c.key, *c.layout, target);
                 if (!pipeline)
                     continue;
                 api.SDL_BindGPUGraphicsPipeline(pass, pipeline);
@@ -594,6 +625,8 @@ public:
                 bindings[kStages] = {sunMapBound, nearestSampler};
             else if (depthTexture)
                 bindings[kStages] = {depthTexture, nearestSampler};
+            if (c.water && reflectionBound && !depthOnly)
+                bindings[2] = {reflectionBound, Sampler(kReflectionSampler)};
             if (std::memcmp(bindings, boundSamplers, sizeof bindings) != 0) {
                 api.SDL_BindGPUFragmentSamplers(pass, 0, bindings, kSamplerSlots);
                 std::memcpy(boundSamplers, bindings, sizeof bindings);
@@ -710,11 +743,12 @@ private:
     void MakeOcclusionTargets()
     {
         const bool ao = occlusionVS && occlusionPS[0] && occlusionPS[1] && occlusionPS[2];
-        if (!(ao || Enhancements().softParticles) || !present.EnableAutoDepthStencil)
+        if (!(ao || Enhancements().softParticles || Enhancements().waterShoreline) || !present.EnableAutoDepthStencil)
             return;
         const auto fail = [&](const char *what) {
-            EnhancementLog("LS3DF.ini %s: %s cannot be made (%s), drawing without", ao ? "AmbientOcclusion" : "SoftParticles",
-                           what, api.SDL_GetError());
+            EnhancementLog("LS3DF.ini %s: %s cannot be made (%s), drawing without",
+                           ao ? "AmbientOcclusion" : Enhancements().softParticles ? "SoftParticles" : "WaterShoreline", what,
+                           api.SDL_GetError());
             ReleaseOcclusionTargets();
         };
         SDL_GPUTextureCreateInfo info = {};
@@ -788,6 +822,40 @@ private:
         }
     }
     bool OcclusionReady() const { return occlusionApply != nullptr; }
+
+    // ---- water reflections (LS3DF.ini WaterReflections): the reflection's colour and depth, ReflectionSize.
+    void MakeReflectionTargets()
+    {
+        if (!Enhancements().waterReflections || !present.EnableAutoDepthStencil)
+            return;
+        SDL_GPUTextureCreateInfo info = {};
+        info.type = SDL_GPU_TEXTURETYPE_2D;
+        info.width = ReflectionSize(present.BackBufferWidth);
+        info.height = ReflectionSize(present.BackBufferHeight);
+        info.layer_count_or_depth = info.num_levels = 1;
+        info.format = SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
+        info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        reflectionColor = api.SDL_CreateGPUTexture(gpu, &info);
+        info.format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+        info.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+        reflectionDepth = reflectionColor ? api.SDL_CreateGPUTexture(gpu, &info) : nullptr;
+        if (!reflectionDepth) {
+            EnhancementLog("LS3DF.ini WaterReflections: the reflection's target cannot be made (%s), drawing without", api.SDL_GetError());
+            ReleaseReflectionTargets();
+            return;
+        }
+        reflection = true;
+    }
+    void ReleaseReflectionTargets()
+    {
+        reflection = false;
+        reflectionBound = nullptr;
+        for (SDL_GPUTexture **t : {&reflectionColor, &reflectionDepth}) {
+            if (*t)
+                api.SDL_ReleaseGPUTexture(gpu, *t);
+            *t = nullptr;
+        }
+    }
     // Slot 0 the plain depth, slot 1 `occlusion`. (All the slots: kSamplerSlots.)
     void BindOcclusionSamplers(SDL_GPURenderPass *pass, SDL_GPUTexture *occlusion)
     {
@@ -892,9 +960,10 @@ private:
         return made;
     }
 
-    SDL_GPUGraphicsPipeline *Pipeline(const S_pipelineKey &key, const S_layout &layout, bool depthOnly = false)
+    SDL_GPUGraphicsPipeline *Pipeline(const S_pipelineKey &key, const S_layout &layout, E_pass kind)
     {
-        std::map<S_pipelineKey, SDL_GPUGraphicsPipeline *> &cache = depthOnly ? depthPipelines : pipelines;
+        std::map<S_pipelineKey, SDL_GPUGraphicsPipeline *> &cache =
+            kind == PASS_DEPTH ? depthPipelines : kind == PASS_REFLECTION ? reflectionPipelines : pipelines;
         auto p = cache.find(key);
         if (p != cache.end())
             return p->second;
@@ -960,11 +1029,16 @@ private:
         info.target_info.num_color_targets = 1;
         info.target_info.has_depth_stencil_target = depth != nullptr;
         info.target_info.depth_stencil_format = depthFormat;
-        if (depthOnly) {
+        if (kind == PASS_DEPTH) {
             info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
             info.multisample_state.enable_alpha_to_coverage = false;
             info.target_info.color_target_descriptions = nullptr;
             info.target_info.num_color_targets = 0;
+            info.target_info.has_depth_stencil_target = true;
+            info.target_info.depth_stencil_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+        } else if (kind == PASS_REFLECTION) {
+            info.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
+            info.multisample_state.enable_alpha_to_coverage = false;
             info.target_info.has_depth_stencil_target = true;
             info.target_info.depth_stencil_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
         }
@@ -1134,6 +1208,9 @@ private:
     SDL_GPUTexture *sunMapBound = nullptr;          // it, when this frame's casters are in it
     SDL_GPUGraphicsPipeline *occlusionMake = nullptr, *occlusionBlur = nullptr, *occlusionApply = nullptr;
     std::map<S_pipelineKey, SDL_GPUGraphicsPipeline *> depthPipelines;
+    // LS3DF.ini WaterReflections: the reflection's target, its pipelines, and it when this frame's is drawn.
+    SDL_GPUTexture *reflectionColor = nullptr, *reflectionDepth = nullptr, *reflectionBound = nullptr;
+    std::map<S_pipelineKey, SDL_GPUGraphicsPipeline *> reflectionPipelines;
     SDL_GPUShader *presentVS = nullptr, *presentPS = nullptr;
     SDL_GPUGraphicsPipeline *presentPipeline = nullptr;
     uint8_t rampTexels[1024] = {};

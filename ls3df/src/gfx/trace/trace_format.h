@@ -67,6 +67,9 @@ enum E_op : uint32_t {
     OP_SUN_SHADOWS = 33,
     // u32 low, high: the draws that follow take those casters' shadows (gfx::Device::MarkShadowReceiver)
     OP_SHADOW_RECEIVER = 34,
+    // u32 1 or 0: the draws that follow are a water surface, or no longer (gfx::Device::MarkWater; LS3DF.ini
+    // WaterReflections, WaterShoreline)
+    OP_WATER = 35,
 };
 
 // The bytes of a row and the number of rows of a `width` x `height` image in `format` (block rows for

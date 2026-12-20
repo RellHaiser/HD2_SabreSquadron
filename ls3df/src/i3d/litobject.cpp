@@ -13,6 +13,7 @@
 #include "external/rw_data.h"
 #include "i3d/driver.h"
 #include "i3d/material.h"
+#include "i3d/water.h"
 #include "i3d/mesh.h"
 #include "i3d/render_helpers.h"
 #include "i3d/render_state.h"
@@ -875,8 +876,14 @@ void I3D_lit_object::Draw(const S_renderItem *item)
     SetVertexFormat(static_cast<int>(l->vertices.buffer->format), false);
     g_pGfx->SetStreamSource(0, l->vertices.vb, l->vertices.buffer->stride);
     g_pGfx->SetIndices(ib->ib, l->vertices.offset);
+    // (Port: LS3DF.ini WaterReflections, WaterShoreline.) The backend told it is water.
+    const bool water = g_pGfx->WaterSurfaces() && IsWaterDraw(mat, this);
+    if (water)
+        g_pGfx->MarkWater(true);
     g_pGfx->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, static_cast<UINT>(numVertices), ib->offset + item->data08,
                                  static_cast<UINT>(fg->numFaces));
+    if (water)
+        g_pGfx->MarkWater(false);
     if (set.flags & LMSET_TEXTURES) {
         if (restore & kTexCoord)
             g_pGfx->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0);

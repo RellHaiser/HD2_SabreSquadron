@@ -24,6 +24,8 @@ constexpr int kSunTile = 256;
 constexpr int kSunTiles = 8;
 constexpr int kSunMapSize = kSunTile * kSunTiles;
 static_assert(kSunTiles * kSunTiles >= kMaxSunCasters, "a tile for each caster");
+// LS3DF.ini WaterReflections: the reflection's target, half the back buffer's size (rounded up).
+inline UINT ReflectionSize(UINT backBufferSize) { return (backBufferSize + 1) / 2; }
 
 // ---------------------------------------------------------------- uniforms (fixed_function.hlsl)
 
@@ -73,6 +75,13 @@ struct S_pixelUniforms {
     I4 shadow;                      // LS3DF.ini SunShadows: x 1, the draw takes sun shadows; y, z: the casters
                                     // whose shadows it takes (bit i: caster i, then 32 + i)
     F4 shadowRows[3];               // camera space to the light's: x, y, z as dot products with (position, 1)
+    // LS3DF.ini WaterReflections: a water draw's reflection (slot 2, the frame's reflection of the scene).
+    F4 water;                       // x: the most it reflects (0: none), y, z: 1 / the back buffer's width and
+                                    // height, w: the ripples' reach (texture coordinates of the reflection at a
+                                    // camera depth of 1, for a unit of the water texture's change)
+    F4 waterPlane;                  // the water's normal in camera space (towards the camera)
+    I4 waterFlags;                  // x: the stage of the water's texture (its ripples), y: 1, the draw's alpha
+                                    // weighs its blend (source alpha, inverse source alpha)
 };
 // The frame's sun shadows (LS3DF.ini SunShadows; fixed_function.hlsl's ShadowUniforms): the casters' map
 // and their volumes, for every draw that takes them.
@@ -177,6 +186,10 @@ struct S_samplerKey {
     bool operator<(const S_samplerKey &o) const;
 };
 
+// How a water draw reads the reflection (LS3DF.ini WaterReflections): linear, clamped (the ripples read it aside,
+// past its edge too).
+constexpr S_samplerKey kReflectionSampler = {D3DTEXF_LINEAR, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTADDRESS_CLAMP, D3DTADDRESS_CLAMP, 0, 0};
+
 struct S_viewport {
     float x, y, w, h, minZ, maxZ;
 };
@@ -198,6 +211,7 @@ struct S_command {
     S_texture *textures[kStages] = {};
     S_samplerKey samplers[kStages] = {};
     bool shadowed = false;          // the draw takes sun shadows: slot 3 is the casters' map (LS3DF.ini SunShadows)
+    bool water = false;             // slot 2 is the frame's reflection (LS3DF.ini WaterReflections)
 };
 
 // Where a frame's opaque scene ends: after it, before what is alpha-tested or blended and what follows the next
@@ -219,10 +233,20 @@ struct S_sunShadows {
     S_shadowUniforms uniforms = {};
 };
 
+// The frame's reflection (LS3DF.ini WaterReflections): the scene drawn again, mirrored in the water's plane and
+// clipped there, into a target of ReflectionSize, which the renderer does before the frame's commands. The water's
+// draws (S_command::water) read it.
+struct S_reflection {
+    bool active = false;            // `commands` are this frame's
+    float clear[3] = {};            // the colour the target starts as (the fog's: R, G, B)
+    std::vector<S_command> commands;
+};
+
 struct S_frame {
     std::vector<S_command> commands;
     S_occlusion occlusion;
     S_sunShadows sun;
+    S_reflection reflection;
     std::vector<uint8_t> vertices;
     std::vector<uint16_t> indices;
     std::vector<S_vertexUniforms> vertexBlocks;
@@ -276,6 +300,7 @@ public:
     int samples = 1;                // the samples a pixel MakeTargets settled on (1: no multisampling)
     bool sceneDepth = false;        // MakeTargets made the scene's depth texture, which soft particles read
     bool sunMap = false;            // the casters' map is made (LS3DF.ini SunShadows)
+    bool reflection = false;        // the reflection's target is made (LS3DF.ini WaterReflections)
 };
 
 // The render device on a renderer (kept for the process's life).

@@ -151,4 +151,12 @@ namespace ls3d::i3d {
 // The driver's time in ms (0x100be394; I3D_driver::Tick advances it).
 extern int g_driverTime;
 
+// (Port: LS3DF.ini WaterReflections, WaterShoreline.) A water surface's material: animated and textured (the
+// game's rivers, lakes and sea), neither colour-keyed (fire, explosions, the waterfall) nor additive.
+inline bool IsWaterMaterial(const I3D_material *m)
+{
+    return m && (m->matFlags & (MATF_ANIMATED | MATF_TEXTURE)) == (MATF_ANIMATED | MATF_TEXTURE) &&
+           !(m->matFlags & (MATF_COLORKEY | MATF_ADDITIVE | MATF_ADDITIVE_LOW));
+}
+
 }  // namespace ls3d::i3d

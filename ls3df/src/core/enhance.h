@@ -50,6 +50,12 @@
 //   SunShadows=1               ; SDL_GPU and OpenGL: the shadows characters and vehicles cast in the sun
 //                              ; drawn from a GPU shadow map instead of projected by the CPU: sharper, and
 //                              ; only on what is behind the caster (the same shadows, darkness and fade)
+//   WaterReflections=1         ; SDL_GPU and OpenGL: rivers, lakes and the sea reflect the scene around them,
+//                              ; more as they are seen at a lower angle (Fresnel), rippled by their texture
+//   WaterReflectionStrength=80 ; how much they reflect at the most, in percent (default 80)
+//   WaterShoreline=1           ; SDL_GPU and OpenGL: see-through water fades out where it is shallow
+//                              ; instead of showing a hard line at the shore
+//   WaterShorelineDistance=60  ; the depth it fades over, in centimetres along the view (default 60)
 //   OpenGL=1                   ; drawing through OpenGL 3.3 (SDL3.dll next to the DLL; gfx/opengl)
 //                              ; instead of Direct3D 8; Direct3D 8 when SDL3 is missing
 //   OpenGLStreaming=1          ; OpenGL: each frame's vertices, indices and uniforms written into fixed buffers
@@ -96,6 +102,10 @@ struct S_enhancements {
     int softParticlesDistance;              // [Render] SoftParticlesDistance (centimetres)
     bool perPixelLighting;                  // [Render] PerPixelLighting
     bool sunShadows;                        // [Render] SunShadows
+    bool waterReflections;                  // [Render] WaterReflections
+    int waterReflectionStrength;            // [Render] WaterReflectionStrength (percent)
+    bool waterShoreline;                    // [Render] WaterShoreline
+    int waterShorelineDistance;             // [Render] WaterShorelineDistance (centimetres)
 };
 
 // The options (LS3DF.ini is read on the first call).

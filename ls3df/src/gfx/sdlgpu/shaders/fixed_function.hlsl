@@ -21,7 +21,9 @@
 // whole coordinates): positions move half a pixel. With LS3DF.ini PerPixelLighting the same lighting
 // runs for each pixel instead of each vertex, on the camera-space position and normal between them.
 // With LS3DF.ini SunShadows a draw that takes them is darkened where a caster of the sun's shadow map is
-// between it and the light, as the engine's projected shadows darkened what they fell on.
+// between it and the light, as the engine's projected shadows darkened what they fell on. With LS3DF.ini
+// WaterReflections a water draw shows the scene mirrored in its plane (drawn before, slot 2), as much as
+// Fresnel's law has water reflect at the angle it is seen, rippled by its own texture.
 
 #define MAX_LIGHTS 8
 #define STAGES 3
@@ -322,6 +324,11 @@ BLOCK(PixelUniforms, b0, space3)
     float4 soft;                // a soft particle's: the scene's projection _33, _43, 1 / its fade distance
     int4 shadow;                // x: the draw takes sun shadows; y, z: from which casters (bit k: caster k, then 32 + k)
     float4 shadowRows[3];       // camera space to the light's: x, y, z as dot products with (position, 1)
+    float4 water;               // a water draw's reflection: x the most (0: none), y, z: 1 / the back buffer's width
+                                // and height, w: the ripples' reach (reflection coordinates at camera depth 1 for a
+                                // unit of its texture's change)
+    float4 waterPlane;          // the water's normal in camera space
+    int4 waterFlags;            // x: its texture's stage, y: its alpha weighs its blend
 };
 
 // LS3DF.ini SunShadows: the frame's casters (S_shadowUniforms). Each has a tile of the shadow map (slot 3), its
@@ -633,6 +640,29 @@ float4 PSMain(VSOut i) SEM(SV_Target)
         current.rgb *= SunLight(i.litPosition.xyz, positionDx, positionDy);
     if (pixelFlags.x != 0)
         current.rgb = lerp(fogColor.rgb, current.rgb, saturate(i.specular.a));
+    // Water (LS3DF.ini WaterReflections): the scene mirrored in its plane, as much as Fresnel's law has water (an
+    // index of 1.33: 2 % seen from straight above) reflect at this angle, the most the option's. Its ripples: where
+    // its texture brightens and darkens, the reflection is read that much aside (less the farther it is). On
+    // see-through water what it reflects covers what is behind it too, as alpha.
+    if (water.x > 0.0) {
+        const int ws = waterFlags.x;
+        const float2 texel = 1.0 / max(TextureSize(ws), float2(1.0, 1.0));
+        const float3 luma = float3(0.299, 0.587, 0.114);
+        const float l0 = dot(Sample(ws, tc[ws], float2(0.0, 0.0)).rgb, luma);
+        const float lu = dot(Sample(ws, tc[ws], float2(2.0 * texel.x, 0.0)).rgb, luma);
+        const float lv = dot(Sample(ws, tc[ws], float2(0.0, 2.0 * texel.y)).rgb, luma);
+        const float2 ripple = float2(lu - l0, lv - l0) * (water.w / max(i.litPosition.z, 1.0));
+        const float3 reflected = Bilinear(2, i.position.xy * water.yz + ripple).rgb;
+        const float facing = saturate(abs(dot(waterPlane.xyz, normalize(-i.litPosition.xyz))));
+        const float f = (0.02 + 0.98 * pow(1.0 - facing, 5.0)) * water.x;
+        if (waterFlags.y != 0) {
+            const float a = current.a + f - current.a * f;
+            current.rgb = a > 0.0 ? (current.rgb * (current.a * (1.0 - f)) + reflected * f) / a : current.rgb;
+            current.a = a;
+        } else {
+            current.rgb = lerp(current.rgb, reflected, f);
+        }
+    }
     // Soft particles (LS3DF.ini): faded as their blend takes it, so what is behind shows as it would with less.
     if (coverage.z != 0) {
         const float f = SoftFade(i.position);

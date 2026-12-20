@@ -11,6 +11,7 @@
 #include "i3d/driver.h"
 #include "i3d/i3d_hooks.h"
 #include "i3d/material.h"
+#include "i3d/water.h"
 #include "i3d/loader.h"
 #include "i3d/mesh.h"
 #include "i3d/render_helpers.h"
@@ -814,7 +815,13 @@ void DrawMeshItem(I3D_object *v, const S_renderItem *item)
     SetVertexFormat(static_cast<int>(vb->buffer->format));
     g_pGfx->SetStreamSource(0, vb->vb, vb->buffer->stride);
     g_pGfx->SetIndices(fg->faces.ib, vb->offset);
+    // (Port: LS3DF.ini WaterReflections, WaterShoreline.) The backend told it is water.
+    const bool water = g_pGfx->WaterSurfaces() && IsWaterDraw(fg->material, v);
+    if (water)
+        g_pGfx->MarkWater(true);
     g_pGfx->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, numVertices, fg->faces.offset, fg->numFaces);
+    if (water)
+        g_pGfx->MarkWater(false);
 
     if (restore & RESTORE_CLAMP_U)
         g_pGfx->SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);

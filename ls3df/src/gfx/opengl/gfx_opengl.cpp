@@ -12,8 +12,9 @@
 // With multisampling a frame draws into a second framebuffer of renderbuffers, kept from run to run, and
 // each run ends by resolving it into the back buffer. With ambient occlusion the frame's scene first draws
 // its depth alone into a depth texture (a multisampled one cannot be read; soft particles read it too, on unit 3,
-// so it is made and drawn for them alone as well), and the occlusion's passes come
-// after the scene.
+// so it is made and drawn for them alone as well, and so does see-through water's shore), and the occlusion's passes
+// come after the scene. With LS3DF.ini WaterReflections the scene is first drawn mirrored in the water's plane into
+// a framebuffer of half the size, whose colour the water's draws read (unit 2).
 // Every call is on the render thread: the device only reaches a renderer from there.
 #include "gfx/opengl/opengl_device.h"
 
@@ -282,7 +283,7 @@ public:
             }
             gl.glGenBuffers(1, &occlusionBuffer);
         }
-        if (Enhancements().occlusion || Enhancements().softParticles || Enhancements().sunShadows) {
+        if (Enhancements().occlusion || Enhancements().softParticles || Enhancements().sunShadows || Enhancements().waterShoreline) {
             gl.glGenSamplers(1, &nearestSampler);
             gl.glSamplerParameteri(nearestSampler, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
             gl.glSamplerParameteri(nearestSampler, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
@@ -438,6 +439,7 @@ public:
         }
         drawFramebuffer = samples > 1 ? multisampledFramebuffer : framebuffer;
         MakeOcclusionTargets(w, h, p.EnableAutoDepthStencil != FALSE);
+        MakeReflectionTargets(p.EnableAutoDepthStencil != FALSE);
         gl.glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
         gl.glDisable(GL_SCISSOR_TEST);
         gl.glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -465,6 +467,7 @@ public:
             gl.glDeleteRenderbuffers(1, &depthTarget), depthTarget = 0;
         ReleaseMultisampled();
         ReleaseOcclusionTargets();
+        ReleaseReflectionTargets();
         drawFramebuffer = 0;
     }
     void WaitIdle() override { gl.glFinish(); }
@@ -664,6 +667,20 @@ public:
             DrawCommands(frame, frame.sun.commands, 0, static_cast<uint32_t>(frame.sun.commands.size()), true);
             gl.glBindFramebuffer(GL_FRAMEBUFFER, drawFramebuffer);
         }
+        // The scene mirrored in the water (LS3DF.ini WaterReflections).
+        frameReflection = false;
+        if (frame.reflection.active && reflectionFramebuffer) {
+            gl.glBindFramebuffer(GL_FRAMEBUFFER, reflectionFramebuffer);
+            gl.glDisable(GL_SCISSOR_TEST);
+            gl.glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            gl.glDepthMask(GL_TRUE);
+            gl.glClearColor(frame.reflection.clear[0], frame.reflection.clear[1], frame.reflection.clear[2], 1);
+            gl.glClearDepth(1);
+            gl.glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+            DrawCommands(frame, frame.reflection.commands, 0, static_cast<uint32_t>(frame.reflection.commands.size()), false);
+            gl.glBindFramebuffer(GL_FRAMEBUFFER, drawFramebuffer);
+            frameReflection = true;
+        }
         // The scene's depth alone, for the ambient occlusion and the soft particles.
         frameSceneDepth = frame.occlusion.active && sceneDepth;
         if (frameSceneDepth) {
@@ -810,14 +827,19 @@ public:
                 gl.glScissor(c.scissor.x, c.scissor.y, c.scissor.w, c.scissor.h);
                 boundScissor = c.scissor;
             }
+            // (A water draw reads the reflection at unit 2: LS3DF.ini WaterReflections.)
+            const bool readsReflection = c.water && frameReflection && !depthOnly;
             for (int s = 0; s < kStages; ++s) {
-                const GLuint texture = c.textures[s] && c.textures[s]->gpu ? Id(c.textures[s]->gpu) : whiteTexture;
+                const bool reflected = readsReflection && s == 2;
+                const GLuint texture = reflected                                ? reflectionTexture
+                                       : c.textures[s] && c.textures[s]->gpu ? Id(c.textures[s]->gpu)
+                                                                               : whiteTexture;
                 if (texture != boundTextures[s]) {
                     gl.glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(s));
                     gl.glBindTexture(GL_TEXTURE_2D, texture);
                     boundTextures[s] = texture;
                 }
-                const GLuint sampler = Sampler(c.samplers[s]);
+                const GLuint sampler = Sampler(reflected ? kReflectionSampler : c.samplers[s]);
                 if (sampler != boundSamplers[s]) {
                     gl.glBindSampler(static_cast<GLuint>(s), sampler);
                     boundSamplers[s] = sampler;
@@ -889,7 +911,7 @@ private:
     {
         occlusionReady = sceneDepth = false;
         const bool ao = occlusionPrograms[0] && occlusionPrograms[1] && occlusionPrograms[2];
-        if (!(ao || Enhancements().softParticles) || !withDepth)
+        if (!(ao || Enhancements().softParticles || Enhancements().waterShoreline) || !withDepth)
             return;
         gl.glActiveTexture(GL_TEXTURE0);
         gl.glGenTextures(4, occlusionTextures);
@@ -908,13 +930,50 @@ private:
                 gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, occlusionTextures[i], 0);
             }
             if (gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-                EnhancementLog("LS3DF.ini %s: its targets cannot be made, drawing without", ao ? "AmbientOcclusion" : "SoftParticles");
+                EnhancementLog("LS3DF.ini %s: its targets cannot be made, drawing without",
+                               ao ? "AmbientOcclusion" : Enhancements().softParticles ? "SoftParticles" : "WaterShoreline");
                 ReleaseOcclusionTargets();
                 return;
             }
         }
         sceneDepth = true;
         occlusionReady = ao;
+    }
+    // The reflection's framebuffer (LS3DF.ini WaterReflections): a colour texture and a depth of ReflectionSize.
+    void MakeReflectionTargets(bool withDepth)
+    {
+        if (!Enhancements().waterReflections || !withDepth)
+            return;
+        const GLsizei w = static_cast<GLsizei>(ReflectionSize(present.BackBufferWidth));
+        const GLsizei h = static_cast<GLsizei>(ReflectionSize(present.BackBufferHeight));
+        gl.glActiveTexture(GL_TEXTURE0);
+        gl.glGenTextures(1, &reflectionTexture);
+        gl.glBindTexture(GL_TEXTURE_2D, reflectionTexture);
+        gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, nullptr);
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+        gl.glGenRenderbuffers(1, &reflectionDepth);
+        gl.glBindRenderbuffer(GL_RENDERBUFFER, reflectionDepth);
+        gl.glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w, h);
+        gl.glGenFramebuffers(1, &reflectionFramebuffer);
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, reflectionFramebuffer);
+        gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, reflectionTexture, 0);
+        gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, reflectionDepth);
+        if (gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            EnhancementLog("LS3DF.ini WaterReflections: the reflection's target cannot be made, drawing without");
+            ReleaseReflectionTargets();
+            return;
+        }
+        reflection = true;
+    }
+    void ReleaseReflectionTargets()
+    {
+        reflection = frameReflection = false;
+        if (reflectionFramebuffer)
+            gl.glDeleteFramebuffers(1, &reflectionFramebuffer), reflectionFramebuffer = 0;
+        if (reflectionTexture)
+            gl.glDeleteTextures(1, &reflectionTexture), reflectionTexture = 0;
+        if (reflectionDepth)
+            gl.glDeleteRenderbuffers(1, &reflectionDepth), reflectionDepth = 0;
     }
     void ReleaseSunMap()
     {
@@ -1195,6 +1254,8 @@ private:
     bool frameSceneDepth = false;       // this frame's scene depth was drawn (occlusionTextures[0])
     GLuint sunMapTexture = 0, sunMapFramebuffer = 0, shadowBuffer = 0;  // LS3DF.ini SunShadows
     bool frameSunMap = false;           // this frame's casters are in the sun's shadow map
+    GLuint reflectionFramebuffer = 0, reflectionTexture = 0, reflectionDepth = 0;   // LS3DF.ini WaterReflections
+    bool frameReflection = false;       // this frame's reflection is drawn
     size_t frameVertexStride = 0, framePixelStride = 0, framePixelStart = 0;
     uint8_t rampTexels[1024] = {};
     bool rampLoaded = false;

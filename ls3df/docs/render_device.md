@@ -295,6 +295,45 @@ down: the floor under it darkens by 0.45 (128 to 70), elsewhere and marked for a
 captured frame replays to the same picture. The game's captures have no sun shadows in them: one made in the game
 with the option does.
 
+**Water** (`[Render] WaterReflections`, `WaterReflectionStrength`, `WaterShoreline`, `WaterShorelineDistance`: both
+backends). The game's water is not one kind of material. Rivers and some seas are animated materials
+(`MATF_ANIMATED`) with a texture, often with an opacity map (rivers `ALPR`, the Normandy sea `MORE`, the Africa
+lake and rivers `AFRO4`; fire, explosions and the waterfall are animated too, but colour-keyed); the sea of the
+Arctic missions and of Normandy3 is a plain textured mesh (`T_more34`, `voda`: the meshes' names follow no rule).
+What the game knows is its collision's water surfaces (`COLLISION_FLAG_WATER` triangles and rectangles, what a
+soldier swims in): the port's game hands them to the engine in world space after loading a level's collision
+(`LS3DF_SetWaterSurfaces`, an export of the port's DLL looked up at run time, so the original DLL is left alone;
+none on unloading it, and none from the dedicated server). A mesh's or lightmapped mesh's draw is water
+(`i3d/water.cpp`'s `IsWaterDraw`) if its material is animated, textured and neither colour-keyed nor additive
+(`IsWaterMaterial`), or if its visual's world box is at least 4 m across, flat (10 cm, and 0.2 % of its size) and lies over a water
+surface, within 50 cm of its height (with SDLGPUStats, `LS3DF_render.log` names each such visual); the device is told
+so (`MarkWater`; `OP_WATER` in a capture), when it says it draws water (`WaterSurfaces`). The engine's bump-mapped environment path (`object.cpp`'s
+mode 7) is never used by the game's materials. With `WaterShoreline` a marked draw blended by its alpha fades as a
+soft particle does (`coverage.z` 1, the scene's depth at slot 3; not for one that takes sun shadows, which has the
+map there), over `WaterShorelineDistance`. With `WaterReflections` the device fits a plane to a marked draw's
+triangles in camera space (the normals' sum, each turned as the first; every corner within 2 cm and 0.2 % of its size
+of the mean plane), with the camera at least 5 cm in front of it; it must be opaque or blended by its alpha, with
+stage 2 free. When the frame runs, the plane of the largest such draw as seen (area over distance squared) is the
+frame's: every draw of the scene up to the depth clear that ends it (but the water's own, what is pre-transformed
+and what does not cover the whole back buffer) is recorded again into `S_reflection` with its vertex block mirrored
+in the plane (`worldView` times the reflection; the lights too), its projection's near plane made the water's with
+Lengyel's oblique clipping (what was below the water stays out), its facing turned (cull), and without sun shadows,
+alpha to coverage or a soft fade. A vertex shader's draw (the sky) has its clip space turned by `P⁻¹ R P`, `R` the
+reflection in a plane through the camera (the sky is as far as anything). The renderer draws these into a target of
+half the back buffer's size (`ReflectionSize`; one sample a pixel, its own pipelines on SDL_GPU) before the frame,
+cleared to the fog's colour. The marked draws on that plane (the same normal, within 5 cm and 1 %) read it at slot 2
+(`S_command::water`), linear and clamped, where the pixel is, moved by the ripples: the water texture's change over
+2 texels in u and in v, scaled by the projection and the depth. Fresnel's factor for water (Schlick's, 2 % head on)
+at the angle between the plane and the view, times `WaterReflectionStrength`, blends the reflection over the water's
+colour after the fog (the reflection is fogged as it was drawn); on blended water the reflection also covers what
+is behind (the alpha rises to `a + f - a f`). With both options off, the pictures are the same as before, byte for
+byte. `test_render_replay --selftest --live <backend> --water` checks a red wall standing in water 1 m below the
+camera, whose reflection must redden the water below it (32 to 60), and see-through water 5 cm over a floor, which
+must fade there (96 to 68), and replays the reflection's frame to the same picture; Direct3D 12, Vulkan and OpenGL
+agree, under their validation too. One plane a frame: water at another height (a river running downhill in steps)
+is drawn as before. Trees and other alpha-tested draws are in the reflection, but not in the scene's depth, so the
+shore does not fade against them.
+
 **In the game** (November 2026, Africa1 with a high-resolution texture pack): the gamma option works in full
 screen and the desktop is untouched after Alt-Tab; 4 samples with alpha to coverage stay smooth on both backends
 and leave the HUD as it was, with about 2.6 GB of address space free on Direct3D 12. They do not stop the palm
