@@ -3,10 +3,11 @@
 
 Usage: python tools/build/package.py [--toolchain T] [--arch A] [--bundle DIR] [--server-only] [--out DIR]
 
-    MSVC x86 (the reference, the Windows release): HD2_Port.exe from build_game.py's work folder and LS3DF.dll from
-    ls3df/build/msvc, each with its PDB, in hd2-port-windows-x86.7z (.zip without 7-Zip). --bundle DIR adds DIR's
-    *.dll and its licenses folder: the DLLs LS3DF's optional backends load (SDL3, OpenAL Soft, FFmpeg; see
-    windows_bundle.py). The game's own rw_data.dll, binkw32.dll and vorbisfile.dll are used.
+    MSVC x86 (the reference, the Windows release): HD2_Port.exe from build_game.py's work folder, LS3DF.dll from
+    ls3df/build/msvc and rw_data.dll from rw_data/build/msvc (the original's exports and ordinals, and the Mods
+    folder: it replaces the game's), each with its PDB, in hd2-port-windows-x86.7z (.zip without 7-Zip). --bundle
+    DIR adds DIR's *.dll and its licenses folder: the DLLs LS3DF's optional backends load (SDL3, OpenAL Soft,
+    FFmpeg; see windows_bundle.py). The game's own binkw32.dll and vorbisfile.dll are used.
 
 GCC and Clang:
 
@@ -49,6 +50,8 @@ $XDG_DATA_HOME/HD2SabreSquadron, else ~/.local/share/HD2SabreSquadron).
 
 Needed from the system: libvorbisfile (libvorbisfile3), OpenAL Soft (libopenal1), and a Vulkan or
 OpenGL 3.3 driver. SDL3 3.x and FFmpeg 7 are here when the package brings them ({bundled}).
+Mods: every .dta archive in a Mods folder beside the executable is mounted ahead of the game's own, so its
+files replace the game's (Mods/load_order.txt sets the order; RW_DATA_MODS_DIR names another folder).
 """
 README_SERVER = """\
 Hidden & Dangerous 2: Sabre Squadron, the port's dedicated server ({os}, {arch})
@@ -57,6 +60,8 @@ Copy every file here into a folder with an installed game's data (its Maps, Miss
 files: real copies, not links), then run ./HD2DS_Port -c ServerConfigs/<file>.cfg there.
 
 Only the dedicated server is packaged for this system: the game itself has not been tried on it yet.
+Mods: every .dta archive in a Mods folder beside the executable is mounted ahead of the game's own, so its
+files replace the game's (Mods/load_order.txt sets the order; RW_DATA_MODS_DIR names another folder).
 """
 
 
@@ -117,8 +122,10 @@ def main():
 def package_windows(tc, out, bundle=None):
     """The Windows release's files (see the docstring) in a folder and a .7z (a .zip without 7-Zip)."""
     exe = os.path.join(tc.work_dir(toolchain.target("game")), toolchain.target("game")["outputs"]["binary"])
-    dll = os.path.join(toolchain.ROOT, "ls3df", "build", "msvc", "LS3DF.dll")
-    files = [exe, exe[:-4] + ".pdb", dll, dll[:-4] + ".pdb"]
+    files = [exe, exe[:-4] + ".pdb"]
+    for dll in (os.path.join(toolchain.ROOT, "ls3df", "build", "msvc", "LS3DF.dll"),
+                os.path.join(toolchain.ROOT, "rw_data", "build", "msvc", "rw_data.dll")):
+        files += [dll, dll[:-4] + ".pdb"]
     missing = [f for f in files if not os.path.exists(f)]
     for f in missing:
         print("package: not built:", f)
