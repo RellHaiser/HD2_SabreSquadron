@@ -26,6 +26,22 @@ struct Surface;
 struct VertexBuffer;
 struct IndexBuffer;
 
+// A shadow that the sun casts (LS3DF.ini SunShadows; Device::SetSunShadows): the engine's projected
+// shadow (i3d/shadow.h), its casters' simplified mesh in world space, and its volume along the light.
+struct S_sunCaster {
+    const float *vertices;          // x, y, z of each, 4 floats apart (the engine's S_vector4)
+    uint32_t numVertices;
+    const uint16_t *indices;        // a triangle list
+    uint32_t numIndices;
+    float start;                    // where the volume starts, as light-space z (along the light)
+    float depth;                    // its length (the shadow fades to nothing over it)
+    float intensity;                // how dark the shadow is at the start (0 - 1)
+    float opacity;                  // the engine's opacity: a surface facing away from the light this
+                                    // much (its cosine squared above it) takes no shadow
+};
+// The most casters a frame (the rest keep the engine's own projected shadows).
+constexpr int kMaxSunCasters = 64;
+
 class Device {
 public:
     virtual ~Device() = default;
@@ -70,6 +86,16 @@ public:
     // The draws that follow, until MarkParticles(false), are particles: camera-facing quads, two triangles
     // each, in world space (an emitter's draw says so; the device sizes each draw's fade from its quads).
     virtual void MarkParticles(bool) {}
+    // Port enhancement (LS3DF.ini SunShadows): true when the backend draws the shadows the sun casts from a
+    // map of its own (SDL_GPU and OpenGL with the option), which SetSunShadows fills each frame.
+    virtual bool SunShadows() { return false; }
+    // The frame's sun shadows (its first call counts; at most kMaxSunCasters): `light` turns world space
+    // into the light's (rows as the engine's matrices, z along the light; a rotation). False: not taken (no
+    // such shadows, or the frame has its casters already), and no draw takes them.
+    virtual bool SetSunShadows(const D3DMATRIX &, const S_sunCaster *, int) { return false; }
+    // The draws that follow take the shadows of the casters whose bits are set (bit i of `low`, then of
+    // `high`: SetSunShadows' caster i, then 32 + i); none set: they take none, as before.
+    virtual void MarkShadowReceiver(uint32_t /*low*/, uint32_t /*high*/) {}
     // Shows the whole back buffer in the device window.
     virtual HRESULT Present() = 0;
     virtual void SetGammaRamp(DWORD flags, const D3DGAMMARAMP *ramp) = 0;

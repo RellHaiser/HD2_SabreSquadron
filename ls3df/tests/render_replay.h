@@ -642,6 +642,43 @@ private:
             particlesMarked = in.U() != 0;
             device->MarkParticles(particlesMarked);
             return true;
+        case OP_SUN_SHADOWS: {
+            D3DMATRIX light;
+            in.Bytes(&light, sizeof light);
+            const uint32_t count = in.U();
+            std::vector<S_sunCaster> casters;
+            std::vector<std::vector<float>> vertices;
+            std::vector<std::vector<uint16_t>> indices;
+            for (uint32_t i = 0; i < count && in.Left() >= 24; ++i) {
+                S_sunCaster c = {};
+                const uint32_t nv = in.U(), ni = in.U();
+                c.start = in.F();
+                c.depth = in.F();
+                c.intensity = in.F();
+                c.opacity = in.F();
+                vertices.emplace_back(static_cast<size_t>(nv) * 4, 0.0f);
+                for (uint32_t v = 0; v < nv; ++v)
+                    in.Bytes(&vertices.back()[v * 4], 12);
+                indices.emplace_back(ni);
+                in.Bytes(indices.back().data(), ni * 2);
+                if (ni & 1)
+                    in.Skip(2);
+                c.numVertices = nv;
+                c.numIndices = ni;
+                casters.push_back(c);
+            }
+            for (size_t i = 0; i < casters.size(); ++i) {
+                casters[i].vertices = vertices[i].data();
+                casters[i].indices = indices[i].data();
+            }
+            device->SetSunShadows(light, casters.data(), static_cast<int>(casters.size()));
+            return true;
+        }
+        case OP_SHADOW_RECEIVER: {
+            const uint32_t low = in.U(), high = in.U();
+            device->MarkShadowReceiver(low, high);
+            return true;
+        }
         case OP_FRAME_IMAGE: {
             const uint32_t width = in.U(), height = in.U(), format = in.U();
             uint32_t rowBytes, rows;

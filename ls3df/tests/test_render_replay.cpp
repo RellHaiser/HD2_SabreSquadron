@@ -37,6 +37,9 @@
 //   are named <capture>...soft.<backend>.png, and each capture's line says how many draws were particles.
 //   --per-pixel: LS3DF.ini's PerPixelLighting, for SDL_GPU and OpenGL; the pictures are named
 //   <capture>...ppl.<backend>.png.
+//   --sun-shadows: LS3DF.ini's SunShadows, for SDL_GPU and OpenGL; with --selftest --live sdlgpu | opengl a
+//   caster's shadow on a floor is checked (SunShadowCheck), and its frame's capture replayed. A capture's own
+//   sun shadows (the game's, with the option) are drawn; the pictures are named <capture>...sun.<backend>.png.
 //   --gamma: with --repeat, those frames are shown through a ramp like the game's own.
 //   --anisotropy N: anisotropic filtering as IGraph sets it for LS3DF.ini's AnisotropicFiltering. With
 //   --selftest the scene is drawn so, with point and no mip filters; a capture's linear minification
@@ -191,6 +194,137 @@ bool SoftParticleCheck(Device *d, HWND window, S_softCheck *out)
         if (target)
             d->Release(target);
         d->Present();
+    }
+    d->ReleaseDevice();
+    d->Close();
+    return ok;
+}
+
+// LS3DF.ini SunShadows on a backend: a grey floor and, 1 m above it, a caster (a square 1 m across, given to the
+// device as a sun shadow's, not drawn) with the sun straight down. The floor drawn marked for the caster must be
+// darker under it as the engine's shadow would be there (intensity 0.6, a volume from the caster 4 m long: at
+// 1 m, 0.45 of the light gone) and as lit as ever away from it; marked for another caster, or not marked, lit
+// everywhere. The marked frame is captured too: replayed, it must draw the same picture.
+struct S_sunCheck {
+    bool taken = false;                 // SetSunShadows took the caster
+    int under = -1, away = -1;          // marked: the floor's green under the caster, and away from it
+    int otherBit = -1, unmarked = -1;   // under it, marked for another caster, and not marked
+    std::string capture;                // the marked frame's capture
+};
+bool SunShadowCheck(Device *d, HWND window, S_sunCheck *out)
+{
+    if (!d->Open())
+        return false;
+    D3DDISPLAYMODE mode = {};
+    d->GetAdapterDisplayMode(0, &mode);
+    D3DPRESENT_PARAMETERS p = {};
+    p.BackBufferWidth = 256;
+    p.BackBufferHeight = 192;
+    p.BackBufferFormat = mode.Format;
+    p.BackBufferCount = 1;
+    p.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    p.hDeviceWindow = window;
+    p.Windowed = TRUE;
+    p.EnableAutoDepthStencil = TRUE;
+    p.AutoDepthStencilFormat = D3DFMT_D16;
+    if (FAILED(d->CreateDevice(0, D3DDEVTYPE_HAL, window, D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_MULTITHREADED, &p))) {
+        d->Close();
+        return false;
+    }
+    // The camera at the origin looking along z (as the soft particles' check); the floor at y = -1. The caster's
+    // square at y = 0 over x -0.5 - 0.5, z 3.5 - 4.5: its shadow on the floor around row 144, columns 104 - 152.
+    D3DMATRIX identity = {};
+    identity.m[0][0] = identity.m[1][1] = identity.m[2][2] = identity.m[3][3] = 1;
+    D3DMATRIX projection = {};
+    projection.m[0][0] = 1.5f;
+    projection.m[1][1] = 2.0f;
+    projection.m[2][2] = 1.01f;
+    projection.m[2][3] = 1;
+    projection.m[3][2] = -0.101f;
+    // The light's space: x along world x, y along world z, z (along the light) down.
+    D3DMATRIX light = {};
+    light.m[0][0] = 1;
+    light.m[1][2] = -1;
+    light.m[2][1] = 1;
+    light.m[3][3] = 1;
+    const float square[4][4] = {{-0.5f, 0, 3.5f, 1}, {0.5f, 0, 3.5f, 1}, {-0.5f, 0, 4.5f, 1}, {0.5f, 0, 4.5f, 1}};
+    const uint16_t faces[6] = {0, 1, 2, 2, 1, 3};
+    S_sunCaster caster = {};
+    caster.vertices = &square[0][0];
+    caster.numVertices = 4;
+    caster.indices = faces;
+    caster.numIndices = 6;
+    caster.start = 0;
+    caster.depth = 4;
+    caster.intensity = 0.6f;
+    caster.opacity = 0.117f;
+    struct V {
+        float x, y, z;
+        DWORD diffuse;
+    };
+    const DWORD grey = 0xff808080;
+    const V floor[6] = {{-10, -1, 1, grey}, {-10, -1, 9.5f, grey}, {10, -1, 1, grey},
+                        {10, -1, 1, grey}, {-10, -1, 9.5f, grey}, {10, -1, 9.5f, grey}};
+    // Frames: one before the capture, then the floor marked for the caster (captured), for another, not marked.
+    bool ok = true;
+    for (int frame = 0; frame < 4 && ok; ++frame) {
+        d->SetTransform(D3DTS_WORLD, &identity);
+        d->SetTransform(D3DTS_VIEW, &identity);
+        d->SetTransform(D3DTS_PROJECTION, &projection);
+        d->SetVertexShader(D3DFVF_XYZ | D3DFVF_DIFFUSE);
+        d->SetRenderState(D3DRS_LIGHTING, FALSE);
+        d->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+        d->SetRenderState(D3DRS_ZENABLE, TRUE);
+        d->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+        d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+        d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+        d->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+        d->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+        d->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+        d->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+        d->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xff000000, 1.0f, 0);
+        d->BeginScene();
+        const bool taken = d->SetSunShadows(light, &caster, 1);
+        if (frame == 1)
+            out->taken = taken;
+        const uint32_t bits = frame == 1 ? 1u : frame == 2 ? 2u : 0u;
+        if (bits)
+            d->MarkShadowReceiver(bits, 0);
+        d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, floor, sizeof(V));
+        if (bits)
+            d->MarkShadowReceiver(0, 0);
+        d->EndScene();
+        if (frame >= 1) {
+            Surface *target = nullptr, *image = nullptr;
+            D3DSURFACE_DESC desc = {};
+            D3DLOCKED_RECT locked = {};
+            ok = SUCCEEDED(d->GetRenderTarget(&target)) && target && SUCCEEDED(d->GetDesc(target, &desc)) &&
+                 (desc.Format == D3DFMT_X8R8G8B8 || desc.Format == D3DFMT_A8R8G8B8) &&
+                 SUCCEEDED(d->CreateImageSurface(desc.Width, desc.Height, desc.Format, &image)) && image &&
+                 SUCCEEDED(d->CopyRects(target, nullptr, 0, image, nullptr)) &&
+                 SUCCEEDED(d->LockRect(image, &locked, nullptr, D3DLOCK_READONLY));
+            if (ok) {
+                const auto green = [&](int x, int y) {
+                    return static_cast<int>(static_cast<const uint8_t *>(locked.pBits)[y * locked.Pitch + x * 4 + 1]);
+                };
+                if (frame == 1) {
+                    out->under = green(128, 144);
+                    out->away = green(40, 144);
+                } else {
+                    (frame == 2 ? out->otherBit : out->unmarked) = green(128, 144);
+                }
+                d->UnlockRect(image);
+            }
+            if (image)
+                d->Release(image);
+            if (target)
+                d->Release(target);
+        }
+        if (frame == 0)
+            RequestFrameCapture();
+        d->Present();
+        if (frame == 1)
+            out->capture = LastFrameCapture();
     }
     d->ReleaseDevice();
     d->Close();
@@ -514,7 +648,7 @@ int main(int argc, char **argv)
     const char *sdlWindow = nullptr;
     bool noVsync = false, fullscreen = false;             // (the SDL_GPU backend: the least it must reach; 0: report only)
     int msaa = 0;
-    bool alphaCoverage = false, gamma = false, occlusion = false, bicubic = false, soft = false, perPixel = false;
+    bool alphaCoverage = false, gamma = false, occlusion = false, bicubic = false, soft = false, perPixel = false, sun = false;
     int occlusionStrength = 75, occlusionRadius = 60, softDistance = 100;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--selftest"))
@@ -563,6 +697,8 @@ int main(int argc, char **argv)
             soft = true;
         else if (!std::strcmp(argv[i], "--per-pixel"))
             perPixel = true;
+        else if (!std::strcmp(argv[i], "--sun-shadows"))
+            sun = true;
         else if (!std::strcmp(argv[i], "--soft-distance") && i + 1 < argc)
             softDistance = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--ao-strength") && i + 1 < argc)
@@ -574,9 +710,10 @@ int main(int argc, char **argv)
         else
             captures.push_back(argv[i]);
     }
-    if (msaa || alphaCoverage || occlusion || bicubic || soft || perPixel) {
+    if (msaa || alphaCoverage || occlusion || bicubic || soft || perPixel || sun) {
         S_enhancements e = Enhancements();
         e.perPixelLighting = perPixel;
+        e.sunShadows = sun;
         e.bicubicLightmaps = bicubic;
         e.softParticles = soft;
         e.softParticlesDistance = softDistance;
@@ -587,7 +724,7 @@ int main(int argc, char **argv)
         e.occlusionRadius = occlusionRadius;
         SetEnhancements(e);
     }
-    const std::string tag = (msaa ? ".msaa" + std::to_string(msaa) + (alphaCoverage ? ".a2c" : "") : "") + (g_anisotropy ? ".aniso" : "") + (occlusion ? ".ao" : "") + (bicubic ? ".cubic" : "") + (soft ? ".soft" : "") + (perPixel ? ".ppl" : "");
+    const std::string tag = (msaa ? ".msaa" + std::to_string(msaa) + (alphaCoverage ? ".a2c" : "") : "") + (g_anisotropy ? ".aniso" : "") + (occlusion ? ".ao" : "") + (bicubic ? ".cubic" : "") + (soft ? ".soft" : "") + (perPixel ? ".ppl" : "") + (sun ? ".sun" : "");
     WNDCLASSA wc = {};
     wc.lpfnWndProc = DefWindowProcA;
     wc.hInstance = GetModuleHandleA(nullptr);
@@ -618,6 +755,32 @@ int main(int argc, char **argv)
             const bool ok = drawn && c.nearMarked < 160 && c.highMarked > 240 && c.nearPlain > 240 && c.highPlain > 240;
             std::printf("self-test: soft particles: by the floor %d (unmarked %d), high up %d (unmarked %d)%s\n", c.nearMarked,
                         c.nearPlain, c.highMarked, c.highPlain, ok ? "" : "  FAIL");
+            if (!ok)
+                return 1;
+        }
+        if (sun && (live == "sdlgpu" || live == "opengl")) {
+            S_sunCheck c;
+            const bool drawn = SunShadowCheck(g_pGfx, window, &c);
+            // Under the caster 128 x (1 - 0.45): about 70; everywhere else 128.
+            const auto within = [](int v, int want) { return v >= want - 3 && v <= want + 3; };
+            bool ok = drawn && c.taken && within(c.under, 70) && within(c.away, 128) && within(c.otherBit, 128) && within(c.unmarked, 128);
+            std::printf("self-test: sun shadows: under the caster %d (another caster's mark %d, unmarked %d), away from it %d%s%s\n",
+                        c.under, c.otherBit, c.unmarked, c.away, c.taken ? "" : ", the caster not taken", ok ? "" : "  FAIL");
+            // Its capture replayed on the same backend: the same picture.
+            replay::Capture capture;
+            if (ok && (c.capture.empty() || !capture.Open(c.capture.c_str()))) {
+                std::printf("self-test: sun shadows: no capture  FAIL\n");
+                ok = false;
+            } else if (ok) {
+                replay::Replayer r(g_pGfx, window);
+                const bool ran = r.Run(capture);
+                const replay::S_difference d = ran && !r.reference.bgr.empty() ? replay::Compare(r.reference, r.picture, 0, nullptr)
+                                                                             : replay::S_difference{};
+                const bool same = ran && !r.reference.bgr.empty() && d.pixelsOver == 0;
+                std::printf("self-test: sun shadows: the capture replayed: %s, %llu pixels apart (largest %u)%s\n", ran ? "drawn" : r.error.c_str(),
+                            static_cast<unsigned long long>(d.pixelsOver), d.maxChannel, same ? "" : "  FAIL");
+                ok = same;
+            }
             if (!ok)
                 return 1;
         }

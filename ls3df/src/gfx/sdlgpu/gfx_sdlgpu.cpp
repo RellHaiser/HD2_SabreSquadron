@@ -161,7 +161,7 @@ public:
         vertexShader = shader(kFixedFunctionVSDxil, kFixedFunctionVSDxilSize, kFixedFunctionVSSpirv,
                               kFixedFunctionVSSpirvSize, "VSMain", SDL_GPU_SHADERSTAGE_VERTEX, 0);
         pixelShader = shader(kFixedFunctionPSDxil, kFixedFunctionPSDxilSize, kFixedFunctionPSSpirv,
-                             kFixedFunctionPSSpirvSize, "PSMain", SDL_GPU_SHADERSTAGE_FRAGMENT, kSamplerSlots, 2);
+                             kFixedFunctionPSSpirvSize, "PSMain", SDL_GPU_SHADERSTAGE_FRAGMENT, kSamplerSlots, 3);
         presentVS = shader(kPresentVSDxil, kPresentVSDxilSize, kPresentVSSpirv, kPresentVSSpirvSize, "VSMain",
                            SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
         presentPS = shader(kPresentPSDxil, kPresentPSDxilSize, kPresentPSSpirv, kPresentPSSpirvSize, "PSMain",
@@ -220,6 +220,19 @@ public:
             nearestSampler = api.SDL_CreateGPUSampler(gpu, &s);
             rampLoaded = false;
         }
+        // The sun's shadow map (LS3DF.ini SunShadows): a depth texture, a tile for each caster.
+        if (Enhancements().sunShadows) {
+            SDL_GPUTextureCreateInfo info = {};
+            info.type = SDL_GPU_TEXTURETYPE_2D;
+            info.format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
+            info.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+            info.width = info.height = kSunMapSize;
+            info.layer_count_or_depth = info.num_levels = 1;
+            sunMapTexture = api.SDL_CreateGPUTexture(gpu, &info);
+            sunMap = sunMapTexture != nullptr;
+            if (!sunMap)
+                EnhancementLog("LS3DF.ini SunShadows: the shadow map cannot be made (%s), drawing without", api.SDL_GetError());
+        }
         EnhancementLog("LS3DF.ini SDLGPU: drawing with SDL_GPU on %s", api.SDL_GetGPUDeviceDriver(gpu));
         Trace("device: %s", api.SDL_GetGPUDeviceDriver(gpu));
         return true;
@@ -252,6 +265,10 @@ public:
         if (rampTexture)
             api.SDL_ReleaseGPUTexture(gpu, rampTexture);
         rampTexture = nullptr;
+        if (sunMapTexture)
+            api.SDL_ReleaseGPUTexture(gpu, sunMapTexture);
+        sunMapTexture = nullptr;
+        sunMap = false;
         ReleaseTargets();
         for (SDL_GPUBuffer *b : {vertexBuffer, indexBuffer, defaultsBuffer})
             if (b)
@@ -464,6 +481,21 @@ public:
             }
             api.SDL_EndGPUCopyPass(copy);
         }
+        // The sun shadows' casters (LS3DF.ini SunShadows), each into its tile of the map; what the draws that take
+        // them read of the casters (pushed every frame: the pixel shader has the block, which it reads only then).
+        api.SDL_PushGPUFragmentUniformData(cmd, 2, &frame.sun.uniforms, sizeof frame.sun.uniforms);
+        const bool sunShadows = frame.sun.count && sunMapTexture;
+        if (sunShadows) {
+            SDL_GPUDepthStencilTargetInfo map = {};
+            map.texture = sunMapTexture;
+            map.load_op = SDL_GPU_LOADOP_CLEAR;
+            map.clear_depth = 1;
+            map.store_op = SDL_GPU_STOREOP_STORE;
+            SDL_GPURenderPass *pass = api.SDL_BeginGPURenderPass(cmd, nullptr, 0, &map);
+            DrawCommands(pass, frame, frame.sun.commands, 0, static_cast<uint32_t>(frame.sun.commands.size()), true, nullptr);
+            api.SDL_EndGPURenderPass(pass);
+        }
+        sunMapBound = sunShadows ? sunMapTexture : nullptr;
         // The scene's depth alone, for the ambient occlusion and the soft particles.
         const bool sceneDepthPass = frame.occlusion.active && occlusionDepth;
         const bool occlusion = frame.occlusion.active && OcclusionReady();
@@ -476,7 +508,7 @@ public:
             only.clear_depth = 1;
             only.store_op = SDL_GPU_STOREOP_STORE;
             SDL_GPURenderPass *pass = api.SDL_BeginGPURenderPass(cmd, nullptr, 0, &only);
-            DrawCommands(pass, frame, 0, frame.occlusion.split, true, nullptr);
+            DrawCommands(pass, frame, frame.commands, 0, frame.occlusion.split, true, nullptr);
             api.SDL_EndGPURenderPass(pass);
         }
         // The draws.
@@ -501,7 +533,7 @@ public:
         if (occlusion)                  // (the pass that ends the frame resolves)
             sceneColor.store_op = SDL_GPU_STOREOP_STORE, sceneColor.resolve_texture = nullptr;
         SDL_GPURenderPass *pass = api.SDL_BeginGPURenderPass(cmd, &sceneColor, 1, depth ? &depthTarget : nullptr);
-        DrawCommands(pass, frame, 0, split, false, depthTexture);
+        DrawCommands(pass, frame, frame.commands, 0, split, false, depthTexture);
         if (occlusion) {
             api.SDL_EndGPURenderPass(pass);
             RunOcclusionPasses(frame.occlusion);
@@ -517,23 +549,24 @@ public:
             api.SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof u);
             BindOcclusionSamplers(pass, occlusionBlurred[1]);
             api.SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
-            DrawCommands(pass, frame, split, static_cast<uint32_t>(frame.commands.size()), false, depthTexture);
+            DrawCommands(pass, frame, frame.commands, split, static_cast<uint32_t>(frame.commands.size()), false, depthTexture);
         }
         api.SDL_EndGPURenderPass(pass);
         return true;
     }
 
-    // Commands [first, last) of a frame; `depthOnly`: those that write depth, into the plain depth texture.
-    // `depthTexture`: that texture, which a soft particle reads (slot 3; none: white, as far as can be).
-    void DrawCommands(SDL_GPURenderPass *pass, const S_frame &frame, uint32_t first, uint32_t last, bool depthOnly,
-                      SDL_GPUTexture *depthTexture)
+    // Commands [first, last) of a frame's `commands` (its own, or its sun shadows' casters); `depthOnly`: those that
+    // write depth, into a plain depth texture. `depthTexture`: the scene's, which a soft particle reads (slot 3; none:
+    // white, as far as can be); a draw that takes sun shadows reads the shadow map there instead.
+    void DrawCommands(SDL_GPURenderPass *pass, const S_frame &frame, const std::vector<S_command> &commands, uint32_t first,
+                      uint32_t last, bool depthOnly, SDL_GPUTexture *depthTexture)
     {
         SDL_GPUGraphicsPipeline *boundPipeline = nullptr;
         S_pipelineKey boundKey = {};
         uint32_t boundVertexUniforms = ~0u, boundPixelUniforms = ~0u;
         SDL_GPUTextureSamplerBinding boundSamplers[kSamplerSlots] = {};
         for (uint32_t index = first; index < last; ++index) {
-            const S_command &c = frame.commands[index];
+            const S_command &c = commands[index];
             if (depthOnly && !(c.key.depthTest && c.key.depthWrite))
                 continue;
             if (!boundPipeline || !(c.key == boundKey)) {
@@ -557,7 +590,9 @@ public:
                                           ? static_cast<SDL_GPUTexture *>(c.textures[s]->gpu) : whiteTexture;
                 bindings[s].sampler = Sampler(c.samplers[s < kStages ? s : 0]);
             }
-            if (depthTexture)
+            if (c.shadowed && sunMapBound && !depthOnly)
+                bindings[kStages] = {sunMapBound, nearestSampler};
+            else if (depthTexture)
                 bindings[kStages] = {depthTexture, nearestSampler};
             if (std::memcmp(bindings, boundSamplers, sizeof bindings) != 0) {
                 api.SDL_BindGPUFragmentSamplers(pass, 0, bindings, kSamplerSlots);
@@ -1095,6 +1130,8 @@ private:
     SDL_GPUSampler *presentSampler = nullptr, *nearestSampler = nullptr;
     SDL_GPUShader *occlusionVS = nullptr, *occlusionPS[3] = {};
     SDL_GPUTexture *occlusionDepth = nullptr, *occlusionRaw = nullptr, *occlusionBlurred[2] = {};
+    SDL_GPUTexture *sunMapTexture = nullptr;        // the sun's shadow map (LS3DF.ini SunShadows)
+    SDL_GPUTexture *sunMapBound = nullptr;          // it, when this frame's casters are in it
     SDL_GPUGraphicsPipeline *occlusionMake = nullptr, *occlusionBlur = nullptr, *occlusionApply = nullptr;
     std::map<S_pipelineKey, SDL_GPUGraphicsPipeline *> depthPipelines;
     SDL_GPUShader *presentVS = nullptr, *presentPS = nullptr;

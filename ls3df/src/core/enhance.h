@@ -47,6 +47,9 @@
 //   SoftParticlesDistance=100  ; the most a particle fades over, in centimetres (default 100)
 //   PerPixelLighting=1         ; SDL_GPU and OpenGL: what Direct3D lights per vertex (characters,
 //                              ; vehicles, weapons) lit for each pixel instead, by the same rules
+//   SunShadows=1               ; SDL_GPU and OpenGL: the shadows characters and vehicles cast in the sun
+//                              ; drawn from a GPU shadow map instead of projected by the CPU: sharper, and
+//                              ; only on what is behind the caster (the same shadows, darkness and fade)
 //   OpenGL=1                   ; drawing through OpenGL 3.3 (SDL3.dll next to the DLL; gfx/opengl)
 //                              ; instead of Direct3D 8; Direct3D 8 when SDL3 is missing
 //   OpenGLStreaming=1          ; OpenGL: each frame's vertices, indices and uniforms written into fixed buffers
@@ -92,6 +95,7 @@ struct S_enhancements {
     bool softParticles;                     // [Render] SoftParticles
     int softParticlesDistance;              // [Render] SoftParticlesDistance (centimetres)
     bool perPixelLighting;                  // [Render] PerPixelLighting
+    bool sunShadows;                        // [Render] SunShadows
 };
 
 // The options (LS3DF.ini is read on the first call).

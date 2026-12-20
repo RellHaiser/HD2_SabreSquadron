@@ -34,6 +34,8 @@ enum : uint32_t {
     SHDF_LIGHT_VALID = 0x0800,              // the light was looked up for the current light state
     SHDF_CASTERS_VALID = 0x1000,            // the casters' world vertices are current
     SHDF_BUILT = 0x2000,                    // the visual's geometry is built
+    SHDF_SUN = 0x4000,                      // (port) the light found is directional: LS3DF.ini SunShadows draws
+                                            // the shadow from the device's map
     SHDF_FAILED = 0x8000,                   // no shadow (no light, texture failure)
 };
 
