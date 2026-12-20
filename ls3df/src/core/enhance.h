@@ -56,6 +56,9 @@
 //   WaterShoreline=1           ; SDL_GPU and OpenGL: see-through water fades out where it is shallow
 //                              ; instead of showing a hard line at the shore
 //   WaterShorelineDistance=60  ; the depth it fades over, in centimetres along the view (default 60)
+//   LodFades=1                 ; SDL_GPU and OpenGL: a model switching to another level of detail with the
+//                              ; distance cross-fades through a fine screen pattern instead of popping
+//   LodFadeTime=500            ; how long the cross-fade takes, in milliseconds (default 500)
 //   OpenGL=1                   ; drawing through OpenGL 3.3 (SDL3.dll next to the DLL; gfx/opengl)
 //                              ; instead of Direct3D 8; Direct3D 8 when SDL3 is missing
 //   OpenGLStreaming=1          ; OpenGL: each frame's vertices, indices and uniforms written into fixed buffers
@@ -106,6 +109,8 @@ struct S_enhancements {
     int waterReflectionStrength;            // [Render] WaterReflectionStrength (percent)
     bool waterShoreline;                    // [Render] WaterShoreline
     int waterShorelineDistance;             // [Render] WaterShorelineDistance (centimetres)
+    bool lodFades;                          // [Render] LodFades
+    int lodFadeTime;                        // [Render] LodFadeTime (milliseconds)
 };
 
 // The options (LS3DF.ini is read on the first call).

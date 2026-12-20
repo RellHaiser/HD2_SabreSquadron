@@ -164,6 +164,14 @@ public:
             Emit(OP_PARTICLES, P().U(on ? 1 : 0));
         in->MarkParticles(on);
     }
+    bool LodFades() override { return in->LodFades(); }
+    void MarkDither(float from, float to) override
+    {
+        Guard g(m);
+        if (out)
+            Emit(OP_DITHER, P().F(from).F(to));
+        in->MarkDither(from, to);
+    }
     bool SunShadows() override { return in->SunShadows(); }
     bool SetSunShadows(const D3DMATRIX &light, const S_sunCaster *casters, int count) override
     {

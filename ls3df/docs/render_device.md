@@ -334,6 +334,33 @@ agree, under their validation too. One plane a frame: water at another height (a
 is drawn as before. Trees and other alpha-tested draws are in the reflection, but not in the scene's depth, so the
 shore does not fade against them.
 
+**Level-of-detail fades** (`[Render] LodFades`, `LodFadeTime`: both backends). A mesh draws one level of detail,
+chosen by its distance (`I3D_object::SelectLevel`): level k up to `sqrt(lodDistance)` of its own, in the units the
+LOD scale and the frame's world scale give, so the whole model changes at once. With the option, when that choice
+changes, an object (`OBJ_`, not a texture LOD) or skinned mesh (`SNGM`) draws the level it had too for `LodFadeTime`
+(`FadePartner`; a table keyed by the object keeps its level, the one before and when it changed; an object not
+prepared for a quarter of a second, or turning back mid-fade, starts over or goes back from where it got to; a
+steady clock, not the driver's time, which moves as the game ticks it). It queues both levels' face groups (the
+other level's render vertices made, or skinned, as the drawn one's are) and marks each item in its `data08`, which
+those visuals' items otherwise leave unused: the level it draws and the range of a screen pattern it keeps
+(`MarkFadeItems`, in 255ths). The new level keeps the places below `t`, how far through the time it is, and the old
+level the rest, so between them each pixel is drawn once, by one of them. A fade by time rather than over a band of
+distances: the game's switches are near (the jeep's body, cla_jeepsas.4ds: 8, 16 and 21 before the LOD scale), so a
+band is crossed in a moment, and a model standing in one would stay screened. Only the scene's own pass moves the
+fades (not the device reset's pass over every level, nor the game's render callbacks). `DrawMeshItem` draws a marked
+item with its own level rather than the visual's and tells the device its range (`MarkDither`; `OP_DITHER` in a
+capture), only while the device says it can (`LodFades`). The device puts the range in the pixel block (`dither`),
+and the ubershader, after the alpha test, discards a pixel whose place in an 8 x 8 ordered (Bayer) pattern, from its
+window position, is outside it. The pattern is fixed on the screen, so a still picture stays still. Morphs (one
+level's vertices morphed at a time) and lightmapped objects (their own draw, which reads `data08`) are not faded,
+nor is the last level's fade-out to nothing, which stays the engine's own alpha fade. A shadow the CPU projects (not
+`SunShadows`) takes a visual once, with the level `SelectLevel` chose, so in the band it is clipped to that level's
+surface only. With the option off, the engine queues and draws the same items as before and the pictures are the
+same, byte for byte (the game's captures, with the option on too, as they hold no fades). `test_render_replay
+--selftest --live <backend> --lod-fades` draws two quads over the whole picture with complementary ranges (77 /
+255): every pixel is drawn once, 19 of each 64 by the farther one, and the frame's capture replays to the same
+picture; Direct3D 12, Vulkan and OpenGL agree.
+
 **In the game** (November 2026, Africa1 with a high-resolution texture pack): the gamma option works in full
 screen and the desktop is untouched after Alt-Tab; 4 samples with alpha to coverage stay smooth on both backends
 and leave the HUD as it was, with about 2.6 GB of address space free on Direct3D 12. They do not stop the palm

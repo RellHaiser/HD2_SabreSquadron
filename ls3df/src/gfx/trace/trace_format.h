@@ -70,6 +70,9 @@ enum E_op : uint32_t {
     // u32 1 or 0: the draws that follow are a water surface, or no longer (gfx::Device::MarkWater; LS3DF.ini
     // WaterReflections, WaterShoreline)
     OP_WATER = 35,
+    // float from, to: the draws that follow keep only the pixels in that range of the screen pattern
+    // (gfx::Device::MarkDither; LS3DF.ini LodFades); 0, 1: all
+    OP_DITHER = 36,
 };
 
 // The bytes of a row and the number of rows of a `width` x `height` image in `format` (block rows for

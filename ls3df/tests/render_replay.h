@@ -642,6 +642,12 @@ private:
             particlesMarked = in.U() != 0;
             device->MarkParticles(particlesMarked);
             return true;
+        case OP_DITHER: {
+            const float from = in.F();
+            const float to = in.F();
+            device->MarkDither(from, to);
+            return true;
+        }
         case OP_SUN_SHADOWS: {
             D3DMATRIX light;
             in.Bytes(&light, sizeof light);
