@@ -85,6 +85,7 @@ namespace ls3d::sdl3 {
     X(SDL_ReleaseWindowFromGPUDevice)                                                                    \
     X(SDL_WindowSupportsGPUPresentMode)                                                                  \
     X(SDL_SetGPUSwapchainParameters)                                                                     \
+    X(SDL_SetGPUAllowedFramesInFlight)                                                                   \
     X(SDL_GPUTextureSupportsFormat)                                                                      \
     X(SDL_GPUTextureSupportsSampleCount)                                                                 \
     X(SDL_GetGPUSwapchainTextureFormat)                                                                  \

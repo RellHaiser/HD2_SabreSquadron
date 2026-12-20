@@ -248,6 +248,7 @@ public:
     {
         if (!gpu)
             return;
+        SubmitEarly();
         api.SDL_WaitForGPUIdle(gpu);
         for (auto &p : pipelines)
             api.SDL_ReleaseGPUGraphicsPipeline(gpu, p.second);
@@ -382,10 +383,15 @@ public:
             mode = SDL_GPU_PRESENTMODE_MAILBOX;
         api.SDL_SetGPUSwapchainParameters(gpu, window, SDL_GPU_SWAPCHAINCOMPOSITION_SDR, mode);
         Trace("present mode: %s", mode == SDL_GPU_PRESENTMODE_VSYNC ? "vsync" : mode == SDL_GPU_PRESENTMODE_MAILBOX ? "mailbox" : "immediate");
+        // (Port enhancement, LS3DF.ini LowLatency) One frame in flight instead of SDL's two: a frame is not started
+        // while the one before is still queued. (SDL flushes the queue here: a device reset, not every frame.)
+        if (Enhancements().lowLatency && !api.SDL_SetGPUAllowedFramesInFlight(gpu, 1))
+            Trace("LowLatency: one frame in flight refused (%s)", api.SDL_GetError());
         return backBuffer != nullptr;
     }
     void ReleaseTargets() override
     {
+        SubmitEarly();          // (before the swapchain changes)
         if (backBuffer)
             api.SDL_ReleaseGPUTexture(gpu, backBuffer);
         if (depth)
@@ -658,23 +664,35 @@ public:
     {
         if (ramp)
             LoadRamp(*ramp);
-        const auto start = std::chrono::steady_clock::now();
         SDL_GPUTexture *swapchain = nullptr;
         Uint32 w = 0, h = 0;
-        diag::Mark(diag::EV_ACQUIRE_BEGIN);
-        const bool acquired = window && api.SDL_WaitAndAcquireGPUSwapchainTexture(cmd, window, &swapchain, &w, &h);
-        diag::Mark(diag::EV_ACQUIRE_END);
-        stats->acquire += std::chrono::steady_clock::now() - start;
+        bool acquired;
+        SDL_GPUCommandBuffer *target = cmd;     // the one the picture goes to the swapchain in
+        if (early) {
+            // (Port enhancement, LS3DF.ini LowLatency: acquired after the last present, AcquireEarly; submitted after the frame's.)
+            target = early;
+            early = nullptr;
+            swapchain = earlySwapchain;
+            w = earlyW;
+            h = earlyH;
+            acquired = earlyAcquired;
+        } else {
+            const auto start = std::chrono::steady_clock::now();
+            diag::Mark(diag::EV_ACQUIRE_BEGIN);
+            acquired = window && api.SDL_WaitAndAcquireGPUSwapchainTexture(cmd, window, &swapchain, &w, &h);
+            diag::Mark(diag::EV_ACQUIRE_END);
+            stats->acquire += std::chrono::steady_clock::now() - start;
+        }
         SDL_GPUGraphicsPipeline *throughRamp = acquired && swapchain && ramp ? PresentPipeline() : nullptr;
         const S_rectangle picture = PictureRectangle(static_cast<int>(w), static_cast<int>(h), present.BackBufferWidth,
                                                      present.BackBufferHeight);
         if (throughRamp) {
-            SDL_GPUColorTargetInfo target = {};
-            target.texture = swapchain;
-            target.load_op = SDL_GPU_LOADOP_CLEAR;      // (black bars, a picture's shape kept)
-            target.clear_color = {0, 0, 0, 1};
-            target.store_op = SDL_GPU_STOREOP_STORE;
-            SDL_GPURenderPass *pass = api.SDL_BeginGPURenderPass(cmd, &target, 1, nullptr);
+            SDL_GPUColorTargetInfo colorTarget = {};
+            colorTarget.texture = swapchain;
+            colorTarget.load_op = SDL_GPU_LOADOP_CLEAR;      // (black bars, a picture's shape kept)
+            colorTarget.clear_color = {0, 0, 0, 1};
+            colorTarget.store_op = SDL_GPU_STOREOP_STORE;
+            SDL_GPURenderPass *pass = api.SDL_BeginGPURenderPass(target, &colorTarget, 1, nullptr);
             api.SDL_BindGPUGraphicsPipeline(pass, throughRamp);
             const SDL_GPUViewport viewport = {static_cast<float>(picture.x), static_cast<float>(picture.y),
                                               static_cast<float>(picture.w), static_cast<float>(picture.h), 0, 1};
@@ -698,12 +716,47 @@ public:
             blit.load_op = SDL_GPU_LOADOP_CLEAR;        // (black bars, a picture's shape kept)
             blit.clear_color = {0, 0, 0, 1};
             blit.filter = SDL_GPU_FILTER_LINEAR;
-            api.SDL_BlitGPUTexture(cmd, &blit);
+            api.SDL_BlitGPUTexture(target, &blit);
         }
         diag::Mark(diag::EV_SUBMIT_BEGIN);
         api.SDL_SubmitGPUCommandBuffer(cmd);
+        if (target != cmd)
+            api.SDL_SubmitGPUCommandBuffer(target);
         diag::Mark(diag::EV_SUBMIT_END);
         cmd = nullptr;
+        if (Enhancements().lowLatency && window)
+            AcquireEarly();
+    }
+
+    // (Port enhancement, LS3DF.ini LowLatency) The next frame's swapchain texture, acquired now, before the game reads
+    // the next frame's input, on a command buffer of its own that the next Present draws the picture into: all of the
+    // wait for the display (the GPU finishing this frame, the swapchain giving a texture back) is then here, and none
+    // of it between the input and its picture. (With one frame in flight: MakeTargets.)
+    void AcquireEarly()
+    {
+        const auto start = std::chrono::steady_clock::now();
+        diag::Mark(diag::EV_PRESENT_WAIT_BEGIN);
+        early = api.SDL_AcquireGPUCommandBuffer(gpu);
+        earlySwapchain = nullptr;
+        earlyAcquired = early && api.SDL_WaitAndAcquireGPUSwapchainTexture(early, window, &earlySwapchain, &earlyW, &earlyH);
+        diag::Mark(diag::EV_PRESENT_WAIT_END);
+        stats->acquire += std::chrono::steady_clock::now() - start;
+    }
+    // An early command buffer not yet presented (a reset, the device's end): submitted, its texture black.
+    void SubmitEarly()
+    {
+        if (!early)
+            return;
+        if (earlyAcquired && earlySwapchain) {
+            SDL_GPUColorTargetInfo target = {};
+            target.texture = earlySwapchain;
+            target.load_op = SDL_GPU_LOADOP_CLEAR;
+            target.clear_color = {0, 0, 0, 1};
+            target.store_op = SDL_GPU_STOREOP_STORE;
+            api.SDL_EndGPURenderPass(api.SDL_BeginGPURenderPass(early, &target, 1, nullptr));
+        }
+        api.SDL_SubmitGPUCommandBuffer(early);
+        early = nullptr;
     }
 
     bool ReadBack(std::vector<uint8_t> *rows) override
@@ -1198,6 +1251,11 @@ private:
     bool ownWindow = false;
     D3DPRESENT_PARAMETERS present = {};
     SDL_GPUCommandBuffer *cmd = nullptr;    // Run's, until Present or ReadBack submits it
+    // (Port enhancement, LS3DF.ini LowLatency) The next present's command buffer and swapchain texture, acquired after the last present.
+    SDL_GPUCommandBuffer *early = nullptr;
+    SDL_GPUTexture *earlySwapchain = nullptr;
+    Uint32 earlyW = 0, earlyH = 0;
+    bool earlyAcquired = false;
     SDL_GPUTexture *backBuffer = nullptr, *depth = nullptr, *whiteTexture = nullptr;
     SDL_GPUTexture *multisampled = nullptr;     // what is drawn into with multisampling, resolved into backBuffer
     SDL_GPUTexture *rampTexture = nullptr;

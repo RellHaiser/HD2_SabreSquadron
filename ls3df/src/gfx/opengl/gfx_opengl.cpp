@@ -889,6 +889,15 @@ public:
         diag::Mark(diag::EV_GL_SWAP_BEGIN);
         api.SDL_GL_SwapWindow(window);
         diag::Mark(diag::EV_GL_SWAP_END);
+        // (Port enhancement, LS3DF.ini LowLatency) The driver lets swaps queue up, each frame then shown that much later:
+        // wait here for this one, before the game reads its next input (an emulator's "hard GPU sync"). Drivers whose
+        // swap call waits for the frame before it themselves (Intel's on Windows) keep that wait, between the input
+        // and its picture: there SDL_GPU waits before the input (gfx_sdlgpu.cpp, AcquireEarly).
+        if (Enhancements().lowLatency) {
+            diag::Mark(diag::EV_PRESENT_WAIT_BEGIN);
+            gl.glFinish();
+            diag::Mark(diag::EV_PRESENT_WAIT_END);
+        }
         stats->acquire += std::chrono::steady_clock::now() - start;
         gl.glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
     }

@@ -42,6 +42,7 @@ S_enhancements ReadIni()
     o.sdlGpuDebug = platform::IniInt("Render", "SDLGPUDebug", 0, path) != 0;
     o.sdlGpuStats = platform::IniInt("Render", "SDLGPUStats", 0, path) != 0;
     platform::IniString("Render", "PresentMode", "", o.presentMode, sizeof o.presentMode, path);
+    o.lowLatency = platform::IniInt("Render", "LowLatency", 0, path) != 0;
     o.msaa = platform::IniInt("Render", "MSAA", 0, path);
     o.alphaToCoverage = platform::IniInt("Render", "AlphaToCoverage", 0, path) != 0;
     o.occlusion = platform::IniInt("Render", "AmbientOcclusion", 0, path) != 0;

@@ -1577,10 +1577,10 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
         const S_enhancements &o = Enhancements();
         char metadata[512];
         std::snprintf(metadata, sizeof metadata,
-                      "\"backend_asked\":\"%s\",\"sdlgpu_driver\":\"%s\",\"present_mode\":\"%s\",\"msaa\":%d,"
+                      "\"backend_asked\":\"%s\",\"sdlgpu_driver\":\"%s\",\"present_mode\":\"%s\",\"low_latency\":%s,\"msaa\":%d,"
                       "\"alpha_to_coverage\":%s,\"ambient_occlusion\":%s,\"capture_frames\":%s,\"screen\":[%d,%d],\"windowed\":%s,\"game_vsync\":%s",
                       o.sdlGpu ? "sdlgpu" : o.openGl ? "opengl" : "d3d8", o.sdlGpuDriver, o.presentMode[0] ? o.presentMode : "game",
-                      o.msaa, o.alphaToCoverage ? "true" : "false", o.occlusion ? "true" : "false", o.captureFrames ? "true" : "false",
+                      o.lowLatency ? "true" : "false", o.msaa, o.alphaToCoverage ? "true" : "false", o.occlusion ? "true" : "false", o.captureFrames ? "true" : "false",
                       ScrnX(), ScrnY(), (g_init.flags & IG_FULLSCREEN) ? "false" : "true",
                       (g_init.flags & IG_VSYNC) ? "true" : "false");
         diag::StartHitches(hitches, "engine", diag::EV_FLIP_BEGIN, "LS3DF_hitches.jsonl", metadata,
