@@ -31,7 +31,18 @@ struct alignas(16) I4 {
 struct S_lightUniform {
     F4 diffuse, specular, ambient, position, direction, rangeFalloffAtt0Att1, att2CosThetaCosPhiType;
 };
+// What lighting reads, the vertex block's first part: per-pixel lighting (LS3DF.ini PerPixelLighting) gives
+// the pixel stage the same bytes (SDL_GPU pushes them again; OpenGL's pixel stage binds the vertex block).
+struct S_lightingUniforms {
+    F4 globalAmbient;
+    F4 materialDiffuse, materialAmbient, materialSpecular, materialEmissive;
+    F4 materialPower;
+    I4 materialSource;
+    I4 lightCount;                  // x; y: the flags (S_vertexUniforms::mode.w)
+    S_lightUniform lights[kMaxLights];
+};
 struct S_vertexUniforms {
+    S_lightingUniforms lighting;
     float worldView[16];
     float projection[16];
     float textureMatrix[kStages][16];
@@ -41,12 +52,6 @@ struct S_vertexUniforms {
     I4 mode;
     I4 texGen[kStages];
     F4 fog;
-    F4 globalAmbient;
-    F4 materialDiffuse, materialAmbient, materialSpecular, materialEmissive;
-    F4 materialPower;
-    I4 materialSource;
-    I4 lightCount;
-    S_lightUniform lights[kMaxLights];
 };
 struct S_pixelUniforms {
     I4 colorStage[kStages];
@@ -57,7 +62,8 @@ struct S_pixelUniforms {
     I4 pixelFlags;
     I4 coverage;                    // x: the alpha test is alpha to coverage; y: bit s, stage s's texture is a
                                     // lightmap, sampled through the cubic filter; z: a soft particle's fade (0
-                                    // none, 1 alpha, 2 colour, 3 towards white, 4 towards grey: by its blend)
+                                    // none, 1 alpha, 2 colour, 3 towards white, 4 towards grey: by its blend);
+                                    // w: the draw is lit for each pixel (LS3DF.ini PerPixelLighting)
     F4 soft;                        // a soft particle's: the scene's projection _33, _43, 1 / its fade distance
 };
 

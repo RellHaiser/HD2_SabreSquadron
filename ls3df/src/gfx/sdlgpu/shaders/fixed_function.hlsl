@@ -2,7 +2,9 @@
 // (gfx/fixed/fixed_device.cpp fills them from the device's states). One source for every API:
 // - compiled to DXIL (Direct3D 12) and SPIR-V (Vulkan) by build.py, with SDL_GPU's bindings: vertex
 //   uniforms b0 space1 (Vulkan set 1), fragment samplers t/s0-2 space2 (set 2) and the scene's depth
-//   t/s3 (soft particles), fragment uniforms b0 space3 (set 3);
+//   t/s3 (soft particles), fragment uniforms b0 space3 (set 3) and the lighting b1 space3 (per-pixel
+//   lighting: the vertex block's first part, pushed again). build.py compiles each entry point with its
+//   stage alone defined, VERTEX_STAGE or PIXEL_STAGE, as the OpenGL driver does;
 // - compiled as GLSL 3.30 by the OpenGL driver (gfx/opengl), with GLSL and one of VERTEX_STAGE or
 //   PIXEL_STAGE defined. So it keeps to what both languages take: no integer as a condition, no scalar
 //   assigned to a vector, no C cast, no array initialiser; the macros below cover the rest.
@@ -15,7 +17,8 @@
 // lighting in camera space, colour sources, attenuation and spot falloff; vertex fog (and the
 // specular alpha as the fog of pre-transformed vertices); texture stages with their arguments and
 // modifiers, each result clamped; alpha test on 8-bit alpha. Pixel centres are Direct3D 9's (at
-// whole coordinates): positions move half a pixel.
+// whole coordinates): positions move half a pixel. With LS3DF.ini PerPixelLighting the same lighting
+// runs for each pixel instead of each vertex, on the camera-space position and normal between them.
 
 #define MAX_LIGHTS 8
 #define STAGES 3
@@ -40,8 +43,10 @@
 #define UNROLL [unroll]
 #define ROW_MAJOR row_major
 #define BLOCK(name, b, space) cbuffer name : register(b, space)
+#if !defined(VERTEX_STAGE) && !defined(PIXEL_STAGE)
 #define VERTEX_STAGE
 #define PIXEL_STAGE
+#endif
 // A stage's texture and sampler: one combined image sampler in Vulkan, SDL_GPU's binding.
 #ifdef __spirv__
 #define VK_SAMPLER(n) [[vk::combinedImageSampler]][[vk::binding(n, 2)]]
@@ -60,9 +65,21 @@ struct S_light {
     float4 att2_cosTheta_cosPhi_type;   // (half angles); type 1 point, 2 spot, 3 directional
 };
 
-#ifdef VERTEX_STAGE
+// What lighting reads: the vertex block's first part, so the pixel stage can have it too (per-pixel
+// lighting): OpenGL's pixel stage declares the whole vertex block, SDL_GPU's gets these bytes pushed again.
+struct S_lighting {
+    float4 globalAmbient;
+    float4 materialDiffuse, materialAmbient, materialSpecular, materialEmissive;
+    float4 materialPower;       // x
+    int4 materialSource;        // diffuse, specular, ambient, emissive: 0 material, 1 diffuse, 2 specular
+    int4 lightCount;            // x; y: the flags (mode.w)
+    S_light lights[MAX_LIGHTS];
+};
+
+#if defined(VERTEX_STAGE) || defined(GLSL)
 BLOCK(VertexUniforms, b0, space1)
 {
+    S_lighting lighting;
     ROW_MAJOR float4x4 worldView;
     ROW_MAJOR float4x4 projection;
     ROW_MAJOR float4x4 textureMatrix[STAGES];
@@ -74,12 +91,11 @@ BLOCK(VertexUniforms, b0, space1)
     int4 texGen[STAGES];        // x: coordinate set, y: generation (0, 1 normal, 2 position, 3 reflection),
                                 // z: transform flags (count, 256 projected)
     float4 fog;                 // start, end, density, 1 / (end - start)
-    float4 globalAmbient;
-    float4 materialDiffuse, materialAmbient, materialSpecular, materialEmissive;
-    float4 materialPower;       // x
-    int4 materialSource;        // diffuse, specular, ambient, emissive: 0 material, 1 diffuse, 2 specular
-    int4 lightCount;            // x
-    S_light lights[MAX_LIGHTS];
+};
+#else
+BLOCK(LightingUniforms, b1, space3)
+{
+    S_lighting lighting;
 };
 #endif
 
@@ -90,6 +106,7 @@ BLOCK(VertexUniforms, b0, space1)
 #define F_NORMALIZE 8
 #define F_LOCALVIEWER 16
 #define F_SPECULARENABLE 32
+#define F_PERPIXEL 64           // LS3DF.ini PerPixelLighting: the lighting is the pixel stage's
 
 struct VSIn {
     float4 position SEM(TEXCOORD0);
@@ -107,9 +124,9 @@ struct VSOut {
     float4 tex0 SEM(TEXCOORD2);
     float4 tex1 SEM(TEXCOORD3);
     float4 tex2 SEM(TEXCOORD4);
+    float4 litPosition SEM(TEXCOORD5);  // per-pixel lighting: camera-space position; w: the vertex specular's alpha
+    float4 litNormal SEM(TEXCOORD6);    // per-pixel lighting: camera-space normal; w: its length
 };
-
-#ifdef VERTEX_STAGE
 
 float4 Source(int source, float4 material, float4 diffuse, float4 specular, int flags)
 {
@@ -119,6 +136,67 @@ float4 Source(int source, float4 material, float4 diffuse, float4 specular, int 
         return specular;
     return material;
 }
+
+// Direct3D's lighting of a point (camera space; `n` as the vertex had it) with the vertex's colours: the lit
+// diffuse colour (alpha: the diffuse source's) and specular colour, each clamped.
+void Light(float3 cameraPosition, float3 n, float4 vertexDiffuse, float4 vertexSpecular, out float4 litDiffuse,
+           out float4 litSpecular)
+{
+    const int flags = lighting.lightCount.y;
+    const float4 cd = Source(lighting.materialSource.x, lighting.materialDiffuse, vertexDiffuse, vertexSpecular, flags);
+    const float4 cs = Source(lighting.materialSource.y, lighting.materialSpecular, vertexDiffuse, vertexSpecular, flags);
+    const float4 ca = Source(lighting.materialSource.z, lighting.materialAmbient, vertexDiffuse, vertexSpecular, flags);
+    const float4 ce = Source(lighting.materialSource.w, lighting.materialEmissive, vertexDiffuse, vertexSpecular, flags);
+    float3 ambient = lighting.globalAmbient.rgb;
+    float3 diffuse = float3(0, 0, 0), specular = float3(0, 0, 0);
+    for (int i = 0; i < lighting.lightCount.x; ++i) {
+        const S_light l = lighting.lights[i];
+        const int type = int(l.att2_cosTheta_cosPhi_type.w);
+        float3 toLight;
+        float attenuation = 1;
+        if (type == 3) {
+            toLight = -l.direction.xyz;
+        } else {
+            const float3 d = l.position.xyz - cameraPosition;
+            const float distance = length(d);
+            toLight = d / max(distance, 1e-20);
+            if (distance > l.range_falloff_att0_att1.x)
+                attenuation = 0;
+            else {
+                const float a = l.range_falloff_att0_att1.z + l.range_falloff_att0_att1.w * distance +
+                                l.att2_cosTheta_cosPhi_type.x * distance * distance;
+                attenuation = a > 0.0 ? 1.0 / a : 1.0;
+            }
+            if (type == 2) {
+                const float rho = dot(-toLight, l.direction.xyz);
+                const float cosTheta = l.att2_cosTheta_cosPhi_type.y, cosPhi = l.att2_cosTheta_cosPhi_type.z;
+                float spot;
+                if (rho > cosTheta)
+                    spot = 1;
+                else if (rho <= cosPhi)
+                    spot = 0;
+                else
+                    spot = pow(saturate((rho - cosPhi) / (cosTheta - cosPhi)), l.range_falloff_att0_att1.y);
+                attenuation *= spot;
+            }
+        }
+        ambient += l.ambient.rgb * attenuation;
+        const float nl = dot(n, toLight);
+        if (nl > 0.0) {
+            diffuse += l.diffuse.rgb * (nl * attenuation);
+            if ((flags & F_SPECULARENABLE) != 0) {
+                const float3 toViewer = (flags & F_LOCALVIEWER) != 0 ? normalize(-cameraPosition) : float3(0, 0, -1);
+                const float nh = dot(n, normalize(toViewer + toLight));
+                if (nh > 0.0 && lighting.materialPower.x > 0.0)
+                    specular += l.specular.rgb * (pow(nh, lighting.materialPower.x) * attenuation);
+            }
+        }
+    }
+    litDiffuse = float4(saturate(ca.rgb * ambient + cd.rgb * diffuse + ce.rgb), saturate(cd.a));
+    litSpecular = float4(saturate(cs.rgb * specular), 0);
+}
+
+#ifdef VERTEX_STAGE
 
 float4 TexCoord(int stage, VSIn v, float3 cameraPosition, float3 cameraNormal)
 {
@@ -157,6 +235,8 @@ VSOut VSMain(VSIn v)
     float3 cameraPosition = float3(0, 0, 0);
     float3 cameraNormal = float3(0, 0, 1);
     float fogFactor = 1;
+    o.litPosition = float4(0, 0, 0, 0);
+    o.litNormal = float4(0, 0, 0, 0);
 
     if (mode.x == 1) {
         // Pre-transformed: screen position and 1 / w.
@@ -186,58 +266,15 @@ VSOut VSMain(VSIn v)
         o.position.xy += pixelOffset.xy * o.position.w;
 
         if (mode.y != 0 && (flags & F_NORMAL) != 0) {
-            const float4 cd = Source(materialSource.x, materialDiffuse, vertexDiffuse, vertexSpecular, flags);
-            const float4 cs = Source(materialSource.y, materialSpecular, vertexDiffuse, vertexSpecular, flags);
-            const float4 ca = Source(materialSource.z, materialAmbient, vertexDiffuse, vertexSpecular, flags);
-            const float4 ce = Source(materialSource.w, materialEmissive, vertexDiffuse, vertexSpecular, flags);
-            const float3 n = cameraNormal;
-            float3 ambient = globalAmbient.rgb;
-            float3 diffuse = float3(0, 0, 0), specular = float3(0, 0, 0);
-            for (int i = 0; i < lightCount.x; ++i) {
-                const S_light l = lights[i];
-                const int type = int(l.att2_cosTheta_cosPhi_type.w);
-                float3 toLight;
-                float attenuation = 1;
-                if (type == 3) {
-                    toLight = -l.direction.xyz;
-                } else {
-                    const float3 d = l.position.xyz - cameraPosition;
-                    const float distance = length(d);
-                    toLight = d / max(distance, 1e-20);
-                    if (distance > l.range_falloff_att0_att1.x)
-                        attenuation = 0;
-                    else {
-                        const float a = l.range_falloff_att0_att1.z + l.range_falloff_att0_att1.w * distance +
-                                        l.att2_cosTheta_cosPhi_type.x * distance * distance;
-                        attenuation = a > 0.0 ? 1.0 / a : 1.0;
-                    }
-                    if (type == 2) {
-                        const float rho = dot(-toLight, l.direction.xyz);
-                        const float cosTheta = l.att2_cosTheta_cosPhi_type.y, cosPhi = l.att2_cosTheta_cosPhi_type.z;
-                        float spot;
-                        if (rho > cosTheta)
-                            spot = 1;
-                        else if (rho <= cosPhi)
-                            spot = 0;
-                        else
-                            spot = pow(saturate((rho - cosPhi) / (cosTheta - cosPhi)), l.range_falloff_att0_att1.y);
-                        attenuation *= spot;
-                    }
-                }
-                ambient += l.ambient.rgb * attenuation;
-                const float nl = dot(n, toLight);
-                if (nl > 0.0) {
-                    diffuse += l.diffuse.rgb * (nl * attenuation);
-                    if ((flags & F_SPECULARENABLE) != 0) {
-                        const float3 toViewer = (flags & F_LOCALVIEWER) != 0 ? normalize(-cameraPosition) : float3(0, 0, -1);
-                        const float nh = dot(n, normalize(toViewer + toLight));
-                        if (nh > 0.0 && materialPower.x > 0.0)
-                            specular += l.specular.rgb * (pow(nh, materialPower.x) * attenuation);
-                    }
-                }
+            if ((flags & F_PERPIXEL) != 0) {
+                // (The pixel stage lights it, from these.)
+                o.diffuse = vertexDiffuse;
+                o.specular = vertexSpecular;
+                o.litPosition = float4(cameraPosition, vertexSpecular.a);
+                o.litNormal = float4(cameraNormal, length(cameraNormal));
+            } else {
+                Light(cameraPosition, cameraNormal, vertexDiffuse, vertexSpecular, o.diffuse, o.specular);
             }
-            o.diffuse = float4(saturate(ca.rgb * ambient + cd.rgb * diffuse + ce.rgb), saturate(cd.a));
-            o.specular = float4(saturate(cs.rgb * specular), 0);
         } else {
             o.diffuse = (flags & F_DIFFUSE) != 0 ? vertexDiffuse : float4(1, 1, 1, 1);
             o.specular = (flags & F_SPECULAR) != 0 ? vertexSpecular : float4(0, 0, 0, 0);
@@ -273,7 +310,8 @@ BLOCK(PixelUniforms, b0, space3)
     float4 fogColor;
     int4 pixelFlags;            // x: fog, y: specular, z: alpha test function (1 never ... 8 always, 0 off), w: alpha ref (0-255)
     int4 coverage;              // x: the alpha test is alpha to coverage; y: bit s, stage s is a lightmap (cubic);
-                                // z: a soft particle's fade (0 none, 1 alpha, 2 colour, 3 towards white, 4 grey)
+                                // z: a soft particle's fade (0 none, 1 alpha, 2 colour, 3 towards white, 4 grey);
+                                // w: lit here (per-pixel lighting)
     float4 soft;                // a soft particle's: the scene's projection _33, _43, 1 / its fade distance
 };
 
@@ -447,8 +485,18 @@ float SoftFade(float4 position)
 
 float4 PSMain(VSOut i) SEM(SV_Target)
 {
-    const float4 diffuse = i.diffuse;
-    const float4 specular = float4(i.specular.rgb, 1);
+    float4 diffuse = i.diffuse;
+    float3 litSpecular = i.specular.rgb;
+    if (coverage.w != 0) {
+        // Per-pixel lighting (LS3DF.ini): the normal as the vertices had it, its length kept (Direct3D lights a
+        // normal that is not unit length as it is), its direction between theirs.
+        const float3 between = i.litNormal.xyz;
+        const float3 n = dot(between, between) > 0.0 ? normalize(between) * i.litNormal.w : float3(0, 0, 0);
+        float4 lit;
+        Light(i.litPosition.xyz, n, i.diffuse, float4(i.specular.rgb, i.litPosition.w), diffuse, lit);
+        litSpecular = lit.rgb;
+    }
+    const float4 specular = float4(litSpecular, 1);
     float4 current = diffuse;
     const float4 temp = float4(0, 0, 0, 0);
     float2 bump = float2(0, 0);
@@ -485,7 +533,7 @@ float4 PSMain(VSOut i) SEM(SV_Target)
         bump = bumpStage ? float2(m.x * tex.x + m.z * tex.y, m.y * tex.x + m.w * tex.y) : float2(0, 0);
     }
     if (pixelFlags.y != 0)
-        current.rgb = saturate(current.rgb + i.specular.rgb);
+        current.rgb = saturate(current.rgb + litSpecular);
     // Alpha to coverage (LS3DF.ini): the alpha becomes how much of this pixel is on the passing side of
     // the reference, so the edge is one pixel wide at any distance, and the samples cover that much. What
     // is wholly on the failing side still goes.
@@ -524,7 +572,7 @@ layout(location = 2) in vec4 inDiffuse;
 layout(location = 3) in vec4 inSpecular;
 layout(location = 4) in vec4 inTex0;
 layout(location = 5) in vec4 inTex1;
-out vec4 vDiffuse, vSpecular, vTex0, vTex1, vTex2;
+out vec4 vDiffuse, vSpecular, vTex0, vTex1, vTex2, vLitPosition, vLitNormal;
 void main()
 {
     VSIn v;
@@ -544,11 +592,13 @@ void main()
     vTex0 = o.tex0;
     vTex1 = o.tex1;
     vTex2 = o.tex2;
+    vLitPosition = o.litPosition;
+    vLitNormal = o.litNormal;
 }
 #endif
 
 #if defined(GLSL) && defined(PIXEL_STAGE)
-in vec4 vDiffuse, vSpecular, vTex0, vTex1, vTex2;
+in vec4 vDiffuse, vSpecular, vTex0, vTex1, vTex2, vLitPosition, vLitNormal;
 layout(location = 0) out vec4 outColour;
 void main()
 {
@@ -559,6 +609,8 @@ void main()
     i.tex0 = vTex0;
     i.tex1 = vTex1;
     i.tex2 = vTex2;
+    i.litPosition = vLitPosition;
+    i.litNormal = vLitNormal;
     outColour = PSMain(i);
 }
 #endif

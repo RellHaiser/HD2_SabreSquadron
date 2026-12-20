@@ -161,7 +161,7 @@ public:
         vertexShader = shader(kFixedFunctionVSDxil, kFixedFunctionVSDxilSize, kFixedFunctionVSSpirv,
                               kFixedFunctionVSSpirvSize, "VSMain", SDL_GPU_SHADERSTAGE_VERTEX, 0);
         pixelShader = shader(kFixedFunctionPSDxil, kFixedFunctionPSDxilSize, kFixedFunctionPSSpirv,
-                             kFixedFunctionPSSpirvSize, "PSMain", SDL_GPU_SHADERSTAGE_FRAGMENT, kSamplerSlots);
+                             kFixedFunctionPSSpirvSize, "PSMain", SDL_GPU_SHADERSTAGE_FRAGMENT, kSamplerSlots, 2);
         presentVS = shader(kPresentVSDxil, kPresentVSDxilSize, kPresentVSSpirv, kPresentVSSpirvSize, "VSMain",
                            SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
         presentPS = shader(kPresentPSDxil, kPresentPSDxilSize, kPresentPSSpirv, kPresentPSSpirvSize, "PSMain",
@@ -564,7 +564,12 @@ public:
                 std::memcpy(boundSamplers, bindings, sizeof bindings);
             }
             if (c.vertexUniforms != boundVertexUniforms) {
-                api.SDL_PushGPUVertexUniformData(cmd, 0, &frame.vertexBlocks[c.vertexUniforms], sizeof(S_vertexUniforms));
+                const S_vertexUniforms &vu = frame.vertexBlocks[c.vertexUniforms];
+                api.SDL_PushGPUVertexUniformData(cmd, 0, &vu, sizeof vu);
+                // The lighting again for the pixel stage (LS3DF.ini PerPixelLighting); without the option, once
+                // (the pixel shader has the block, which it then never reads).
+                if (Enhancements().perPixelLighting || boundVertexUniforms == ~0u)
+                    api.SDL_PushGPUFragmentUniformData(cmd, 1, &vu.lighting, sizeof vu.lighting);
                 boundVertexUniforms = c.vertexUniforms;
             }
             if (c.pixelUniforms != boundPixelUniforms) {

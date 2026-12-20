@@ -195,7 +195,10 @@ def build_shaders():
             data = b""
             if dxc:
                 out = os.path.join(GENERATED, "%s%s.bin" % (name, suffix))
-                r = subprocess.run([dxc, "-nologo", *extra, "-T", profile, "-E", entry, "-O3", "-Fo", out,
+                # (fixed_function.hlsl: each entry point with its own stage alone, as OpenGL compiles it.)
+                stage = (["-D", "VERTEX_STAGE" if profile.startswith("vs") else "PIXEL_STAGE"]
+                         if source == "fixed_function.hlsl" else [])
+                r = subprocess.run([dxc, "-nologo", *extra, *stage, "-T", profile, "-E", entry, "-O3", "-Fo", out,
                                     os.path.join(SHADERS, source)], capture_output=True, text=True)
                 if r.returncode != 0:
                     print("dxc %s %s:\n%s" % (source, entry, r.stdout + r.stderr))

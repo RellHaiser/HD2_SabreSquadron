@@ -35,6 +35,8 @@
 //   --soft, --soft-distance CM: LS3DF.ini's SoftParticles and SoftParticlesDistance, for SDL_GPU and OpenGL; a
 //   capture made without the option (no particle marks) has the draws made as an emitter's marked. The pictures
 //   are named <capture>...soft.<backend>.png, and each capture's line says how many draws were particles.
+//   --per-pixel: LS3DF.ini's PerPixelLighting, for SDL_GPU and OpenGL; the pictures are named
+//   <capture>...ppl.<backend>.png.
 //   --gamma: with --repeat, those frames are shown through a ramp like the game's own.
 //   --anisotropy N: anisotropic filtering as IGraph sets it for LS3DF.ini's AnisotropicFiltering. With
 //   --selftest the scene is drawn so, with point and no mip filters; a capture's linear minification
@@ -512,7 +514,7 @@ int main(int argc, char **argv)
     const char *sdlWindow = nullptr;
     bool noVsync = false, fullscreen = false;             // (the SDL_GPU backend: the least it must reach; 0: report only)
     int msaa = 0;
-    bool alphaCoverage = false, gamma = false, occlusion = false, bicubic = false, soft = false;
+    bool alphaCoverage = false, gamma = false, occlusion = false, bicubic = false, soft = false, perPixel = false;
     int occlusionStrength = 75, occlusionRadius = 60, softDistance = 100;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--selftest"))
@@ -559,6 +561,8 @@ int main(int argc, char **argv)
             bicubic = true;
         else if (!std::strcmp(argv[i], "--soft"))
             soft = true;
+        else if (!std::strcmp(argv[i], "--per-pixel"))
+            perPixel = true;
         else if (!std::strcmp(argv[i], "--soft-distance") && i + 1 < argc)
             softDistance = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--ao-strength") && i + 1 < argc)
@@ -570,8 +574,9 @@ int main(int argc, char **argv)
         else
             captures.push_back(argv[i]);
     }
-    if (msaa || alphaCoverage || occlusion || bicubic || soft) {
+    if (msaa || alphaCoverage || occlusion || bicubic || soft || perPixel) {
         S_enhancements e = Enhancements();
+        e.perPixelLighting = perPixel;
         e.bicubicLightmaps = bicubic;
         e.softParticles = soft;
         e.softParticlesDistance = softDistance;
@@ -582,7 +587,7 @@ int main(int argc, char **argv)
         e.occlusionRadius = occlusionRadius;
         SetEnhancements(e);
     }
-    const std::string tag = (msaa ? ".msaa" + std::to_string(msaa) + (alphaCoverage ? ".a2c" : "") : "") + (g_anisotropy ? ".aniso" : "") + (occlusion ? ".ao" : "") + (bicubic ? ".cubic" : "") + (soft ? ".soft" : "");
+    const std::string tag = (msaa ? ".msaa" + std::to_string(msaa) + (alphaCoverage ? ".a2c" : "") : "") + (g_anisotropy ? ".aniso" : "") + (occlusion ? ".ao" : "") + (bicubic ? ".cubic" : "") + (soft ? ".soft" : "") + (perPixel ? ".ppl" : "");
     WNDCLASSA wc = {};
     wc.lpfnWndProc = DefWindowProcA;
     wc.hInstance = GetModuleHandleA(nullptr);

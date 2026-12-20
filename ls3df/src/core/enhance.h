@@ -45,6 +45,8 @@
 //   SoftParticles=1            ; SDL_GPU and OpenGL: smoke, dust and fire fade where they meet the ground
 //                              ; or a wall instead of showing a hard line there
 //   SoftParticlesDistance=100  ; the most a particle fades over, in centimetres (default 100)
+//   PerPixelLighting=1         ; SDL_GPU and OpenGL: what Direct3D lights per vertex (characters,
+//                              ; vehicles, weapons) lit for each pixel instead, by the same rules
 //   OpenGL=1                   ; drawing through OpenGL 3.3 (SDL3.dll next to the DLL; gfx/opengl)
 //                              ; instead of Direct3D 8; Direct3D 8 when SDL3 is missing
 //   OpenGLStreaming=1          ; OpenGL: each frame's vertices, indices and uniforms written into fixed buffers
@@ -89,6 +91,7 @@ struct S_enhancements {
     bool bicubicLightmaps;                  // [Render] BicubicLightmaps
     bool softParticles;                     // [Render] SoftParticles
     int softParticlesDistance;              // [Render] SoftParticlesDistance (centimetres)
+    bool perPixelLighting;                  // [Render] PerPixelLighting
 };
 
 // The options (LS3DF.ini is read on the first call).
