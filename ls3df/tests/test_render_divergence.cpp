@@ -86,7 +86,7 @@ const char *OpName(uint32_t op)
                                   "STREAM", "INDICES", "DEF_TEXTURE", "TEXTURE_DATA", "DEF_VERTEX_BUFFER",
                                   "DEF_INDEX_BUFFER", "VERTEX_DATA", "INDEX_DATA", "DROP", "CLEAR", "BEGIN_SCENE",
                                   "END_SCENE", "DRAW_INDEXED", "DRAW_UP", "DRAW_INDEXED_UP", "PRESENT", "GAMMA",
-                                  "FRAME_IMAGE"};
+                                  "FRAME_IMAGE", "LIGHTMAP"};
     return op < sizeof names / sizeof *names ? names[op] : "UNKNOWN";
 }
 
@@ -228,6 +228,10 @@ bool IndexCapture(const char *path, S_index *x)
                 need += static_cast<uint64_t>(U32(p, 24)) + (static_cast<uint64_t>(U32(p, 4)) + U32(p, 8)) * U32(p, 20);
             break;
         case OP_GAMMA: need = 4 + sizeof(D3DGAMMARAMP); break;
+        case OP_LIGHTMAP:
+            need = 4;
+            exact = true;
+            break;
         case OP_FRAME_IMAGE: {
             need = 12;
             uint32_t rowBytes, rows;
@@ -254,6 +258,7 @@ bool IndexCapture(const char *path, S_index *x)
             x->height = U32(p, 4);
             break;
         case OP_TEXTURE: use(n, U32(p, 4), TEXTURE, "texture"); break;
+        case OP_LIGHTMAP: use(n, U32(p, 0), TEXTURE, "texture"); break;
         case OP_STREAM: use(n, U32(p, 4), VERTICES, "vertex buffer"); break;
         case OP_INDICES: use(n, U32(p, 0), INDICES, "index buffer"); break;
         case OP_VERTEX_DATA: use(n, U32(p, 0), VERTICES, "vertex buffer"); break;
@@ -397,7 +402,8 @@ S_usage ComputeUsage(const char *path, const S_index &x, uint32_t k, const std::
         case OP_DEF_INDEX_BUFFER: u.recInstance[r] = instance[U32(p, 0)] = r + 1; break;
         case OP_TEXTURE_DATA:
         case OP_VERTEX_DATA:
-        case OP_INDEX_DATA: u.recInstance[r] = of(U32(p, 0)); break;
+        case OP_INDEX_DATA:
+        case OP_LIGHTMAP: u.recInstance[r] = of(U32(p, 0)); break;
         case OP_DROP:
             u.recInstance[r] = of(U32(p, 0));
             instance.erase(U32(p, 0));

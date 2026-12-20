@@ -302,6 +302,12 @@ public:
     void (*pump)() = nullptr;           // the window's messages, in a repeat (none: Windows' own loop)
     bool fullScreen = false;            // the device in full screen, as the game's (SDL_GPU and OpenGL)
     int anisotropy = 0;                 // linear minification made anisotropic, as LS3DF.ini's AnisotropicFiltering
+    // A lit object's lightmap marked as one (LS3DF.ini BicubicLightmaps) in a capture made without the
+    // option: the texture of stage 0 of an indexed draw with stage 0 ADD and stage 1 MODULATE2X (the
+    // lightmapped meshes' stages, I3D_lit_object::Draw).
+    bool markLightmaps = false;
+    uint32_t colorOps[2] = {D3DTOP_MODULATE, D3DTOP_DISABLE};  // (Direct3D's defaults)
+    uint32_t texture0 = 0;
     bool noVsync = false;               // presents not waiting for the display (where the device allows)
     std::string error;                  // the first failure that stopped the replay
     int failedCalls = 0;                // device calls that failed (the replay goes on)
@@ -453,6 +459,8 @@ private:
         case OP_STAGE_STATE: {
             const uint32_t stage = in.U(), type = in.U();
             uint32_t value = in.U();
+            if (stage < 2 && type == D3DTSS_COLOROP)
+                colorOps[stage] = value;
             if (anisotropy && type == D3DTSS_MINFILTER && value == D3DTEXF_LINEAR) {
                 value = D3DTEXF_ANISOTROPIC;
                 Check(device->SetTextureStageState(stage, D3DTSS_MAXANISOTROPY, static_cast<DWORD>(anisotropy)));
@@ -462,6 +470,8 @@ private:
         }
         case OP_TEXTURE: {
             const uint32_t stage = in.U(), id = in.U();
+            if (stage == 0)
+                texture0 = id;
             Check(device->SetTexture(stage, id ? TextureOf(id) : nullptr));
             return true;
         }
@@ -580,6 +590,8 @@ private:
         case OP_END_SCENE: Check(device->EndScene()); return true;
         case OP_DRAW_INDEXED: {
             const uint32_t type = in.U(), minIndex = in.U(), vertices = in.U(), start = in.U(), count = in.U();
+            if (markLightmaps && texture0 && colorOps[0] == D3DTOP_ADD && colorOps[1] == D3DTOP_MODULATE2X)
+                device->MarkLightmap(TextureOf(texture0));
             Check(device->DrawIndexedPrimitive(static_cast<D3DPRIMITIVETYPE>(type), minIndex, vertices, start, count));
             return true;
         }
@@ -598,6 +610,12 @@ private:
             return true;
         }
         case OP_GAMMA: return true;     // (the picture is compared before the gamma ramp)
+        case OP_LIGHTMAP: {
+            const uint32_t id = in.U();
+            if (id)
+                device->MarkLightmap(TextureOf(id));
+            return true;
+        }
         case OP_FRAME_IMAGE: {
             const uint32_t width = in.U(), height = in.U(), format = in.U();
             uint32_t rowBytes, rows;

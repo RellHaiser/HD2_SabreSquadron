@@ -76,4 +76,12 @@ LS3D_LAYOUT32(sizeof(C_lightmap) == 0x2C, "C_lightmap layout");
 // block. False for other formats; a uniform patch (3 x 3) has none and gives true.
 bool ConvertTexels(uint16_t width, uint16_t height, const uint8_t *bgr, void **out);
 
+// (Port enhancement, LS3DF.ini BicubicLightmaps.) When the backend filters lightmaps cubically, each
+// patch in the atlas has a border of 1 texel around it (a copy of its edge texels: the filter reads a
+// texel past them, which would otherwise be the next patch's). This writes the border of the patch
+// `p` whose texels are in the locked atlas `texture` at `x`, `y` (`turned`: its rows as columns).
+// 32- and 16-bit atlases; nothing without the option.
+void WriteLightmapBorder(ITexture *texture, uint8_t *bits, int pitch, int x, int y, bool turned,
+                         const S_lightmapPart &p);
+
 }  // namespace ls3d::i3d

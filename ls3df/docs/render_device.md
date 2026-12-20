@@ -218,6 +218,19 @@ stairs and their ramp, and on a jeep's bonnet near the first-person camera, the 
 the camera, the way screen-space occlusion knows only what the picture shows. Trees need none: their textures
 darken at the foot and the lightmaps shade under them. Replays cost 0.2 - 1.1 ms a frame at 1600x1200 (RX 5700 XT).
 
+**Bicubic lightmaps** (`[Render] BicubicLightmaps`: both backends). A lit object's draw tells the device which
+texture is its lightmap (`MarkLightmap`; a capture records it as `OP_LIGHTMAP`), and the device marks that texture.
+A draw's pixel uniforms carry a bit for each stage whose texture is marked (`coverage.y`), and the ubershader samples
+those stages through a cubic B-spline made of four bilinear samples (GPU Gems 2, chapter 20) instead of one. A
+lightmap is an atlas of patches whose texture coordinates run between their edge texels' centres: bilinear sampling
+stays inside a patch, the cubic filter reads one texel further. So when the device says it filters lightmaps
+cubically (`CubicLightmaps`), the atlas (`i3d/lightmap.cpp`) places each patch with a border of 1 texel, a copy of
+its edge texels, and writes it again whenever the patch is written (`RewriteParts`). Only the lighting's
+smoothness changes: a uniform area stays the same, and the shape of the B-spline keeps a level between its
+neighbours'. `test_render_replay --bicubic` marks a capture's lightmaps by their stages (stage 0 added, stage 1
+modulated by 2), but a capture made without the option has no borders, so a patch's edge can take a little of its
+neighbour. On the game's captures the lighting moves by at most 25 of 255, in soft gradients.
+
 **In the game** (November 2026, Africa1 with a high-resolution texture pack): the gamma option works in full
 screen and the desktop is untouched after Alt-Tab; 4 samples with alpha to coverage stay smooth on both backends
 and leave the HUD as it was, with about 2.6 GB of address space free on Direct3D 12. They do not stop the palm

@@ -55,7 +55,8 @@ struct S_pixelUniforms {
     F4 textureFactor;
     F4 fogColor;
     I4 pixelFlags;
-    I4 coverage;                    // x: the alpha test is alpha to coverage
+    I4 coverage;                    // x: the alpha test is alpha to coverage; y: bit s, stage s's texture is a
+                                    // lightmap, sampled through the cubic filter
 };
 
 // ---------------------------------------------------------------- resources
@@ -94,6 +95,7 @@ struct S_texture {
     std::vector<S_surface> surfaces;            // each level as a surface
     void *gpu = nullptr;                        // the renderer's texture
     bool dirty = true;                          // the GPU's copy is older than `data`
+    bool lightmap = false;                      // a lightmap atlas (MarkLightmap; LS3DF.ini BicubicLightmaps)
 };
 
 // The GPU format of a Direct3D format (GF_NONE: none); `convert`: through BGRA8.

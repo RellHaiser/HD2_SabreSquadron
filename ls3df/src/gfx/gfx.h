@@ -58,6 +58,12 @@ public:
     // True when full screen is only a window over the display: nothing like Direct3D's exclusive mode
     // takes it away when the focus goes to another program.
     virtual bool BorderlessFullScreen() { return false; }
+    // Port enhancement (LS3DF.ini BicubicLightmaps): true when the backend draws the textures marked
+    // with MarkLightmap through a cubic filter (SDL_GPU and OpenGL with the option). The lightmap atlas
+    // then gives each patch a border of its edge texels, which that filter reads past the patch.
+    virtual bool CubicLightmaps() { return false; }
+    // `texture` is a lightmap atlas (each draw of a lightmapped mesh says so; marking again is cheap).
+    virtual void MarkLightmap(Texture *) {}
     // Shows the whole back buffer in the device window.
     virtual HRESULT Present() = 0;
     virtual void SetGammaRamp(DWORD flags, const D3DGAMMARAMP *ramp) = 0;

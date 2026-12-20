@@ -690,6 +690,13 @@ public:
     }
     HRESULT TestCooperativeLevel() override { return made ? D3D_OK : D3DERR_DEVICELOST; }
     bool BorderlessFullScreen() override { return made && !present.Windowed; }
+    bool CubicLightmaps() override { return Enhancements().bicubicLightmaps; }
+    void MarkLightmap(Texture *texture) override
+    {
+        Guard g(m);
+        if (texture)
+            reinterpret_cast<S_texture *>(texture)->lightmap = true;
+    }
     HRESULT Present() override
     {
         Guard g(m);
@@ -1327,8 +1334,10 @@ private:
         depthSurface.format = present.AutoDepthStencilFormat;
         if (!renderer->MakeTargets(present))
             return false;
-        Trace("back buffer %ux%u, %d samples a pixel, alpha to coverage %s, ambient occlusion %s", present.BackBufferWidth, present.BackBufferHeight,
-              renderer->samples, renderer->samples > 1 && Enhancements().alphaToCoverage ? "on" : "off", Enhancements().occlusion ? "on" : "off");
+        Trace("back buffer %ux%u, %d samples a pixel, alpha to coverage %s, ambient occlusion %s, cubic lightmaps %s",
+              present.BackBufferWidth, present.BackBufferHeight, renderer->samples,
+              renderer->samples > 1 && Enhancements().alphaToCoverage ? "on" : "off", Enhancements().occlusion ? "on" : "off",
+              Enhancements().bicubicLightmaps ? "on" : "off");
         return true;
     }
 
@@ -1676,7 +1685,15 @@ private:
         u.pixelFlags = {rs[D3DRS_FOGENABLE] ? 1 : 0, rs[D3DRS_SPECULARENABLE] ? 1 : 0,
                         rs[D3DRS_ALPHATESTENABLE] ? static_cast<int32_t>(rs[D3DRS_ALPHAFUNC]) : 0,
                         static_cast<int32_t>(rs[D3DRS_ALPHAREF] & 255)};
-        u.coverage = {c.key.alphaToCoverage, 0, 0, 0};
+        // y: the stages whose texture is a lightmap, drawn through the cubic filter (LS3DF.ini BicubicLightmaps).
+        int32_t cubic = 0;
+        if (Enhancements().bicubicLightmaps) {
+            for (int s = 0; s < kStages; ++s) {
+                if (c.textures[s] && c.textures[s]->lightmap)
+                    cubic |= 1 << s;
+            }
+        }
+        u.coverage = {c.key.alphaToCoverage, cubic, 0, 0};
         return u;
     }
 

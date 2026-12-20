@@ -55,6 +55,9 @@ enum E_op : uint32_t {
     OP_GAMMA = 29,                  // u32 flags, D3DGAMMARAMP
     // The picture the game drew (before PRESENT): u32 width, height, format, then the rows (FormatRows)
     OP_FRAME_IMAGE = 30,
+    // u32 texture id: the texture is a lightmap atlas (gfx::Device::MarkLightmap; LS3DF.ini
+    // BicubicLightmaps)
+    OP_LIGHTMAP = 31,
 };
 
 // The bytes of a row and the number of rows of a `width` x `height` image in `format` (block rows for

@@ -29,6 +29,9 @@
 //   in it and is replayed on Direct3D 8 without any, so its edges differ: a low figure there is expected.)
 //   --ao, --ao-strength PERCENT, --ao-radius CM: LS3DF.ini's AmbientOcclusion, for SDL_GPU and OpenGL; the
 //   pictures written are then named <capture>...ao.<backend>.png.
+//   --bicubic: LS3DF.ini's BicubicLightmaps, for SDL_GPU and OpenGL; a capture made without the option
+//   (no lightmap marks, no patch borders) has its lit meshes' lightmaps marked by their stages, so the
+//   seams between patches the borders prevent show. The pictures are named <capture>...cubic.<backend>.png.
 //   --gamma: with --repeat, those frames are shown through a ramp like the game's own.
 //   --anisotropy N: anisotropic filtering as IGraph sets it for LS3DF.ini's AnisotropicFiltering. With
 //   --selftest the scene is drawn so, with point and no mip filters; a capture's linear minification
@@ -402,7 +405,7 @@ int main(int argc, char **argv)
     const char *sdlWindow = nullptr;
     bool noVsync = false, fullscreen = false;             // (the SDL_GPU backend: the least it must reach; 0: report only)
     int msaa = 0;
-    bool alphaCoverage = false, gamma = false, occlusion = false;
+    bool alphaCoverage = false, gamma = false, occlusion = false, bicubic = false;
     int occlusionStrength = 75, occlusionRadius = 60;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--selftest"))
@@ -445,6 +448,8 @@ int main(int argc, char **argv)
             gamma = true;
         else if (!std::strcmp(argv[i], "--ao"))
             occlusion = true;
+        else if (!std::strcmp(argv[i], "--bicubic"))
+            bicubic = true;
         else if (!std::strcmp(argv[i], "--ao-strength") && i + 1 < argc)
             occlusionStrength = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--ao-radius") && i + 1 < argc)
@@ -454,8 +459,9 @@ int main(int argc, char **argv)
         else
             captures.push_back(argv[i]);
     }
-    if (msaa || alphaCoverage || occlusion) {
+    if (msaa || alphaCoverage || occlusion || bicubic) {
         S_enhancements e = Enhancements();
+        e.bicubicLightmaps = bicubic;
         e.msaa = msaa;
         e.alphaToCoverage = alphaCoverage;
         e.occlusion = occlusion;
@@ -463,7 +469,7 @@ int main(int argc, char **argv)
         e.occlusionRadius = occlusionRadius;
         SetEnhancements(e);
     }
-    const std::string tag = (msaa ? ".msaa" + std::to_string(msaa) + (alphaCoverage ? ".a2c" : "") : "") + (g_anisotropy ? ".aniso" : "") + (occlusion ? ".ao" : "");
+    const std::string tag = (msaa ? ".msaa" + std::to_string(msaa) + (alphaCoverage ? ".a2c" : "") : "") + (g_anisotropy ? ".aniso" : "") + (occlusion ? ".ao" : "") + (bicubic ? ".cubic" : "");
     WNDCLASSA wc = {};
     wc.lpfnWndProc = DefWindowProcA;
     wc.hInstance = GetModuleHandleA(nullptr);
@@ -588,6 +594,7 @@ int main(int argc, char **argv)
         replay::Replayer r(device, window);
         r.noVsync = noVsync;
         r.anisotropy = g_anisotropy;
+        r.markLightmaps = bicubic;
         if (sdlWindow) {
             r.fullScreen = true;
             if (std::strchr(sdlWindow, 'p')) {

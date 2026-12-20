@@ -47,6 +47,7 @@ S_enhancements ReadIni()
     o.occlusion = platform::IniInt("Render", "AmbientOcclusion", 0, path) != 0;
     o.occlusionStrength = platform::IniInt("Render", "AmbientOcclusionStrength", 75, path);
     o.occlusionRadius = platform::IniInt("Render", "AmbientOcclusionRadius", 60, path);
+    o.bicubicLightmaps = platform::IniInt("Render", "BicubicLightmaps", 0, path) != 0;
     return o;
 }
 

@@ -327,6 +327,7 @@ void I3D_lit_object::RewriteParts(int level, int set)
                     d[2] = static_cast<uint8_t>(p.color >> 16);
                 }
             }
+            WriteLightmapBorder(texture, bits, pitch, x, y, turned, p);
             continue;
         }
         // (Fix: the atlas frees the pixels of placed patches, which the original reads here.)
@@ -361,6 +362,7 @@ void I3D_lit_object::RewriteParts(int level, int set)
             }
         }
         ::operator delete(resized);
+        WriteLightmapBorder(texture, bits, pitch, x, y, turned, p);
     }
     texture->Unlock();
 }
@@ -795,6 +797,9 @@ void I3D_lit_object::Draw(const S_renderItem *item)
         // Stage 0 the lightmap, stage 1 the material's texture (white without either).
         ITexture *lightmapTexture = item->texture;
         ITexture *texture = item->texture2;
+        // (Port enhancement, LS3DF.ini BicubicLightmaps: the backend told it is a lightmap.)
+        if (lightmapTexture && lightmapTexture->deviceTexture && g_pGfx->CubicLightmaps())
+            g_pGfx->MarkLightmap(lightmapTexture->deviceTexture);
         if (texture) {
             if (lightmapTexture) {
                 SetColorOp(0, D3DTOP_ADD);

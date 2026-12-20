@@ -27,6 +27,7 @@
 #define int4 ivec4
 #define float4x4 mat4
 #define lerp mix
+#define frac fract
 #define saturate(x) clamp((x), 0.0, 1.0)
 #define mul(v, m) ((v) * (m))
 #define const
@@ -348,9 +349,8 @@ bool AlphaPasses(float alpha, int func, int reference)
     }
 }
 
-float4 Sample(int stage, float4 t, float2 offset)
+float4 Bilinear(int stage, float2 uv)
 {
-    float2 uv = t.xy / (t.w != 0.0 ? t.w : 1.0) + offset;
 #ifdef GLSL
     if (stage == 0)
         return texture(texture0, uv);
@@ -364,6 +364,60 @@ float4 Sample(int stage, float4 t, float2 offset)
         return texture1.Sample(sampler1, uv);
     return texture2.Sample(sampler2, uv);
 #endif
+}
+
+// A stage's texture size (its first level), in texels.
+float2 TextureSize(int stage)
+{
+#ifdef GLSL
+    if (stage == 0)
+        return vec2(textureSize(texture0, 0));
+    if (stage == 1)
+        return vec2(textureSize(texture1, 0));
+    return vec2(textureSize(texture2, 0));
+#else
+    uint w, h;
+    if (stage == 0)
+        texture0.GetDimensions(w, h);
+    else if (stage == 1)
+        texture1.GetDimensions(w, h);
+    else
+        texture2.GetDimensions(w, h);
+    return float2(float(w), float(h));
+#endif
+}
+
+// The cubic B-spline filter (LS3DF.ini BicubicLightmaps) as four bilinear samples, each between the two
+// texels whose weights it carries (GPU Gems 2, chapter 20). It reads a texel past the 2 x 2 bilinear
+// footprint on each side, which the lightmap atlas leaves as a border of the patch's edge texels.
+float4 Cubic(int stage, float2 uv)
+{
+    const float2 size = TextureSize(stage);
+    const float2 p = uv * size - 0.5;
+    const float2 f = frac(p);
+    const float2 i = p - f;
+    const float2 f2 = f * f;
+    const float2 f3 = f2 * f;
+    const float2 w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0;
+    const float2 w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0;
+    const float2 w2 = (1.0 + 3.0 * f + 3.0 * f2 - 3.0 * f3) / 6.0;
+    const float2 w3 = f3 / 6.0;
+    const float2 g0 = w0 + w1;
+    const float2 g1 = w2 + w3;
+    // (Texel centres are at + 0.5.)
+    const float2 c0 = (i - 0.5 + w1 / g0) / size;
+    const float2 c1 = (i + 1.5 + w3 / g1) / size;
+    return g0.y * (g0.x * Bilinear(stage, float2(c0.x, c0.y)) + g1.x * Bilinear(stage, float2(c1.x, c0.y))) +
+           g1.y * (g0.x * Bilinear(stage, float2(c0.x, c1.y)) + g1.x * Bilinear(stage, float2(c1.x, c1.y)));
+}
+
+float4 Sample(int stage, float4 t, float2 offset)
+{
+    const float2 uv = t.xy / (t.w != 0.0 ? t.w : 1.0) + offset;
+    // (A uniform's choice: the samples stay in uniform control flow.)
+    if ((coverage.y & (1 << stage)) != 0)
+        return Cubic(stage, uv);
+    return Bilinear(stage, uv);
 }
 
 float4 PSMain(VSOut i) SEM(SV_Target)

@@ -146,6 +146,16 @@ public:
     }
     HRESULT TestCooperativeLevel() override { return in->TestCooperativeLevel(); }
     bool BorderlessFullScreen() override { return in->BorderlessFullScreen(); }
+    bool CubicLightmaps() override { return in->CubicLightmaps(); }
+    void MarkLightmap(Texture *texture) override
+    {
+        Guard g(m);
+        if (out && texture) {
+            DefineTexture(texture);
+            Emit(OP_LIGHTMAP, P().U(Id(texture)));
+        }
+        in->MarkLightmap(texture);
+    }
     HRESULT Present() override
     {
         Guard g(m);
