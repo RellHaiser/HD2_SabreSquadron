@@ -251,6 +251,23 @@ with clamped coordinates); `--selftest --live <backend> --soft` checks a quad st
 shows mostly the floor, higher up it is drawn as it was. The fade is for a whole draw, from its mean size; trees and
 other alpha-tested geometry are not in the scene's depth, so particles do not fade against them.
 
+**Per-pixel lighting** (`[Render] PerPixelLighting`: both backends). Direct3D 8 lights a vertex, and the
+rasteriser blends the colours between the corners, so a light's falloff or highlight is only as fine as the mesh. With
+the option a draw the device would light (lighting on, a normal, world-space vertices) is lit for each pixel by the
+same rules: the same `Light()` in the ubershader, which the vertex stage runs otherwise. The vertex stage then passes
+the camera-space position and normal (`litPosition`, `litNormal`) and the raw vertex colours, and the pixel stage
+lights there before the texture stages. The normal's direction is blended between the corners and renormalised, and
+its length kept as the vertex had it (Direct3D lights a normal that is not unit length as it is, which the engine's
+scaled frames rely on without `NORMALIZENORMALS`). `F_PERPIXEL` in the vertex flags and `coverage.w` in the pixel block
+say a draw is lit so. The lighting is the vertex block's first part (`S_lighting`), so the pixel stage can have the
+same bytes: OpenGL's pixel stage declares the whole vertex block and shares its binding; SDL_GPU's has a second
+uniform buffer (b1, space3), pushed with the vertex block when the option is on (once a pass otherwise, unread).
+`build.py` compiles each of the ubershader's entry points with its stage alone defined, as OpenGL does. With the
+option off, the pictures are the same as before, byte for byte, on Direct3D 12, Vulkan and OpenGL.
+`test_render_replay --per-pixel` replays the captures so: on the game's, 8 of 14 frames change, by at most 56 of 255,
+on soldiers, a lamp-lit door, rock faces and tree trunks (the scene's lightmapped surfaces do not change); Direct3D
+12 and OpenGL agree. At 60 Hz the frames take the same time.
+
 **In the game** (November 2026, Africa1 with a high-resolution texture pack): the gamma option works in full
 screen and the desktop is untouched after Alt-Tab; 4 samples with alpha to coverage stay smooth on both backends
 and leave the HUD as it was, with about 2.6 GB of address space free on Direct3D 12. They do not stop the palm

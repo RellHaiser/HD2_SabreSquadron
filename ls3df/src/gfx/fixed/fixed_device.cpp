@@ -232,6 +232,7 @@ enum : int32_t {
     F_NORMALIZE = 8,
     F_LOCALVIEWER = 16,
     F_SPECULARENABLE = 32,
+    F_PERPIXEL = 64,                // LS3DF.ini PerPixelLighting: the pixel stage lights the draw
 };
 
 F4 Color(D3DCOLOR c)
@@ -1631,12 +1632,14 @@ private:
             flags |= F_LOCALVIEWER;
         if (rs[D3DRS_SPECULARENABLE])
             flags |= F_SPECULARENABLE;
+        if (PerPixelLit(layout))
+            flags |= F_PERPIXEL;
         u.mode = {layout.pretransformed ? 1 : layout.programmable ? 2 : 0, rs[D3DRS_LIGHTING] ? 1 : 0, fogMode, flags};
         if (!rs[D3DRS_COLORVERTEX]) {
             // (Lit, the material alone; unlit, the vertex colours still pass.)
-            u.materialSource = {0, 0, 0, 0};
+            u.lighting.materialSource = {0, 0, 0, 0};
         } else {
-            u.materialSource = {static_cast<int32_t>(rs[D3DRS_DIFFUSEMATERIALSOURCE]),
+            u.lighting.materialSource = {static_cast<int32_t>(rs[D3DRS_DIFFUSEMATERIALSOURCE]),
                                 static_cast<int32_t>(rs[D3DRS_SPECULARMATERIALSOURCE]),
                                 static_cast<int32_t>(rs[D3DRS_AMBIENTMATERIALSOURCE]),
                                 static_cast<int32_t>(rs[D3DRS_EMISSIVEMATERIALSOURCE])};
@@ -1649,12 +1652,12 @@ private:
         }
         const float fogStart = AsFloat(rs[D3DRS_FOGSTART]), fogEnd = AsFloat(rs[D3DRS_FOGEND]);
         u.fog = {fogStart, fogEnd, AsFloat(rs[D3DRS_FOGDENSITY]), fogEnd != fogStart ? 1.0f / (fogEnd - fogStart) : 0.0f};
-        u.globalAmbient = Color(static_cast<D3DCOLOR>(rs[D3DRS_AMBIENT]));
-        u.materialDiffuse = Color(currentMaterial.Diffuse);
-        u.materialAmbient = Color(currentMaterial.Ambient);
-        u.materialSpecular = Color(currentMaterial.Specular);
-        u.materialEmissive = Color(currentMaterial.Emissive);
-        u.materialPower = {currentMaterial.Power, 0, 0, 0};
+        u.lighting.globalAmbient = Color(static_cast<D3DCOLOR>(rs[D3DRS_AMBIENT]));
+        u.lighting.materialDiffuse = Color(currentMaterial.Diffuse);
+        u.lighting.materialAmbient = Color(currentMaterial.Ambient);
+        u.lighting.materialSpecular = Color(currentMaterial.Specular);
+        u.lighting.materialEmissive = Color(currentMaterial.Emissive);
+        u.lighting.materialPower = {currentMaterial.Power, 0, 0, 0};
         // The enabled lights (the first 8, in the order they were enabled).
         std::vector<const S_light *> on;
         for (const auto &l : lights)
@@ -1666,7 +1669,7 @@ private:
             if (n == kMaxLights)
                 break;
             const D3DLIGHT8 &d = l->light;
-            S_lightUniform &o = u.lights[n++];
+            S_lightUniform &o = u.lighting.lights[n++];
             o.diffuse = Color(d.Diffuse);
             o.specular = Color(d.Specular);
             o.ambient = Color(d.Ambient);
@@ -1676,8 +1679,17 @@ private:
             o.att2CosThetaCosPhiType = {d.Attenuation2, std::cos(d.Theta * 0.5f), std::cos(d.Phi * 0.5f),
                                         static_cast<float>(d.Type)};
         }
-        u.lightCount = {n, 0, 0, 0};
+        u.lighting.lightCount = {n, flags, 0, 0};
         return u;
+    }
+
+    // LS3DF.ini PerPixelLighting: a draw Direct3D would light per vertex is lit for each pixel instead, by the
+    // same rules (characters, vehicles, weapons: what the engine lights with lights; lightmapped scenery is not
+    // lit this way and stays as it is).
+    bool PerPixelLit(const S_layout &layout) const
+    {
+        return Enhancements().perPixelLighting && rs[D3DRS_LIGHTING] && (layout.flags & F_NORMAL) && !layout.pretransformed &&
+               !layout.programmable;
     }
 
     // (LS3DF.ini SoftParticles.) A particle draw's fade where it nears the scene behind it: the scene's depth is
@@ -1784,7 +1796,7 @@ private:
                     cubic |= 1 << s;
             }
         }
-        u.coverage = {c.key.alphaToCoverage, cubic, 0, 0};
+        u.coverage = {c.key.alphaToCoverage, cubic, 0, PerPixelLit(*c.layout) ? 1 : 0};
         return u;
     }
 
