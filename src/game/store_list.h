@@ -64,7 +64,7 @@ public:
     // indices), its tabs (OnTab; the groups' texts; inactive) and scroll bar (the first page), the
     // entries (500 more, none yet), a page per group (BuildPage; not the 4th), the highlight
     // ("selitem08") unlinked at the origin. The port adds a headgear page after the uniforms' (its
-    // tab "HEADGEAR"): every head gear item (behaviour 16) of the stock.
+    // tab text 2741, else "HEADGEAR"): every head gear item (behaviour 16) of the stock.
     void BuildDescription(S_ScreenDesc *desc, I3D_frame *model);   // 0x0067aa70
     // The equipment screen's copy: its scroll bar "scroll01", its highlight "itemselector", the tabs
     // active.

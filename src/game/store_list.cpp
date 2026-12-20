@@ -7,6 +7,7 @@
 
 #include "game/control.h"
 #include "game/controls.h"
+#include "game/game_texts.h"
 #include "game/equipment_menu.h"
 #include "game/item_defs.h"
 #include "game/items_module.h"
@@ -68,7 +69,10 @@ constexpr S_StorePage STORE_PAGE_GROUPS[] = {{"GR_SmallWeapons", 1}, {"GR_Middle
 constexpr int GROUP_HEADGEAR = 8;
 constexpr int HEADGEAR_PAGE_AFTER = 4;                  // STORE_PAGE_GROUPS' index of GR_Dresses
 const char *const HEADGEAR_PAGE = "GR_Headgear";
-const char *const TEXT_HEADGEAR = "HEADGEAR";
+// Its tab's text: id 2741 (none of the game's text files has it; it follows the store's texts), else
+// this English one.
+constexpr uint32_t TEXT_HEADGEAR = 0xAB5;
+const char *const TEXT_HEADGEAR_DEFAULT = "HEADGEAR";
 
 uintptr_t FloatValue(float value)
 {
@@ -119,8 +123,12 @@ void C_StoreList::Describe(S_ScreenDesc *desc, I3D_frame *model, const char *scr
     AddDescMessage(tabs, 0, CONTROL_MSG_SET_HEADER_TEXT_ID, TABS_HEADER_STYLE, TAB_TEXTS[0]);
     for (size_t i = 0; i < std::size(TAB_TEXTS); ++i) {
         AddDescMessage(tabs, 0, CONTROL_MSG_ADD_TEXT_ID, TAB_STYLE, TAB_TEXTS[i]);
-        if (headgearPage && i == HEADGEAR_PAGE_AFTER)
-            AddDescMessage(tabs, 0, CONTROL_MSG_ADD_TEXT, TAB_STYLE, C_str(TEXT_HEADGEAR));
+        if (headgearPage && i == HEADGEAR_PAGE_AFTER) {
+            if (g_texts.Has(static_cast<int>(TEXT_HEADGEAR)))
+                AddDescMessage(tabs, 0, CONTROL_MSG_ADD_TEXT_ID, TAB_STYLE, TEXT_HEADGEAR);
+            else
+                AddDescMessage(tabs, 0, CONTROL_MSG_ADD_TEXT, TAB_STYLE, C_str(TEXT_HEADGEAR_DEFAULT));
+        }
     }
     if (inactive)
         AddDescMessage(tabs, 0, CONTROL_MSG_DEACTIVATE, 0);
