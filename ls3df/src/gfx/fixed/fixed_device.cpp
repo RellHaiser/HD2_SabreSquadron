@@ -871,6 +871,15 @@ public:
         receiver[0] = low;
         receiver[1] = high;
     }
+    bool WaterSurfaces() override
+    {
+        return (Enhancements().waterReflections && renderer->reflection) || (Enhancements().waterShoreline && renderer->sceneDepth);
+    }
+    void MarkWater(bool on) override
+    {
+        Guard g(m);
+        waterMark = on;
+    }
     HRESULT Present() override
     {
         Guard g(m);
@@ -926,6 +935,19 @@ public:
             for (const auto &s : stats.samples)
                 used += std::snprintf(line + used, sizeof line - used, " %.1f+%.1f+%.1f(%.1f)", s.work, s.build, s.present, s.acquire);
             Trace("  the first frames, game+building+present(of it the swapchain):%s", line);
+            // (LS3DF.ini WaterReflections, WaterShoreline: what became of the water's draws.)
+            const S_waterStats &w = waterStats;
+            if (w.marked)
+                Trace("  water: %.1f draws a frame, %.1f faded at the shore, %.1f flat; %u of the frames reflect (%.0f draws "
+                      "mirrored, %.1f water draws read it); not reflected a frame: %.1f not in the scene, %.1f blended "
+                      "otherwise, %.1f with more stages, %.1f without triangles, %.1f not flat (the largest: %.2f m apart "
+                      "over %.1f m), %.1f too near or behind",
+                      w.marked / n, w.shore / n, w.candidates / n, w.reflections,
+                      w.reflections ? static_cast<double>(w.mirrored) / w.reflections : 0.0, w.readers / n,
+                      w.refused[WATER_NOT_SCENE] / n, w.refused[WATER_BLEND] / n, w.refused[WATER_STAGES] / n,
+                      w.refused[WATER_NO_TRIANGLES] / n, w.refused[WATER_NOT_FLAT] / n, w.unevenSpread, w.unevenSize,
+                      w.refused[WATER_CAMERA] / n);
+            waterStats = {};
             stats = {};
         }
         return D3D_OK;
@@ -974,8 +996,11 @@ public:
             SplitForOcclusion();
             // (After the scene, what follows has its own depth: the weapon in the hand, the HUD. A clear before it
             // starts the frame.)
-            if (frame.occlusion.active)
+            if (frame.occlusion.active) {
+                if (!sceneOver)
+                    sceneEnd = static_cast<uint32_t>(frame.commands.size());
                 sceneOver = true;
+            }
         }
         for (const D3DRECT &r : areas) {
             struct V {
@@ -1516,11 +1541,13 @@ private:
         if (!renderer->MakeTargets(present))
             return false;
         Trace("back buffer %ux%u, %d samples a pixel, alpha to coverage %s, ambient occlusion %s, cubic lightmaps %s, "
-              "soft particles %s",
+              "soft particles %s, water reflections %s, water shoreline %s",
               present.BackBufferWidth, present.BackBufferHeight, renderer->samples,
               renderer->samples > 1 && Enhancements().alphaToCoverage ? "on" : "off", Enhancements().occlusion ? "on" : "off",
               Enhancements().bicubicLightmaps ? "on" : "off",
-              !Enhancements().softParticles ? "off" : renderer->sceneDepth ? "on" : "off (no depth buffer)");
+              !Enhancements().softParticles ? "off" : renderer->sceneDepth ? "on" : "off (no depth buffer)",
+              !Enhancements().waterReflections ? "off" : renderer->reflection ? "on" : "off (no target)",
+              !Enhancements().waterShoreline ? "off" : renderer->sceneDepth ? "on" : "off (no depth buffer)");
         return true;
     }
 
@@ -1736,7 +1763,8 @@ private:
         // like are flat cards crossing each other: occlusion would show their shape.)
         if (key.blend || rs[D3DRS_ALPHATESTENABLE])
             SplitForOcclusion();
-        else if ((Enhancements().occlusion || Enhancements().softParticles || Enhancements().sunShadows) && !occlusionDone && key.depthTest &&
+        else if ((Enhancements().occlusion || Enhancements().softParticles || Enhancements().sunShadows ||
+                  Enhancements().waterReflections || Enhancements().waterShoreline) && !occlusionDone && key.depthTest &&
                  key.depthWrite && !layout->pretransformed &&
                  !layout->programmable && projection.m[2][3] == 1.0f && projection.m[3][3] == 0.0f && viewport.Width == present.BackBufferWidth &&
                  viewport.Height == present.BackBufferHeight) {
@@ -1761,10 +1789,14 @@ private:
                      static_cast<int>(viewport.Height)};
         c.vertexUniforms = AddUniforms(frame.vertexBlocks, VertexUniforms(*layout));
         S_pixelUniforms pixel = PixelUniforms(c);
-        if (particles)
+        if (particles) {
             SoftParticle(c, primitive, vertexData, bytes, stride, indexList, &pixel);
-        else if ((receiver[0] | receiver[1]) && frame.sun.count && !sceneOver && !layout->pretransformed && !layout->programmable)
-            ShadowReceiver(&c, &pixel);
+        } else {
+            if ((receiver[0] | receiver[1]) && frame.sun.count && !sceneOver && !layout->pretransformed && !layout->programmable)
+                ShadowReceiver(&c, &pixel);
+            if (waterMark)
+                Water(c, primitive, vertexData, bytes, stride, indexList, &pixel);
+        }
         c.pixelUniforms = AddUniforms(frame.pixelBlocks, pixel);
         frame.commands.push_back(c);
         return D3D_OK;
@@ -1872,13 +1904,7 @@ private:
                       UINT stride, const std::vector<uint16_t> *indexList, S_pixelUniforms *u) const
     {
         const S_occlusion &o = frame.occlusion;
-        if (!Enhancements().softParticles || !renderer->sceneDepth || !o.active || sceneOver || !c.key.blend ||
-            c.layout->pretransformed || c.layout->programmable || primitive != D3DPT_TRIANGLELIST)
-            return;
-        if (projection.m[0][0] != o.p11 || projection.m[1][1] != o.p22 || projection.m[2][2] != o.p33 ||
-            projection.m[3][2] != o.p43 || projection.m[2][3] != 1.0f || projection.m[3][3] != 0.0f ||
-            viewport.X != 0 || viewport.Y != 0 || viewport.Width != present.BackBufferWidth ||
-            viewport.Height != present.BackBufferHeight || viewport.MinZ != 0.0f || viewport.MaxZ != 1.0f)
+        if (!Enhancements().softParticles || primitive != D3DPT_TRIANGLELIST || !FadesWithScene(c))
             return;
         // How the fade applies, by the blend: the alpha that weighs it, or the colour added; a multiply's colour
         // eased towards what changes nothing.
@@ -1933,6 +1959,317 @@ private:
             return;
         u->coverage.z = mode;
         u->soft = {o.p33, o.p43, 1.0f / distance, 0.0f};
+    }
+
+    // (LS3DF.ini SoftParticles, WaterShoreline.) A draw can fade where the scene behind it is near: a blended 3D draw
+    // after the opaque scene and before the next depth clear (the weapon in the hand and the HUD have depths of their
+    // own), with the scene's projection over the whole back buffer.
+    bool FadesWithScene(const S_command &c) const
+    {
+        const S_occlusion &o = frame.occlusion;
+        return renderer->sceneDepth && o.active && !sceneOver && c.key.blend && !c.layout->pretransformed && !c.layout->programmable &&
+               projection.m[0][0] == o.p11 && projection.m[1][1] == o.p22 && projection.m[2][2] == o.p33 &&
+               projection.m[3][2] == o.p43 && projection.m[2][3] == 1.0f && projection.m[3][3] == 0.0f && viewport.X == 0 &&
+               viewport.Y == 0 && viewport.Width == present.BackBufferWidth && viewport.Height == present.BackBufferHeight &&
+               viewport.MinZ == 0.0f && viewport.MaxZ == 1.0f;
+    }
+
+    // (LS3DF.ini WaterReflections, WaterShoreline.) A water draw (MarkWater). See-through water fades where the scene
+    // behind it is near, as a soft particle does (the shore: WaterShoreline). A flat one is a candidate for the
+    // frame's reflection (WaterReflections): its plane in camera space, its normal towards the camera, weighed by its
+    // area over its distance squared (as large as it is seen). Its blend must be none or by its alpha, and stage 2
+    // free for the reflection.
+    void Water(const S_command &c, D3DPRIMITIVETYPE primitive, const void *vertexData, size_t vertexBytes, UINT stride,
+               const std::vector<uint16_t> *indexList, S_pixelUniforms *u)
+    {
+        ++waterStats.marked;
+        if (sceneOver || c.layout->pretransformed || c.layout->programmable || primitive != D3DPT_TRIANGLELIST) {
+            ++waterStats.refused[WATER_NOT_SCENE];
+            return;
+        }
+        const uint32_t index = static_cast<uint32_t>(frame.commands.size());     // (the command's, once it is in)
+        waterCommands.push_back(index);
+        const bool alphaBlend = c.key.blend && c.key.srcBlend == D3DBLEND_SRCALPHA && c.key.dstBlend == D3DBLEND_INVSRCALPHA;
+        if (Enhancements().waterShoreline && alphaBlend && !c.shadowed && FadesWithScene(c)) {
+            const float distance = std::max(Enhancements().waterShorelineDistance, 1) * 0.01f;
+            u->coverage.z = 1;
+            u->soft = {frame.occlusion.p33, frame.occlusion.p43, 1.0f / distance, 0.0f};
+            ++waterStats.shore;
+        }
+        if (!Enhancements().waterReflections || !renderer->reflection)
+            return;
+        if (c.key.blend && !alphaBlend) {
+            ++waterStats.refused[WATER_BLEND];
+            return;
+        }
+        // The water's texture: the last stage's that has one (a lightmapped mesh's stage 1, after its lightmap).
+        int stage = -1, stages = 0;
+        for (; stages < kStages && tss[stages][D3DTSS_COLOROP] != D3DTOP_DISABLE; ++stages)
+            if (c.textures[stages])
+                stage = stages;
+        if (stages > 2 || stage < 0) {
+            ++waterStats.refused[WATER_STAGES];
+            return;
+        }
+        uint32_t position = ~0u;
+        for (const S_layout::S_attribute &a : c.layout->attributes)
+            if (a.location == 0 && a.format == EL_FLOAT3)
+                position = a.offset;
+        if (position == ~0u) {
+            ++waterStats.refused[WATER_NO_TRIANGLES];
+            return;
+        }
+        // Its triangles' corners in camera space, and the sum of their normals (each turned as the first is).
+        const D3DMATRIX worldView = Multiply(world, view);
+        const auto *bytes = static_cast<const uint8_t *>(vertexData);
+        const size_t corners = indexList ? indexList->size() : c.count;
+        std::vector<float> &points = waterScratch;
+        points.clear();
+        double sum[3] = {}, first[3] = {};
+        bool haveFirst = false;
+        for (size_t t = 0; t + 2 < corners; t += 3) {
+            float q[3][3];
+            bool inside = true;
+            for (int k = 0; k < 3 && inside; ++k) {
+                const size_t v = indexList ? (*indexList)[t + k] : t + k;
+                inside = v * stride + position + 12 <= vertexBytes;
+                if (!inside)
+                    break;
+                D3DVECTOR p;
+                std::memcpy(&p, bytes + v * stride + position, 12);
+                const F4 cp = TransformPoint(p, worldView);
+                q[k][0] = cp.x, q[k][1] = cp.y, q[k][2] = cp.z;
+            }
+            if (!inside)
+                continue;
+            const double ax = q[1][0] - q[0][0], ay = q[1][1] - q[0][1], az = q[1][2] - q[0][2];
+            const double bx = q[2][0] - q[0][0], by = q[2][1] - q[0][1], bz = q[2][2] - q[0][2];
+            double n[3] = {ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx};
+            if (!haveFirst && n[0] * n[0] + n[1] * n[1] + n[2] * n[2] > 1e-12) {
+                std::memcpy(first, n, sizeof n);
+                haveFirst = true;
+            }
+            const double s = n[0] * first[0] + n[1] * first[1] + n[2] * first[2] < 0 ? -1.0 : 1.0;
+            for (int k = 0; k < 3; ++k)
+                sum[k] += s * n[k];
+            points.insert(points.end(), &q[0][0], &q[0][0] + 9);
+        }
+        const double length = std::sqrt(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
+        if (!(length > 1e-6) || !std::isfinite(length)) {
+            ++waterStats.refused[WATER_NO_TRIANGLES];
+            return;
+        }
+        float n[3] = {static_cast<float>(sum[0] / length), static_cast<float>(sum[1] / length), static_cast<float>(sum[2] / length)};
+        // Flat: every corner near the mean plane (2 cm, and 0.2 % of its size: a surface's float precision).
+        float low = FLT_MAX, high = -FLT_MAX, box[2][3] = {{FLT_MAX, FLT_MAX, FLT_MAX}, {-FLT_MAX, -FLT_MAX, -FLT_MAX}};
+        double offset = 0;
+        const size_t count = points.size() / 3;
+        for (size_t i = 0; i < count; ++i) {
+            const float *p = &points[i * 3];
+            const float s = n[0] * p[0] + n[1] * p[1] + n[2] * p[2];
+            low = std::min(low, s);
+            high = std::max(high, s);
+            offset += s;
+            for (int k = 0; k < 3; ++k) {
+                box[0][k] = std::min(box[0][k], p[k]);
+                box[1][k] = std::max(box[1][k], p[k]);
+            }
+        }
+        const float size = std::sqrt((box[1][0] - box[0][0]) * (box[1][0] - box[0][0]) + (box[1][1] - box[0][1]) * (box[1][1] - box[0][1]) +
+                                     (box[1][2] - box[0][2]) * (box[1][2] - box[0][2]));
+        if (!(high - low <= 0.02f + 0.002f * size)) {
+            ++waterStats.refused[WATER_NOT_FLAT];
+            if (size > waterStats.unevenSize)
+                waterStats.unevenSize = size, waterStats.unevenSpread = high - low;
+            return;
+        }
+        // The plane n . p + d = 0, the camera (the origin) on the side n points to, 5 cm above it at least.
+        float d = -static_cast<float>(offset / static_cast<double>(count));
+        if (d < 0) {
+            for (float &x : n)
+                x = -x;
+            d = -d;
+        }
+        if (!(d >= 0.05f)) {
+            ++waterStats.refused[WATER_CAMERA];
+            return;
+        }
+        float distance2 = 0;
+        for (int k = 0; k < 3; ++k) {
+            const float out = std::max(0.0f, std::max(box[0][k], -box[1][k]));
+            distance2 += out * out;
+        }
+        S_waterDraw w;
+        w.command = index;
+        std::memcpy(w.normal, n, sizeof n);
+        w.offset = d;
+        w.weight = static_cast<float>(length * 0.5) / std::max(distance2, 1.0f);
+        w.stage = stage;
+        w.blended = alphaBlend;
+        w.projection = projection;
+        waterDraws.push_back(w);
+        ++waterStats.candidates;
+    }
+
+    // Lengyel's oblique near plane: Direct3D's `projection` (clip z from 0 to w) with its near plane made `plane` (camera
+    // space; kept where plane . (x, y, z, 1) >= 0), its far plane through the frustum's far corner opposite it.
+    static D3DMATRIX Oblique(const D3DMATRIX &projection, const float plane[4])
+    {
+        D3DMATRIX inverse;
+        if (!Invert(projection, &inverse))
+            return projection;
+        float clipPlane[2];
+        for (int i = 0; i < 2; ++i)
+            clipPlane[i] = inverse.m[i][0] * plane[0] + inverse.m[i][1] * plane[1] + inverse.m[i][2] * plane[2] + inverse.m[i][3] * plane[3];
+        const float corner[4] = {clipPlane[0] > 0 ? 1.0f : clipPlane[0] < 0 ? -1.0f : 0.0f,
+                                 clipPlane[1] > 0 ? 1.0f : clipPlane[1] < 0 ? -1.0f : 0.0f, 1.0f, 1.0f};
+        float q[4], w = 0, along = 0;
+        for (int j = 0; j < 4; ++j)
+            q[j] = corner[0] * inverse.m[0][j] + corner[1] * inverse.m[1][j] + corner[2] * inverse.m[2][j] + corner[3] * inverse.m[3][j];
+        for (int j = 0; j < 4; ++j) {
+            w += q[j] * projection.m[j][3];
+            along += q[j] * plane[j];
+        }
+        if (!(std::fabs(along) > 1e-12f))
+            return projection;
+        D3DMATRIX r = projection;
+        for (int j = 0; j < 4; ++j)
+            r.m[j][2] = w / along * plane[j];
+        return r;
+    }
+
+    // A draw's vertex block for the reflection: mirrored (`mirror`, camera space), clipped at the water (`clip`), its
+    // lights mirrored too; a vertex shader's (the sky) turned in clip space (`skyTurn`: its directions mirrored in a
+    // plane through the camera, the sky being as far as anything). Half a pixel of the reflection's target.
+    static void MirrorUniforms(S_vertexUniforms *u, const D3DMATRIX &mirror, const D3DMATRIX &skyTurn, const float clip[4],
+                               float pixelX, float pixelY)
+    {
+        u->pixelOffset.x *= pixelX;
+        u->pixelOffset.y *= pixelY;
+        if (u->mode.x == 2) {
+            // (oPos = v . M, M's column i rows[i].)
+            float rows[4][4];
+            std::memcpy(rows, u->rows, sizeof rows);
+            D3DMATRIX m;
+            for (int i = 0; i < 4; ++i)
+                for (int k = 0; k < 4; ++k)
+                    m.m[k][i] = rows[i][k];
+            const D3DMATRIX t = Multiply(m, skyTurn);
+            for (int i = 0; i < 4; ++i)
+                for (int k = 0; k < 4; ++k)
+                    rows[i][k] = t.m[k][i];
+            std::memcpy(u->rows, rows, sizeof rows);
+            return;
+        }
+        D3DMATRIX worldView, projection;
+        std::memcpy(&worldView, u->worldView, 64);
+        std::memcpy(&projection, u->projection, 64);
+        worldView = Multiply(worldView, mirror);
+        projection = Oblique(projection, clip);
+        std::memcpy(u->worldView, &worldView, 64);
+        std::memcpy(u->projection, &projection, 64);
+        for (int i = 0; i < std::min(u->lighting.lightCount.x, kMaxLights); ++i) {
+            S_lightUniform &l = u->lighting.lights[i];
+            const D3DVECTOR p = {l.position.x, l.position.y, l.position.z}, d = {l.direction.x, l.direction.y, l.direction.z};
+            l.position = TransformPoint(p, mirror);
+            l.direction = TransformDirection(d, mirror);
+        }
+    }
+
+    // (LS3DF.ini WaterReflections.) The frame's reflection, before it runs. The plane is the water draw's that weighs
+    // most. The scene's draws up to the depth clear that ended it (but the water's own, what is pre-transformed and
+    // what draws on part of the back buffer: a view of its own) are drawn again into the reflection's target, mirrored
+    // in that plane and clipped at it, their triangles' facing turned; without sun shadows, alpha to coverage or a
+    // soft fade (which read the frame's own targets). The water draws on that plane read it.
+    void Reflect()
+    {
+        S_reflection &r = frame.reflection;
+        if (waterDraws.empty() || !renderer->reflection)
+            return;
+        const uint32_t end = sceneEnd ? sceneEnd : static_cast<uint32_t>(frame.commands.size());
+        const S_waterDraw *best = nullptr;
+        for (const S_waterDraw &w : waterDraws)
+            if (w.command < end && (!best || w.weight > best->weight))
+                best = &w;
+        if (!best)
+            return;
+        const float *n = best->normal, d = best->offset;
+        D3DMATRIX mirror = Identity();
+        for (int i = 0; i < 3; ++i)
+            for (int j = 0; j < 3; ++j)
+                mirror.m[i][j] = (i == j ? 1.0f : 0.0f) - 2.0f * n[i] * n[j];
+        D3DMATRIX turn = mirror, inverse;
+        for (int j = 0; j < 3; ++j)
+            mirror.m[3][j] = -2.0f * d * n[j];
+        if (!Invert(best->projection, &inverse))
+            return;
+        const D3DMATRIX skyTurn = Multiply(Multiply(inverse, turn), best->projection);
+        const float clip[4] = {-n[0], -n[1], -n[2], 0.02f - d};     // (what is below the water, and 2 cm above it)
+        const UINT width = present.BackBufferWidth, height = present.BackBufferHeight;
+        const UINT targetWidth = ReflectionSize(width), targetHeight = ReflectionSize(height);
+        std::vector<uint8_t> water(end, 0);
+        for (uint32_t i : waterCommands)
+            if (i < end)
+                water[i] = 1;
+        std::vector<uint32_t> vertexMap(frame.vertexBlocks.size(), ~0u), pixelMap(frame.pixelBlocks.size(), ~0u);
+        for (uint32_t i = 0; i < end; ++i) {
+            const S_command &c = frame.commands[i];
+            if (water[i] || c.layout->pretransformed || c.viewport.x != 0 || c.viewport.y != 0 ||
+                c.viewport.w != static_cast<float>(width) || c.viewport.h != static_cast<float>(height))
+                continue;
+            S_command mirrored = c;
+            mirrored.shadowed = mirrored.water = false;
+            mirrored.key.alphaToCoverage = 0;
+            mirrored.key.cull = c.key.cull == D3DCULL_CW ? D3DCULL_CCW : c.key.cull == D3DCULL_CCW ? D3DCULL_CW : c.key.cull;
+            mirrored.viewport = {0, 0, static_cast<float>(targetWidth), static_cast<float>(targetHeight), c.viewport.minZ, c.viewport.maxZ};
+            mirrored.scissor = {0, 0, static_cast<int>(targetWidth), static_cast<int>(targetHeight)};
+            if (vertexMap[c.vertexUniforms] == ~0u) {
+                S_vertexUniforms u = frame.vertexBlocks[c.vertexUniforms];
+                MirrorUniforms(&u, mirror, skyTurn, clip, static_cast<float>(width) / targetWidth, static_cast<float>(height) / targetHeight);
+                frame.vertexBlocks.push_back(u);
+                vertexMap[c.vertexUniforms] = static_cast<uint32_t>(frame.vertexBlocks.size() - 1);
+            }
+            mirrored.vertexUniforms = vertexMap[c.vertexUniforms];
+            if (pixelMap[c.pixelUniforms] == ~0u) {
+                S_pixelUniforms u = frame.pixelBlocks[c.pixelUniforms];
+                if (u.coverage.x || u.coverage.z || u.shadow.x) {
+                    u.coverage.x = u.coverage.z = 0;
+                    u.shadow = {};
+                    frame.pixelBlocks.push_back(u);
+                    pixelMap[c.pixelUniforms] = static_cast<uint32_t>(frame.pixelBlocks.size() - 1);
+                } else {
+                    pixelMap[c.pixelUniforms] = c.pixelUniforms;
+                }
+            }
+            mirrored.pixelUniforms = pixelMap[c.pixelUniforms];
+            r.commands.push_back(mirrored);
+        }
+        if (r.commands.empty())
+            return;
+        // The water on the plane: how much it reflects, and its ripples (half a metre of the reflection's shift for a
+        // unit of the water texture's change, at the projection's scale).
+        const float strength = std::min(std::max(Enhancements().waterReflectionStrength, 0), 100) * 0.01f;
+        const float ripples = 0.5f * 0.5f * best->projection.m[1][1];
+        const S_pixelUniforms &bestPixels = frame.pixelBlocks[frame.commands[best->command].pixelUniforms];
+        const F4 clear = bestPixels.pixelFlags.x ? bestPixels.fogColor : F4{0, 0, 0, 1};
+        r.clear[0] = clear.x, r.clear[1] = clear.y, r.clear[2] = clear.z;
+        for (const S_waterDraw &w : waterDraws) {
+            if (w.command >= end || n[0] * w.normal[0] + n[1] * w.normal[1] + n[2] * w.normal[2] < 0.999f ||
+                std::fabs(w.offset - d) > 0.05f + 0.01f * d)
+                continue;
+            S_command &c = frame.commands[w.command];
+            S_pixelUniforms u = frame.pixelBlocks[c.pixelUniforms];
+            u.water = {strength, 1.0f / width, 1.0f / height, ripples};
+            u.waterPlane = {w.normal[0], w.normal[1], w.normal[2], 0};
+            u.waterFlags = {w.stage, w.blended ? 1 : 0, 0, 0};
+            frame.pixelBlocks.push_back(u);
+            c.pixelUniforms = static_cast<uint32_t>(frame.pixelBlocks.size() - 1);
+            c.water = true;
+            ++waterStats.readers;
+        }
+        r.active = true;
+        ++waterStats.reflections;
+        waterStats.mirrored += static_cast<uint32_t>(r.commands.size());
     }
 
     // (LS3DF.ini SunShadows.) A draw that takes the frame's sun shadows: which casters', and its camera space in the
@@ -2032,6 +2369,7 @@ private:
         const uint32_t commands = static_cast<uint32_t>(frame.commands.size());
         diag::Mark(diag::EV_RUN_FRAME_BEGIN, job, readBack ? 1 : 0);
         SplitForOcclusion();            // (a frame read back before its first blended draw)
+        Reflect();
         DropDeadTextures();
         diag::Mark(diag::EV_TEXTURE_UPLOAD_BEGIN, job);
         uint32_t uploaded = 0;
@@ -2066,6 +2404,11 @@ private:
         frame.occlusion = {};
         frame.sun.count = 0;
         frame.sun.commands.clear();
+        frame.reflection.active = false;
+        frame.reflection.commands.clear();
+        waterCommands.clear();
+        waterDraws.clear();
+        sceneEnd = 0;
     }
     void DropDeadTextures()
     {
@@ -2092,6 +2435,27 @@ private:
     D3DMATRIX sunLight = Identity(), shadowView = Identity(), shadowToLight = Identity();
     bool shadowViewKnown = false, shadowViewInvertible = false;
     std::vector<float> sunScratch;
+    // LS3DF.ini WaterReflections, WaterShoreline: the draws are water (MarkWater); this frame's water draws, and those
+    // of them that are flat (the reflection's candidates); the command after the scene (0: it has not ended).
+    struct S_waterDraw {
+        uint32_t command;
+        float normal[3], offset;            // its plane in camera space: normal . p + offset = 0, the camera in front
+        float weight;                       // how large it is seen
+        int32_t stage;                      // its texture's
+        bool blended;                       // by its alpha
+        D3DMATRIX projection;
+    };
+    bool waterMark = false;
+    // (SDLGPUStats: what became of them, over the stats' 5 seconds.)
+    enum E_waterRefusal { WATER_NOT_SCENE, WATER_BLEND, WATER_STAGES, WATER_NO_TRIANGLES, WATER_NOT_FLAT, WATER_CAMERA, WATER_REFUSALS };
+    struct S_waterStats {
+        uint32_t marked, shore, candidates, reflections, mirrored, readers, refused[WATER_REFUSALS];
+        float unevenSpread, unevenSize;
+    } waterStats = {};
+    std::vector<uint32_t> waterCommands;
+    std::vector<S_waterDraw> waterDraws;
+    std::vector<float> waterScratch;
+    uint32_t sceneEnd = 0;
     uint32_t presents = 0, renderJobs = 0;      // (the diagnostic markers' ids)
     // The device's state.
     DWORD rs[256] = {};

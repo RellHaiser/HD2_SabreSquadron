@@ -679,6 +679,9 @@ private:
             device->MarkShadowReceiver(low, high);
             return true;
         }
+        case OP_WATER:
+            device->MarkWater(in.U() != 0);
+            return true;
         case OP_FRAME_IMAGE: {
             const uint32_t width = in.U(), height = in.U(), format = in.U();
             uint32_t rowBytes, rows;

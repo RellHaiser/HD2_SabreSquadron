@@ -40,6 +40,10 @@
 //   --sun-shadows: LS3DF.ini's SunShadows, for SDL_GPU and OpenGL; with --selftest --live sdlgpu | opengl a
 //   caster's shadow on a floor is checked (SunShadowCheck), and its frame's capture replayed. A capture's own
 //   sun shadows (the game's, with the option) are drawn; the pictures are named <capture>...sun.<backend>.png.
+//   --water, --water-strength PERCENT, --shoreline-distance CM: LS3DF.ini's WaterReflections and WaterShoreline (both),
+//   WaterReflectionStrength and WaterShorelineDistance, for SDL_GPU and OpenGL; with --selftest --live sdlgpu | opengl
+//   a wall's reflection in water and a shore are checked (WaterCheck), and the frame's capture replayed. A capture's
+//   own water marks (the game's, with the options) are drawn; the pictures are named <capture>...water.<backend>.png.
 //   --gamma: with --repeat, those frames are shown through a ramp like the game's own.
 //   --anisotropy N: anisotropic filtering as IGraph sets it for LS3DF.ini's AnisotropicFiltering. With
 //   --selftest the scene is drawn so, with point and no mip filters; a capture's linear minification
@@ -326,6 +330,158 @@ bool SunShadowCheck(Device *d, HWND window, S_sunCheck *out)
         if (frame == 1)
             out->capture = LastFrameCapture();
     }
+    d->ReleaseDevice();
+    d->Close();
+    return ok;
+}
+
+// LS3DF.ini WaterReflections and WaterShoreline on a backend. Water 1 m below the camera, and a red wall standing
+// in it 6 m ahead: the water drawn marked (opaque, textured, as the game's) must show the wall's reflection below
+// the wall, redder than unmarked water there. Then see-through water 5 cm over a grey floor: marked, it must fade
+// there (the shore), showing more of the floor than unmarked. The first marked frame is captured too: replayed,
+// it must draw the same picture.
+struct S_waterCheck {
+    int wallMarked = -1, wallPlain = -1;        // the water's red where the wall is reflected
+    int shoreMarked = -1, shorePlain = -1;      // the see-through water's blue over the floor
+    std::string capture;
+};
+bool WaterCheck(Device *d, HWND window, S_waterCheck *out)
+{
+    if (!d->Open())
+        return false;
+    D3DDISPLAYMODE mode = {};
+    d->GetAdapterDisplayMode(0, &mode);
+    D3DPRESENT_PARAMETERS p = {};
+    p.BackBufferWidth = 256;
+    p.BackBufferHeight = 192;
+    p.BackBufferFormat = mode.Format;
+    p.BackBufferCount = 1;
+    p.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    p.hDeviceWindow = window;
+    p.Windowed = TRUE;
+    p.EnableAutoDepthStencil = TRUE;
+    p.AutoDepthStencilFormat = D3DFMT_D16;
+    if (FAILED(d->CreateDevice(0, D3DDEVTYPE_HAL, window, D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_MULTITHREADED, &p))) {
+        d->Close();
+        return false;
+    }
+    // The camera at the origin looking along z (as the soft particles' check); the water at y = -1 (row 96 + 192 / z
+    // at a depth z). The wall over x -1 - 1, y -1 - 1 at z = 6: rows 64 - 128, columns 96 - 160; its reflection in
+    // the water below it, rows 128 - 192. Pixel (128, 150) is the water 3.6 m ahead.
+    D3DMATRIX identity = {};
+    identity.m[0][0] = identity.m[1][1] = identity.m[2][2] = identity.m[3][3] = 1;
+    D3DMATRIX projection = {};
+    projection.m[0][0] = 1.5f;
+    projection.m[1][1] = 2.0f;
+    projection.m[2][2] = 1.01f;
+    projection.m[2][3] = 1;
+    projection.m[3][2] = -0.101f;
+    // The water's texture: white (the game's water has one; its stage is where the ripples are read).
+    Texture *white = nullptr;
+    d->CreateTexture(4, 4, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &white);
+    if (white) {
+        Surface *s = nullptr;
+        d->GetSurfaceLevel(white, 0, &s);
+        D3DLOCKED_RECT r;
+        if (s && SUCCEEDED(d->LockRect(s, &r, nullptr, 0))) {
+            for (UINT y = 0; y < 4; ++y)
+                for (UINT x = 0; x < 4; ++x)
+                    reinterpret_cast<DWORD *>(static_cast<BYTE *>(r.pBits) + y * r.Pitch)[x] = 0xffffffffu;
+            d->UnlockRect(s);
+        }
+        if (s)
+            d->Release(s);
+    }
+    struct V {
+        float x, y, z;
+        DWORD diffuse;
+        float u, v;
+    };
+    const auto plane = [](float y, DWORD c, V *q) {
+        const V corners[6] = {{-10, y, 1, c, 0, 0}, {-10, y, 9.5f, c, 0, 1}, {10, y, 1, c, 1, 0},
+                              {10, y, 1, c, 1, 0}, {-10, y, 9.5f, c, 0, 1}, {10, y, 9.5f, c, 1, 1}};
+        std::memcpy(q, corners, sizeof corners);
+    };
+    V water[6], seeThrough[6], floor[6];
+    plane(-1, 0xff203080, water);
+    plane(-1, 0x80203080, seeThrough);
+    plane(-1.05f, 0xff404040, floor);
+    const DWORD red = 0xffc02020;
+    const V wall[6] = {{-1, -1, 6, red, 0, 0}, {-1, 1, 6, red, 0, 1}, {1, -1, 6, red, 1, 0},
+                       {1, -1, 6, red, 1, 0}, {-1, 1, 6, red, 0, 1}, {1, 1, 6, red, 1, 1}};
+    // Frames: one before the capture, the wall's water marked (captured), not marked; the shore marked, not marked.
+    bool ok = white != nullptr;
+    for (int frame = 0; frame < 5 && ok; ++frame) {
+        const bool shore = frame >= 3, marked = frame <= 1 || frame == 3;
+        d->SetTransform(D3DTS_WORLD, &identity);
+        d->SetTransform(D3DTS_VIEW, &identity);
+        d->SetTransform(D3DTS_PROJECTION, &projection);
+        d->SetVertexShader(D3DFVF_XYZ | D3DFVF_DIFFUSE | D3DFVF_TEX1);
+        d->SetRenderState(D3DRS_LIGHTING, FALSE);
+        d->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+        d->SetRenderState(D3DRS_ZENABLE, TRUE);
+        d->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+        d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+        d->SetTexture(0, white);
+        d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_MODULATE);
+        d->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+        d->SetTextureStageState(0, D3DTSS_COLORARG2, D3DTA_DIFFUSE);
+        d->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_MODULATE);
+        d->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+        d->SetTextureStageState(0, D3DTSS_ALPHAARG2, D3DTA_DIFFUSE);
+        d->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+        d->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xff000000, 1.0f, 0);
+        d->BeginScene();
+        if (shore) {
+            d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, floor, sizeof(V));
+            d->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+            d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+            d->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+            d->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+        } else {
+            d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, wall, sizeof(V));
+        }
+        if (marked)
+            d->MarkWater(true);
+        d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, shore ? seeThrough : water, sizeof(V));
+        if (marked)
+            d->MarkWater(false);
+        d->EndScene();
+        if (frame >= 1) {
+            Surface *target = nullptr, *image = nullptr;
+            D3DSURFACE_DESC desc = {};
+            D3DLOCKED_RECT locked = {};
+            ok = SUCCEEDED(d->GetRenderTarget(&target)) && target && SUCCEEDED(d->GetDesc(target, &desc)) &&
+                 (desc.Format == D3DFMT_X8R8G8B8 || desc.Format == D3DFMT_A8R8G8B8) &&
+                 SUCCEEDED(d->CreateImageSurface(desc.Width, desc.Height, desc.Format, &image)) && image &&
+                 SUCCEEDED(d->CopyRects(target, nullptr, 0, image, nullptr)) &&
+                 SUCCEEDED(d->LockRect(image, &locked, nullptr, D3DLOCK_READONLY));
+            if (ok) {
+                const auto channel = [&](int x, int y, int c) {
+                    return static_cast<int>(static_cast<const uint8_t *>(locked.pBits)[y * locked.Pitch + x * 4 + c]);
+                };
+                if (frame == 1)
+                    out->wallMarked = channel(128, 150, 2);
+                else if (frame == 2)
+                    out->wallPlain = channel(128, 150, 2);
+                else
+                    (frame == 3 ? out->shoreMarked : out->shorePlain) = channel(128, 150, 0);
+                d->UnlockRect(image);
+            }
+            if (image)
+                d->Release(image);
+            if (target)
+                d->Release(target);
+        }
+        if (frame == 0)
+            RequestFrameCapture();
+        d->Present();
+        if (frame == 1)
+            out->capture = LastFrameCapture();
+    }
+    d->SetTexture(0, nullptr);
+    if (white)
+        d->Release(white);
     d->ReleaseDevice();
     d->Close();
     return ok;
@@ -649,7 +805,8 @@ int main(int argc, char **argv)
     bool noVsync = false, fullscreen = false;             // (the SDL_GPU backend: the least it must reach; 0: report only)
     int msaa = 0;
     bool alphaCoverage = false, gamma = false, occlusion = false, bicubic = false, soft = false, perPixel = false, sun = false;
-    int occlusionStrength = 75, occlusionRadius = 60, softDistance = 100;
+    bool water = false;
+    int occlusionStrength = 75, occlusionRadius = 60, softDistance = 100, waterStrength = 80, shorelineDistance = 60;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--selftest"))
             selfTest = true;
@@ -699,6 +856,12 @@ int main(int argc, char **argv)
             perPixel = true;
         else if (!std::strcmp(argv[i], "--sun-shadows"))
             sun = true;
+        else if (!std::strcmp(argv[i], "--water"))
+            water = true;
+        else if (!std::strcmp(argv[i], "--water-strength") && i + 1 < argc)
+            waterStrength = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--shoreline-distance") && i + 1 < argc)
+            shorelineDistance = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--soft-distance") && i + 1 < argc)
             softDistance = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--ao-strength") && i + 1 < argc)
@@ -710,8 +873,11 @@ int main(int argc, char **argv)
         else
             captures.push_back(argv[i]);
     }
-    if (msaa || alphaCoverage || occlusion || bicubic || soft || perPixel || sun) {
+    if (msaa || alphaCoverage || occlusion || bicubic || soft || perPixel || sun || water) {
         S_enhancements e = Enhancements();
+        e.waterReflections = e.waterShoreline = water;
+        e.waterReflectionStrength = waterStrength;
+        e.waterShorelineDistance = shorelineDistance;
         e.perPixelLighting = perPixel;
         e.sunShadows = sun;
         e.bicubicLightmaps = bicubic;
@@ -724,7 +890,7 @@ int main(int argc, char **argv)
         e.occlusionRadius = occlusionRadius;
         SetEnhancements(e);
     }
-    const std::string tag = (msaa ? ".msaa" + std::to_string(msaa) + (alphaCoverage ? ".a2c" : "") : "") + (g_anisotropy ? ".aniso" : "") + (occlusion ? ".ao" : "") + (bicubic ? ".cubic" : "") + (soft ? ".soft" : "") + (perPixel ? ".ppl" : "") + (sun ? ".sun" : "");
+    const std::string tag = (msaa ? ".msaa" + std::to_string(msaa) + (alphaCoverage ? ".a2c" : "") : "") + (g_anisotropy ? ".aniso" : "") + (occlusion ? ".ao" : "") + (bicubic ? ".cubic" : "") + (soft ? ".soft" : "") + (perPixel ? ".ppl" : "") + (sun ? ".sun" : "") + (water ? ".water" : "");
     WNDCLASSA wc = {};
     wc.lpfnWndProc = DefWindowProcA;
     wc.hInstance = GetModuleHandleA(nullptr);
@@ -778,6 +944,31 @@ int main(int argc, char **argv)
                                                                              : replay::S_difference{};
                 const bool same = ran && !r.reference.bgr.empty() && d.pixelsOver == 0;
                 std::printf("self-test: sun shadows: the capture replayed: %s, %llu pixels apart (largest %u)%s\n", ran ? "drawn" : r.error.c_str(),
+                            static_cast<unsigned long long>(d.pixelsOver), d.maxChannel, same ? "" : "  FAIL");
+                ok = same;
+            }
+            if (!ok)
+                return 1;
+        }
+        if (water && (live == "sdlgpu" || live == "opengl")) {
+            S_waterCheck c;
+            const bool drawn = WaterCheck(g_pGfx, window, &c);
+            // The wall's red (192) in the reflection at about a quarter, over the water's 32; the shore's blue nearer the
+            // floor's 64 than half way to the water's 128 (96).
+            bool ok = drawn && c.wallMarked >= c.wallPlain + 20 && c.shoreMarked <= c.shorePlain - 10;
+            std::printf("self-test: water: the wall's reflection, red %d (unmarked %d); the shore, blue %d (unmarked %d)%s\n",
+                        c.wallMarked, c.wallPlain, c.shoreMarked, c.shorePlain, ok ? "" : "  FAIL");
+            replay::Capture capture;
+            if (ok && (c.capture.empty() || !capture.Open(c.capture.c_str()))) {
+                std::printf("self-test: water: no capture  FAIL\n");
+                ok = false;
+            } else if (ok) {
+                replay::Replayer r(g_pGfx, window);
+                const bool ran = r.Run(capture);
+                const replay::S_difference d = ran && !r.reference.bgr.empty() ? replay::Compare(r.reference, r.picture, 0, nullptr)
+                                                                             : replay::S_difference{};
+                const bool same = ran && !r.reference.bgr.empty() && d.pixelsOver == 0;
+                std::printf("self-test: water: the capture replayed: %s, %llu pixels apart (largest %u)%s\n", ran ? "drawn" : r.error.c_str(),
                             static_cast<unsigned long long>(d.pixelsOver), d.maxChannel, same ? "" : "  FAIL");
                 ok = same;
             }

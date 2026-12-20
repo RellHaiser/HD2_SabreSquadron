@@ -96,6 +96,12 @@ public:
     // The draws that follow take the shadows of the casters whose bits are set (bit i of `low`, then of
     // `high`: SetSunShadows' caster i, then 32 + i); none set: they take none, as before.
     virtual void MarkShadowReceiver(uint32_t /*low*/, uint32_t /*high*/) {}
+    // Port enhancement (LS3DF.ini WaterReflections, WaterShoreline): true when the backend draws water surfaces
+    // with reflections or a soft shore (SDL_GPU and OpenGL with either option).
+    virtual bool WaterSurfaces() { return false; }
+    // The draws that follow, until MarkWater(false), are a water surface: an animated material's (a river, a lake,
+    // the sea). The device finds its plane from the vertices; a draw that is not flat is drawn as before.
+    virtual void MarkWater(bool) {}
     // Shows the whole back buffer in the device window.
     virtual HRESULT Present() = 0;
     virtual void SetGammaRamp(DWORD flags, const D3DGAMMARAMP *ramp) = 0;

@@ -6,6 +6,10 @@
 #include "game/collision_internal.h"
 
 #include "common/crt.h"
+#include "common/win_shim.h"
+#if LS3D_POSIX && !defined(_WIN32)
+#include <dlfcn.h>
+#endif
 
 #include <algorithm>
 #include <cfloat>
@@ -142,10 +146,58 @@ void C_CollisionWorld::Free(bool keepMesh)
     }
 }
 
+// (Port: LS3DF.ini WaterReflections, WaterShoreline.) The level's water surfaces (COLLISION_FLAG_WATER triangles
+// and rectangles, in world space) handed to the engine, which draws what lies on them as water; none without a
+// level. A DLL without LS3DF_SetWaterSurfaces (the original's) is left alone, as is the dedicated server.
+static void SendWaterSurfaces(const S_CollisionMesh *mesh)
+{
+#ifndef HD2_DEDICATED
+    using T_send = void (*)(const float *triangles, uint32_t count);
+#if !LS3D_POSIX
+    static const T_send send = [] {
+        const HMODULE engine = GetModuleHandleA("LS3DF.dll");
+        return engine ? reinterpret_cast<T_send>(reinterpret_cast<void *>(GetProcAddress(engine, "LS3DF_SetWaterSurfaces")))
+                      : nullptr;
+    }();
+#elif !defined(_WIN32)
+    static const T_send send = reinterpret_cast<T_send>(dlsym(RTLD_DEFAULT, "LS3DF_SetWaterSurfaces"));
+#else
+    const T_send send = nullptr;    // (a LS3D_FORCE_POSIX check build on Windows)
+#endif
+    if (!send)
+        return;
+    std::vector<float> triangles;
+    const auto add = [&triangles](const S_vector &a, const S_vector &b, const S_vector &c) {
+        for (const S_vector *p : {&a, &b, &c})
+            triangles.insert(triangles.end(), {p->x, p->y, p->z});
+    };
+    for (int i = 0; mesh && i < mesh->numTriangles; ++i) {
+        const S_CollisionTriangle &tri = mesh->triangles[i];
+        if ((tri.flags & COLLISION_FLAG_WATER) && !(tri.flags & COLLISION_FLAG_DISABLED))
+            add(S_vector(tri.v0->x, tri.v0->y, tri.v0->z), S_vector(tri.v1->x, tri.v1->y, tri.v1->z),
+                S_vector(tri.v2->x, tri.v2->y, tri.v2->z));
+    }
+    for (int i = 0; mesh && i < mesh->numRects; ++i) {
+        const S_CollisionRect &rect = mesh->rects[i];
+        if (!(rect.flags & COLLISION_FLAG_WATER))
+            continue;
+        const S_vector a = S_vector(rect.min.x, 0.0f, rect.min.z) * rect.matrix, b = S_vector(rect.min.x, 0.0f, rect.max.z) * rect.matrix,
+                       c = S_vector(rect.max.x, 0.0f, rect.max.z) * rect.matrix, d = S_vector(rect.max.x, 0.0f, rect.min.z) * rect.matrix;
+        add(a, b, c);
+        add(a, c, d);
+    }
+    send(triangles.data(), static_cast<uint32_t>(triangles.size() / 9));
+#else
+    (void)mesh;
+#endif
+}
+
 void C_CollisionWorld::Unload(bool keepMesh)
 {
     ClearGrid();
     Free(keepMesh);
+    if (!keepMesh)
+        SendWaterSurfaces(nullptr);
 }
 
 void LoadLevelCollision(const char *fileName)
@@ -397,6 +449,7 @@ void C_CollisionWorld::Load(const char *fileName, bool buildGrid)
         m_emptyCells.clear();
     }
     ClassifyTriangles(*mesh);
+    SendWaterSurfaces(mesh);
 }
 
 // ============================================================================ dynamic volumes

@@ -192,6 +192,14 @@ public:
             Emit(OP_SHADOW_RECEIVER, P().U(low).U(high));
         in->MarkShadowReceiver(low, high);
     }
+    bool WaterSurfaces() override { return in->WaterSurfaces(); }
+    void MarkWater(bool on) override
+    {
+        Guard g(m);
+        if (out)
+            Emit(OP_WATER, P().U(on ? 1 : 0));
+        in->MarkWater(on);
+    }
     HRESULT Present() override
     {
         Guard g(m);

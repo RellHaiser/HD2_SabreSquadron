@@ -230,6 +230,7 @@ bool IndexCapture(const char *path, S_index *x)
         case OP_GAMMA: need = 4 + sizeof(D3DGAMMARAMP); break;
         case OP_LIGHTMAP:
         case OP_PARTICLES:
+        case OP_WATER:
             need = 4;
             exact = true;
             break;
