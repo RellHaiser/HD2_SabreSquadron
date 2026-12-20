@@ -2,10 +2,12 @@
 // 0x10051d20) and the shadow map rasterizer (0x10015c40 - 0x10016390).
 #include "i3d/shadow.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <new>
 #include <utility>
+#include <vector>
 
 #include "core/debug.h"
 #include "core/fpu.h"
@@ -748,6 +750,11 @@ bool UpdateLight(I3D_shadow *s)
             return false;
         }
         s->shadowFlags &= ~SHDF_FAILED;
+        // (Port: LS3DF.ini SunShadows draws the shadows of directional lights from the device's map.)
+        if (bestLight->lightType == I3DLIGHT_DIRECTIONAL)
+            s->shadowFlags |= SHDF_SUN;
+        else
+            s->shadowFlags &= ~SHDF_SUN;
         if (value > 1.0f)
             value = 1.0f;
         if (!IsTinyBits(std::fabs(s->intensity - value))) {
@@ -860,6 +867,30 @@ void Unlink(I3D_shadow_visual *v)
         v->LinkTo(nullptr, 0);
 }
 
+// (Port: LS3DF.ini SunShadows.) The shadows the sun casts this frame, prepared but not yet drawn either way; and
+// of those the device took, what picks the meshes each falls on (Build's tests: the shadow's sector or its
+// environment, not under its own model).
+std::vector<I3D_shadow *> s_sunCandidates;
+struct S_sunReceiving {
+    const I3D_frame *model;             // the shadow's own (its parent)
+    const I3D_sector *sector;           // its light's
+    uint32_t environment;               // that sector's environmentId
+};
+std::vector<S_sunReceiving> s_sunCasters;
+std::vector<gfx::S_sunCaster> s_sunDevice;
+
+// The visual linked for the projected shadow, its map drawn first (PrepareShadow's end).
+void ProjectShadow(I3D_shadow *s)
+{
+    if (!UpdateMap(s)) {
+        Unlink(s->visual);
+        s->shadowFlags &= ~SHDF_BUILT;
+        return;
+    }
+    if (!s->visual->parent)
+        s->visual->LinkTo(s->scene->omniSector, 0);
+}
+
 }  // namespace
 
 namespace ls3d::i3d {
@@ -882,8 +913,9 @@ void DeleteFromAnyShadow(I3D_frame *frame)
 I3D_frame *NewShadowFrame() { return new I3D_shadow; }
 
 // 0x10050590: before the sector pass: a shadow near enough to the camera is brought up to date
-// and its visual put into the scene's omni sector; else the visual is taken out.
-void PrepareShadow(I3D_shadow *s)
+// and its visual put into the scene's omni sector; else the visual is taken out. (Port: with `sun`, one the
+// sun casts waits for SubmitSunShadows instead.)
+void PrepareShadow(I3D_shadow *s, bool sun)
 {
     if (!s->parent) {
         if (s->scene)
@@ -918,13 +950,104 @@ void PrepareShadow(I3D_shadow *s)
             return;
     }
     s->shadowFlags &= ~0x1fu;
-    if (!UpdateCasters(s) || !UpdateLight(s) || !UpdateMap(s)) {
+    if (!UpdateCasters(s) || !UpdateLight(s)) {
         Unlink(s->visual);
         s->shadowFlags &= ~SHDF_BUILT;
         return;
     }
-    if (!s->visual->parent)
-        s->visual->LinkTo(s->scene->omniSector, 0);
+    if (sun && (s->shadowFlags & SHDF_SUN) && s->worldVertices && s->faces && s->numVertices && s->numFaces) {
+        s_sunCandidates.push_back(s);
+        return;
+    }
+    ProjectShadow(s);
+}
+
+// The nearest of the shadows the sun casts to the device, as many as it holds and along one light (another
+// sector's sun, a little apart, stays projected); the rest projected as before. The device's shadows' visuals
+// are taken out, and their maps and geometry left to be made again if they go back to being projected.
+void SubmitSunShadows()
+{
+    s_sunCasters.clear();
+    s_sunDevice.clear();
+    if (s_sunCandidates.empty())
+        return;
+    const S_vector cp = g_renderCamera->GetMatrix()(3);
+    const auto distance = [&cp](I3D_shadow *s) {
+        const S_vector p = s->GetMatrix()(3);
+        return (p.x - cp.x) * (p.x - cp.x) + (p.y - cp.y) * (p.y - cp.y) + (p.z - cp.z) * (p.z - cp.z);
+    };
+    std::stable_sort(s_sunCandidates.begin(), s_sunCandidates.end(),
+                     [&](I3D_shadow *a, I3D_shadow *b) { return distance(a) < distance(b); });
+    const I3D_shadow *first = s_sunCandidates[0];
+    std::vector<I3D_shadow *> taken;
+    for (I3D_shadow *s : s_sunCandidates) {
+        const float along = s->lightDir.x * first->lightDir.x + s->lightDir.y * first->lightDir.y + s->lightDir.z * first->lightDir.z;
+        if (static_cast<int>(taken.size()) < gfx::kMaxSunCasters && along > 0.9999f) {
+            taken.push_back(s);
+            gfx::S_sunCaster c = {};
+            c.vertices = &s->worldVertices[0].x;
+            c.numVertices = static_cast<uint32_t>(s->numVertices);
+            c.indices = s->faces;
+            c.numIndices = static_cast<uint32_t>(s->numFaces) * 3;
+            c.start = s->bounds.min.z;
+            c.depth = s->depth;
+            c.intensity = s->intensity;
+            c.opacity = s->opacity;
+            s_sunDevice.push_back(c);
+        } else {
+            ProjectShadow(s);
+        }
+    }
+    s_sunCandidates.clear();
+    D3DMATRIX light = {};
+    for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c)
+            light.m[r][c] = first->lightMatrix.m[r][c];
+    light.m[3][3] = 1.0f;
+    const bool drawn = g_pGfx->SetSunShadows(light, s_sunDevice.data(), static_cast<int>(s_sunDevice.size()));
+    for (I3D_shadow *s : taken) {
+        if (!drawn) {
+            ProjectShadow(s);
+            continue;
+        }
+        Unlink(s->visual);
+        s->shadowFlags &= ~(SHDF_BUILT | SHDF_MAP_VALID);
+        I3D_sector *sector = s->lightSector;
+        s_sunCasters.push_back({s->parent, sector, sector ? sector->environmentId : 0u});
+    }
+    s_sunDevice.clear();
+}
+
+// Build's tests for a mesh a shadow falls on, against each of the device's sun shadows.
+bool SunShadowReceiver(const S_renderItem &item, uint32_t *low, uint32_t *high)
+{
+    *low = *high = 0;
+    I3D_visual *v = item.visual;
+    if (s_sunCasters.empty() || !v)
+        return false;
+    const uint32_t kind = v->GetVisualType();
+    if (kind != FourCC("LMAP") && kind != FourCC("MRPH") && kind != FourCC("SNGM") && kind != FourCC("SMMR") &&
+        kind != FourCC("OBJ_"))
+        return false;
+    if (!(v->visualFlags & VISF_MODE_A1))
+        return false;
+    // (The frames up to the model or sector: a shadow's own model among them is the mesh's.)
+    const I3D_frame *above[32];
+    int n = 0;
+    for (const I3D_frame *f = v; f && n < 32; f = f->parent) {
+        above[n++] = f;
+        if (f->type == FRAME_MODEL || f->type == FRAME_SECTOR)
+            break;
+    }
+    for (size_t i = 0; i < s_sunCasters.size(); ++i) {
+        const S_sunReceiving &c = s_sunCasters[i];
+        if (item.sector != c.sector && !(item.sector && (item.sector->environmentId & c.environment)))
+            continue;
+        if (std::find(above, above + n, c.model) != above + n)
+            continue;
+        (i < 32 ? *low : *high) |= 1u << (i & 31);
+    }
+    return (*low | *high) != 0;
 }
 
 // 0x10050cc0: after the visuals: the shadows queued by their visuals built.

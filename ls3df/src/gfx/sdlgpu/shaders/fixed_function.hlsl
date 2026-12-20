@@ -2,8 +2,9 @@
 // (gfx/fixed/fixed_device.cpp fills them from the device's states). One source for every API:
 // - compiled to DXIL (Direct3D 12) and SPIR-V (Vulkan) by build.py, with SDL_GPU's bindings: vertex
 //   uniforms b0 space1 (Vulkan set 1), fragment samplers t/s0-2 space2 (set 2) and the scene's depth
-//   t/s3 (soft particles), fragment uniforms b0 space3 (set 3) and the lighting b1 space3 (per-pixel
-//   lighting: the vertex block's first part, pushed again). build.py compiles each entry point with its
+//   t/s3 (soft particles; the sun's shadow map for a draw that takes sun shadows), fragment uniforms b0
+//   space3 (set 3), the lighting b1 space3 (per-pixel lighting: the vertex block's first part, pushed
+//   again) and the sun shadows' casters b2 space3. build.py compiles each entry point with its
 //   stage alone defined, VERTEX_STAGE or PIXEL_STAGE, as the OpenGL driver does;
 // - compiled as GLSL 3.30 by the OpenGL driver (gfx/opengl), with GLSL and one of VERTEX_STAGE or
 //   PIXEL_STAGE defined. So it keeps to what both languages take: no integer as a condition, no scalar
@@ -19,6 +20,8 @@
 // modifiers, each result clamped; alpha test on 8-bit alpha. Pixel centres are Direct3D 9's (at
 // whole coordinates): positions move half a pixel. With LS3DF.ini PerPixelLighting the same lighting
 // runs for each pixel instead of each vertex, on the camera-space position and normal between them.
+// With LS3DF.ini SunShadows a draw that takes them is darkened where a caster of the sun's shadow map is
+// between it and the light, as the engine's projected shadows darkened what they fell on.
 
 #define MAX_LIGHTS 8
 #define STAGES 3
@@ -32,6 +35,8 @@
 #define lerp mix
 #define frac fract
 #define saturate(x) clamp((x), 0.0, 1.0)
+#define ddx dFdx
+#define ddy dFdy
 #define mul(v, m) ((v) * (m))
 #define const
 #define SEM(x)
@@ -124,7 +129,8 @@ struct VSOut {
     float4 tex0 SEM(TEXCOORD2);
     float4 tex1 SEM(TEXCOORD3);
     float4 tex2 SEM(TEXCOORD4);
-    float4 litPosition SEM(TEXCOORD5);  // per-pixel lighting: camera-space position; w: the vertex specular's alpha
+    float4 litPosition SEM(TEXCOORD5);  // camera-space position (transformed draws); w: per-pixel lighting, the vertex
+                                        // specular's alpha
     float4 litNormal SEM(TEXCOORD6);    // per-pixel lighting: camera-space normal; w: its length
 };
 
@@ -264,6 +270,7 @@ VSOut VSMain(VSIn v)
         }
         // Half a pixel, as Direct3D 9's pixel centres are.
         o.position.xy += pixelOffset.xy * o.position.w;
+        o.litPosition = float4(cameraPosition, 0);      // (sun shadows read it; per-pixel lighting too)
 
         if (mode.y != 0 && (flags & F_NORMAL) != 0) {
             if ((flags & F_PERPIXEL) != 0) {
@@ -313,11 +320,27 @@ BLOCK(PixelUniforms, b0, space3)
                                 // z: a soft particle's fade (0 none, 1 alpha, 2 colour, 3 towards white, 4 grey);
                                 // w: lit here (per-pixel lighting)
     float4 soft;                // a soft particle's: the scene's projection _33, _43, 1 / its fade distance
+    int4 shadow;                // x: the draw takes sun shadows; y, z: from which casters (bit k: caster k, then 32 + k)
+    float4 shadowRows[3];       // camera space to the light's: x, y, z as dot products with (position, 1)
+};
+
+// LS3DF.ini SunShadows: the frame's casters (S_shadowUniforms). Each has a tile of the shadow map (slot 3), its
+// depth along the light; a point takes a caster's shadow where its tile covers it and it is in the caster's
+// volume (the engine's projected shadow's: from its start along the light, fading to nothing over its length).
+#define MAX_SUN_CASTERS 64
+BLOCK(ShadowUniforms, b2, space3)
+{
+    float4 sun;                 // x: casters, y: light-space z at the map's depth 0, z: the map's depth for a unit
+                                // of it, w: the bias, in the map's depth
+    float4 casterMap[MAX_SUN_CASTERS];  // light-space x, y to the map's texels: x * map.x + map.z, y * map.y + map.w
+    float4 casterTile[MAX_SUN_CASTERS]; // where a point takes the caster's shadow: x0, y0, x1, y1 (texels)
+    float4 casterFade[MAX_SUN_CASTERS]; // the volume's start (light-space z), 1 / its length, the intensity, the
+                                        // facing limit (a surface facing away from the light more takes none)
 };
 
 #ifdef GLSL
 uniform sampler2D texture0, texture1, texture2;
-uniform sampler2D texture3;     // the scene's depth (soft particles)
+uniform sampler2D texture3;     // the scene's depth (soft particles), or the sun's shadow map (sun shadows)
 #else
 VK_SAMPLER(0) Texture2D texture0 : register(t0, space2);
 VK_SAMPLER(0) SamplerState sampler0 : register(s0, space2);
@@ -325,7 +348,7 @@ VK_SAMPLER(1) Texture2D texture1 : register(t1, space2);
 VK_SAMPLER(1) SamplerState sampler1 : register(s1, space2);
 VK_SAMPLER(2) Texture2D texture2 : register(t2, space2);
 VK_SAMPLER(2) SamplerState sampler2 : register(s2, space2);
-VK_SAMPLER(3) Texture2D texture3 : register(t3, space2);       // the scene's depth (soft particles)
+VK_SAMPLER(3) Texture2D texture3 : register(t3, space2);       // the scene's depth (soft particles), or the sun's shadow map
 VK_SAMPLER(3) SamplerState sampler3 : register(s3, space2);
 #endif
 
@@ -463,8 +486,9 @@ float4 Sample(int stage, float4 t, float2 offset)
     return Bilinear(stage, uv);
 }
 
-// The opaque scene's window z at a pixel (its centre, as the position gives it). Depth is Direct3D's window z on
-// every API, and its rows Direct3D's (OpenGL's vertex stage turns y over), so a texel is fetched alike.
+// The opaque scene's window z at a pixel (its centre, as the position gives it); for a draw that takes sun shadows,
+// the shadow map's depth at a texel. Depth is Direct3D's window z on every API, and its rows Direct3D's (OpenGL's
+// vertex stage turns y over), so a texel is fetched alike.
 float SceneDepth(float2 pixel)
 {
 #ifdef GLSL
@@ -483,8 +507,66 @@ float SoftFade(float4 position)
     return saturate((sceneZ - particleZ) * soft.z);
 }
 
+// LS3DF.ini SunShadows. The weight of texel `i` (0 - 3) of the four along an axis around a point (`f` its fraction
+// past the second): a 3 x 3 box of bilinear samples, as one.
+float ShadowWeight(int i, float f)
+{
+    return i == 0 ? 1.0 - f : (i == 3 ? f : 1.0);
+}
+
+// How much of the light reaches a point (camera space; `dx`, `dy` its change to the next pixels): each caster
+// whose shadow the draw takes and whose volume holds the point darkens it by the share of its tile's texels
+// around the point that are nearer the light, as much as the engine's projected shadow did there (its
+// intensity, faded along the volume). A surface facing away from the light more than the caster's limit takes
+// none, as the engine's projection left those faces out.
+float SunLight(float3 position, float3 dx, float3 dy)
+{
+    const float4 p = float4(position, 1.0);
+    const float3 lp = float3(dot(p, shadowRows[0]), dot(p, shadowRows[1]), dot(p, shadowRows[2]));
+    // The face's normal, turned to the camera (at the origin), against the light's direction (+z in its space).
+    float3 n = cross(dx, dy);
+    const float nn = dot(n, n);
+    n = nn > 0.0 ? n * (1.0 / sqrt(nn)) : float3(0.0, 0.0, 0.0);
+    if (dot(n, position) > 0.0)
+        n = -n;
+    const float away = dot(n, shadowRows[2].xyz);
+    const float depth = (lp.z - sun.y) * sun.z - sun.w;
+    float light = 1.0;
+    const int count = int(sun.x);
+    for (int k = 0; k < count; ++k) {
+        const int word = k < 32 ? shadow.y : shadow.z;
+        if (((word >> (k & 31)) & 1) == 0)
+            continue;
+        const float4 map = casterMap[k];
+        const float4 tile = casterTile[k];
+        const float2 uv = lp.xy * map.xy + map.zw;
+        if (uv.x < tile.x || uv.y < tile.y || uv.x > tile.z || uv.y > tile.w)
+            continue;
+        const float4 fade = casterFade[k];
+        const float along = (lp.z - fade.x) * fade.y;
+        if (along < 0.0 || along > 1.0)
+            continue;
+        const float facing = saturate((fade.w - away) * 10.0 + 0.5);
+        // (Texel centres are at whole coordinates: the casters were drawn pre-transformed, as Direct3D 9's.)
+        const float2 base = floor(uv);
+        const float2 f = uv - base;
+        float covered = 0.0;
+        for (int y = 0; y < 4; ++y) {
+            for (int x = 0; x < 4; ++x) {
+                const float d = SceneDepth(base + float2(float(x - 1), float(y - 1)));
+                covered += d < depth ? ShadowWeight(x, f.x) * ShadowWeight(y, f.y) : 0.0;
+            }
+        }
+        light *= 1.0 - fade.z * (1.0 - along) * facing * (covered / 9.0);
+    }
+    return light;
+}
+
 float4 PSMain(VSOut i) SEM(SV_Target)
 {
+    // (Outside any branch: a derivative needs its neighbours.)
+    const float3 positionDx = ddx(i.litPosition.xyz);
+    const float3 positionDy = ddy(i.litPosition.xyz);
     float4 diffuse = i.diffuse;
     float3 litSpecular = i.specular.rgb;
     if (coverage.w != 0) {
@@ -545,6 +627,10 @@ float4 PSMain(VSOut i) SEM(SV_Target)
     } else if (pixelFlags.z != 0 && !AlphaPasses(current.a, pixelFlags.z, pixelFlags.w)) {
         discard;
     }
+    // Sun shadows (LS3DF.ini): darkened before the fog, as the engine's shadow, drawn over the fogged picture with
+    // its colour fogged, darkened it.
+    if (shadow.x != 0)
+        current.rgb *= SunLight(i.litPosition.xyz, positionDx, positionDy);
     if (pixelFlags.x != 0)
         current.rgb = lerp(fogColor.rgb, current.rgb, saturate(i.specular.a));
     // Soft particles (LS3DF.ini): faded as their blend takes it, so what is behind shows as it would with less.

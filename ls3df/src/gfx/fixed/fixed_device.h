@@ -19,6 +19,11 @@ namespace ls3d::gfx::fixed {
 
 constexpr int kStages = 3;          // texture stages the shaders draw (the engine uses up to 3)
 constexpr int kMaxLights = 8;
+// LS3DF.ini SunShadows: the casters' map, a depth texture of kSunTiles x kSunTiles tiles, one a caster.
+constexpr int kSunTile = 256;
+constexpr int kSunTiles = 8;
+constexpr int kSunMapSize = kSunTile * kSunTiles;
+static_assert(kSunTiles * kSunTiles >= kMaxSunCasters, "a tile for each caster");
 
 // ---------------------------------------------------------------- uniforms (fixed_function.hlsl)
 
@@ -65,6 +70,19 @@ struct S_pixelUniforms {
                                     // none, 1 alpha, 2 colour, 3 towards white, 4 towards grey: by its blend);
                                     // w: the draw is lit for each pixel (LS3DF.ini PerPixelLighting)
     F4 soft;                        // a soft particle's: the scene's projection _33, _43, 1 / its fade distance
+    I4 shadow;                      // LS3DF.ini SunShadows: x 1, the draw takes sun shadows; y, z: the casters
+                                    // whose shadows it takes (bit i: caster i, then 32 + i)
+    F4 shadowRows[3];               // camera space to the light's: x, y, z as dot products with (position, 1)
+};
+// The frame's sun shadows (LS3DF.ini SunShadows; fixed_function.hlsl's ShadowUniforms): the casters' map
+// and their volumes, for every draw that takes them.
+struct S_shadowUniforms {
+    F4 sun;                         // x: casters, y: light-space z at the map's depth 0, z: the map's depth for a
+                                    // unit of it, w: the bias, in the map's depth
+    F4 casterMap[kMaxSunCasters];   // light-space x, y to the map's texels: x * map.x + map.z, y * map.y + map.w
+    F4 casterTile[kMaxSunCasters];  // where in the map a point takes the caster's shadow: x0, y0, x1, y1 (texels)
+    F4 casterFade[kMaxSunCasters];  // the volume's start (light-space z), 1 / its length, the intensity, the
+                                    // facing limit (a surface facing away from the light more takes none)
 };
 
 // ---------------------------------------------------------------- resources
@@ -179,6 +197,7 @@ struct S_command {
     uint32_t vertexUniforms = 0, pixelUniforms = 0;     // in the frame's blocks
     S_texture *textures[kStages] = {};
     S_samplerKey samplers[kStages] = {};
+    bool shadowed = false;          // the draw takes sun shadows: slot 3 is the casters' map (LS3DF.ini SunShadows)
 };
 
 // Where a frame's opaque scene ends: after it, before what is alpha-tested or blended and what follows the next
@@ -192,9 +211,18 @@ struct S_occlusion {
     float fogStart = 0, fogEnd = 0;             // (equal: no fog)
 };
 
+// The frame's sun shadows (LS3DF.ini SunShadows): its casters drawn into the map, which the renderer does
+// before the frame's commands (each a tile of it, pre-transformed: its depth alone), and what reads it.
+struct S_sunShadows {
+    uint32_t count = 0;             // the casters (0: none this frame)
+    std::vector<S_command> commands;
+    S_shadowUniforms uniforms = {};
+};
+
 struct S_frame {
     std::vector<S_command> commands;
     S_occlusion occlusion;
+    S_sunShadows sun;
     std::vector<uint8_t> vertices;
     std::vector<uint16_t> indices;
     std::vector<S_vertexUniforms> vertexBlocks;
@@ -247,6 +275,7 @@ public:
     S_stats *stats = nullptr;       // (the device's: uploads and waits are added here)
     int samples = 1;                // the samples a pixel MakeTargets settled on (1: no multisampling)
     bool sceneDepth = false;        // MakeTargets made the scene's depth texture, which soft particles read
+    bool sunMap = false;            // the casters' map is made (LS3DF.ini SunShadows)
 };
 
 // The render device on a renderer (kept for the process's life).

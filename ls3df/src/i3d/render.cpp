@@ -193,7 +193,16 @@ void DrawItem(S_renderItem &item)
     SetItemFog(item);
     ig::SetZWrite(~item.visual->visualFlags >> 1 & 1);
     SetZBias(item.visual->visualFlags >> 7 & 2);
+    // (Port: LS3DF.ini SunShadows.) A mesh the sun's shadows fall on says whose; the backdrop, drawn around the
+    // camera, takes none.
+    uint32_t low = 0, high = 0;
+    const bool receiver = !g_inRenderCallback && g_renderScene && item.sector != g_renderScene->backdropSector &&
+                          SunShadowReceiver(item, &low, &high);
+    if (receiver)
+        g_pGfx->MarkShadowReceiver(low, high);
     item.visual->Draw(&item);
+    if (receiver)
+        g_pGfx->MarkShadowReceiver(0, 0);
 }
 
 // The sorted queue drawn: the opaque items by key, the weather (main pass), the blended ones
@@ -866,9 +875,13 @@ I3D_RESULT I3D_driver::Render(I3D_scene *scene, bool keepScene)
     g_rc.scene = scene;
     g_rc.sector = nullptr;
     if (g_driverStates[DRVSTATE_SHADOWS]) {
+        // (Port: LS3DF.ini SunShadows, the shadows the sun casts drawn from the device's map.)
+        const bool sun = !g_inRenderCallback && g_pGfx->SunShadows();
         for (int i = 0; i < scene->shadows.Size(); ++i)
-            PrepareShadow(scene->shadows[i]);
+            PrepareShadow(scene->shadows[i], sun);
     }
+    if (!g_inRenderCallback)
+        SubmitSunShadows();
     g_viewProjection = &cam->viewProjection;
     TraverseSectors(scene);
     OccludeSectors(scene);

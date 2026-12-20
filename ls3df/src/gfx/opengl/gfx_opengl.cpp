@@ -282,12 +282,35 @@ public:
             }
             gl.glGenBuffers(1, &occlusionBuffer);
         }
-        if (Enhancements().occlusion || Enhancements().softParticles) {
+        if (Enhancements().occlusion || Enhancements().softParticles || Enhancements().sunShadows) {
             gl.glGenSamplers(1, &nearestSampler);
             gl.glSamplerParameteri(nearestSampler, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
             gl.glSamplerParameteri(nearestSampler, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
             gl.glSamplerParameteri(nearestSampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
             gl.glSamplerParameteri(nearestSampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        }
+        // The sun's shadow map (LS3DF.ini SunShadows): a depth texture, a tile for each caster, and what it is drawn
+        // into; the casters' volumes for the draws that read it (a block of its own, written every frame).
+        gl.glGenBuffers(1, &shadowBuffer);
+        if (Enhancements().sunShadows) {
+            gl.glActiveTexture(GL_TEXTURE0);
+            gl.glGenTextures(1, &sunMapTexture);
+            gl.glBindTexture(GL_TEXTURE_2D, sunMapTexture);
+            gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+            gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+            gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+            gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT32F, kSunMapSize, kSunMapSize, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+            gl.glGenFramebuffers(1, &sunMapFramebuffer);
+            gl.glBindFramebuffer(GL_FRAMEBUFFER, sunMapFramebuffer);
+            gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, sunMapTexture, 0);
+            gl.glDrawBuffer(GL_NONE);
+            gl.glReadBuffer(GL_NONE);
+            sunMap = gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+            gl.glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            if (!sunMap) {
+                EnhancementLog("LS3DF.ini SunShadows: the shadow map cannot be made, drawing without");
+                ReleaseSunMap();
+            }
         }
         gl.glGenVertexArrays(1, &vao);
         gl.glBindVertexArray(vao);
@@ -351,6 +374,9 @@ public:
                 gl.glDeleteBuffers(1, &occlusionBuffer), occlusionBuffer = 0;
             if (nearestSampler)
                 gl.glDeleteSamplers(1, &nearestSampler), nearestSampler = 0;
+            ReleaseSunMap();
+            if (shadowBuffer)
+                gl.glDeleteBuffers(1, &shadowBuffer), shadowBuffer = 0;
             ReleaseTargets();
             for (GLsync &f : streamFences)
                 if (f)
@@ -617,11 +643,27 @@ public:
         }
         diag::Mark(diag::EV_GL_UNIFORMS_END, job, uniformBytes.size());
 
+        // What the draws that take sun shadows read of the casters (LS3DF.ini SunShadows; bound whatever the frame:
+        // the program has the block); the casters, each into its tile of the map.
+        gl.glBindBuffer(GL_UNIFORM_BUFFER, shadowBuffer);
+        gl.glBufferData(GL_UNIFORM_BUFFER, sizeof frame.sun.uniforms, &frame.sun.uniforms, GL_STREAM_DRAW);
+        gl.glBindBufferRange(GL_UNIFORM_BUFFER, 3, shadowBuffer, 0, sizeof frame.sun.uniforms);
         gl.glBindBuffer(GL_UNIFORM_BUFFER, uniformBuffer);
         frameVertexStride = vertexStride;
         framePixelStride = pixelStride;
         framePixelStart = pixelStart;
         const uint32_t count = static_cast<uint32_t>(frame.commands.size());
+        frameSunMap = frame.sun.count && sunMap;
+        frameSceneDepth = false;            // (the casters' pass reads no scene depth)
+        if (frameSunMap) {
+            gl.glBindFramebuffer(GL_FRAMEBUFFER, sunMapFramebuffer);
+            gl.glDisable(GL_SCISSOR_TEST);
+            gl.glDepthMask(GL_TRUE);
+            gl.glClearDepth(1);
+            gl.glClear(GL_DEPTH_BUFFER_BIT);
+            DrawCommands(frame, frame.sun.commands, 0, static_cast<uint32_t>(frame.sun.commands.size()), true);
+            gl.glBindFramebuffer(GL_FRAMEBUFFER, drawFramebuffer);
+        }
         // The scene's depth alone, for the ambient occlusion and the soft particles.
         frameSceneDepth = frame.occlusion.active && sceneDepth;
         if (frameSceneDepth) {
@@ -630,19 +672,19 @@ public:
             gl.glDepthMask(GL_TRUE);
             gl.glClearDepth(1);
             gl.glClear(GL_DEPTH_BUFFER_BIT);
-            DrawCommands(frame, 0, frame.occlusion.split, true);
+            DrawCommands(frame, frame.commands, 0, frame.occlusion.split, true);
             gl.glBindFramebuffer(GL_FRAMEBUFFER, drawFramebuffer);
         }
         if (frame.occlusion.active && occlusionReady) {
             const uint32_t split = frame.occlusion.split;
-            DrawCommands(frame, 0, split, false);
+            DrawCommands(frame, frame.commands, 0, split, false);
             diag::Mark(diag::EV_GL_OCCLUSION_BEGIN, job);
             RunOcclusionPasses(frame.occlusion);
             diag::Mark(diag::EV_GL_OCCLUSION_END, job);
             gl.glBindFramebuffer(GL_FRAMEBUFFER, drawFramebuffer);
-            DrawCommands(frame, split, count, false);
+            DrawCommands(frame, frame.commands, split, count, false);
         } else {
-            DrawCommands(frame, 0, count, false);
+            DrawCommands(frame, frame.commands, 0, count, false);
         }
         if (samples > 1) {
             gl.glDisable(GL_SCISSOR_TEST);
@@ -716,8 +758,9 @@ public:
         return base;
     }
 
-    // Commands [first, last) of a frame into the framebuffer bound; `depthOnly`: those that write depth.
-    void DrawCommands(const S_frame &frame, uint32_t first, uint32_t last, bool depthOnly)
+    // Commands [first, last) of a frame's `commands` (its own, or its sun shadows' casters) into the framebuffer bound;
+    // `depthOnly`: those that write depth.
+    void DrawCommands(const S_frame &frame, const std::vector<S_command> &commands, uint32_t first, uint32_t last, bool depthOnly)
     {
         // (Diagnostics: the run's begin and end.)
         struct S_marks {
@@ -728,9 +771,11 @@ public:
         gl.glUseProgram(program);
         gl.glEnable(GL_SCISSOR_TEST);
         // Unit 3, the scene's depth that a soft particle reads (white, as far as can be, without it; and while it is
-        // the target).
+        // the target), or for a draw that takes sun shadows the shadow map (LS3DF.ini SunShadows).
+        const GLuint sceneUnit3 = frameSceneDepth && !depthOnly ? occlusionTextures[0] : whiteTexture;
+        GLuint boundUnit3 = sceneUnit3;
         gl.glActiveTexture(GL_TEXTURE0 + kStages);
-        gl.glBindTexture(GL_TEXTURE_2D, frameSceneDepth && !depthOnly ? occlusionTextures[0] : whiteTexture);
+        gl.glBindTexture(GL_TEXTURE_2D, sceneUnit3);
         gl.glBindSampler(kStages, nearestSampler);
         const size_t vertexStride = frameVertexStride, pixelStride = framePixelStride, pixelStart = framePixelStart;
         bool haveKey = false;
@@ -741,9 +786,15 @@ public:
         uint32_t boundVertexUniforms = ~0u, boundPixelUniforms = ~0u;
         GLuint boundTextures[kStages] = {~0u, ~0u, ~0u}, boundSamplers[kStages] = {~0u, ~0u, ~0u};
         for (uint32_t index = first; index < last; ++index) {
-            const S_command &c = frame.commands[index];
+            const S_command &c = commands[index];
             if (depthOnly && !(c.key.depthTest && c.key.depthWrite))
                 continue;
+            const GLuint unit3 = c.shadowed && frameSunMap && !depthOnly ? sunMapTexture : sceneUnit3;
+            if (unit3 != boundUnit3) {
+                gl.glActiveTexture(GL_TEXTURE0 + kStages);
+                gl.glBindTexture(GL_TEXTURE_2D, unit3);
+                boundUnit3 = unit3;
+            }
             if (!haveKey || !(c.key == bound)) {
                 ApplyKey(c.key);
                 bound = c.key;
@@ -865,6 +916,14 @@ private:
         sceneDepth = true;
         occlusionReady = ao;
     }
+    void ReleaseSunMap()
+    {
+        sunMap = frameSunMap = false;
+        if (sunMapFramebuffer)
+            gl.glDeleteFramebuffers(1, &sunMapFramebuffer), sunMapFramebuffer = 0;
+        if (sunMapTexture)
+            gl.glDeleteTextures(1, &sunMapTexture), sunMapTexture = 0;
+    }
     void ReleaseOcclusionTargets()
     {
         occlusionReady = sceneDepth = frameSceneDepth = false;
@@ -976,6 +1035,7 @@ private:
         gl.glUniform1i(gl.glGetUniformLocation(program, "texture1"), 1);
         gl.glUniform1i(gl.glGetUniformLocation(program, "texture2"), 2);
         gl.glUniform1i(gl.glGetUniformLocation(program, "texture3"), 3);
+        gl.glUniformBlockBinding(program, gl.glGetUniformBlockIndex(program, "ShadowUniforms"), 3);
         return true;
     }
 
@@ -1133,6 +1193,8 @@ private:
     GLuint occlusionTextures[4] = {}, occlusionFramebuffers[4] = {};    // the depth alone, the raw occlusion, two blurred
     bool occlusionReady = false;
     bool frameSceneDepth = false;       // this frame's scene depth was drawn (occlusionTextures[0])
+    GLuint sunMapTexture = 0, sunMapFramebuffer = 0, shadowBuffer = 0;  // LS3DF.ini SunShadows
+    bool frameSunMap = false;           // this frame's casters are in the sun's shadow map
     size_t frameVertexStride = 0, framePixelStride = 0, framePixelStart = 0;
     uint8_t rampTexels[1024] = {};
     bool rampLoaded = false;

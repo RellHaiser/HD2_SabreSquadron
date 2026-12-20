@@ -61,6 +61,12 @@ enum E_op : uint32_t {
     // u32 1 or 0: the draws that follow are particles, or no longer (gfx::Device::MarkParticles;
     // LS3DF.ini SoftParticles)
     OP_PARTICLES = 32,
+    // The frame's sun shadows (gfx::Device::SetSunShadows; LS3DF.ini SunShadows): D3DMATRIX light, u32 count, then
+    // each caster: u32 vertex count, index count, float start, depth, intensity, opacity, the vertices (x, y, z
+    // floats), the indices (u16; a u16 0 after an odd count)
+    OP_SUN_SHADOWS = 33,
+    // u32 low, high: the draws that follow take those casters' shadows (gfx::Device::MarkShadowReceiver)
+    OP_SHADOW_RECEIVER = 34,
 };
 
 // The bytes of a row and the number of rows of a `width` x `height` image in `format` (block rows for

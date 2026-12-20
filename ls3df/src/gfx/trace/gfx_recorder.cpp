@@ -164,6 +164,34 @@ public:
             Emit(OP_PARTICLES, P().U(on ? 1 : 0));
         in->MarkParticles(on);
     }
+    bool SunShadows() override { return in->SunShadows(); }
+    bool SetSunShadows(const D3DMATRIX &light, const S_sunCaster *casters, int count) override
+    {
+        Guard g(m);
+        if (out && casters && count > 0) {
+            P p;
+            p.Bytes(&light, sizeof light).U(static_cast<uint32_t>(count));
+            for (int i = 0; i < count; ++i) {
+                const S_sunCaster &c = casters[i];
+                const uint32_t vertexCount = c.vertices ? c.numVertices : 0, indexCount = c.indices ? c.numIndices : 0;
+                p.U(vertexCount).U(indexCount).F(c.start).F(c.depth).F(c.intensity).F(c.opacity);
+                for (uint32_t v = 0; v < vertexCount; ++v)
+                    p.Bytes(c.vertices + static_cast<size_t>(v) * 4, 12);
+                p.Bytes(c.indices, indexCount * 2);
+                if (indexCount & 1)
+                    p.Bytes("\0\0", 2);
+            }
+            Emit(OP_SUN_SHADOWS, p);
+        }
+        return in->SetSunShadows(light, casters, count);
+    }
+    void MarkShadowReceiver(uint32_t low, uint32_t high) override
+    {
+        Guard g(m);
+        if (out)
+            Emit(OP_SHADOW_RECEIVER, P().U(low).U(high));
+        in->MarkShadowReceiver(low, high);
+    }
     HRESULT Present() override
     {
         Guard g(m);

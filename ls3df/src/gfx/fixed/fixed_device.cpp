@@ -17,6 +17,7 @@
 #include "gfx/fixed/fixed_device.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <chrono>
 #include <cmath>
 #include <cstdarg>
@@ -255,6 +256,39 @@ D3DMATRIX Multiply(const D3DMATRIX &a, const D3DMATRIX &b)
         for (int j = 0; j < 4; ++j)
             r.m[i][j] = a.m[i][0] * b.m[0][j] + a.m[i][1] * b.m[1][j] + a.m[i][2] * b.m[2][j] + a.m[i][3] * b.m[3][j];
     return r;
+}
+// The inverse of `a` (false: it has none).
+bool Invert(const D3DMATRIX &a, D3DMATRIX *out)
+{
+    // (Gauss-Jordan on [a | I], each column's largest pivot.)
+    double m[4][8];
+    for (int i = 0; i < 4; ++i)
+        for (int j = 0; j < 8; ++j)
+            m[i][j] = j < 4 ? a.m[i][j] : (j - 4 == i ? 1.0 : 0.0);
+    for (int c = 0; c < 4; ++c) {
+        int pivot = c;
+        for (int r = c + 1; r < 4; ++r)
+            if (std::fabs(m[r][c]) > std::fabs(m[pivot][c]))
+                pivot = r;
+        if (std::fabs(m[pivot][c]) < 1e-12)
+            return false;
+        for (int j = 0; j < 8; ++j)
+            std::swap(m[c][j], m[pivot][j]);
+        const double inv = 1.0 / m[c][c];
+        for (int j = 0; j < 8; ++j)
+            m[c][j] *= inv;
+        for (int r = 0; r < 4; ++r) {
+            if (r == c)
+                continue;
+            const double f = m[r][c];
+            for (int j = 0; j < 8; ++j)
+                m[r][j] -= f * m[c][j];
+        }
+    }
+    for (int i = 0; i < 4; ++i)
+        for (int j = 0; j < 4; ++j)
+            out->m[i][j] = static_cast<float>(m[i][j + 4]);
+    return true;
 }
 // What a device starts with: each value as it is, in 16 bits.
 D3DGAMMARAMP IdentityRamp()
@@ -703,6 +737,139 @@ public:
         Guard g(m);
         if (texture)
             reinterpret_cast<S_texture *>(texture)->lightmap = true;
+    }
+    bool SunShadows() override { return Enhancements().sunShadows && renderer->sunMap; }
+    // (LS3DF.ini SunShadows.) Each caster into a tile of the map: in the light's space, its x and y fitted to the
+    // tile, its z as the frame's depth range along the light (every caster and volume in it); for the draws that
+    // take the shadows, where each tile is and each volume (the engine's projected shadow's).
+    bool SetSunShadows(const D3DMATRIX &light, const S_sunCaster *casters, int count) override
+    {
+        Guard g(m);
+        S_sunShadows &sun = frame.sun;
+        if (!made || !SunShadows() || sun.count || !casters || count <= 0)
+            return false;
+        count = std::min(count, kMaxSunCasters);
+        struct S_box {
+            float x0, y0, x1, y1;
+            size_t first;                   // its vertices in `lightVertices`
+            bool ok;
+        };
+        S_box boxes[kMaxSunCasters];
+        std::vector<float> &lightVertices = sunScratch;
+        lightVertices.clear();
+        float zMin = FLT_MAX, zMax = -FLT_MAX;
+        for (int i = 0; i < count; ++i) {
+            const S_sunCaster &c = casters[i];
+            S_box &b = boxes[i];
+            b = {FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, lightVertices.size(), false};
+            bool valid = c.vertices && c.indices && c.numVertices && c.numVertices <= 65536 && c.numIndices >= 3 &&
+                         c.depth > 0.0f;
+            for (uint32_t k = 0; valid && k < c.numIndices; ++k)
+                valid = c.indices[k] < c.numVertices;
+            if (!valid)
+                continue;
+            float casterMin = FLT_MAX;
+            for (uint32_t v = 0; v < c.numVertices; ++v) {
+                const float *p = c.vertices + static_cast<size_t>(v) * 4;
+                const float x = p[0] * light.m[0][0] + p[1] * light.m[1][0] + p[2] * light.m[2][0] + light.m[3][0];
+                const float y = p[0] * light.m[0][1] + p[1] * light.m[1][1] + p[2] * light.m[2][1] + light.m[3][1];
+                const float z = p[0] * light.m[0][2] + p[1] * light.m[1][2] + p[2] * light.m[2][2] + light.m[3][2];
+                lightVertices.insert(lightVertices.end(), {x, y, z});
+                b.x0 = std::min(b.x0, x);
+                b.y0 = std::min(b.y0, y);
+                b.x1 = std::max(b.x1, x);
+                b.y1 = std::max(b.y1, y);
+                casterMin = std::min(casterMin, z);
+                zMax = std::max(zMax, z);
+            }
+            if (!(b.x1 - b.x0 > 1e-4f) || !(b.y1 - b.y0 > 1e-4f) || !std::isfinite(b.x1 - b.x0) || !std::isfinite(b.y1 - b.y0))
+                continue;
+            b.ok = true;
+            zMin = std::min(zMin, std::min(casterMin, c.start));
+            zMax = std::max(zMax, c.start + c.depth);       // (no volume reaches past the map's far depth)
+        }
+        if (!(zMax > zMin) || !std::isfinite(zMax - zMin))
+            return false;
+        constexpr float kBias = 0.05f;                      // metres along the light: nearer than this is not behind
+        zMin -= 0.01f;
+        zMax += 0.01f + kBias;
+        const float zScale = 1.0f / (zMax - zMin);
+        S_shadowUniforms &u = sun.uniforms;
+        u = {};
+        u.sun = {static_cast<float>(count), zMin, zScale, kBias * zScale};
+        // (The tile's edge texels stay clear: the filter's footprint reaches 2 past a point.)
+        constexpr float kSpan = kSunTile - 6.0f;
+        static const S_layout kCasterLayout = LayoutOfFvf(D3DFVF_XYZRHW);
+        S_vertexUniforms vu = {};
+        vu.mode = {1, 0, 0, 0};
+        vu.viewport = {0, 0, 2.0f / kSunMapSize, -2.0f / kSunMapSize};
+        vu.pixelOffset = {0, 0, 0, 1};
+        S_pixelUniforms pu = {};
+        pu.colorStage[0] = {D3DTOP_SELECTARG1, D3DTA_DIFFUSE, 0, 0};
+        pu.alphaStage[0] = {D3DTOP_SELECTARG1, D3DTA_DIFFUSE, 0, 0};
+        pu.colorStage[1] = {D3DTOP_DISABLE, 0, 0, 0};
+        const uint32_t vertexUniforms = AddUniforms(frame.vertexBlocks, vu), pixelUniforms = AddUniforms(frame.pixelBlocks, pu);
+        std::vector<float> tileVertices;
+        for (int i = 0; i < count; ++i) {
+            const S_sunCaster &c = casters[i];
+            const S_box &b = boxes[i];
+            if (!b.ok) {
+                u.casterTile[i] = {1, 1, 0, 0};         // (nowhere)
+                continue;
+            }
+            const float tx = static_cast<float>((i % kSunTiles) * kSunTile), ty = static_cast<float>((i / kSunTiles) * kSunTile);
+            const float sx = kSpan / (b.x1 - b.x0), sy = kSpan / (b.y1 - b.y0);
+            const F4 map = {sx, sy, tx + 3 - b.x0 * sx, ty + 3 - b.y0 * sy};
+            u.casterMap[i] = map;
+            u.casterTile[i] = {tx + 1, ty + 1, tx + kSunTile - 3, ty + kSunTile - 3};
+            u.casterFade[i] = {c.start, 1.0f / c.depth, std::min(std::max(c.intensity, 0.0f), 1.0f),
+                               c.opacity > 0.9999f ? 2.0f : std::sqrt(std::max(c.opacity, 0.0f))};
+            // The caster pre-transformed into its tile (x, y in the map's pixels, z its depth, rhw 1).
+            tileVertices.resize(static_cast<size_t>(c.numVertices) * 4);
+            for (uint32_t v = 0; v < c.numVertices; ++v) {
+                const float *p = &lightVertices[b.first + static_cast<size_t>(v) * 3];
+                float *t = &tileVertices[static_cast<size_t>(v) * 4];
+                t[0] = p[0] * map.x + map.z;
+                t[1] = p[1] * map.y + map.w;
+                t[2] = (p[2] - zMin) * zScale;
+                t[3] = 1;
+            }
+            S_command cmd;
+            cmd.vertexOffset = AddVertices(tileVertices.data(), tileVertices.size() * 4, 16);
+            cmd.indexed = true;
+            cmd.indexOffset = static_cast<uint32_t>(frame.indices.size());
+            frame.indices.insert(frame.indices.end(), c.indices, c.indices + c.numIndices);
+            if (frame.indices.size() & 1)
+                frame.indices.push_back(0);
+            cmd.count = c.numIndices - c.numIndices % 3;
+            cmd.layout = &kCasterLayout;
+            cmd.key.layout = kCasterLayout.Key();
+            cmd.key.stride = 16;
+            cmd.key.primitive = D3DPT_TRIANGLELIST;
+            cmd.key.writeMask = 0;
+            cmd.key.depthTest = 1;
+            cmd.key.depthWrite = 1;
+            cmd.key.depthFunc = D3DCMP_LESSEQUAL;
+            cmd.key.cull = D3DCULL_NONE;
+            cmd.key.fill = D3DFILL_SOLID;
+            for (int s = 0; s < kStages; ++s)
+                cmd.samplers[s] = Sampler(s);
+            cmd.viewport = {0, 0, static_cast<float>(kSunMapSize), static_cast<float>(kSunMapSize), 0, 1};
+            cmd.scissor = {static_cast<int>(tx), static_cast<int>(ty), kSunTile, kSunTile};
+            cmd.vertexUniforms = vertexUniforms;
+            cmd.pixelUniforms = pixelUniforms;
+            sun.commands.push_back(cmd);
+        }
+        sun.count = static_cast<uint32_t>(count);
+        sunLight = light;
+        shadowViewKnown = false;
+        return true;
+    }
+    void MarkShadowReceiver(uint32_t low, uint32_t high) override
+    {
+        Guard g(m);
+        receiver[0] = low;
+        receiver[1] = high;
     }
     HRESULT Present() override
     {
@@ -1569,7 +1736,8 @@ private:
         // like are flat cards crossing each other: occlusion would show their shape.)
         if (key.blend || rs[D3DRS_ALPHATESTENABLE])
             SplitForOcclusion();
-        else if ((Enhancements().occlusion || Enhancements().softParticles) && !occlusionDone && key.depthTest && key.depthWrite && !layout->pretransformed &&
+        else if ((Enhancements().occlusion || Enhancements().softParticles || Enhancements().sunShadows) && !occlusionDone && key.depthTest &&
+                 key.depthWrite && !layout->pretransformed &&
                  !layout->programmable && projection.m[2][3] == 1.0f && projection.m[3][3] == 0.0f && viewport.Width == present.BackBufferWidth &&
                  viewport.Height == present.BackBufferHeight) {
             S_occlusion &o = frame.occlusion;
@@ -1595,6 +1763,8 @@ private:
         S_pixelUniforms pixel = PixelUniforms(c);
         if (particles)
             SoftParticle(c, primitive, vertexData, bytes, stride, indexList, &pixel);
+        else if ((receiver[0] | receiver[1]) && frame.sun.count && !sceneOver && !layout->pretransformed && !layout->programmable)
+            ShadowReceiver(&c, &pixel);
         c.pixelUniforms = AddUniforms(frame.pixelBlocks, pixel);
         frame.commands.push_back(c);
         return D3D_OK;
@@ -1765,6 +1935,26 @@ private:
         u->soft = {o.p33, o.p43, 1.0f / distance, 0.0f};
     }
 
+    // (LS3DF.ini SunShadows.) A draw that takes the frame's sun shadows: which casters', and its camera space in the
+    // light's (the camera's own: a mirror's draws take them as well).
+    void ShadowReceiver(S_command *c, S_pixelUniforms *u)
+    {
+        if (!shadowViewKnown || std::memcmp(&view, &shadowView, sizeof view) != 0) {
+            D3DMATRIX inverseView;
+            shadowViewInvertible = Invert(view, &inverseView);
+            if (shadowViewInvertible)
+                shadowToLight = Multiply(inverseView, sunLight);
+            shadowView = view;
+            shadowViewKnown = true;
+        }
+        if (!shadowViewInvertible)
+            return;
+        u->shadow = {1, static_cast<int32_t>(receiver[0]), static_cast<int32_t>(receiver[1]), 0};
+        for (int k = 0; k < 3; ++k)
+            u->shadowRows[k] = {shadowToLight.m[0][k], shadowToLight.m[1][k], shadowToLight.m[2][k], shadowToLight.m[3][k]};
+        c->shadowed = true;
+    }
+
     S_pixelUniforms PixelUniforms(S_command &c)
     {
         S_pixelUniforms u = {};
@@ -1874,6 +2064,8 @@ private:
         frame.vertexBlocks.clear();
         frame.pixelBlocks.clear();
         frame.occlusion = {};
+        frame.sun.count = 0;
+        frame.sun.commands.clear();
     }
     void DropDeadTextures()
     {
@@ -1894,6 +2086,12 @@ private:
     bool occlusionDone = false;         // ambient occlusion has been done in this frame
     bool sceneOver = false;             // a depth clear has come since the frame's scene (LS3DF.ini SoftParticles)
     bool particles = false;             // the draws are particles (MarkParticles; LS3DF.ini SoftParticles)
+    // LS3DF.ini SunShadows: the casters whose shadows the draws take (MarkShadowReceiver), the light's space
+    // (SetSunShadows), and the camera's space in it for the view last seen.
+    uint32_t receiver[2] = {};
+    D3DMATRIX sunLight = Identity(), shadowView = Identity(), shadowToLight = Identity();
+    bool shadowViewKnown = false, shadowViewInvertible = false;
+    std::vector<float> sunScratch;
     uint32_t presents = 0, renderJobs = 0;      // (the diagnostic markers' ids)
     // The device's state.
     DWORD rs[256] = {};

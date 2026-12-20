@@ -268,6 +268,33 @@ option off, the pictures are the same as before, byte for byte, on Direct3D 12, 
 on soldiers, a lamp-lit door, rock faces and tree trunks (the scene's lightmapped surfaces do not change); Direct3D
 12 and OpenGL agree. At 60 Hz the frames take the same time.
 
+**Sun shadows** (`[Render] SunShadows`: both backends). The engine's shadows (`i3d/shadow.cpp`) are projected: each
+shadow rasterises its casters' simplified mesh (`.6ds`) into a 64 x 64 alpha map along its light, and the CPU clips the
+meshes it falls on into its volume (a box along the light from the casters, `depth` long) and draws them blended with
+that map, alpha `(1 - z) * intensity` along the volume. With the option, a shadow whose light is directional (the
+sun's: `SHDF_SUN`, which `UpdateLight` sets) is left out of that: after the shadows are prepared,
+`SubmitSunShadows` gives the device the nearest 64 along one light (`SetSunShadows`: each caster's world vertices
+and triangles, its volume's start along the light, its length, intensity and opacity; a capture records it as
+`OP_SUN_SHADOWS`), takes their visuals out and keeps the rest projected. A queued item the engine's projection would
+have picked (`Build`'s tests: an object, morph or skinned mesh with mode A, in the shadow's sector or environment,
+not under the shadow's own model) is drawn marked with the casters it takes (`MarkShadowReceiver`, two 32-bit masks;
+`OP_SHADOW_RECEIVER`). The device turns each caster into the light's space and draws it, pre-transformed, into its
+own 256 x 256 tile of a 2048 x 2048 depth texture (its x and y fitted to the tile's middle 250 texels, its depth the
+frame's range along the light), before the frame's draws, with the depth pre-pass's pipelines. A marked draw of the
+scene (not pre-transformed, before a later depth clear) has `shadow` and the camera-to-light rows in its pixel block
+and the map at stage slot 3 (its scene depth is not needed: it is not a particle); the casters' tiles and volumes are
+one block for the frame (`S_shadowUniforms`: SDL_GPU's third fragment uniform buffer, b2 space3; OpenGL's binding 3).
+The vertex stage now passes the camera-space position (`litPosition.xyz`) for every transformed draw. For each
+caster it takes, inside its tile and its volume, the pixel stage reads 4 x 4 texels around the point as a 3 x 3 box of
+bilinear samples (texels nearer the light by more than 5 cm count), and multiplies the colour by
+`1 - intensity * (1 - z) * covered` before the fog (which is what the engine's black overlay over the fogged picture
+came to), and by none on a face turned away from the light more than the opacity allows (`Culled`'s test, from the
+face normal of the position's derivatives). With the option off, the pictures are the same as before, byte for byte.
+`test_render_replay --selftest --live <backend> --sun-shadows` checks a square 1 m above a floor under a sun straight
+down: the floor under it darkens by 0.45 (128 to 70), elsewhere and marked for another caster it does not, and its
+captured frame replays to the same picture. The game's captures have no sun shadows in them: one made in the game
+with the option does.
+
 **In the game** (November 2026, Africa1 with a high-resolution texture pack): the gamma option works in full
 screen and the desktop is untouched after Alt-Tab; 4 samples with alpha to coverage stay smooth on both backends
 and leave the HUD as it was, with about 2.6 GB of address space free on Direct3D 12. They do not stop the palm

@@ -86,7 +86,7 @@ const char *OpName(uint32_t op)
                                   "STREAM", "INDICES", "DEF_TEXTURE", "TEXTURE_DATA", "DEF_VERTEX_BUFFER",
                                   "DEF_INDEX_BUFFER", "VERTEX_DATA", "INDEX_DATA", "DROP", "CLEAR", "BEGIN_SCENE",
                                   "END_SCENE", "DRAW_INDEXED", "DRAW_UP", "DRAW_INDEXED_UP", "PRESENT", "GAMMA",
-                                  "FRAME_IMAGE", "LIGHTMAP", "PARTICLES"};
+                                  "FRAME_IMAGE", "LIGHTMAP", "PARTICLES", "SUN_SHADOWS", "SHADOW_RECEIVER"};
     return op < sizeof names / sizeof *names ? names[op] : "UNKNOWN";
 }
 
@@ -231,6 +231,26 @@ bool IndexCapture(const char *path, S_index *x)
         case OP_LIGHTMAP:
         case OP_PARTICLES:
             need = 4;
+            exact = true;
+            break;
+        case OP_SUN_SHADOWS: {
+            // (Each caster's size from its counts, in turn.)
+            need = 68;
+            if (size >= 68) {
+                const uint32_t count = U32(p, 64);
+                uint32_t i = 0;
+                for (; i < count && need + 24 <= size; ++i) {
+                    const uint32_t vertices = U32(p, static_cast<size_t>(need)), indices = U32(p, static_cast<size_t>(need) + 4);
+                    need += 24 + 12ull * vertices + 2ull * indices + (indices & 1) * 2ull;
+                }
+                if (i < count)
+                    need += 24;             // (a caster missing: short)
+                exact = true;
+            }
+            break;
+        }
+        case OP_SHADOW_RECEIVER:
+            need = 8;
             exact = true;
             break;
         case OP_FRAME_IMAGE: {
