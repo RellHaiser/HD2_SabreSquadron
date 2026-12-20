@@ -102,6 +102,13 @@ public:
     // The draws that follow, until MarkWater(false), are a water surface: an animated material's (a river, a lake,
     // the sea). The device finds its plane from the vertices; a draw that is not flat is drawn as before.
     virtual void MarkWater(bool) {}
+    // Port enhancement (LS3DF.ini LodFades): true when the backend can keep a share of a draw's pixels through a
+    // screen pattern (SDL_GPU and OpenGL with the option), so two levels of detail can cross-fade.
+    virtual bool LodFades() { return false; }
+    // The draws that follow keep only the pixels whose place in the pattern (0 - 1, the same for every draw) is at
+    // least `from` and below `to`: draws given complementary ranges cover each pixel once between them. (0, 1):
+    // all of them, as before.
+    virtual void MarkDither(float /*from*/, float /*to*/) {}
     // Shows the whole back buffer in the device window.
     virtual HRESULT Present() = 0;
     virtual void SetGammaRamp(DWORD flags, const D3DGAMMARAMP *ramp) = 0;

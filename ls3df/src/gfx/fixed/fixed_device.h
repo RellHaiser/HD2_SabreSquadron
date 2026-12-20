@@ -82,6 +82,8 @@ struct S_pixelUniforms {
     F4 waterPlane;                  // the water's normal in camera space (towards the camera)
     I4 waterFlags;                  // x: the stage of the water's texture (its ripples), y: 1, the draw's alpha
                                     // weighs its blend (source alpha, inverse source alpha)
+    F4 dither;                      // LS3DF.ini LodFades: x, y the pattern's range of the pixels kept (MarkDither);
+                                    // z: 1, the draw keeps only those
 };
 // The frame's sun shadows (LS3DF.ini SunShadows; fixed_function.hlsl's ShadowUniforms): the casters' map
 // and their volumes, for every draw that takes them.

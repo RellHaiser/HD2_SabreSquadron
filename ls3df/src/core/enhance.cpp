@@ -57,6 +57,8 @@ S_enhancements ReadIni()
     o.waterReflectionStrength = platform::IniInt("Render", "WaterReflectionStrength", 80, path);
     o.waterShoreline = platform::IniInt("Render", "WaterShoreline", 0, path) != 0;
     o.waterShorelineDistance = platform::IniInt("Render", "WaterShorelineDistance", 60, path);
+    o.lodFades = platform::IniInt("Render", "LodFades", 0, path) != 0;
+    o.lodFadeTime = platform::IniInt("Render", "LodFadeTime", 500, path);
     return o;
 }
 

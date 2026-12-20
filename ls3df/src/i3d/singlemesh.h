@@ -88,6 +88,9 @@ public:
 
     // 0x100527d0: the joints found again among the descendants (up to 64; false when none).
     bool FixJoints();
+    // Prepare's step: the level's skinned buffer made, refilled or skinned again as needed (false: out of memory).
+    // (Port: a function of its own, as LS3DF.ini LodFades skins a second level near a switch distance.)
+    bool SkinForDrawing(int levelIndex, I3D_mesh_level *level);
 
     int numJoints;                          // +0x210
     I3D_joint **joints;                     // +0x214 by I3D_joint::jointIndex

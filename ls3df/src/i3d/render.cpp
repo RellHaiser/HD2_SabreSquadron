@@ -595,10 +595,12 @@ I3D_RESULT I3D_driver::ResetDevice(I3D_scene *scene)
     g_rc.scene = scene;
     g_rc.camera = scene->activeCamera;
     g_rc.sector = static_cast<I3D_sector *>(temp);
+    g_lodFadesHeld = true;              // (Port: LS3DF.ini LodFades; every level, not the view's.)
     PrepareHierarchy(scene->primarySector->firstChild);
     PrepareHierarchy(scene->omniSector->firstChild);
     PrepareHierarchy(scene->backdropSector->firstChild);
     PrepareHierarchy(scene->nearSector->firstChild);
+    g_lodFadesHeld = false;
     temp->Release();
     g_rc.ResetQueue();
     return I3D_OK;

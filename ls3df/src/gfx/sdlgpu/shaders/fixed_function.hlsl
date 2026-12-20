@@ -329,6 +329,7 @@ BLOCK(PixelUniforms, b0, space3)
                                 // unit of its texture's change)
     float4 waterPlane;          // the water's normal in camera space
     int4 waterFlags;            // x: its texture's stage, y: its alpha weighs its blend
+    float4 dither;              // LS3DF.ini LodFades: x, y the pattern's range of the pixels kept; z: 1, it applies
 };
 
 // LS3DF.ini SunShadows: the frame's casters (S_shadowUniforms). Each has a tile of the shadow map (slot 3), its
@@ -514,6 +515,17 @@ float SoftFade(float4 position)
     return saturate((sceneZ - particleZ) * soft.z);
 }
 
+// LS3DF.ini LodFades: a pixel's place in an 8 x 8 ordered (Bayer) pattern, 0 - 1. Each 8 x 8 block holds every
+// one of the 64 places once, spread evenly, so a share of them is a fine, even screen of the pixels.
+float DitherPlace(float2 pixel)
+{
+    const int x = int(pixel.x) & 7;
+    const int y = int(pixel.y) & 7;
+    const int a = x ^ y;
+    const int b = ((a & 1) << 5) | ((y & 1) << 4) | ((a & 2) << 2) | ((y & 2) << 1) | ((a & 4) >> 1) | ((y & 4) >> 2);
+    return (float(b) + 0.5) / 64.0;
+}
+
 // LS3DF.ini SunShadows. The weight of texel `i` (0 - 3) of the four along an axis around a point (`f` its fraction
 // past the second): a 3 x 3 box of bilinear samples, as one.
 float ShadowWeight(int i, float f)
@@ -633,6 +645,13 @@ float4 PSMain(VSOut i) SEM(SV_Target)
             discard;
     } else if (pixelFlags.z != 0 && !AlphaPasses(current.a, pixelFlags.z, pixelFlags.w)) {
         discard;
+    }
+    // A level of detail cross-fading with the next (LS3DF.ini LodFades): only its share of the pattern; the other
+    // level keeps the rest.
+    if (dither.z != 0.0) {
+        const float place = DitherPlace(i.position.xy);
+        if (place < dither.x || place >= dither.y)
+            discard;
     }
     // Sun shadows (LS3DF.ini): darkened before the fog, as the engine's shadow, drawn over the fogged picture with
     // its colour fogged, darkened it.

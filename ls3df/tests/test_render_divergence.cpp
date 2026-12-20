@@ -251,6 +251,7 @@ bool IndexCapture(const char *path, S_index *x)
             break;
         }
         case OP_SHADOW_RECEIVER:
+        case OP_DITHER:
             need = 8;
             exact = true;
             break;

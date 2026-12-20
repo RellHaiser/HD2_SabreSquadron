@@ -44,6 +44,9 @@
 //   WaterReflectionStrength and WaterShorelineDistance, for SDL_GPU and OpenGL; with --selftest --live sdlgpu | opengl
 //   a wall's reflection in water and a shore are checked (WaterCheck), and the frame's capture replayed. A capture's
 //   own water marks (the game's, with the options) are drawn; the pictures are named <capture>...water.<backend>.png.
+//   --lod-fades: LS3DF.ini's LodFades, for SDL_GPU and OpenGL; with --selftest --live sdlgpu | opengl two quads
+//   given complementary ranges of the screen pattern are checked (LodFadeCheck: each pixel drawn once, the farther
+//   one the pattern's share), and the frame's capture replayed. A capture's own pattern marks are drawn.
 //   --gamma: with --repeat, those frames are shown through a ramp like the game's own.
 //   --anisotropy N: anisotropic filtering as IGraph sets it for LS3DF.ini's AnisotropicFiltering. With
 //   --selftest the scene is drawn so, with point and no mip filters; a capture's linear minification
@@ -487,6 +490,125 @@ bool WaterCheck(Device *d, HWND window, S_waterCheck *out)
     return ok;
 }
 
+// LS3DF.ini LodFades on a backend: two levels of detail cross-fading, as two quads over the whole picture, the
+// nearer red keeping the pattern's places from `split` up, the farther green (behind it) those below. Each pixel
+// must be drawn once, by one of them (none left black), the green ones the pattern's share below the split (19
+// of each 64 for 77 / 255), and a draw given the whole range all red. The cross-faded frame is captured too:
+// replayed, it must draw the same picture.
+struct S_lodFadeCheck {
+    int red = -1, green = -1, black = -1;   // cross-faded: the pixels each level drew, and those neither did
+    int plainRed = -1;                      // given the whole range: the red pixels
+    int pixels = 0;
+    std::string capture;
+};
+bool LodFadeCheck(Device *d, HWND window, S_lodFadeCheck *out)
+{
+    if (!d->Open())
+        return false;
+    D3DDISPLAYMODE mode = {};
+    d->GetAdapterDisplayMode(0, &mode);
+    D3DPRESENT_PARAMETERS p = {};
+    p.BackBufferWidth = 256;
+    p.BackBufferHeight = 192;
+    p.BackBufferFormat = mode.Format;
+    p.BackBufferCount = 1;
+    p.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    p.hDeviceWindow = window;
+    p.Windowed = TRUE;
+    p.EnableAutoDepthStencil = TRUE;
+    p.AutoDepthStencilFormat = D3DFMT_D16;
+    if (FAILED(d->CreateDevice(0, D3DDEVTYPE_HAL, window, D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_MULTITHREADED, &p))) {
+        d->Close();
+        return false;
+    }
+    struct V {
+        float x, y, z, rhw;
+        DWORD diffuse;
+    };
+    const auto quad = [](V *v, float z, DWORD colour) {
+        const float xs[6] = {-1, 257, -1, -1, 257, 257}, ys[6] = {-1, -1, 193, 193, -1, 193};
+        for (int i = 0; i < 6; ++i)
+            v[i] = {xs[i], ys[i], z, 1.0f, colour};
+    };
+    V nearer[6], farther[6];
+    quad(nearer, 0.3f, 0xffff0000);
+    quad(farther, 0.6f, 0xff00ff00);
+    const float split = 77.0f / 255.0f;
+    // Frames: one before the capture, the cross-fade (captured), then the nearer one given the whole range.
+    bool ok = true;
+    for (int frame = 0; frame < 3 && ok; ++frame) {
+        d->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
+        d->SetRenderState(D3DRS_LIGHTING, FALSE);
+        d->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+        d->SetRenderState(D3DRS_ZENABLE, TRUE);
+        d->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+        d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+        d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+        d->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+        d->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+        d->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+        d->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+        d->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xff000000, 1.0f, 0);
+        d->BeginScene();
+        if (frame == 2) {
+            d->MarkDither(0.0f, 1.0f);
+            d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, nearer, sizeof(V));
+        } else {
+            d->MarkDither(split, 1.0f);
+            d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, nearer, sizeof(V));
+            d->MarkDither(0.0f, split);
+            d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, farther, sizeof(V));
+            d->MarkDither(0.0f, 1.0f);
+        }
+        d->EndScene();
+        if (frame >= 1) {
+            Surface *target = nullptr, *image = nullptr;
+            D3DSURFACE_DESC desc = {};
+            D3DLOCKED_RECT locked = {};
+            ok = SUCCEEDED(d->GetRenderTarget(&target)) && target && SUCCEEDED(d->GetDesc(target, &desc)) &&
+                 (desc.Format == D3DFMT_X8R8G8B8 || desc.Format == D3DFMT_A8R8G8B8) &&
+                 SUCCEEDED(d->CreateImageSurface(desc.Width, desc.Height, desc.Format, &image)) && image &&
+                 SUCCEEDED(d->CopyRects(target, nullptr, 0, image, nullptr)) &&
+                 SUCCEEDED(d->LockRect(image, &locked, nullptr, D3DLOCK_READONLY));
+            if (ok) {
+                int red = 0, green = 0, black = 0;
+                for (UINT y = 0; y < desc.Height; ++y) {
+                    for (UINT x = 0; x < desc.Width; ++x) {
+                        const uint8_t *px = static_cast<const uint8_t *>(locked.pBits) + y * locked.Pitch + x * 4;
+                        if (px[2] > 200 && px[1] < 50)
+                            ++red;
+                        else if (px[1] > 200 && px[2] < 50)
+                            ++green;
+                        else
+                            ++black;
+                    }
+                }
+                out->pixels = static_cast<int>(desc.Width * desc.Height);
+                if (frame == 1) {
+                    out->red = red;
+                    out->green = green;
+                    out->black = black;
+                } else {
+                    out->plainRed = red;
+                }
+                d->UnlockRect(image);
+            }
+            if (image)
+                d->Release(image);
+            if (target)
+                d->Release(target);
+        }
+        if (frame == 0)
+            RequestFrameCapture();
+        d->Present();
+        if (frame == 1)
+            out->capture = LastFrameCapture();
+    }
+    d->ReleaseDevice();
+    d->Close();
+    return ok;
+}
+
 // A scene drawn through `d` on `window` for two frames, the second captured: what the recorder must
 // carry over from before the capture (states, a write-only vertex buffer, a default-pool texture
 // filled by UpdateTexture, lights, fog) and what changes during it (a buffer and a texture written
@@ -805,7 +927,7 @@ int main(int argc, char **argv)
     bool noVsync = false, fullscreen = false;             // (the SDL_GPU backend: the least it must reach; 0: report only)
     int msaa = 0;
     bool alphaCoverage = false, gamma = false, occlusion = false, bicubic = false, soft = false, perPixel = false, sun = false;
-    bool water = false;
+    bool water = false, lodFades = false;
     int occlusionStrength = 75, occlusionRadius = 60, softDistance = 100, waterStrength = 80, shorelineDistance = 60;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--selftest"))
@@ -856,6 +978,8 @@ int main(int argc, char **argv)
             perPixel = true;
         else if (!std::strcmp(argv[i], "--sun-shadows"))
             sun = true;
+        else if (!std::strcmp(argv[i], "--lod-fades"))
+            lodFades = true;
         else if (!std::strcmp(argv[i], "--water"))
             water = true;
         else if (!std::strcmp(argv[i], "--water-strength") && i + 1 < argc)
@@ -873,8 +997,9 @@ int main(int argc, char **argv)
         else
             captures.push_back(argv[i]);
     }
-    if (msaa || alphaCoverage || occlusion || bicubic || soft || perPixel || sun || water) {
+    if (msaa || alphaCoverage || occlusion || bicubic || soft || perPixel || sun || water || lodFades) {
         S_enhancements e = Enhancements();
+        e.lodFades = lodFades;
         e.waterReflections = e.waterShoreline = water;
         e.waterReflectionStrength = waterStrength;
         e.waterShorelineDistance = shorelineDistance;
@@ -970,6 +1095,32 @@ int main(int argc, char **argv)
                 const bool same = ran && !r.reference.bgr.empty() && d.pixelsOver == 0;
                 std::printf("self-test: water: the capture replayed: %s, %llu pixels apart (largest %u)%s\n", ran ? "drawn" : r.error.c_str(),
                             static_cast<unsigned long long>(d.pixelsOver), d.maxChannel, same ? "" : "  FAIL");
+                ok = same;
+            }
+            if (!ok)
+                return 1;
+        }
+        if (lodFades && (live == "sdlgpu" || live == "opengl")) {
+            S_lodFadeCheck c;
+            const bool drawn = LodFadeCheck(g_pGfx, window, &c);
+            // The farther level's share: 19 of each 64 pixels (the pattern's places below 77 / 255); every pixel drawn.
+            const int wantGreen = c.pixels / 64 * 19;
+            bool ok = drawn && c.black == 0 && c.green == wantGreen && c.red == c.pixels - wantGreen && c.plainRed == c.pixels;
+            std::printf("self-test: level-of-detail fades: nearer %d, farther %d (want %d), neither %d of %d; the whole range: %d%s\n",
+                        c.red, c.green, wantGreen, c.black, c.pixels, c.plainRed, ok ? "" : "  FAIL");
+            replay::Capture capture;
+            if (ok && (c.capture.empty() || !capture.Open(c.capture.c_str()))) {
+                std::printf("self-test: level-of-detail fades: no capture  FAIL\n");
+                ok = false;
+            } else if (ok) {
+                replay::Replayer r(g_pGfx, window);
+                const bool ran = r.Run(capture);
+                const replay::S_difference d = ran && !r.reference.bgr.empty() ? replay::Compare(r.reference, r.picture, 0, nullptr)
+                                                                             : replay::S_difference{};
+                const bool same = ran && !r.reference.bgr.empty() && d.pixelsOver == 0;
+                std::printf("self-test: level-of-detail fades: the capture replayed: %s, %llu pixels apart (largest %u)%s\n",
+                            ran ? "drawn" : r.error.c_str(), static_cast<unsigned long long>(d.pixelsOver), d.maxChannel,
+                            same ? "" : "  FAIL");
                 ok = same;
             }
             if (!ok)

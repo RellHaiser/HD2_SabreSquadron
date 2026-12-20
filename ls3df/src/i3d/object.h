@@ -59,7 +59,17 @@ public:
     void SetLodFade(int levelIndex, const I3D_mesh_level *level, float distance2);
     void QueueFaceGroups(I3D_mesh_level *level, I3D_face_group *uvGroup);
 
-    I3D_mesh *mesh;                         // +0x1E0
+    // (Port enhancement, LS3DF.ini LodFades.) The level this object's `level` (SelectLevel's choice) cross-fades
+    // with: for LodFadeTime after the choice changed, the level drawn before it, while the device can draw a share
+    // of the pixels; -1: none (also for texture LODs, with the option off, and outside the scene's own pass).
+    // `newShare`: the share of the pixels `level` keeps (0 - 1), growing over the time.
+    int FadePartner(int level, float *newShare);
+    // The items queued from `first` on (Prepare's, of `level`) marked for DrawMeshItem: drawn with that level,
+    // keeping their share of the pixels (`partner`: the level the other share is drawn with, -1: all of them;
+    // `chosen`: `level` is the new one, keeping the pattern's places below `newShare`, else those from it up).
+    void MarkFadeItems(int first, int level, int partner, float newShare, bool chosen);
+
+    I3D_mesh *mesh;                        // +0x1E0
     int textureLevel;                       // +0x1E4 the level drawn (VISF_TEXTURE_LOD: whose UVs and materials)
     float lightLevel;                       // +0x1E8
     float alpha;                            // +0x1EC
@@ -88,5 +98,17 @@ void DrawMeshItem(I3D_object *visual, const S_renderItem *item);
 extern I3D_material *g_lightmapMaterial;
 // The last level's fade-out range (0x100adf30; set by the driver's states).
 extern float g_lodFadeScale;
+
+// (Port enhancement, LS3DF.ini LodFades.) An item of an object or single mesh queued while the option is on
+// carries in data08 LODFADE_ITEM when it is drawn as part of a cross-fade (else 0), then its level (bits 0 - 7)
+// and the range of the screen pattern it keeps, in 255ths (from: bits 8 - 15, to: bits 16 - 23).
+enum : uint32_t {
+    LODFADE_ITEM = 0x80000000u,
+};
+// True when the levels of detail cross-fade: the option is on and the device can draw a share of the pixels.
+bool LodFadesOn();
+// Set while the visuals are prepared outside the scene's own view (the device reset's pass over every level):
+// the fades' times are left alone.
+extern bool g_lodFadesHeld;
 
 }  // namespace ls3d::i3d

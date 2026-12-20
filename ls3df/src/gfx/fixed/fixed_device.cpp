@@ -732,6 +732,13 @@ public:
         Guard g(m);
         particles = on;
     }
+    bool LodFades() override { return Enhancements().lodFades; }
+    void MarkDither(float from, float to) override
+    {
+        Guard g(m);
+        ditherFrom = from;
+        ditherTo = to;
+    }
     void MarkLightmap(Texture *texture) override
     {
         Guard g(m);
@@ -947,6 +954,10 @@ public:
                       w.refused[WATER_NOT_SCENE] / n, w.refused[WATER_BLEND] / n, w.refused[WATER_STAGES] / n,
                       w.refused[WATER_NO_TRIANGLES] / n, w.refused[WATER_NOT_FLAT] / n, w.unevenSpread, w.unevenSize,
                       w.refused[WATER_CAMERA] / n);
+            // (LS3DF.ini LodFades: the draws of models cross-fading between two levels of detail.)
+            if (Enhancements().lodFades)
+                Trace("  level-of-detail fades: %.1f draws a frame cross-fading", ditherDraws / n);
+            ditherDraws = 0;
             waterStats = {};
             stats = {};
         }
@@ -1541,13 +1552,14 @@ private:
         if (!renderer->MakeTargets(present))
             return false;
         Trace("back buffer %ux%u, %d samples a pixel, alpha to coverage %s, ambient occlusion %s, cubic lightmaps %s, "
-              "soft particles %s, water reflections %s, water shoreline %s",
+              "soft particles %s, water reflections %s, water shoreline %s, level-of-detail fades %s",
               present.BackBufferWidth, present.BackBufferHeight, renderer->samples,
               renderer->samples > 1 && Enhancements().alphaToCoverage ? "on" : "off", Enhancements().occlusion ? "on" : "off",
               Enhancements().bicubicLightmaps ? "on" : "off",
               !Enhancements().softParticles ? "off" : renderer->sceneDepth ? "on" : "off (no depth buffer)",
               !Enhancements().waterReflections ? "off" : renderer->reflection ? "on" : "off (no target)",
-              !Enhancements().waterShoreline ? "off" : renderer->sceneDepth ? "on" : "off (no depth buffer)");
+              !Enhancements().waterShoreline ? "off" : renderer->sceneDepth ? "on" : "off (no depth buffer)",
+              Enhancements().lodFades ? "on" : "off");
         return true;
     }
 
@@ -2324,6 +2336,11 @@ private:
             }
         }
         u.coverage = {c.key.alphaToCoverage, cubic, 0, PerPixelLit(*c.layout) ? 1 : 0};
+        // (LS3DF.ini LodFades.) A level of detail's share of the pixels, while it cross-fades with the next.
+        if (ditherFrom > 0.0f || ditherTo < 1.0f) {
+            u.dither = {ditherFrom, ditherTo, 1.0f, 0.0f};
+            ++ditherDraws;
+        }
         return u;
     }
 
@@ -2429,6 +2446,8 @@ private:
     bool occlusionDone = false;         // ambient occlusion has been done in this frame
     bool sceneOver = false;             // a depth clear has come since the frame's scene (LS3DF.ini SoftParticles)
     bool particles = false;             // the draws are particles (MarkParticles; LS3DF.ini SoftParticles)
+    float ditherFrom = 0.0f, ditherTo = 1.0f;   // the pixels the draws keep (MarkDither; LS3DF.ini LodFades)
+    size_t ditherDraws = 0;                     // the draws given part of the pixels, since the last stats
     // LS3DF.ini SunShadows: the casters whose shadows the draws take (MarkShadowReceiver), the light's space
     // (SetSunShadows), and the camera's space in it for the view last seen.
     uint32_t receiver[2] = {};
