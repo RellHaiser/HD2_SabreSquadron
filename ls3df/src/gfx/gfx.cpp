@@ -38,6 +38,10 @@ void ChooseDevice()
             EnhancementLog("LS3DF.ini OpenGL: SDL3.dll (3.2 or later) not found, drawing with Direct3D 8");
         }
     }
+    if (Enhancements().lowLatency)
+        EnhancementLog(g_pGfx == SdlGpuDevice() || g_pGfx == OpenGlDevice()
+                           ? "LS3DF.ini LowLatency: one frame in flight, each present waited for before the next frame's input"
+                           : "LS3DF.ini LowLatency: for SDL_GPU and OpenGL only, Direct3D 8 presents as before");
     if (Enhancements().captureFrames) {
         g_pGfx = FrameRecorder(g_pGfx);
         EnhancementLog("LS3DF.ini CaptureFrames: Ctrl+Shift+F11 saves the next frame to LS3DF_frames\\");

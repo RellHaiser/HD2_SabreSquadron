@@ -493,6 +493,20 @@ void SetKeyboardPolling(bool enable)
     g_pollKeyboard = enable;
 }
 
+#ifndef HD2_DEDICATED   // (the server draws nothing: its loop stays the original's)
+// (Port enhancement, LS3DF.ini [Render] LowLatency, read from the LS3DF.ini next to the executable as the diagnostics'
+// keys are) The loop draws each frame after the update that used the frame's input: see RunGame.
+static bool LowLatencyLoop()
+{
+    static const bool on = [] {
+        char ini[diag::kPathSize];
+        return diag::ModuleFilePath("LS3DF.ini", ini, sizeof ini) && ls3d::platform::FileExists(ini) &&
+               ls3d::platform::IniInt("Render", "LowLatency", 0, ini) != 0;
+    }();
+    return on;
+}
+#endif
+
 namespace {
 
 #ifndef HD2_DEDICATED   // no window: the server's priority is set once, in WinMain
@@ -627,6 +641,16 @@ int RunGame()
         diag::StartHitches(hitches, "game", diag::EV_LOOP_BEGIN, "HD2_hitches.jsonl", "\"loop_floor_ms\":10");
     }
     uint32_t iteration = 0;
+#ifndef HD2_DEDICATED
+    // (Port enhancement, LS3DF.ini [Render] LowLatency) The original draws a frame before the update that reads the
+    // frame's input (the frame shows the input of the iteration before) and reads the input before the frame time's
+    // sleep. With the option the iteration is turned round: sleep, input, update, then the engine's tick and the
+    // drawing, and the flip. The steps keep their cyclic order (tick, drawing, update, tick ...), so the game runs
+    // the same steps in the same order, each frame one iteration fresher; only the first update has no drawing before
+    // it, and the engine's tick takes the frame time of the update before it rather than after. Every role that draws (a listen
+    // server too) and every backend: with Direct3D 8 the engine presents as before, but the turn still saves an update.
+    const bool lateRender = LowLatencyLoop();
+#endif
     for (;;) {
         diag::Mark(diag::EV_LOOP_BEGIN, ++iteration);
 #ifdef HD2_DEDICATED
@@ -652,18 +676,24 @@ int RunGame()
         UpdateThreadPriority();
 
         char key = 0;
-        if (g_pollKeyboard) {
-            diag::Mark(diag::EV_INPUT_POLL_BEGIN);
-            IGraph *graph = GetIGraph();
-            graph->ProcessWinMessages();
-            graph->ReadKeyboard();
-            key = graph->GetAsciiKey();
-            diag::Mark(diag::EV_INPUT_POLL_END);
-        }
+        const auto pollInput = [&key] {
+            if (g_pollKeyboard) {
+                diag::Mark(diag::EV_INPUT_POLL_BEGIN);
+                IGraph *graph = GetIGraph();
+                graph->ProcessWinMessages();
+                graph->ReadKeyboard();
+                key = graph->GetAsciiKey();
+                diag::Mark(diag::EV_INPUT_POLL_END);
+            }
+        };
+        if (!lateRender)
+            pollInput();
 
         diag::Mark(diag::EV_FRAME_FLOOR_BEGIN);
         int timeDelta = static_cast<int>(LimitFrameTime(10, 100));
         diag::Mark(diag::EV_FRAME_FLOOR_END, 0, static_cast<uint32_t>(timeDelta));
+        if (lateRender)
+            pollInput();
 #endif
         if (app->IsStateActive())
             timeDelta = ScaleFrameTime(timeDelta);
@@ -678,28 +708,37 @@ int RunGame()
         g_controls.Update(false);
         diag::Mark(diag::EV_CONTROLS_END);
 #endif
-        diag::Mark(diag::EV_ENGINE_TICK_BEGIN);
-        I3DGetDriver()->Tick(timeDelta);
-        diag::Mark(diag::EV_ENGINE_TICK_END);
+        // The engine's tick and the frame's drawing.
+        const auto tickAndRender = [&] {
+            diag::Mark(diag::EV_ENGINE_TICK_BEGIN);
+            I3DGetDriver()->Tick(timeDelta);
+            diag::Mark(diag::EV_ENGINE_TICK_END);
 
 #ifndef HD2_DEDICATED   // no rendering in LS3DRF.dll; (DS 0x00725e71) the server goes on to the messages
-        if (g_gameRole & GAME_ROLE_CLIENT_TEST) {
-            diag::Mark(diag::EV_RENDER_RECORD_BEGIN);
-            if (g_scriptModule.IsCutsceneRunning()) {
-                // Full-screen pass (the cutscene's letterbox bars): temporarily widen the viewport
-                // and clear it.
-                IGraph *graph = GetIGraph();
-                S_IGraphViewport viewport = *graph->GetViewport();
-                viewport.x = 0;
-                viewport.y = 0;
-                viewport.width = graph->ScrnX();
-                viewport.height = graph->ScrnY();
-                graph->SetViewport(viewport);
-                graph->Clear(0, 1.0f, 3);
+            if (g_gameRole & GAME_ROLE_CLIENT_TEST) {
+                diag::Mark(diag::EV_RENDER_RECORD_BEGIN);
+                if (g_scriptModule.IsCutsceneRunning()) {
+                    // Full-screen pass (the cutscene's letterbox bars): temporarily widen the viewport
+                    // and clear it.
+                    IGraph *graph = GetIGraph();
+                    S_IGraphViewport viewport = *graph->GetViewport();
+                    viewport.x = 0;
+                    viewport.y = 0;
+                    viewport.width = graph->ScrnX();
+                    viewport.height = graph->ScrnY();
+                    graph->SetViewport(viewport);
+                    graph->Clear(0, 1.0f, 3);
+                }
+                app->RenderState();
+                diag::Mark(diag::EV_RENDER_RECORD_END);
             }
-            app->RenderState();
-            diag::Mark(diag::EV_RENDER_RECORD_END);
-        }
+#endif
+        };
+#ifdef HD2_DEDICATED
+        tickAndRender();
+#else
+        if (!lateRender)
+            tickAndRender();
 #endif
 
 #if NET_TRANSPORT_NATIVE
@@ -744,7 +783,11 @@ int RunGame()
         rpc::Poll();
 #endif
 
+#ifndef HD2_DEDICATED
+        if (!lateRender && app->IsStateActive() && key == 'W')
+#else
         if (app->IsStateActive() && key == 'W')
+#endif
             SaveScreenshot();
 
         if ((g_gameRole & GAME_ROLE_LOCAL) == GAME_ROLE_LOCAL && app->IsStateActive()) {
@@ -760,6 +803,11 @@ int RunGame()
         }
 
 #ifndef HD2_DEDICATED   // no rendering in LS3DRF.dll
+        if (lateRender) {
+            tickAndRender();
+            if (app->IsStateActive() && key == 'W')
+                SaveScreenshot();       // (of the frame just drawn, as without the option)
+        }
         if (g_gameRole & GAME_ROLE_CLIENT_TEST) {
             diag::Mark(diag::EV_FLIP_CALL_BEGIN, iteration);
             GetIGraph()->Flip();
