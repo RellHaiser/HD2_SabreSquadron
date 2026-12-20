@@ -1,4 +1,5 @@
-// 1.12-improved: the options of the fixes that change how the game plays (see improved_options.h).
+// 1.12-improved: the options of the fixes that change how the game plays, and of the graphics improvements
+// (see improved_options.h).
 #include "game/improved_options.h"
 
 #include "common/win_shim.h"
@@ -25,19 +26,31 @@ bool IniPath(char (&path)[MAX_PATH])
     return true;
 }
 
-int ReadOption(const char *key, int fallback)
+int ReadOption(const char *section, const char *key, int fallback)
 {
     char path[MAX_PATH];
     if (!IniPath(path))
         return fallback;
-    return static_cast<int>(GetPrivateProfileIntA("Fixes", key, fallback, path));
+    return static_cast<int>(GetPrivateProfileIntA(section, key, fallback, path));
 }
 
 }  // namespace
 
 bool SimulationFixes()
 {
-    static const bool on = ReadOption("Simulation", 0) != 0;
+    static const bool on = ReadOption("Fixes", "Simulation", 0) != 0;
+    return on;
+}
+
+bool VehicleLighting()
+{
+    static const bool on = ReadOption("Graphics", "VehicleLighting", 0) != 0;
+    return on;
+}
+
+bool SoldierLighting()
+{
+    static const bool on = ReadOption("Graphics", "SoldierLighting", 0) != 0;
     return on;
 }
 

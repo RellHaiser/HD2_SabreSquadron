@@ -1435,6 +1435,9 @@ private:
 
 // The brightest footprints of the mission (0.45 on the snow missions, 1 elsewhere).
 extern float g_footprintBrightness;                     // 0x0084f414
+// How much a mission's climate lifts the shade on bodies (C_HumanLighting::m_climate): 0.32 and 0.26 on
+// Arctic1 and Arctic3, 1 (no shade) on Africa4, 0 elsewhere; also read by model_lighting (1.12-improved).
+extern float g_missionClimate;                          // 0x0084f410
 
 // The shared bank, made with the first human and freed with the last one.
 C_MovementSounds *GetMovementSounds();                  // 0x0075ee90 (inline in others)
