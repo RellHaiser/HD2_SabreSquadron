@@ -308,6 +308,12 @@ public:
     bool markLightmaps = false;
     uint32_t colorOps[2] = {D3DTOP_MODULATE, D3DTOP_DISABLE};  // (Direct3D's defaults)
     uint32_t texture0 = 0;
+    // Particles marked as such (LS3DF.ini SoftParticles) in a capture made without the option: an indexed list
+    // drawn as an emitter draws (I3D_emitor::Draw): blended, unlit, stage 0 MODULATE2X with clamped coordinates,
+    // stage 1 DISABLE. `particleDraws` counts the draws marked, by a capture's marks or so.
+    bool markParticles = false;
+    int particleDraws = 0;
+    bool blending = false, lighting = true, clampU = false, clampV = false, particlesMarked = false;
     bool noVsync = false;               // presents not waiting for the display (where the device allows)
     std::string error;                  // the first failure that stopped the replay
     int failedCalls = 0;                // device calls that failed (the replay goes on)
@@ -452,8 +458,12 @@ private:
         switch (r.op) {
         case OP_HEADER: return Create(in);
         case OP_RENDER_STATE: {
-            const uint32_t state = in.U();
-            Check(device->SetRenderState(static_cast<D3DRENDERSTATETYPE>(state), in.U()));
+            const uint32_t state = in.U(), value = in.U();
+            if (state == D3DRS_ALPHABLENDENABLE)
+                blending = value != 0;
+            else if (state == D3DRS_LIGHTING)
+                lighting = value != 0;
+            Check(device->SetRenderState(static_cast<D3DRENDERSTATETYPE>(state), value));
             return true;
         }
         case OP_STAGE_STATE: {
@@ -461,6 +471,10 @@ private:
             uint32_t value = in.U();
             if (stage < 2 && type == D3DTSS_COLOROP)
                 colorOps[stage] = value;
+            if (stage == 0 && type == D3DTSS_ADDRESSU)
+                clampU = value == D3DTADDRESS_CLAMP;
+            if (stage == 0 && type == D3DTSS_ADDRESSV)
+                clampV = value == D3DTADDRESS_CLAMP;
             if (anisotropy && type == D3DTSS_MINFILTER && value == D3DTEXF_LINEAR) {
                 value = D3DTEXF_ANISOTROPIC;
                 Check(device->SetTextureStageState(stage, D3DTSS_MAXANISOTROPY, static_cast<DWORD>(anisotropy)));
@@ -592,7 +606,15 @@ private:
             const uint32_t type = in.U(), minIndex = in.U(), vertices = in.U(), start = in.U(), count = in.U();
             if (markLightmaps && texture0 && colorOps[0] == D3DTOP_ADD && colorOps[1] == D3DTOP_MODULATE2X)
                 device->MarkLightmap(TextureOf(texture0));
+            const bool particle = markParticles && !particlesMarked && type == D3DPT_TRIANGLELIST && blending && !lighting &&
+                                  colorOps[0] == D3DTOP_MODULATE2X && colorOps[1] == D3DTOP_DISABLE && clampU && clampV;
+            if (particle)
+                device->MarkParticles(true);
+            if (particle || particlesMarked)
+                ++particleDraws;
             Check(device->DrawIndexedPrimitive(static_cast<D3DPRIMITIVETYPE>(type), minIndex, vertices, start, count));
+            if (particle)
+                device->MarkParticles(false);
             return true;
         }
         case OP_DRAW_UP: {
@@ -616,6 +638,10 @@ private:
                 device->MarkLightmap(TextureOf(id));
             return true;
         }
+        case OP_PARTICLES:
+            particlesMarked = in.U() != 0;
+            device->MarkParticles(particlesMarked);
+            return true;
         case OP_FRAME_IMAGE: {
             const uint32_t width = in.U(), height = in.U(), format = in.U();
             uint32_t rowBytes, rows;

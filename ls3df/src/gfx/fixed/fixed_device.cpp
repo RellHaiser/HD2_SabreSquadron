@@ -691,6 +691,12 @@ public:
     HRESULT TestCooperativeLevel() override { return made ? D3D_OK : D3DERR_DEVICELOST; }
     bool BorderlessFullScreen() override { return made && !present.Windowed; }
     bool CubicLightmaps() override { return Enhancements().bicubicLightmaps; }
+    bool SoftParticles() override { return Enhancements().softParticles; }
+    void MarkParticles(bool on) override
+    {
+        Guard g(m);
+        particles = on;
+    }
     void MarkLightmap(Texture *texture) override
     {
         Guard g(m);
@@ -720,6 +726,7 @@ public:
         // (Direct3D has a gamma ramp in full screen only.)
         renderer->Present(rampActive && !present.Windowed ? &gamma : nullptr);
         occlusionDone = false;
+        sceneOver = false;
         // Every 5 seconds, what a frame cost (LS3DF.ini SDLGPUStats).
         const auto now = Clock::now();
         const auto toMs = [](Clock::duration d) { return std::chrono::duration<float, std::milli>(d).count(); };
@@ -795,8 +802,13 @@ public:
         const bool target = (flags & D3DCLEAR_TARGET) != 0, depthClear = (flags & D3DCLEAR_ZBUFFER) && depth;
         if (!target && !depthClear)
             return D3D_OK;
-        if (depthClear)
+        if (depthClear) {
             SplitForOcclusion();
+            // (After the scene, what follows has its own depth: the weapon in the hand, the HUD. A clear before it
+            // starts the frame.)
+            if (frame.occlusion.active)
+                sceneOver = true;
+        }
         for (const D3DRECT &r : areas) {
             struct V {
                 float x, y, z, rhw;
@@ -1324,6 +1336,7 @@ private:
             present.BackBufferFormat = D3DFMT_X8R8G8B8;
         depth = present.EnableAutoDepthStencil != FALSE;
         occlusionDone = false;
+        sceneOver = false;
         backSurface.backBuffer = true;
         backSurface.width = present.BackBufferWidth;
         backSurface.height = present.BackBufferHeight;
@@ -1334,10 +1347,12 @@ private:
         depthSurface.format = present.AutoDepthStencilFormat;
         if (!renderer->MakeTargets(present))
             return false;
-        Trace("back buffer %ux%u, %d samples a pixel, alpha to coverage %s, ambient occlusion %s, cubic lightmaps %s",
+        Trace("back buffer %ux%u, %d samples a pixel, alpha to coverage %s, ambient occlusion %s, cubic lightmaps %s, "
+              "soft particles %s",
               present.BackBufferWidth, present.BackBufferHeight, renderer->samples,
               renderer->samples > 1 && Enhancements().alphaToCoverage ? "on" : "off", Enhancements().occlusion ? "on" : "off",
-              Enhancements().bicubicLightmaps ? "on" : "off");
+              Enhancements().bicubicLightmaps ? "on" : "off",
+              !Enhancements().softParticles ? "off" : renderer->sceneDepth ? "on" : "off (no depth buffer)");
         return true;
     }
 
@@ -1553,7 +1568,7 @@ private:
         // like are flat cards crossing each other: occlusion would show their shape.)
         if (key.blend || rs[D3DRS_ALPHATESTENABLE])
             SplitForOcclusion();
-        else if (Enhancements().occlusion && !occlusionDone && key.depthTest && key.depthWrite && !layout->pretransformed &&
+        else if ((Enhancements().occlusion || Enhancements().softParticles) && !occlusionDone && key.depthTest && key.depthWrite && !layout->pretransformed &&
                  !layout->programmable && projection.m[2][3] == 1.0f && projection.m[3][3] == 0.0f && viewport.Width == present.BackBufferWidth &&
                  viewport.Height == present.BackBufferHeight) {
             S_occlusion &o = frame.occlusion;
@@ -1576,7 +1591,10 @@ private:
         c.scissor = {static_cast<int>(viewport.X), static_cast<int>(viewport.Y), static_cast<int>(viewport.Width),
                      static_cast<int>(viewport.Height)};
         c.vertexUniforms = AddUniforms(frame.vertexBlocks, VertexUniforms(*layout));
-        c.pixelUniforms = AddUniforms(frame.pixelBlocks, PixelUniforms(c));
+        S_pixelUniforms pixel = PixelUniforms(c);
+        if (particles)
+            SoftParticle(c, primitive, vertexData, bytes, stride, indexList, &pixel);
+        c.pixelUniforms = AddUniforms(frame.pixelBlocks, pixel);
         frame.commands.push_back(c);
         return D3D_OK;
     }
@@ -1660,6 +1678,79 @@ private:
         }
         u.lightCount = {n, 0, 0, 0};
         return u;
+    }
+
+    // (LS3DF.ini SoftParticles.) A particle draw's fade where it nears the scene behind it: the scene's depth is
+    // read at each pixel, and both depths made distances from the camera. Only a blended 3D draw after the opaque
+    // scene and before the next depth clear (the weapon in the hand and the HUD have depths of their own), with the
+    // scene's projection over the whole back buffer. The fade reaches half the draw's mean particle size (a quad's
+    // side: each of its triangles' longest edge is the diagonal), at most SoftParticlesDistance: a small spark
+    // near a wall stays, a smoke puff on the ground fades over most of its height.
+    void SoftParticle(const S_command &c, D3DPRIMITIVETYPE primitive, const void *vertexData, size_t vertexBytes,
+                      UINT stride, const std::vector<uint16_t> *indexList, S_pixelUniforms *u) const
+    {
+        const S_occlusion &o = frame.occlusion;
+        if (!Enhancements().softParticles || !renderer->sceneDepth || !o.active || sceneOver || !c.key.blend ||
+            c.layout->pretransformed || c.layout->programmable || primitive != D3DPT_TRIANGLELIST)
+            return;
+        if (projection.m[0][0] != o.p11 || projection.m[1][1] != o.p22 || projection.m[2][2] != o.p33 ||
+            projection.m[3][2] != o.p43 || projection.m[2][3] != 1.0f || projection.m[3][3] != 0.0f ||
+            viewport.X != 0 || viewport.Y != 0 || viewport.Width != present.BackBufferWidth ||
+            viewport.Height != present.BackBufferHeight || viewport.MinZ != 0.0f || viewport.MaxZ != 1.0f)
+            return;
+        // How the fade applies, by the blend: the alpha that weighs it, or the colour added; a multiply's colour
+        // eased towards what changes nothing.
+        const uint8_t src = c.key.srcBlend, dst = c.key.dstBlend;
+        int32_t mode = 0;
+        if (src == D3DBLEND_SRCALPHA)
+            mode = 1;
+        else if (src == D3DBLEND_ONE && (dst == D3DBLEND_ONE || dst == D3DBLEND_INVSRCALPHA))
+            mode = 2;
+        else if ((src == D3DBLEND_DESTCOLOR && dst == D3DBLEND_ZERO) || (src == D3DBLEND_ZERO && dst == D3DBLEND_SRCCOLOR))
+            mode = 3;
+        else if (src == D3DBLEND_DESTCOLOR && dst == D3DBLEND_SRCCOLOR)
+            mode = 4;
+        if (!mode)
+            return;
+        // The particles' mean size.
+        uint32_t position = ~0u;
+        for (const S_layout::S_attribute &a : c.layout->attributes)
+            if (a.location == 0 && a.format == EL_FLOAT3)
+                position = a.offset;
+        if (position == ~0u)
+            return;
+        const auto *bytes = static_cast<const uint8_t *>(vertexData);
+        const size_t corners = indexList ? indexList->size() : c.count;
+        double sum = 0;
+        size_t triangles = 0;
+        for (size_t t = 0; t + 2 < corners; t += 3) {
+            float p[3][3];
+            bool inside = true;
+            for (int k = 0; k < 3 && inside; ++k) {
+                const size_t v = indexList ? (*indexList)[t + k] : t + k;
+                inside = v * stride + position + 12 <= vertexBytes;
+                if (inside)
+                    std::memcpy(p[k], bytes + v * stride + position, 12);
+            }
+            if (!inside)
+                continue;
+            float longest = 0;
+            for (int k = 0; k < 3; ++k) {
+                const float *a = p[k], *b = p[(k + 1) % 3];
+                const float dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
+                longest = std::max(longest, dx * dx + dy * dy + dz * dz);
+            }
+            sum += std::sqrt(longest);
+            ++triangles;
+        }
+        if (!triangles)
+            return;
+        const float size = static_cast<float>(sum / triangles) * 0.70710678f;
+        const float distance = std::min(size * 0.5f, std::max(Enhancements().softParticlesDistance, 1) * 0.01f);
+        if (!(distance > 0.0f))
+            return;
+        u->coverage.z = mode;
+        u->soft = {o.p33, o.p43, 1.0f / distance, 0.0f};
     }
 
     S_pixelUniforms PixelUniforms(S_command &c)
@@ -1789,6 +1880,8 @@ private:
     D3DGAMMARAMP gamma = IdentityRamp();
     bool rampActive = false;
     bool occlusionDone = false;         // ambient occlusion has been done in this frame
+    bool sceneOver = false;             // a depth clear has come since the frame's scene (LS3DF.ini SoftParticles)
+    bool particles = false;             // the draws are particles (MarkParticles; LS3DF.ini SoftParticles)
     uint32_t presents = 0, renderJobs = 0;      // (the diagnostic markers' ids)
     // The device's state.
     DWORD rs[256] = {};

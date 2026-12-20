@@ -86,7 +86,7 @@ const char *OpName(uint32_t op)
                                   "STREAM", "INDICES", "DEF_TEXTURE", "TEXTURE_DATA", "DEF_VERTEX_BUFFER",
                                   "DEF_INDEX_BUFFER", "VERTEX_DATA", "INDEX_DATA", "DROP", "CLEAR", "BEGIN_SCENE",
                                   "END_SCENE", "DRAW_INDEXED", "DRAW_UP", "DRAW_INDEXED_UP", "PRESENT", "GAMMA",
-                                  "FRAME_IMAGE", "LIGHTMAP"};
+                                  "FRAME_IMAGE", "LIGHTMAP", "PARTICLES"};
     return op < sizeof names / sizeof *names ? names[op] : "UNKNOWN";
 }
 
@@ -229,6 +229,7 @@ bool IndexCapture(const char *path, S_index *x)
             break;
         case OP_GAMMA: need = 4 + sizeof(D3DGAMMARAMP); break;
         case OP_LIGHTMAP:
+        case OP_PARTICLES:
             need = 4;
             exact = true;
             break;

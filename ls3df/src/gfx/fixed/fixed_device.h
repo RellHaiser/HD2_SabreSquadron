@@ -56,7 +56,9 @@ struct S_pixelUniforms {
     F4 fogColor;
     I4 pixelFlags;
     I4 coverage;                    // x: the alpha test is alpha to coverage; y: bit s, stage s's texture is a
-                                    // lightmap, sampled through the cubic filter
+                                    // lightmap, sampled through the cubic filter; z: a soft particle's fade (0
+                                    // none, 1 alpha, 2 colour, 3 towards white, 4 towards grey: by its blend)
+    F4 soft;                        // a soft particle's: the scene's projection _33, _43, 1 / its fade distance
 };
 
 // ---------------------------------------------------------------- resources
@@ -173,8 +175,9 @@ struct S_command {
     S_samplerKey samplers[kStages] = {};
 };
 
-// Where a frame takes ambient occlusion (LS3DF.ini AmbientOcclusion): after its opaque scene, before what
-// is alpha-tested or blended and what follows the next depth clear (the weapon in the hand, the HUD).
+// Where a frame's opaque scene ends: after it, before what is alpha-tested or blended and what follows the next
+// depth clear (the weapon in the hand, the HUD). The renderer draws the scene's depth alone into a texture of its
+// own, which ambient occlusion (LS3DF.ini AmbientOcclusion) reads there and soft particles (SoftParticles) after.
 struct S_occlusion {
     bool seen = false;              // a perspective opaque draw has come (the fields below are set)
     bool active = false;            // `split` is set: the renderer does it
@@ -237,6 +240,7 @@ public:
 
     S_stats *stats = nullptr;       // (the device's: uploads and waits are added here)
     int samples = 1;                // the samples a pixel MakeTargets settled on (1: no multisampling)
+    bool sceneDepth = false;        // MakeTargets made the scene's depth texture, which soft particles read
 };
 
 // The render device on a renderer (kept for the process's life).

@@ -11,7 +11,8 @@
 // - Present scales the back buffer into the window, turning it back over.
 // With multisampling a frame draws into a second framebuffer of renderbuffers, kept from run to run, and
 // each run ends by resolving it into the back buffer. With ambient occlusion the frame's scene first draws
-// its depth alone into a depth texture (a multisampled one cannot be read), and the occlusion's passes come
+// its depth alone into a depth texture (a multisampled one cannot be read; soft particles read it too, on unit 3,
+// so it is made and drawn for them alone as well), and the occlusion's passes come
 // after the scene.
 // Every call is on the render thread: the device only reaches a renderer from there.
 #include "gfx/opengl/opengl_device.h"
@@ -280,6 +281,8 @@ public:
                 gl.glUniform1i(gl.glGetUniformLocation(occlusionPrograms[i], "occlusionTexture"), 1);
             }
             gl.glGenBuffers(1, &occlusionBuffer);
+        }
+        if (Enhancements().occlusion || Enhancements().softParticles) {
             gl.glGenSamplers(1, &nearestSampler);
             gl.glSamplerParameteri(nearestSampler, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
             gl.glSamplerParameteri(nearestSampler, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
@@ -619,15 +622,19 @@ public:
         framePixelStride = pixelStride;
         framePixelStart = pixelStart;
         const uint32_t count = static_cast<uint32_t>(frame.commands.size());
-        if (frame.occlusion.active && occlusionReady) {
-            const uint32_t split = frame.occlusion.split;
+        // The scene's depth alone, for the ambient occlusion and the soft particles.
+        frameSceneDepth = frame.occlusion.active && sceneDepth;
+        if (frameSceneDepth) {
             gl.glBindFramebuffer(GL_FRAMEBUFFER, occlusionFramebuffers[0]);
             gl.glDisable(GL_SCISSOR_TEST);
             gl.glDepthMask(GL_TRUE);
             gl.glClearDepth(1);
             gl.glClear(GL_DEPTH_BUFFER_BIT);
-            DrawCommands(frame, 0, split, true);
+            DrawCommands(frame, 0, frame.occlusion.split, true);
             gl.glBindFramebuffer(GL_FRAMEBUFFER, drawFramebuffer);
+        }
+        if (frame.occlusion.active && occlusionReady) {
+            const uint32_t split = frame.occlusion.split;
             DrawCommands(frame, 0, split, false);
             diag::Mark(diag::EV_GL_OCCLUSION_BEGIN, job);
             RunOcclusionPasses(frame.occlusion);
@@ -720,6 +727,11 @@ public:
         } marks(diag::g_renderJob, last - first);
         gl.glUseProgram(program);
         gl.glEnable(GL_SCISSOR_TEST);
+        // Unit 3, the scene's depth that a soft particle reads (white, as far as can be, without it; and while it is
+        // the target).
+        gl.glActiveTexture(GL_TEXTURE0 + kStages);
+        gl.glBindTexture(GL_TEXTURE_2D, frameSceneDepth && !depthOnly ? occlusionTextures[0] : whiteTexture);
+        gl.glBindSampler(kStages, nearestSampler);
         const size_t vertexStride = frameVertexStride, pixelStride = framePixelStride, pixelStart = framePixelStart;
         bool haveKey = false;
         S_pipelineKey bound = {};
@@ -821,15 +833,17 @@ public:
 
 private:
     // ---- ambient occlusion
+    // The scene's depth texture (ambient occlusion or soft particles), and the occlusion's targets.
     void MakeOcclusionTargets(GLsizei w, GLsizei h, bool withDepth)
     {
-        occlusionReady = false;
-        if (!occlusionPrograms[0] || !occlusionPrograms[1] || !occlusionPrograms[2] || !withDepth)
+        occlusionReady = sceneDepth = false;
+        const bool ao = occlusionPrograms[0] && occlusionPrograms[1] && occlusionPrograms[2];
+        if (!(ao || Enhancements().softParticles) || !withDepth)
             return;
         gl.glActiveTexture(GL_TEXTURE0);
         gl.glGenTextures(4, occlusionTextures);
         gl.glGenFramebuffers(4, occlusionFramebuffers);
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < (ao ? 4 : 1); ++i) {
             gl.glBindTexture(GL_TEXTURE_2D, occlusionTextures[i]);
             gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
             gl.glBindFramebuffer(GL_FRAMEBUFFER, occlusionFramebuffers[i]);
@@ -843,16 +857,17 @@ private:
                 gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, occlusionTextures[i], 0);
             }
             if (gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-                EnhancementLog("LS3DF.ini AmbientOcclusion: its targets cannot be made, drawing without");
+                EnhancementLog("LS3DF.ini %s: its targets cannot be made, drawing without", ao ? "AmbientOcclusion" : "SoftParticles");
                 ReleaseOcclusionTargets();
                 return;
             }
         }
-        occlusionReady = true;
+        sceneDepth = true;
+        occlusionReady = ao;
     }
     void ReleaseOcclusionTargets()
     {
-        occlusionReady = false;
+        occlusionReady = sceneDepth = frameSceneDepth = false;
         if (occlusionFramebuffers[0]) {
             gl.glDeleteFramebuffers(4, occlusionFramebuffers);
             gl.glDeleteTextures(4, occlusionTextures);
@@ -960,6 +975,7 @@ private:
         gl.glUniform1i(gl.glGetUniformLocation(program, "texture0"), 0);
         gl.glUniform1i(gl.glGetUniformLocation(program, "texture1"), 1);
         gl.glUniform1i(gl.glGetUniformLocation(program, "texture2"), 2);
+        gl.glUniform1i(gl.glGetUniformLocation(program, "texture3"), 3);
         return true;
     }
 
@@ -1116,6 +1132,7 @@ private:
     GLuint occlusionPrograms[3] = {}, occlusionBuffer = 0, nearestSampler = 0;
     GLuint occlusionTextures[4] = {}, occlusionFramebuffers[4] = {};    // the depth alone, the raw occlusion, two blurred
     bool occlusionReady = false;
+    bool frameSceneDepth = false;       // this frame's scene depth was drawn (occlusionTextures[0])
     size_t frameVertexStride = 0, framePixelStride = 0, framePixelStart = 0;
     uint8_t rampTexels[1024] = {};
     bool rampLoaded = false;

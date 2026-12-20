@@ -64,6 +64,12 @@ public:
     virtual bool CubicLightmaps() { return false; }
     // `texture` is a lightmap atlas (each draw of a lightmapped mesh says so; marking again is cheap).
     virtual void MarkLightmap(Texture *) {}
+    // Port enhancement (LS3DF.ini SoftParticles): true when the backend fades particles where they come
+    // near what is behind them (SDL_GPU and OpenGL with the option).
+    virtual bool SoftParticles() { return false; }
+    // The draws that follow, until MarkParticles(false), are particles: camera-facing quads, two triangles
+    // each, in world space (an emitter's draw says so; the device sizes each draw's fade from its quads).
+    virtual void MarkParticles(bool) {}
     // Shows the whole back buffer in the device window.
     virtual HRESULT Present() = 0;
     virtual void SetGammaRamp(DWORD flags, const D3DGAMMARAMP *ramp) = 0;

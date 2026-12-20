@@ -32,6 +32,9 @@
 //   --bicubic: LS3DF.ini's BicubicLightmaps, for SDL_GPU and OpenGL; a capture made without the option
 //   (no lightmap marks, no patch borders) has its lit meshes' lightmaps marked by their stages, so the
 //   seams between patches the borders prevent show. The pictures are named <capture>...cubic.<backend>.png.
+//   --soft, --soft-distance CM: LS3DF.ini's SoftParticles and SoftParticlesDistance, for SDL_GPU and OpenGL; a
+//   capture made without the option (no particle marks) has the draws made as an emitter's marked. The pictures
+//   are named <capture>...soft.<backend>.png, and each capture's line says how many draws were particles.
 //   --gamma: with --repeat, those frames are shown through a ramp like the game's own.
 //   --anisotropy N: anisotropic filtering as IGraph sets it for LS3DF.ini's AnisotropicFiltering. With
 //   --selftest the scene is drawn so, with point and no mip filters; a capture's linear minification
@@ -86,6 +89,110 @@ DWORD FloatBits(float f)
     DWORD d;
     std::memcpy(&d, &f, 4);
     return d;
+}
+
+// LS3DF.ini SoftParticles on a backend: an opaque floor, and a particle quad standing on it, facing the camera,
+// white and opaque in its alpha, drawn as an emitter draws (blended, no depth written, marked). Where the quad
+// meets the floor, the floor is just behind it: marked, its pixels there must show mostly the floor; well above,
+// all white. Not marked, white everywhere (the game's own). The pixels' green, marked and not: just above where
+// they meet, high up.
+struct S_softCheck {
+    int nearMarked = -1, highMarked = -1, nearPlain = -1, highPlain = -1;
+};
+bool SoftParticleCheck(Device *d, HWND window, S_softCheck *out)
+{
+    if (!d->Open())
+        return false;
+    D3DDISPLAYMODE mode = {};
+    d->GetAdapterDisplayMode(0, &mode);
+    D3DPRESENT_PARAMETERS p = {};
+    p.BackBufferWidth = 256;
+    p.BackBufferHeight = 192;
+    p.BackBufferFormat = mode.Format;
+    p.BackBufferCount = 1;
+    p.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    p.hDeviceWindow = window;
+    p.Windowed = TRUE;
+    p.EnableAutoDepthStencil = TRUE;
+    p.AutoDepthStencilFormat = D3DFMT_D16;
+    if (FAILED(d->CreateDevice(0, D3DDEVTYPE_HAL, window, D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_MULTITHREADED, &p))) {
+        d->Close();
+        return false;
+    }
+    // The camera at the origin looking along z (near 0.1, far 10, as the self-test's); the floor at y = -1. The
+    // quad 2 wide, at z = 4, from y = -1.5 to 0.5: the floor's line crosses it at row 144, its top is at row 72.
+    D3DMATRIX identity = {};
+    identity.m[0][0] = identity.m[1][1] = identity.m[2][2] = identity.m[3][3] = 1;
+    D3DMATRIX projection = {};
+    projection.m[0][0] = 1.5f;
+    projection.m[1][1] = 2.0f;
+    projection.m[2][2] = 1.01f;
+    projection.m[2][3] = 1;
+    projection.m[3][2] = -0.101f;
+    struct V {
+        float x, y, z;
+        DWORD diffuse;
+    };
+    const DWORD floorColour = 0xff404040, white = 0xffffffff;
+    const V floor[6] = {{-10, -1, 1, floorColour}, {-10, -1, 9.5f, floorColour}, {10, -1, 1, floorColour},
+                        {10, -1, 1, floorColour}, {-10, -1, 9.5f, floorColour}, {10, -1, 9.5f, floorColour}};
+    const V quad[6] = {{-1, -1.5f, 4, white}, {-1, 0.5f, 4, white}, {1, -1.5f, 4, white},
+                       {1, -1.5f, 4, white}, {-1, 0.5f, 4, white}, {1, 0.5f, 4, white}};
+    bool ok = true;
+    for (int marked = 1; marked >= 0 && ok; --marked) {
+        d->SetTransform(D3DTS_WORLD, &identity);
+        d->SetTransform(D3DTS_VIEW, &identity);
+        d->SetTransform(D3DTS_PROJECTION, &projection);
+        d->SetVertexShader(D3DFVF_XYZ | D3DFVF_DIFFUSE);
+        d->SetRenderState(D3DRS_LIGHTING, FALSE);
+        d->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+        d->SetRenderState(D3DRS_ZENABLE, TRUE);
+        d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+        d->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+        d->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+        d->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+        d->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+        d->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xff000000, 1.0f, 0);
+        d->BeginScene();
+        d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+        d->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+        d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, floor, sizeof(V));
+        d->SetRenderState(D3DRS_ALPHABLENDENABLE, TRUE);
+        d->SetRenderState(D3DRS_SRCBLEND, D3DBLEND_SRCALPHA);
+        d->SetRenderState(D3DRS_DESTBLEND, D3DBLEND_INVSRCALPHA);
+        d->SetRenderState(D3DRS_ZWRITEENABLE, FALSE);
+        if (marked)
+            d->MarkParticles(true);
+        d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, quad, sizeof(V));
+        if (marked)
+            d->MarkParticles(false);
+        d->EndScene();
+        // The picture's green at the quad's middle column, one row above the floor's line and well above it.
+        Surface *target = nullptr, *image = nullptr;
+        D3DSURFACE_DESC desc = {};
+        D3DLOCKED_RECT locked = {};
+        ok = SUCCEEDED(d->GetRenderTarget(&target)) && target && SUCCEEDED(d->GetDesc(target, &desc)) &&
+             (desc.Format == D3DFMT_X8R8G8B8 || desc.Format == D3DFMT_A8R8G8B8) &&
+             SUCCEEDED(d->CreateImageSurface(desc.Width, desc.Height, desc.Format, &image)) && image &&
+             SUCCEEDED(d->CopyRects(target, nullptr, 0, image, nullptr)) &&
+             SUCCEEDED(d->LockRect(image, &locked, nullptr, D3DLOCK_READONLY));
+        if (ok) {
+            const auto green = [&](int x, int y) {
+                return static_cast<int>(static_cast<const uint8_t *>(locked.pBits)[y * locked.Pitch + x * 4 + 1]);
+            };
+            (marked ? out->nearMarked : out->nearPlain) = green(128, 142);
+            (marked ? out->highMarked : out->highPlain) = green(128, 80);
+            d->UnlockRect(image);
+        }
+        if (image)
+            d->Release(image);
+        if (target)
+            d->Release(target);
+        d->Present();
+    }
+    d->ReleaseDevice();
+    d->Close();
+    return ok;
 }
 
 // A scene drawn through `d` on `window` for two frames, the second captured: what the recorder must
@@ -405,8 +512,8 @@ int main(int argc, char **argv)
     const char *sdlWindow = nullptr;
     bool noVsync = false, fullscreen = false;             // (the SDL_GPU backend: the least it must reach; 0: report only)
     int msaa = 0;
-    bool alphaCoverage = false, gamma = false, occlusion = false, bicubic = false;
-    int occlusionStrength = 75, occlusionRadius = 60;
+    bool alphaCoverage = false, gamma = false, occlusion = false, bicubic = false, soft = false;
+    int occlusionStrength = 75, occlusionRadius = 60, softDistance = 100;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--selftest"))
             selfTest = true;
@@ -450,6 +557,10 @@ int main(int argc, char **argv)
             occlusion = true;
         else if (!std::strcmp(argv[i], "--bicubic"))
             bicubic = true;
+        else if (!std::strcmp(argv[i], "--soft"))
+            soft = true;
+        else if (!std::strcmp(argv[i], "--soft-distance") && i + 1 < argc)
+            softDistance = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--ao-strength") && i + 1 < argc)
             occlusionStrength = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--ao-radius") && i + 1 < argc)
@@ -459,9 +570,11 @@ int main(int argc, char **argv)
         else
             captures.push_back(argv[i]);
     }
-    if (msaa || alphaCoverage || occlusion || bicubic) {
+    if (msaa || alphaCoverage || occlusion || bicubic || soft) {
         S_enhancements e = Enhancements();
         e.bicubicLightmaps = bicubic;
+        e.softParticles = soft;
+        e.softParticlesDistance = softDistance;
         e.msaa = msaa;
         e.alphaToCoverage = alphaCoverage;
         e.occlusion = occlusion;
@@ -469,7 +582,7 @@ int main(int argc, char **argv)
         e.occlusionRadius = occlusionRadius;
         SetEnhancements(e);
     }
-    const std::string tag = (msaa ? ".msaa" + std::to_string(msaa) + (alphaCoverage ? ".a2c" : "") : "") + (g_anisotropy ? ".aniso" : "") + (occlusion ? ".ao" : "") + (bicubic ? ".cubic" : "");
+    const std::string tag = (msaa ? ".msaa" + std::to_string(msaa) + (alphaCoverage ? ".a2c" : "") : "") + (g_anisotropy ? ".aniso" : "") + (occlusion ? ".ao" : "") + (bicubic ? ".cubic" : "") + (soft ? ".soft" : "");
     WNDCLASSA wc = {};
     wc.lpfnWndProc = DefWindowProcA;
     wc.hInstance = GetModuleHandleA(nullptr);
@@ -492,6 +605,16 @@ int main(int argc, char **argv)
             std::printf("self-test: drawn live on OpenGL\n");
         } else {
             g_pGfx = FrameRecorder(direct);
+        }
+        if (soft && (live == "sdlgpu" || live == "opengl")) {
+            S_softCheck c;
+            const bool drawn = SoftParticleCheck(g_pGfx, window, &c);
+            // Marked: mostly the floor's 64 where the quad meets it (about 80 with a fade over 1 m), white high up.
+            const bool ok = drawn && c.nearMarked < 160 && c.highMarked > 240 && c.nearPlain > 240 && c.highPlain > 240;
+            std::printf("self-test: soft particles: by the floor %d (unmarked %d), high up %d (unmarked %d)%s\n", c.nearMarked,
+                        c.nearPlain, c.highMarked, c.highPlain, ok ? "" : "  FAIL");
+            if (!ok)
+                return 1;
         }
         const std::string path = SelfTestCapture(g_pGfx, window, fullscreen);
         g_pGfx = direct;
@@ -595,6 +718,7 @@ int main(int argc, char **argv)
         r.noVsync = noVsync;
         r.anisotropy = g_anisotropy;
         r.markLightmaps = bicubic;
+        r.markParticles = soft;
         if (sdlWindow) {
             r.fullScreen = true;
             if (std::strchr(sdlWindow, 'p')) {
@@ -623,10 +747,11 @@ int main(int argc, char **argv)
             replay::S_image diff;
             const replay::S_difference d = replay::Compare(r.reference, r.picture, tolerance, &diff);
             const bool ok = sdlGpu || openGl ? d.psnr >= minPsnr : d.pixelsOver == 0;
-            std::printf("%s: %ux%u, %llu pixels over %u apart (largest %u), %.1f dB, %d device calls failed%s%s\n",
+            std::printf("%s: %ux%u, %llu pixels over %u apart (largest %u), %.1f dB, %d device calls failed%s%s%s\n",
                         path.c_str(), r.picture.width, r.picture.height,
                         static_cast<unsigned long long>(d.pixelsOver), tolerance, d.maxChannel, d.psnr,
                         r.failedCalls, r.depthFallback ? " (another depth format: the driver lacks the game's)" : "",
+                        soft ? (", " + std::to_string(r.particleDraws) + " particle draws").c_str() : "",
                         ok ? "" : "  FAIL");
             if (!ok)
                 ++failures;

@@ -156,6 +156,14 @@ public:
         }
         in->MarkLightmap(texture);
     }
+    bool SoftParticles() override { return in->SoftParticles(); }
+    void MarkParticles(bool on) override
+    {
+        Guard g(m);
+        if (out)
+            Emit(OP_PARTICLES, P().U(on ? 1 : 0));
+        in->MarkParticles(on);
+    }
     HRESULT Present() override
     {
         Guard g(m);

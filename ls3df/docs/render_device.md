@@ -231,6 +231,26 @@ neighbours'. `test_render_replay --bicubic` marks a capture's lightmaps by their
 modulated by 2), but a capture made without the option has no borders, so a patch's edge can take a little of its
 neighbour. On the game's captures the lighting moves by at most 25 of 255, in soft gradients.
 
+**Soft particles** (`[Render] SoftParticles`, `SoftParticlesDistance`: both backends). An emitter's draw
+(`I3D_emitor::Draw`: not mirrored, not opaque) tells the device that what follows is particles (`MarkParticles`; a
+capture records it as `OP_PARTICLES`). The game's particle module writes the quads itself, so the device takes their
+size from the draw's vertices: a quad's two triangles each have its diagonal as their longest edge, and the mean of
+those over the draw, divided by the square root of 2, is the size. The fade distance is half that, at most
+`SoftParticlesDistance`. The fade is only for a marked, blended draw of world-space triangles inside the scene: after
+the opaque scene's end (the split ambient occlusion uses), before a later depth clear (the weapon in the hand and the
+HUD have their own depth), with the scene's projection and the whole picture as the viewport. The scene's depth
+texture, the same one ambient occlusion reads (made when either option is on), is bound at stage slot 3. The
+ubershader reads the scene's depth at the pixel, makes both depths linear with the projection's 33 and 43, and
+scales the result by how far in front of the scene the particle is, divided by the distance, clamped to 0 - 1. How
+it scales depends on the blend (`coverage.z`): the alpha for the source's alpha blends, the whole colour for the
+additive `ONE` ones, and towards white or grey 0.5 for the multiplying ones, so that a faded particle leaves the
+picture as it was. Draws that are not marked read a white texture there (the far plane) and are left unchanged. With
+the option off, the pictures are the same as before, byte for byte. `test_render_replay --soft [--soft-distance CM]`
+marks the draws made as an emitter makes them in a capture without marks (blended, unlit, stage 0 modulated by 2
+with clamped coordinates); `--selftest --live <backend> --soft` checks a quad standing on a floor: by the floor it
+shows mostly the floor, higher up it is drawn as it was. The fade is for a whole draw, from its mean size; trees and
+other alpha-tested geometry are not in the scene's depth, so particles do not fade against them.
+
 **In the game** (November 2026, Africa1 with a high-resolution texture pack): the gamma option works in full
 screen and the desktop is untouched after Alt-Tab; 4 samples with alpha to coverage stay smooth on both backends
 and leave the HUD as it was, with about 2.6 GB of address space free on Direct3D 12. They do not stop the palm

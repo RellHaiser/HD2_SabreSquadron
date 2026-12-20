@@ -1105,7 +1105,15 @@ void I3D_emitor::Draw(const S_renderItem *item)
         SetVertexFormat(static_cast<int>(vb.buffer->format), false);
         g_pGfx->SetIndices(s_ib.ib, vb.offset + first);
         g_pGfx->SetStreamSource(0, vb.vb, vb.buffer->stride);
+        // (Port enhancement, LS3DF.ini SoftParticles: the backend told these are particles, so it fades them
+        // where they meet the scene. Not a mirror's copy, drawn through the mirror with another view; not
+        // opaque particles, which write depth like any surface.)
+        const bool soft = !(visualFlags & VISF_MIRRORED) && !(emitFlags & EMITF_OPAQUE) && g_pGfx->SoftParticles();
+        if (soft)
+            g_pGfx->MarkParticles(true);
         g_pGfx->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, numVertices, s_ib.offset, numVertices >> 1);
+        if (soft)
+            g_pGfx->MarkParticles(false);
     }
     g_pGfx->SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
     g_pGfx->SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);

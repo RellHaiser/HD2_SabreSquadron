@@ -7,7 +7,8 @@
 // Present scales into the window's swapchain. With multisampling the pass draws into a multisampled
 // target, kept from pass to pass, and resolves into the back buffer at its end. With ambient occlusion
 // the frame's scene first draws its depth alone into a plain depth texture (a multisampled one cannot be
-// read), and the render pass ends after the scene for the occlusion's passes, then goes on.
+// read), and the render pass ends after the scene for the occlusion's passes, then goes on. Soft particles
+// read that texture too (slot 3), so it is made and drawn for them alone as well.
 #include "gfx/sdlgpu/sdlgpu_device.h"
 
 #include <algorithm>
@@ -463,17 +464,19 @@ public:
             }
             api.SDL_EndGPUCopyPass(copy);
         }
-        // The scene's depth alone, for the ambient occlusion.
+        // The scene's depth alone, for the ambient occlusion and the soft particles.
+        const bool sceneDepthPass = frame.occlusion.active && occlusionDepth;
         const bool occlusion = frame.occlusion.active && OcclusionReady();
         const uint32_t split = occlusion ? frame.occlusion.split : static_cast<uint32_t>(frame.commands.size());
-        if (occlusion) {
+        SDL_GPUTexture *const depthTexture = sceneDepthPass ? occlusionDepth : nullptr;
+        if (sceneDepthPass) {
             SDL_GPUDepthStencilTargetInfo only = {};
             only.texture = occlusionDepth;
             only.load_op = SDL_GPU_LOADOP_CLEAR;
             only.clear_depth = 1;
             only.store_op = SDL_GPU_STOREOP_STORE;
             SDL_GPURenderPass *pass = api.SDL_BeginGPURenderPass(cmd, nullptr, 0, &only);
-            DrawCommands(pass, frame, 0, split, true);
+            DrawCommands(pass, frame, 0, frame.occlusion.split, true, nullptr);
             api.SDL_EndGPURenderPass(pass);
         }
         // The draws.
@@ -498,7 +501,7 @@ public:
         if (occlusion)                  // (the pass that ends the frame resolves)
             sceneColor.store_op = SDL_GPU_STOREOP_STORE, sceneColor.resolve_texture = nullptr;
         SDL_GPURenderPass *pass = api.SDL_BeginGPURenderPass(cmd, &sceneColor, 1, depth ? &depthTarget : nullptr);
-        DrawCommands(pass, frame, 0, split, false);
+        DrawCommands(pass, frame, 0, split, false, depthTexture);
         if (occlusion) {
             api.SDL_EndGPURenderPass(pass);
             RunOcclusionPasses(frame.occlusion);
@@ -514,14 +517,16 @@ public:
             api.SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof u);
             BindOcclusionSamplers(pass, occlusionBlurred[1]);
             api.SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
-            DrawCommands(pass, frame, split, static_cast<uint32_t>(frame.commands.size()), false);
+            DrawCommands(pass, frame, split, static_cast<uint32_t>(frame.commands.size()), false, depthTexture);
         }
         api.SDL_EndGPURenderPass(pass);
         return true;
     }
 
     // Commands [first, last) of a frame; `depthOnly`: those that write depth, into the plain depth texture.
-    void DrawCommands(SDL_GPURenderPass *pass, const S_frame &frame, uint32_t first, uint32_t last, bool depthOnly)
+    // `depthTexture`: that texture, which a soft particle reads (slot 3; none: white, as far as can be).
+    void DrawCommands(SDL_GPURenderPass *pass, const S_frame &frame, uint32_t first, uint32_t last, bool depthOnly,
+                      SDL_GPUTexture *depthTexture)
     {
         SDL_GPUGraphicsPipeline *boundPipeline = nullptr;
         S_pipelineKey boundKey = {};
@@ -552,6 +557,8 @@ public:
                                           ? static_cast<SDL_GPUTexture *>(c.textures[s]->gpu) : whiteTexture;
                 bindings[s].sampler = Sampler(c.samplers[s < kStages ? s : 0]);
             }
+            if (depthTexture)
+                bindings[kStages] = {depthTexture, nearestSampler};
             if (std::memcmp(bindings, boundSamplers, sizeof bindings) != 0) {
                 api.SDL_BindGPUFragmentSamplers(pass, 0, bindings, kSamplerSlots);
                 std::memcpy(boundSamplers, bindings, sizeof bindings);
@@ -659,12 +666,15 @@ public:
 
 private:
     // ---- ambient occlusion
+    // The scene's depth texture (ambient occlusion or soft particles), and the occlusion's targets and pipelines.
     void MakeOcclusionTargets()
     {
-        if (!occlusionVS || !occlusionPS[0] || !occlusionPS[1] || !occlusionPS[2] || !present.EnableAutoDepthStencil)
+        const bool ao = occlusionVS && occlusionPS[0] && occlusionPS[1] && occlusionPS[2];
+        if (!(ao || Enhancements().softParticles) || !present.EnableAutoDepthStencil)
             return;
         const auto fail = [&](const char *what) {
-            EnhancementLog("LS3DF.ini AmbientOcclusion: %s cannot be made (%s), drawing without", what, api.SDL_GetError());
+            EnhancementLog("LS3DF.ini %s: %s cannot be made (%s), drawing without", ao ? "AmbientOcclusion" : "SoftParticles",
+                           what, api.SDL_GetError());
             ReleaseOcclusionTargets();
         };
         SDL_GPUTextureCreateInfo info = {};
@@ -677,6 +687,9 @@ private:
         occlusionDepth = api.SDL_CreateGPUTexture(gpu, &info);
         if (!occlusionDepth)
             return fail("its depth texture");
+        sceneDepth = true;
+        if (!ao)
+            return;
         info.format = SDL_GPU_TEXTUREFORMAT_R8_UNORM;
         info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
         for (SDL_GPUTexture **t : {&occlusionRaw, &occlusionBlurred[0], &occlusionBlurred[1]}) {
@@ -722,6 +735,7 @@ private:
     }
     void ReleaseOcclusionTargets()
     {
+        sceneDepth = false;
         for (SDL_GPUGraphicsPipeline **p : {&occlusionMake, &occlusionBlur, &occlusionApply}) {
             if (*p)
                 api.SDL_ReleaseGPUGraphicsPipeline(gpu, *p);

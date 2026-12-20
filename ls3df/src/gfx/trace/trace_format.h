@@ -58,6 +58,9 @@ enum E_op : uint32_t {
     // u32 texture id: the texture is a lightmap atlas (gfx::Device::MarkLightmap; LS3DF.ini
     // BicubicLightmaps)
     OP_LIGHTMAP = 31,
+    // u32 1 or 0: the draws that follow are particles, or no longer (gfx::Device::MarkParticles;
+    // LS3DF.ini SoftParticles)
+    OP_PARTICLES = 32,
 };
 
 // The bytes of a row and the number of rows of a `width` x `height` image in `format` (block rows for

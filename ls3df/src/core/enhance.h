@@ -42,6 +42,9 @@
 //   AmbientOcclusionRadius=60  ; how far it reaches, in centimetres (default 60)
 //   BicubicLightmaps=1         ; SDL_GPU and OpenGL: lightmaps through a cubic filter, which hides
 //                              ; their texels (the atlas gives each patch a border for it)
+//   SoftParticles=1            ; SDL_GPU and OpenGL: smoke, dust and fire fade where they meet the ground
+//                              ; or a wall instead of showing a hard line there
+//   SoftParticlesDistance=100  ; the most a particle fades over, in centimetres (default 100)
 //   OpenGL=1                   ; drawing through OpenGL 3.3 (SDL3.dll next to the DLL; gfx/opengl)
 //                              ; instead of Direct3D 8; Direct3D 8 when SDL3 is missing
 //   OpenGLStreaming=1          ; OpenGL: each frame's vertices, indices and uniforms written into fixed buffers
@@ -84,6 +87,8 @@ struct S_enhancements {
     int occlusionStrength;                  // [Render] AmbientOcclusionStrength (percent)
     int occlusionRadius;                    // [Render] AmbientOcclusionRadius (centimetres)
     bool bicubicLightmaps;                  // [Render] BicubicLightmaps
+    bool softParticles;                     // [Render] SoftParticles
+    int softParticlesDistance;              // [Render] SoftParticlesDistance (centimetres)
 };
 
 // The options (LS3DF.ini is read on the first call).

@@ -1,8 +1,8 @@
 // Direct3D 8's fixed-function pipeline as one vertex shader and one pixel shader, driven by uniforms
 // (gfx/fixed/fixed_device.cpp fills them from the device's states). One source for every API:
 // - compiled to DXIL (Direct3D 12) and SPIR-V (Vulkan) by build.py, with SDL_GPU's bindings: vertex
-//   uniforms b0 space1 (Vulkan set 1), fragment samplers t/s0-2 space2 (set 2), fragment uniforms
-//   b0 space3 (set 3);
+//   uniforms b0 space1 (Vulkan set 1), fragment samplers t/s0-2 space2 (set 2) and the scene's depth
+//   t/s3 (soft particles), fragment uniforms b0 space3 (set 3);
 // - compiled as GLSL 3.30 by the OpenGL driver (gfx/opengl), with GLSL and one of VERTEX_STAGE or
 //   PIXEL_STAGE defined. So it keeps to what both languages take: no integer as a condition, no scalar
 //   assigned to a vector, no C cast, no array initialiser; the macros below cover the rest.
@@ -272,11 +272,14 @@ BLOCK(PixelUniforms, b0, space3)
     float4 textureFactor;
     float4 fogColor;
     int4 pixelFlags;            // x: fog, y: specular, z: alpha test function (1 never ... 8 always, 0 off), w: alpha ref (0-255)
-    int4 coverage;              // x: the alpha test is alpha to coverage
+    int4 coverage;              // x: the alpha test is alpha to coverage; y: bit s, stage s is a lightmap (cubic);
+                                // z: a soft particle's fade (0 none, 1 alpha, 2 colour, 3 towards white, 4 grey)
+    float4 soft;                // a soft particle's: the scene's projection _33, _43, 1 / its fade distance
 };
 
 #ifdef GLSL
 uniform sampler2D texture0, texture1, texture2;
+uniform sampler2D texture3;     // the scene's depth (soft particles)
 #else
 VK_SAMPLER(0) Texture2D texture0 : register(t0, space2);
 VK_SAMPLER(0) SamplerState sampler0 : register(s0, space2);
@@ -284,6 +287,8 @@ VK_SAMPLER(1) Texture2D texture1 : register(t1, space2);
 VK_SAMPLER(1) SamplerState sampler1 : register(s1, space2);
 VK_SAMPLER(2) Texture2D texture2 : register(t2, space2);
 VK_SAMPLER(2) SamplerState sampler2 : register(s2, space2);
+VK_SAMPLER(3) Texture2D texture3 : register(t3, space2);       // the scene's depth (soft particles)
+VK_SAMPLER(3) SamplerState sampler3 : register(s3, space2);
 #endif
 
 float4 Argument(int a, float4 diffuse, float4 current, float4 tex, float4 specular, float4 temp)
@@ -420,6 +425,26 @@ float4 Sample(int stage, float4 t, float2 offset)
     return Bilinear(stage, uv);
 }
 
+// The opaque scene's window z at a pixel (its centre, as the position gives it). Depth is Direct3D's window z on
+// every API, and its rows Direct3D's (OpenGL's vertex stage turns y over), so a texel is fetched alike.
+float SceneDepth(float2 pixel)
+{
+#ifdef GLSL
+    return texelFetch(texture3, ivec2(pixel), 0).r;
+#else
+    return texture3.Load(int3(int2(pixel), 0)).r;
+#endif
+}
+
+// LS3DF.ini SoftParticles: how much of a particle's pixel is kept, from how far the scene behind it is (as
+// distances from the camera, from window z through the scene's projection). 1 where it is clear of the scene.
+float SoftFade(float4 position)
+{
+    const float sceneZ = soft.y / (SceneDepth(position.xy) - soft.x);
+    const float particleZ = soft.y / (position.z - soft.x);
+    return saturate((sceneZ - particleZ) * soft.z);
+}
+
 float4 PSMain(VSOut i) SEM(SV_Target)
 {
     const float4 diffuse = i.diffuse;
@@ -474,6 +499,18 @@ float4 PSMain(VSOut i) SEM(SV_Target)
     }
     if (pixelFlags.x != 0)
         current.rgb = lerp(fogColor.rgb, current.rgb, saturate(i.specular.a));
+    // Soft particles (LS3DF.ini): faded as their blend takes it, so what is behind shows as it would with less.
+    if (coverage.z != 0) {
+        const float f = SoftFade(i.position);
+        if (coverage.z == 1)
+            current.a *= f;
+        else if (coverage.z == 2)
+            current *= f;
+        else if (coverage.z == 3)
+            current.rgb = lerp(float3(1.0, 1.0, 1.0), current.rgb, f);
+        else
+            current.rgb = lerp(float3(0.5, 0.5, 0.5), current.rgb, f);
+    }
     return current;
 }
 #endif
