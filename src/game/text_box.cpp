@@ -3,6 +3,7 @@
 #include <cctype>
 #include <cmath>
 
+#include "game/improved_options.h"
 #include "game/pending.h"
 #include "game/profile.h"
 #include "ls3d/i3d.h"
@@ -229,7 +230,7 @@ S_TextLine::~S_TextLine()
 
 C_TextBox::C_TextBox()
 {
-    m_screenWidth = static_cast<int16_t>(GetIGraph()->ScrnX());
+    m_screenWidth = static_cast<int16_t>(improved::MenuWidth(GetIGraph()->ScrnX()));   // (MenuBars: the menus' band)
     m_screenHeight = static_cast<int16_t>(GetIGraph()->ScrnY());
     m_fonts = AcquireFontManager();
 }
@@ -1153,7 +1154,7 @@ void SetTextBoxQuad(float x0, float y0, float x1, float y1, uint32_t colour0, ui
     const float uv[4][2] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}};
     for (int i = 0; i < 4; ++i) {
         S_FontVertex &v = g_textBoxQuad[i];
-        v.x = xy[i][0];
+        v.x = xy[i][0] + static_cast<float>(improved::MenuLeft());
         v.y = xy[i][1];
         v.z = QUAD_Z;
         v.rhw = QUAD_RHW;
@@ -1298,7 +1299,7 @@ bool C_TextBox::ClipViewport(S_IGraphViewport *viewport) const
         top = 0.0f;
     const float width = right - left;
     const float height = top - bottom;
-    viewport->x = static_cast<int>(left);
+    viewport->x = static_cast<int>(left) + improved::MenuLeft();
     viewport->y = static_cast<int>(bottom);
     viewport->height = static_cast<int>(height + 1.0f);
     viewport->width = static_cast<int>(width + 1.0f);
@@ -1414,7 +1415,7 @@ void C_TextBox::DrawCaret(uint32_t colour)
 void C_TextBox::AddVertex(float x, float y, float u, float v, uint32_t colour)
 {
     S_FontVertex &vertex = g_textVertices[g_numTextVertices++];
-    vertex.x = x;
+    vertex.x = x + static_cast<float>(improved::MenuLeft());
     vertex.y = y;
     vertex.z = m_depth;
     vertex.rhw = 1.0f / m_depth;

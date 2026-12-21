@@ -22,6 +22,8 @@
 //                     ; shadows darken twice where a soldier's lies on the vehicle's
 //   HorPlus=1         ; on a screen wider than 4:3 the view keeps 4:3's height and widens at the sides (default
 //                     ; 0: the original keeps the width, so a wide screen loses the top and bottom)
+//   MenuBars=1        ; on a screen wider than 4:3 the menus keep their 4:3 shape, in the middle with black bars at
+//                     ; the sides (default 0: stretched to the screen's width)
 //
 // The mouse options change only how this machine's view turns:
 //
@@ -47,6 +49,23 @@ bool HorPlus();
 // With HorPlus, the angle to give a camera of `aspect` (width / height) for the view a 4:3 one has with `fov`.
 // Without it, or at 4:3 and narrower, `fov` itself.
 float ViewFov(float fov, float aspect);
+bool MenuBars();
+// The menus' part of the screen, in pixels. The menu state sets it while it runs (with the screen's size; false: the
+// whole screen again): with MenuBars on a screen wider than 4:3, a 4:3 band in the middle as tall as the screen.
+// MenuLeft is its left edge (0 for the whole screen), MenuWidth its width (`screenWidth` for the whole screen).
+void SetMenuScreen(bool on, int screenWidth = 0, int screenHeight = 0);
+namespace menu_screen {
+inline int g_left = 0;
+inline int g_width = 0;     // (0: the whole screen)
+} // namespace menu_screen
+inline int MenuLeft()
+{
+    return menu_screen::g_left;
+}
+inline int MenuWidth(int screenWidth)
+{
+    return menu_screen::g_width ? menu_screen::g_width : screenWidth;
+}
 
 // The [Mouse] options (read once, on first use).
 bool MouseFullTurns();

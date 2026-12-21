@@ -107,6 +107,27 @@ float ViewFov(float fov, float aspect)
     return aspect > ASPECT_WHOLE_ANGLE ? std::min(half, HALF_ANGLE_MAX) : half + half;
 }
 
+bool MenuBars()
+{
+#ifdef HD2_DEDICATED
+    return false;   // (no menus on the server)
+#else
+    static const bool on = ReadOption("Graphics", "MenuBars", 0) != 0;
+    return on;
+#endif
+}
+
+void SetMenuScreen(bool on, int screenWidth, int screenHeight)
+{
+    menu_screen::g_left = 0;
+    menu_screen::g_width = 0;
+    if (!on || !MenuBars() || screenHeight <= 0 ||
+        static_cast<long long>(screenWidth) * 3 <= static_cast<long long>(screenHeight) * 4)
+        return;
+    menu_screen::g_width = static_cast<int>(static_cast<long long>(screenHeight) * 4 / 3);
+    menu_screen::g_left = (screenWidth - menu_screen::g_width) / 2;
+}
+
 bool SeatedShadows()
 {
 #ifdef HD2_DEDICATED
