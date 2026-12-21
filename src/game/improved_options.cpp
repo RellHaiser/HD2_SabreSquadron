@@ -57,6 +57,28 @@ bool SoldierLighting()
     return on;
 }
 
+bool MouseFullTurns()
+{
+    static const bool on = ReadOption("Mouse", "FullTurns", 0) != 0;
+    return on;
+}
+
+float MouseSensitivity()
+{
+    static const float scale = [] {
+        int percent = ReadOption("Mouse", "SensitivityPercent", 100);
+        percent = percent < 1 ? 1 : percent > 1000 ? 1000 : percent;
+        return static_cast<float>(percent) / 100.0f;
+    }();
+    return scale;
+}
+
+bool MouseZoomMatched()
+{
+    static const bool on = ReadOption("Mouse", "ZoomMatched", 0) != 0;
+    return on;
+}
+
 bool SeatedShadows()
 {
 #ifdef HD2_DEDICATED

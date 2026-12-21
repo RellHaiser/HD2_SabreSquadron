@@ -20,6 +20,16 @@
 //                     ; posed seat weapon do; those in hidden seats, inside a tank, never have one), while
 //                     ; the engine draws the sun's shadows from its map (LS3DF.ini SunShadows): the projected
 //                     ; shadows darken twice where a soldier's lies on the vehicle's
+//
+// The mouse options change only how this machine's view turns:
+//
+//   [Mouse]
+//   FullTurns=1          ; a fast turn is applied whole (default 0: the original cuts the view's turn at 54 degrees a
+//                        ; frame, which a hitch or a low frame rate reaches)
+//   SensitivityPercent=N ; the view turns N % as far per count as the menu's slider sets (default 100; 1 - 1000):
+//                        ; below the slider's slowest, and finer than its steps
+//   ZoomMatched=1        ; through the iron sights, a scope and the binoculars the view moves across the screen as fast
+//                        ; as without (default 0: the original's fixed thirds and sixths, whatever the zoom)
 #pragma once
 
 namespace improved {
@@ -31,5 +41,10 @@ bool SimulationFixes();
 bool VehicleLighting();
 bool SoldierLighting();
 bool SeatedShadows();   // (and only while the engine draws the sun's shadows: asked each time)
+
+// The [Mouse] options (read once, on first use).
+bool MouseFullTurns();
+float MouseSensitivity();   // SensitivityPercent / 100, within 0.01 - 10
+bool MouseZoomMatched();
 
 }  // namespace improved

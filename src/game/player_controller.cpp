@@ -25,6 +25,7 @@
 #include "game/human.h"
 #include "game/human_internal.h"
 #include "game/human_movement.h"
+#include "game/improved_options.h"
 #include "game/interface.h"
 #include "game/item_defs.h"
 #include "game/items.h"
@@ -112,6 +113,8 @@ enum : int {
 constexpr float MOUSE_SENSITIVITY = 0.3f;
 constexpr float MOUSE_SENSITIVITY_SIGHTS = 0.1f;
 constexpr float MOUSE_SENSITIVITY_ZOOM = 0.05f;
+constexpr float FOV_BINOCULARS = 0.17453294f;           // (first_person_view.cpp's: 10 degrees)
+constexpr float FOV_NORMAL_FALLBACK = 1.3962634f;       // (80 degrees: the item menu's zoom assumes it)
 constexpr float MAX_PITCH = 1.3962635f;                 // 0x3FB2B8C3
 constexpr float MAX_PITCH_2 = 1.5676548f;               // 0x3FC8A8EA
 constexpr float MAX_TURN_FROM_FRAME = 1.0471976f;
@@ -608,8 +611,21 @@ void C_PlayerController::HandleInput(float *held, float *pressed)
         // The mouse turns the view: slower through the sights, the scopes and the binoculars
         // (not while a reload keeps the scope away).
         float sensitivity = MOUSE_SENSITIVITY;
-        if (m_viewMode != VIEW_NORMAL && m_scopeDelay <= 0)
+        if (m_viewMode != VIEW_NORMAL && m_scopeDelay <= 0) {
             sensitivity = m_viewMode == VIEW_IRON_SIGHTS ? MOUSE_SENSITIVITY_SIGHTS : MOUSE_SENSITIVITY_ZOOM;
+            // (1.12-improved, HD2_Improved.ini [Mouse] ZoomMatched) Slowed by the view's zoom instead: across the
+            // screen as fast as without.
+            if (improved::MouseZoomMatched()) {
+                const float aimed = m_viewMode == VIEW_BINOCULARS ? FOV_BINOCULARS : ScopeFovOf(m_handsItem);
+                float normal = GetGame()->GetCutsceneFOV();
+                if (!(normal > 0.0f && normal < PI))
+                    normal = FOV_NORMAL_FALLBACK;
+                if (aimed > 0.0f && aimed < PI)
+                    sensitivity = MOUSE_SENSITIVITY * static_cast<float>(std::tan(aimed * 0.5) / std::tan(normal * 0.5));
+            }
+        }
+        // (1.12-improved, HD2_Improved.ini [Mouse] SensitivityPercent)
+        sensitivity *= improved::MouseSensitivity();
         const float turn = dx * sensitivity;
         const float tilt = dy * sensitivity;
         float horizontal = std::sqrt(m_viewDir.x * m_viewDir.x + m_viewDir.z * m_viewDir.z);
