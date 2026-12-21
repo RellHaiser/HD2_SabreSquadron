@@ -1353,16 +1353,15 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
                 break;
             }
         }
-#if LS3D_POSIX
-        // Off Windows full screen is the desktop's mode, the back buffer scaled into it with its aspect
-        // kept (gfx/fixed FitWindow, PictureRectangle), and there is no setup program to choose another
-        // size: a size the display does not list is drawn at that size all the same.
-        if (!g_presentParams.BackBufferFormat) {
+        // (Port: SDL_GPU and OpenGL keep the desktop's mode in full screen and scale the back buffer into it,
+        // with its aspect kept or stretched (gfx/fixed FitWindow, PictureRectangle, LS3DF.ini Stretch); off
+        // Windows there is no setup program to choose another size. A size the display does not list, such as
+        // 1440x1080 for a 4:3 picture on a 16:9 display, is drawn at that size all the same.)
+        if (!g_presentParams.BackBufferFormat && gfx::g_pGfx->DesktopFullScreen()) {
             dbgPrintf("IGraph::Init() - %ix%i is not a display mode: drawn at that size, scaled to the desktop's",
                       g_init.width, g_init.height);
             g_presentParams.BackBufferFormat = g_bitDepth == 16 ? D3DFMT_R5G6B5 : D3DFMT_X8R8G8B8;
         }
-#endif
         if (!g_presentParams.BackBufferFormat) {
             dbgPrintf("IGraph::Init() - Error. Useful BackBuffer format not found !!");
             return I3DERR_GENERIC;

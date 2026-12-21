@@ -210,7 +210,7 @@ E_presentMode ChoosePresentMode(const D3DPRESENT_PARAMETERS &present)
 
 S_rectangle PictureRectangle(int windowWidth, int windowHeight, UINT backWidth, UINT backHeight)
 {
-    if (windowWidth <= 0 || windowHeight <= 0 || !backWidth || !backHeight)
+    if (windowWidth <= 0 || windowHeight <= 0 || !backWidth || !backHeight || Enhancements().stretch)
         return {0, 0, windowWidth, windowHeight};
     // (In whole pixels: the side that fills the window exactly, the other rounded.)
     const int64_t a = static_cast<int64_t>(windowWidth) * backHeight, b = static_cast<int64_t>(windowHeight) * backWidth;
@@ -761,6 +761,7 @@ public:
     }
     HRESULT TestCooperativeLevel() override { return made ? D3D_OK : D3DERR_DEVICELOST; }
     bool BorderlessFullScreen() override { return made && !present.Windowed; }
+    bool DesktopFullScreen() override { return true; }
     bool CubicLightmaps() override { return Enhancements().bicubicLightmaps; }
     bool SoftParticles() override { return Enhancements().softParticles; }
     void MarkParticles(bool on) override
