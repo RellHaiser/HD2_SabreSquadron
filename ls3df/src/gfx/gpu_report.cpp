@@ -43,10 +43,10 @@ void Crumb(const char *format, va_list args)
     std::snprintf(line, kGpuCrumbLength, "[%u] %s", g_presents.load(), text);
 }
 
-// Appends `text` to `buffer` at `used`, keeping room for the end.
-void Append(char *buffer, int size, int &used, const char *text)
+// Appends `text` (at most `length` characters) to `buffer` at `used`, keeping room for the end.
+void Append(char *buffer, int size, int &used, const char *text, int length = 1 << 30)
 {
-    for (; *text && used < size - 1; ++text)
+    for (; length-- > 0 && *text && used < size - 1; ++text)
         buffer[used++] = *text;
     buffer[used] = 0;
 }
@@ -89,21 +89,26 @@ void GpuPresented()
 
 void GpuFailure(const char *what, const char *error)
 {
-    GpuCrumb("%s failed: %s", what, error && *error ? error : "(no reason given)");
     static std::mutex lock;     // (the failure table and the report below: a backend's calls on two threads)
     const std::lock_guard<std::mutex> held(lock);
+    const char *reason = error && *error ? error : "(no reason given)";
     S_failure *slot = nullptr;
     for (S_failure &f : g_failures) {
         if (f.what == what || (f.what && std::strcmp(f.what, what) == 0)) {
-            ++f.count;
+            // A repeat: a breadcrumb only at its 2nd, 4th, 8th ... time, so that a failure each frame (a lost
+            // device) does not push the device's life out of the ring.
+            const uint32_t count = ++f.count;
+            if ((count & (count - 1)) == 0)
+                GpuCrumb("%s failed (%u times): %s", what, count, reason);
             return;
         }
         if (!f.what && !slot)
             slot = &f;
     }
     if (!slot)
-        return;                 // (a table full of kinds: no more logged)
+        return;                 // (a table full of kinds: no more recorded)
     *slot = {what, 1};
+    GpuCrumb("%s failed: %s", what, reason);
     // The first of its kind: log.txt has it with what led to it.
     static char report[kGpuCrumbs * kGpuCrumbLength + 512];
     LS3DF_GpuReport(report, sizeof report);
@@ -141,7 +146,7 @@ extern "C" LS3D_EXPORT int LS3DF_GpuReport(char *buffer, int size)
     int used = 0;
     buffer[0] = 0;
     Append(buffer, size, used, "GPU: ");
-    Append(buffer, size, used, g_identity[0] ? g_identity : "(no SDL_GPU or OpenGL device made)");
+    Append(buffer, size, used, g_identity[0] ? g_identity : "(no SDL_GPU or OpenGL device made)", sizeof g_identity);
     Append(buffer, size, used, "\nFrames presented: ");
     AppendNumber(buffer, size, used, g_presents.load());
     Append(buffer, size, used, "\n");
@@ -156,7 +161,7 @@ extern "C" LS3D_EXPORT int LS3DF_GpuReport(char *buffer, int size)
     const uint32_t next = g_nextCrumb.load();
     const uint32_t first = next > kGpuCrumbs ? next - kGpuCrumbs : 0;
     for (uint32_t i = first; i < next; ++i) {
-        Append(buffer, size, used, g_crumbs[i % kGpuCrumbs]);
+        Append(buffer, size, used, g_crumbs[i % kGpuCrumbs], kGpuCrumbLength);
         Append(buffer, size, used, "\n");
     }
     return used;

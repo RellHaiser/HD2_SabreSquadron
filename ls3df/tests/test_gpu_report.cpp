@@ -73,6 +73,21 @@ int main()
     Check(text.find("SDL_GL_SwapWindow failed 1 times") == std::string::npos, "a single failure not listed as repeated");
     Check(text.find("SDL_GL_SwapWindow failed: (no reason given)\n") != std::string::npos, "no reason: said so");
 
+    // A failure every frame (a lost device): counted, the ring keeps what came before it.
+    GpuReportReset();
+    GpuCrumb("device made");
+    GpuCrumb("targets made");
+    for (int i = 0; i < 1000; ++i) {
+        GpuFailure("SDL_WaitAndAcquireGPUSwapchainTexture", "lost");
+        GpuPresented();
+    }
+    text = Report();
+    Check(text.find("device made\n") != std::string::npos && text.find("targets made\n") != std::string::npos,
+          "a failure every frame leaves the device's life in the ring");
+    Check(text.find("SDL_WaitAndAcquireGPUSwapchainTexture failed 1000 times\n") != std::string::npos, "all counted");
+    Check(text.find("failed (512 times): lost\n") != std::string::npos && text.find("failed (3 times)") == std::string::npos,
+          "repeats are breadcrumbs only at powers of two");
+
     // A small buffer: cut, ended, nothing written past it.
     char small[40];
     std::memset(small, 'x', sizeof small);

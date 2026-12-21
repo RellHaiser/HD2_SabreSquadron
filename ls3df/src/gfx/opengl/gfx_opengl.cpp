@@ -1010,10 +1010,12 @@ public:
         GpuEnd();
         const auto start = std::chrono::steady_clock::now();
         diag::Mark(diag::EV_GL_SWAP_BEGIN);
-        if (!api.SDL_GL_SwapWindow(window))
-            GpuFailure("SDL_GL_SwapWindow", api.SDL_GetError());
+        const bool swapped = api.SDL_GL_SwapWindow(window);
         diag::Mark(diag::EV_GL_SWAP_END);
-        GpuPresented();
+        if (swapped)
+            GpuPresented();
+        else
+            GpuFailure("SDL_GL_SwapWindow", api.SDL_GetError());
         // (Port enhancement, LS3DF.ini LowLatency) The driver lets swaps queue up, each frame then shown that much later:
         // wait here for this one, before the game reads its next input (an emulator's "hard GPU sync"). Drivers whose
         // swap call waits for the frame before it themselves (Intel's on Windows) keep that wait, between the input

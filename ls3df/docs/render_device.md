@@ -564,12 +564,14 @@ Direct3D 8 windowed always waits): the mission captures take 5 - 7 ms a frame on
   the device's and the driver's names and version, and SDL's version, for example
   `GPU: SDL_GPU vulkan on Intel(R) UHD Graphics 750, driver Intel Corporation 101.7092, SDL 3.4.18`. SDL_GPU's names
   need SDL 3.4 (`SDL_GetGPUDeviceProperties`, loaded only if the SDL3.dll has it: an older one still draws, the
-  line then names the API only). IGraph's adapter block above it still names the fixed-function renderer.
+  line then names the API only). Building needs SDL 3.4's headers (as `tools/build/engine_headers.sh` fetches). IGraph's adapter block above it still names the fixed-function renderer.
 - **Breadcrumbs:** the device's life (made, released, its targets made and released, so a reset too) and what failed,
   each one line stamped with the frames presented before it, in a ring of the last 32. Nothing is recorded per frame.
 - **Failures:** a swapchain image not acquired, a submit refused, SDL_GL_SwapWindow failing, a back buffer or a
   pipeline that cannot be made. The first of each kind goes to `log.txt` with SDL's or the driver's words and the
-  breadcrumbs before it; later ones of that kind are counted. Nothing is called a lost device: SDL_GPU reports none
+  breadcrumbs before it; later ones of that kind are counted, and are breadcrumbs only at their 2nd, 4th, 8th ...
+  time, so a failure every frame (a lost device) leaves the device's life in the ring. Frames presented counts
+  the submits and swaps that succeeded. Nothing is called a lost device: SDL_GPU reports none
   (Direct3D 12's device removal and Vulkan's lost device show as these calls failing), and OpenGL's robustness
   extension is not asked for. Nothing tries to recover.
 - **Crashes:** `LS3DF_GpuReport`, an export of the port's DLL looked up at run time like `LS3DF_SetWaterSurfaces`,

@@ -25,10 +25,11 @@ constexpr int kGpuCrumbLength = 160;    // a line's characters, its end included
 void GpuIdentity(const char *format, ...);
 // A breadcrumb (printf-style), stamped with the number of presents so far.
 void GpuCrumb(const char *format, ...);
-// A frame presented.
+// A frame presented (its submit or swap succeeded).
 void GpuPresented();
-// Something failed: `what` (a fixed text naming the call), `error` the API's own words. A breadcrumb; the first
-// failure of each `what` also goes to log.txt with the breadcrumbs before it.
+// Something failed: `what` (a fixed text naming the call), `error` the API's own words. The first failure of each
+// `what` is a breadcrumb and goes to log.txt with the breadcrumbs before it; repeats are counted, and are breadcrumbs
+// only at their 2nd, 4th, 8th ... time (the ring keeps the device's life when something fails every frame).
 void GpuFailure(const char *what, const char *error);
 
 // For the tests: everything forgotten.

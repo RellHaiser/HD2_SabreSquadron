@@ -859,13 +859,17 @@ public:
             api.SDL_BlitGPUTexture(target, &blit);
         }
         diag::Mark(diag::EV_SUBMIT_BEGIN);
-        if (!api.SDL_SubmitGPUCommandBuffer(cmd))
+        bool submitted = api.SDL_SubmitGPUCommandBuffer(cmd);
+        if (!submitted)
             GpuFailure("SDL_SubmitGPUCommandBuffer (the frame)", api.SDL_GetError());
-        if (target != cmd && !api.SDL_SubmitGPUCommandBuffer(target))
+        if (target != cmd && !api.SDL_SubmitGPUCommandBuffer(target)) {
             GpuFailure("SDL_SubmitGPUCommandBuffer (the picture)", api.SDL_GetError());
+            submitted = false;
+        }
         diag::Mark(diag::EV_SUBMIT_END);
         cmd = nullptr;
-        GpuPresented();
+        if (submitted)
+            GpuPresented();
         if (Enhancements().lowLatency && window)
             AcquireEarly();
     }
@@ -1331,7 +1335,7 @@ private:
         Trace("    -> %s", made ? "made" : api.SDL_GetError());
         if (!made) {
             EnhancementLog("LS3DF.ini SDLGPU: a pipeline cannot be made (%s)", api.SDL_GetError());
-            GpuCrumb("pipeline %zu cannot be made: %s", cache.size(), api.SDL_GetError());
+            GpuFailure("SDL_CreateGPUGraphicsPipeline", api.SDL_GetError());
         }
         cache[key] = made;
         return made;
