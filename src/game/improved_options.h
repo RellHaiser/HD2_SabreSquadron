@@ -24,6 +24,13 @@
 //                     ; 0: the original keeps the width, so a wide screen loses the top and bottom)
 //   MenuBars=1        ; on a screen wider than 4:3 the menus keep their 4:3 shape, in the middle with black bars at
 //                     ; the sides (default 0: stretched to the screen's width)
+//   FieldOfView=100   ; the player's view wider or narrower: the angle, 60 - 120 degrees across a 4:3 screen, that
+//                     ; the normal 80 degree view becomes; every angle of the view is scaled alike (the sights,
+//                     ; scopes and binoculars too, so their zoom against the view stays), and HorPlus widens the
+//                     ; result for a wider screen (default 80: the original's)
+//   WeaponFieldOfView=90 ; the same for the hands and the weapon in front of the view (default 80)
+//   OriginalSightsFov=1  ; with FieldOfView, the sights, scopes and binoculars keep the original's angles, so they
+//                        ; zoom more or less against the wider or narrower view (default 0)
 //
 // The mouse options change only how this machine's view turns:
 //
@@ -46,9 +53,14 @@ bool VehicleLighting();
 bool SoldierLighting();
 bool SeatedShadows();   // (and only while the engine draws the sun's shadows: asked each time)
 bool HorPlus();
-// With HorPlus, the angle to give a camera of `aspect` (width / height) for the view a 4:3 one has with `fov`.
-// Without it, or at 4:3 and narrower, `fov` itself.
+// The angle to give the view's camera of `aspect` (width / height) for `fov`: scaled by FieldOfView, then with
+// HorPlus widened for the view a 4:3 one has. Without them, or at 4:3 and narrower without FieldOfView, `fov`.
 float ViewFov(float fov, float aspect);
+// The same for the hands and the weapon (WeaponFieldOfView).
+float WeaponViewFov(float fov, float aspect);
+// The angle to ask the view for an item's sights, scope or binoculars: `fov`, or with OriginalSightsFov the angle
+// that FieldOfView's scaling makes `fov` again.
+float SightsFov(float fov);
 bool MenuBars();
 // The menus' part of the screen, in pixels. The menu state sets it while it runs (with the screen's size; false: the
 // whole screen again): with MenuBars on a screen wider than 4:3, a 4:3 band in the middle as tall as the screen.

@@ -99,12 +99,71 @@ constexpr float ASPECT_WHOLE_ANGLE = 2.5f;
 constexpr float HALF_ANGLE_MAX = 1.5f;
 }  // namespace
 
-float ViewFov(float fov, float aspect)
+namespace {
+
+constexpr float DEG_TO_RAD = 0.017453292f;
+constexpr int FOV_DEFAULT = 80;     // (degrees: the normal view's)
+constexpr int FOV_MIN = 60;
+constexpr int FOV_MAX = 120;
+
+// The factor on the half angle's tangent that makes the normal view `key`'s angle (1 without it).
+float FovFactor(const char *key)
+{
+#ifdef HD2_DEDICATED
+    (void)key;
+    return 1.0f;    // (no view on the server)
+#else
+    const int degrees = std::clamp(ReadOption("Graphics", key, FOV_DEFAULT), FOV_MIN, FOV_MAX);
+    return std::tan(static_cast<float>(degrees) * 0.5f * DEG_TO_RAD) /
+           std::tan(static_cast<float>(FOV_DEFAULT) * 0.5f * DEG_TO_RAD);
+#endif
+}
+
+float ViewFactor()
+{
+    static const float factor = FovFactor("FieldOfView");
+    return factor;
+}
+
+float WeaponFactor()
+{
+    static const float factor = FovFactor("WeaponFieldOfView");
+    return factor;
+}
+
+float Scaled(float fov, float factor)
+{
+    return factor == 1.0f ? fov : 2.0f * std::atan(std::tan(fov * 0.5f) * factor);
+}
+
+float Widened(float fov, float aspect)
 {
     if (!HorPlus() || !(aspect > ASPECT_4_3))
         return fov;
     const float half = std::atan(std::tan(fov * 0.5f) * (aspect / ASPECT_4_3));
     return aspect > ASPECT_WHOLE_ANGLE ? std::min(half, HALF_ANGLE_MAX) : half + half;
+}
+
+} // namespace
+
+float ViewFov(float fov, float aspect)
+{
+    return Widened(Scaled(fov, ViewFactor()), aspect);
+}
+
+float WeaponViewFov(float fov, float aspect)
+{
+    return Widened(Scaled(fov, WeaponFactor()), aspect);
+}
+
+float SightsFov(float fov)
+{
+#ifdef HD2_DEDICATED
+    return fov;
+#else
+    static const bool original = ReadOption("Graphics", "OriginalSightsFov", 0) != 0;
+    return original && fov > 0.0f ? Scaled(fov, 1.0f / ViewFactor()) : fov;
+#endif
 }
 
 bool MenuBars()

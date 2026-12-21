@@ -14,6 +14,7 @@
 #include "game/game_internal.h"
 #include "game/human.h"
 #include "game/human_controller.h"
+#include "game/improved_options.h"
 #include "game/interface.h"
 #include "game/item_defs.h"
 #include "game/items.h"
@@ -516,7 +517,7 @@ void C_FirstPersonView::ShowBinoculars(bool on)
         return;
     m_binoculars = on;
     if (on) {
-        GetCameraModule()->SetFov(FOV_BINOCULARS);
+        GetCameraModule()->SetFov(improved::SightsFov(FOV_BINOCULARS));     // (HD2_Improved.ini OriginalSightsFov)
         if (m_model) {
             m_model->SetOn(false);
             m_model->Update();
