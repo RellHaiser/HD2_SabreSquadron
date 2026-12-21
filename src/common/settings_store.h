@@ -9,7 +9,9 @@
 //   Other=hex(4):01,00,00,00     any other type (here REG_DWORD), as its bytes; a string with a line break too
 //   @=...                        the key's default (unnamed) value
 //
-// Sections and values are found without regard to case, as Windows does. A value set rewrites the file.
+// Sections and values are found without regard to case, as Windows does. A value set rewrites the file, changing only the
+// lines it must (Merge): comments, blank lines, the order and the spelling of the rest stay as the player wrote them. The
+// new text goes to a file beside it that then replaces it, so a crash or a full disk never leaves half a file.
 //
 // On Windows the registry stays the source the installer and setup.exe write to. The store's first run (no
 // settings.ini yet) imports the game's keys from it, in its 32-bit view (where the 32-bit installer writes, also for a
@@ -85,10 +87,10 @@ inline std::string HexBytes(const char *p)
     return bytes;
 }
 
-inline std::vector<S_Section> Parse(const std::string &text)
+// The file's lines, without their line ends (CR LF or LF).
+inline std::vector<std::string> Lines(const std::string &text)
 {
-    std::vector<S_Section> sections;
-    size_t current = 0;   // the section the lines go to (a section named twice: the first, the values merged)
+    std::vector<std::string> lines;
     size_t start = 0;
     while (start < text.size()) {
         size_t end = text.find('\n', start);
@@ -98,36 +100,80 @@ inline std::vector<S_Section> Parse(const std::string &text)
         start = end + 1;
         if (!line.empty() && line.back() == '\r')
             line.pop_back();
-        if (line.empty() || line[0] == ';' || line[0] == '#')
+        lines.push_back(line);
+    }
+    return lines;
+}
+
+// A line that is neither blank nor a comment.
+inline bool IsBlankOrComment(const std::string &line)
+{
+    return line.empty() || line[0] == ';' || line[0] == '#';
+}
+
+// A section line's name; false for any other line.
+inline bool SectionName(const std::string &line, std::string &name)
+{
+    const size_t close = line.rfind(']');
+    if (line.empty() || line[0] != '[' || close == std::string::npos)
+        return false;
+    name = line.substr(1, close - 1);
+    return true;
+}
+
+// `text` without the blanks (spaces, tabs) at its ends.
+inline std::string Trimmed(const std::string &text)
+{
+    const size_t first = text.find_first_not_of(" \t");
+    return first == std::string::npos ? std::string() : text.substr(first, text.find_last_not_of(" \t") - first + 1);
+}
+
+// A value line's name and value, both without the blanks at their ends as Windows' profile functions read them ("Key = 5"
+// is Key, 5); false for a blank line, a comment, a section line or a line without '='.
+inline bool ParseValue(const std::string &line, S_Value &value)
+{
+    if (IsBlankOrComment(line) || line[0] == '[')
+        return false;
+    const size_t equals = line.find('=');
+    if (equals == std::string::npos)
+        return false;
+    value = S_Value();
+    value.name = Trimmed(line.substr(0, equals));
+    if (value.name == "@")
+        value.name.clear();
+    const std::string data = Trimmed(line.substr(equals + 1));
+    if (data.compare(0, 4, "hex:") == 0) {
+        value.type = TYPE_BINARY;
+        value.data = HexBytes(data.c_str() + 4);
+    } else if (data.compare(0, 4, "hex(") == 0 && data.find("):") != std::string::npos) {
+        value.type = static_cast<uint32_t>(std::strtoul(data.c_str() + 4, nullptr, 16));
+        value.data = HexBytes(data.c_str() + data.find("):") + 2);
+    } else {
+        value.data = data;
+    }
+    return true;
+}
+
+inline std::vector<S_Section> Parse(const std::string &text)
+{
+    std::vector<S_Section> sections;
+    size_t current = 0;   // the section the lines go to (a section named twice: the first, the values merged)
+    for (const std::string &line : Lines(text)) {
+        if (IsBlankOrComment(line))
             continue;
+        std::string name;
         if (line[0] == '[') {
-            const size_t close = line.rfind(']');
-            if (close == std::string::npos)
+            if (!SectionName(line, name))
                 continue;
-            const std::string name = line.substr(1, close - 1);
             for (current = 0; current < sections.size() && !SameName(sections[current].name, name); ++current) {
             }
             if (current == sections.size())
                 sections.push_back({name, {}});
             continue;
         }
-        const size_t equals = line.find('=');
-        if (sections.empty() || equals == std::string::npos)
-            continue;
         S_Value value;
-        value.name = line.substr(0, equals);
-        if (value.name == "@")
-            value.name.clear();
-        const std::string data = line.substr(equals + 1);
-        if (data.compare(0, 4, "hex:") == 0) {
-            value.type = TYPE_BINARY;
-            value.data = HexBytes(data.c_str() + 4);
-        } else if (data.compare(0, 4, "hex(") == 0 && data.find("):") != std::string::npos) {
-            value.type = static_cast<uint32_t>(std::strtoul(data.c_str() + 4, nullptr, 16));
-            value.data = HexBytes(data.c_str() + data.find("):") + 2);
-        } else {
-            value.data = data;
-        }
+        if (sections.empty() || !ParseValue(line, value))
+            continue;
         S_Section &section = sections[current];
         bool replaced = false;   // (a name twice: the last one; a rewrite keeps one)
         for (S_Value &existing : section.values)
@@ -141,38 +187,157 @@ inline std::vector<S_Section> Parse(const std::string &text)
     return sections;
 }
 
+// A value's line, without its line end: a string that fits on a line as it is, anything else as its bytes.
+inline std::string FormatLine(const S_Value &value)
+{
+    std::string text = value.name.empty() ? std::string("@") : value.name;
+    text += '=';
+    const bool line = value.data.find_first_of("\r\n", 0) == std::string::npos && value.data.find('\0') == std::string::npos;
+    if (value.type == TYPE_TEXT && line && value.data.compare(0, 3, "hex") != 0)
+        return text + value.data;
+    char hex[4];
+    if (value.type == TYPE_BINARY) {
+        text += "hex:";
+    } else {
+        std::snprintf(hex, sizeof hex, "%x", static_cast<unsigned>(value.type) & 0xFFFu);
+        text += std::string("hex(") + hex + "):";
+    }
+    for (size_t i = 0; i < value.data.size(); ++i) {
+        std::snprintf(hex, sizeof hex, "%02x", static_cast<unsigned char>(value.data[i]));
+        if (i)
+            text += ',';
+        text += hex;
+    }
+    return text;
+}
+
 inline std::string Format(const std::vector<S_Section> &sections)
 {
     std::string text;
-    char hex[4];
     for (const S_Section &section : sections) {
         text += '[' + section.name + "]\n";
-        for (const S_Value &value : section.values) {
-            text += value.name.empty() ? std::string("@") : value.name;
-            text += '=';
-            const bool line = value.data.find_first_of("\r\n", 0) == std::string::npos &&
-                              value.data.find('\0') == std::string::npos;
-            if (value.type == TYPE_TEXT && line && value.data.compare(0, 3, "hex") != 0) {
-                text += value.data + '\n';
-                continue;
-            }
-            if (value.type == TYPE_BINARY) {
-                text += "hex:";
-            } else {
-                std::snprintf(hex, sizeof hex, "%x", static_cast<unsigned>(value.type) & 0xFFFu);
-                text += std::string("hex(") + hex + "):";
-            }
-            for (size_t i = 0; i < value.data.size(); ++i) {
-                std::snprintf(hex, sizeof hex, "%02x", static_cast<unsigned char>(value.data[i]));
-                if (i)
-                    text += ',';
-                text += hex;
-            }
-            text += '\n';
-        }
+        for (const S_Value &value : section.values)
+            text += FormatLine(value) + '\n';
         text += '\n';
     }
     return text;
+}
+
+// `text` (a file's) with the values of `sections`: a value line whose value is the same is kept as it is, one whose value
+// changed is written again (with its name as the file spells it), a value the file does not have goes at the end of its
+// section's first block (before the blank and comment lines that end it), a section the file does not have at the end.
+// Every other line (comments, blank lines, lines without '=', values `sections` lacks) stays. Lines end as the file's
+// first CR LF or LF does (LF for a new file).
+inline std::string Merge(const std::string &text, const std::vector<S_Section> &sections)
+{
+    const std::string eol = text.find("\r\n") != std::string::npos ? "\r\n" : "\n";
+    const size_t none = sections.size();
+    std::vector<std::vector<bool>> done(none);   // the values written, or in the file (rewritten where they are)
+    const std::vector<S_Section> file = Parse(text);
+    for (size_t s = 0; s < none; ++s) {
+        done[s].assign(sections[s].values.size(), false);
+        for (const S_Section &f : file)
+            if (SameName(f.name, sections[s].name))
+                for (size_t v = 0; v < sections[s].values.size(); ++v)
+                    for (const S_Value &value : f.values)
+                        if (SameName(value.name, sections[s].values[v].name))
+                            done[s][v] = true;
+    }
+    std::vector<bool> seen(none, false);          // the sections the file has
+    std::string out;
+    std::vector<std::string> held;                // blank and comment lines not written yet: a new value goes before them
+    size_t current = none;                        // the section of the lines (none: one `sections` lacks, or before any)
+    bool firstBlock = false;
+    const auto addMissing = [&] {
+        if (current == none || !firstBlock)
+            return;
+        for (size_t v = 0; v < sections[current].values.size(); ++v)
+            if (!done[current][v]) {
+                out += FormatLine(sections[current].values[v]) + eol;
+                done[current][v] = true;
+            }
+    };
+    const auto writeHeld = [&] {
+        for (const std::string &line : held)
+            out += line + eol;
+        held.clear();
+    };
+    for (const std::string &line : Lines(text)) {
+        if (IsBlankOrComment(line)) {
+            held.push_back(line);
+            continue;
+        }
+        std::string name;
+        if (SectionName(line, name)) {
+            addMissing();
+            writeHeld();
+            for (current = 0; current < none && !SameName(sections[current].name, name); ++current) {
+            }
+            firstBlock = current != none && !seen[current];
+            if (current != none)
+                seen[current] = true;
+            out += line + eol;
+            continue;
+        }
+        writeHeld();
+        S_Value parsed;
+        if (current != none && ParseValue(line, parsed)) {
+            const std::vector<S_Value> &values = sections[current].values;
+            size_t v = 0;
+            while (v < values.size() && !SameName(values[v].name, parsed.name))
+                ++v;
+            if (v < values.size()) {
+                if (values[v].type != parsed.type || values[v].data != parsed.data) {
+                    out += FormatLine({parsed.name, values[v].type, values[v].data}) + eol;
+                    continue;
+                }
+            }
+        }
+        out += line + eol;
+    }
+    addMissing();
+    writeHeld();
+    for (size_t s = 0; s < none; ++s) {
+        if (seen[s])
+            continue;
+        const bool blankBefore = out.empty() || out == eol ||
+                                 (out.size() >= 2 * eol.size() && out.compare(out.size() - 2 * eol.size(), std::string::npos, eol + eol) == 0);
+        if (!blankBefore)
+            out += eol;
+        out += '[' + sections[s].name + ']' + eol;
+        for (const S_Value &value : sections[s].values)
+            out += FormatLine(value) + eol;
+    }
+    return out;
+}
+
+// Writes `text` to `path` through a file beside it (`path` + ".new") that then replaces it; false when either step fails
+// (the old file is then as it was).
+inline bool ReplaceFile(const std::string &path, const std::string &text)
+{
+    const std::string temporary = path + ".new";
+    FILE *file = std::fopen(temporary.c_str(), "wb");
+    if (!file)
+        return false;
+    const bool written = std::fwrite(text.data(), 1, text.size(), file) == text.size();
+    if (std::fclose(file) != 0 || !written) {
+        std::remove(temporary.c_str());
+        return false;
+    }
+#if defined(_WIN32) && !LS3D_POSIX
+    if (MoveFileExA(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        return true;
+#else
+    if (std::rename(temporary.c_str(), path.c_str()) == 0)
+        return true;
+#if defined(_WIN32)   // (MinGW's LS3D_FORCE_POSIX checks: Windows' rename does not replace a file)
+    std::remove(path.c_str());
+    if (std::rename(temporary.c_str(), path.c_str()) == 0)
+        return true;
+#endif
+#endif
+    std::remove(temporary.c_str());
+    return false;
 }
 
 // ---------------------------------------------------------------- the registry (Windows)
@@ -338,6 +503,7 @@ public:
         std::lock_guard<std::mutex> lock(m_mutex);
         m_loaded = false;
         m_sections.clear();
+        m_text.clear();
     }
 
 private:
@@ -353,6 +519,7 @@ private:
                 text.append(buffer, n);
             std::fclose(file);
             m_sections = Parse(text);
+            m_text = text;
             return;
         }
 #if !LS3D_POSIX
@@ -370,14 +537,13 @@ private:
 #endif
     }
 
-    bool Save() const
+    bool Save()
     {
-        FILE *file = std::fopen(m_path.c_str(), "wb");
-        if (!file)
+        const std::string text = Merge(m_text, m_sections);
+        if (!ReplaceFile(m_path, text))
             return false;
-        const std::string text = Format(m_sections);
-        const bool written = std::fwrite(text.data(), 1, text.size(), file) == text.size();
-        return std::fclose(file) == 0 && written;
+        m_text = text;
+        return true;
     }
 
     S_Section *Find(const std::string &section)
@@ -407,6 +573,7 @@ private:
     std::string m_path;
     std::vector<std::string> m_imported;
     std::vector<S_Section> m_sections;
+    std::string m_text;   // the file's text as last read or written (Merge keeps its lines)
     bool m_loaded = false;
 };
 

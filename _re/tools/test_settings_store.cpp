@@ -139,6 +139,78 @@ void TestText()
     Check(formatted.find("@=default\n") != std::string::npos, "Format: the default value as @");
 }
 
+// ---------------------------------------------------------------- a rewrite keeps the player's lines
+
+void TestMerge(const std::string &dir)
+{
+    // Spaces around '=' read as Windows' profile functions do.
+    settings::S_Value spaced;
+    Check(settings::ParseValue("  FieldOfView = 100 ", spaced) && spaced.name == "FieldOfView" && spaced.data == "100",
+          "ParseValue: the blanks around the name and the value", spaced.name + "|" + spaced.data);
+
+    const std::string text =
+        "; HD2 settings: edit by hand or in the game's Options\r\n"
+        "[Graphics]\r\n"
+        "; the view\r\n"
+        "FieldOfView = 100   \r\n"
+        "HorPlus=1\r\n"
+        "Unknown=keep me\r\n"
+        "\r\n"
+        "; the next section's own comment\r\n"
+        "[Mouse]\r\n"
+        "FullTurns=0\r\n";
+    std::vector<settings::S_Section> sections = settings::Parse(text);
+    CheckEqual(settings::Merge(text, sections), text, "Merge: nothing changed, the text is the same");
+
+    sections[0].values[0].data = "110";                                    // FieldOfView changed
+    sections[0].values.push_back({"MenuBars", settings::TYPE_TEXT, "1"});  // a new value in [Graphics]
+    sections[1].values[0].data = "0";                                      // FullTurns the same
+    sections.push_back({"Render", {{"MSAA", settings::TYPE_TEXT, "4"}}});  // a new section
+    const std::string merged = settings::Merge(text, sections);
+    const std::string expected =
+        "; HD2 settings: edit by hand or in the game's Options\r\n"
+        "[Graphics]\r\n"
+        "; the view\r\n"
+        "FieldOfView=110\r\n"
+        "HorPlus=1\r\n"
+        "Unknown=keep me\r\n"
+        "MenuBars=1\r\n"
+        "\r\n"
+        "; the next section's own comment\r\n"
+        "[Mouse]\r\n"
+        "FullTurns=0\r\n"
+        "\r\n"
+        "[Render]\r\n"
+        "MSAA=4\r\n";
+    CheckEqual(merged, expected, "Merge: one line changed, a value added in its section, a section at the end, CR LF kept");
+
+    // A section named twice: a new value goes to its first block; a value named in the second block is rewritten there.
+    const std::string twice = "[A]\nx=1\n[B]\ny=2\n[a]\nz=3\n";
+    std::vector<settings::S_Section> two = settings::Parse(twice);
+    two[0].values.push_back({"w", settings::TYPE_TEXT, "4"});
+    for (settings::S_Value &v : two[0].values)
+        if (v.name == "z")
+            v.data = "5";
+    CheckEqual(settings::Merge(twice, two), "[A]\nx=1\nw=4\n[B]\ny=2\n[a]\nz=5\n", "Merge: a section named twice");
+    CheckEqual(settings::Merge("", {{"S", {{"k", settings::TYPE_TEXT, "v"}}}, {"T", {}}}), "[S]\nk=v\n\n[T]\n",
+               "Merge: a new file (LF, a blank line between sections)");
+
+    // The store keeps a hand-written file's comments when it sets a value, and leaves no temporary file.
+    const std::string path = dir + "merge.ini";
+    WriteFile(path, text);
+    {
+        settings::C_Store store(path, {});
+        Check(store.Set("Graphics", "FieldOfView", settings::TYPE_TEXT, "90"), "Store: Set over a hand-written file");
+        CheckEqual(Value(store, "graphics", "fieldofview"), "90", "Store: the value read back");
+    }
+    const std::string written = ReadFile(path);
+    Check(written.find("; the next section's own comment\r\n") != std::string::npos &&
+              written.find("FieldOfView=90\r\n") != std::string::npos && written.find("Unknown=keep me\r\n") != std::string::npos,
+          "Store: comments, CR LF and unknown values kept", written);
+    Check(ReadFile(path + ".new").empty(), "Store: no temporary file left");
+    std::remove(path.c_str());
+}
+
 // ---------------------------------------------------------------- the store over a file
 
 void TestStore(const std::string &dir)
@@ -411,6 +483,7 @@ int main(int argc, char **argv)
     std::remove(user_data::Path(settings::kFileName).c_str());
 
     TestText();
+    TestMerge(dir);
     TestStore(dir);
     TestUserData();
 #if !LS3D_POSIX
