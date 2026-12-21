@@ -176,15 +176,25 @@ bool MenuBars()
 #endif
 }
 
+int MenuBandWidth(int screenWidth, int screenHeight)
+{
+    if (!MenuBars() || screenHeight <= 0 ||
+        static_cast<long long>(screenWidth) * 3 <= static_cast<long long>(screenHeight) * 4)
+        return screenWidth;
+    return static_cast<int>(static_cast<long long>(screenHeight) * 4 / 3);
+}
+
 void SetMenuScreen(bool on, int screenWidth, int screenHeight)
 {
     menu_screen::g_left = 0;
     menu_screen::g_width = 0;
-    if (!on || !MenuBars() || screenHeight <= 0 ||
-        static_cast<long long>(screenWidth) * 3 <= static_cast<long long>(screenHeight) * 4)
+    if (!on)
         return;
-    menu_screen::g_width = static_cast<int>(static_cast<long long>(screenHeight) * 4 / 3);
-    menu_screen::g_left = (screenWidth - menu_screen::g_width) / 2;
+    const int width = MenuBandWidth(screenWidth, screenHeight);
+    if (width < screenWidth) {
+        menu_screen::g_width = width;
+        menu_screen::g_left = BandLeft(width, screenWidth);
+    }
 }
 
 bool SeatedShadows()

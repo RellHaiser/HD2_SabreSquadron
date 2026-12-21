@@ -64,8 +64,17 @@ float SightsFov(float fov);
 bool MenuBars();
 // The menus' part of the screen, in pixels. The menu state sets it while it runs (with the screen's size; false: the
 // whole screen again): with MenuBars on a screen wider than 4:3, a 4:3 band in the middle as tall as the screen.
-// MenuLeft is its left edge (0 for the whole screen), MenuWidth its width (`screenWidth` for the whole screen).
+// MenuLeft is its left edge (0 for the whole screen), MenuWidth its width (`screenWidth` for the whole screen). The
+// texts do not read it: they take their part from their scene (BandLeft).
 void SetMenuScreen(bool on, int screenWidth = 0, int screenHeight = 0);
+// The width of the menus' band on a screen of that size (with MenuBars on a screen wider than 4:3; else `screenWidth`).
+int MenuBandWidth(int screenWidth, int screenHeight);
+// The left edge of a part `width` wide in the middle of a screen `screenWidth` wide: 0 for the whole screen. A text box
+// in a menu's or the loading screen's scene keeps that scene's width (C_TextBox::AttachTo) and is placed by it.
+inline int BandLeft(int width, int screenWidth)
+{
+    return width > 0 && width < screenWidth ? (screenWidth - width) / 2 : 0;
+}
 namespace menu_screen {
 inline int g_left = 0;
 inline int g_width = 0;     // (0: the whole screen)

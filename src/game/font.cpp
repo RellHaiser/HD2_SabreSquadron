@@ -7,7 +7,6 @@
 #include <cstring>
 
 #include "common/c_str.h"
-#include "game/improved_options.h"
 #include "game/profile.h"
 #include "game/xml_node.h"
 #include "ls3d/igraph.h"
@@ -94,8 +93,8 @@ void C_TextureFont::AddQuad(int ch, uint32_t color, int width, int height, int x
         return;
     // Two triangles: bottom left, top left, top right; bottom right, bottom left, top right.
     const S_Glyph &g = m_table[ch & 0xFF];
-    const float left = static_cast<float>(x + improved::MenuLeft());     // (MenuBars: in the menus' band)
-    const float right = static_cast<float>(width + x + improved::MenuLeft());
+    const float left = static_cast<float>(x);
+    const float right = static_cast<float>(width + x);
     const float bottom = static_cast<float>(y);
     const float top = static_cast<float>(y - height);
     const float rhw = 1.0f / z;
