@@ -362,7 +362,7 @@ bool C_CameraModule::SetNearSectorFov(float fov)
     if (!m_gameCamera)
         return false;
     s_nearFovAsked = fov;
-    s_nearFovSet = improved::ViewFov(fov, m_gameCamera->GetAspectRatio());
+    s_nearFovSet = improved::WeaponViewFov(fov, m_gameCamera->GetAspectRatio());
     m_gameCamera->SetNearSectorFOV(s_nearFovSet);
     m_gameCamera->Update();
     return true;

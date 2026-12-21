@@ -8,6 +8,7 @@
 #include "game/control.h"
 #include "game/controls.h"
 #include "game/equipment_menu.h"
+#include "game/improved_options.h"
 #include "game/item_defs.h"
 #include "game/menu_soldier.h"
 #include "game/pending.h"
@@ -322,10 +323,13 @@ void C_EquipmentPanel::CreateSoldier(I3D_visual *area)
     // rectangle's top is the bound's top (its max y). (The pixels go through unsigned.)
     const I3D_bbox bound = area->GetWorldBound();
     const float scaleY = -4.0f / 3.0f;
-    const auto left = static_cast<uint32_t>(static_cast<int>(static_cast<float>(GetIGraph()->ScrnX()) * bound.min.x));
+    // (1.12-improved, HD2_Improved.ini [Graphics] MenuBars: across the menus' band.)
+    const auto menuWidth = static_cast<float>(improved::MenuWidth(GetIGraph()->ScrnX()));
+    const int menuLeft = improved::MenuLeft();
+    const auto left = static_cast<uint32_t>(static_cast<int>(menuWidth * bound.min.x) + menuLeft);
     const auto bottom =
         static_cast<uint32_t>(static_cast<int>(static_cast<float>(GetIGraph()->ScrnY()) * bound.min.y * scaleY));
-    const auto right = static_cast<uint32_t>(static_cast<int>(static_cast<float>(GetIGraph()->ScrnX()) * bound.max.x));
+    const auto right = static_cast<uint32_t>(static_cast<int>(menuWidth * bound.max.x) + menuLeft);
     const auto top =
         static_cast<uint32_t>(static_cast<int>(static_cast<float>(GetIGraph()->ScrnY()) * bound.max.y * scaleY));
     m_soldier = new C_MenuSoldier();                    // _aligned_malloc(0x210, 16) in the original

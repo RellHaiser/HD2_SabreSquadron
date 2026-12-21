@@ -9,6 +9,7 @@
 
 #include "common/msvc_sort.h"
 #include "game/cursor.h"
+#include "game/improved_options.h"
 #include "game/item_defs.h"
 #include "game/key_bindings.h"
 #include "game/mp_game_setup.h"
@@ -5495,11 +5496,12 @@ bool C_MovieControl::FindArea()
     if (!m_frame)
         return false;
     const I3D_bbox bound = static_cast<I3D_visual *>(m_frame)->GetWorldBound();
-    const auto width = static_cast<float>(GetIGraph()->ScrnX());
+    // (1.12-improved, HD2_Improved.ini [Graphics] MenuBars: across the menus' band.)
+    const auto width = static_cast<float>(improved::MenuWidth(GetIGraph()->ScrnX()));
     const auto height = static_cast<float>(GetIGraph()->ScrnY());
-    m_left = bound.min.x * width;
+    m_left = bound.min.x * width + static_cast<float>(improved::MenuLeft());
     m_bottom = bound.min.y * height * MOVIE_Y_SCALE;
-    m_right = width * bound.max.x;
+    m_right = width * bound.max.x + static_cast<float>(improved::MenuLeft());
     m_top = height * bound.max.y * MOVIE_Y_SCALE;
     m_width = m_right - m_left;
     m_height = m_bottom - m_top;

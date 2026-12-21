@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 
 namespace improved {
@@ -99,12 +100,112 @@ constexpr float ASPECT_WHOLE_ANGLE = 2.5f;
 constexpr float HALF_ANGLE_MAX = 1.5f;
 }  // namespace
 
-float ViewFov(float fov, float aspect)
+namespace {
+
+constexpr float DEG_TO_RAD = 0.017453292f;
+constexpr int FOV_DEFAULT = 80;     // (degrees: the normal view's)
+constexpr int FOV_MIN = 60;
+constexpr int FOV_MAX = 120;
+
+// The factor on the half angle's tangent that makes the normal view `key`'s angle (1 without it).
+float FovFactor(const char *key)
+{
+#ifdef HD2_DEDICATED
+    (void)key;
+    return 1.0f;    // (no view on the server)
+#else
+    const int degrees = std::clamp(ReadOption("Graphics", key, FOV_DEFAULT), FOV_MIN, FOV_MAX);
+    return std::tan(static_cast<float>(degrees) * 0.5f * DEG_TO_RAD) /
+           std::tan(static_cast<float>(FOV_DEFAULT) * 0.5f * DEG_TO_RAD);
+#endif
+}
+
+float ViewFactor()
+{
+    static const float factor = FovFactor("FieldOfView");
+    return factor;
+}
+
+float WeaponFactor()
+{
+    static const float factor = FovFactor("WeaponFieldOfView");
+    return factor;
+}
+
+float Scaled(float fov, float factor)
+{
+    return factor == 1.0f ? fov : 2.0f * std::atan(std::tan(fov * 0.5f) * factor);
+}
+
+float Widened(float fov, float aspect)
 {
     if (!HorPlus() || !(aspect > ASPECT_4_3))
         return fov;
     const float half = std::atan(std::tan(fov * 0.5f) * (aspect / ASPECT_4_3));
     return aspect > ASPECT_WHOLE_ANGLE ? std::min(half, HALF_ANGLE_MAX) : half + half;
+}
+
+} // namespace
+
+float ViewFov(float fov, float aspect)
+{
+    return Widened(Scaled(fov, ViewFactor()), aspect);
+}
+
+float WeaponViewFov(float fov, float aspect)
+{
+    return Widened(Scaled(fov, WeaponFactor()), aspect);
+}
+
+float SightsFov(float fov)
+{
+#ifdef HD2_DEDICATED
+    return fov;
+#else
+    static const bool original = ReadOption("Graphics", "OriginalSightsFov", 0) != 0;
+    return original && fov > 0.0f ? Scaled(fov, 1.0f / ViewFactor()) : fov;
+#endif
+}
+
+bool MenuBars()
+{
+#ifdef HD2_DEDICATED
+    return false;   // (no menus on the server)
+#else
+    static const bool on = ReadOption("Graphics", "MenuBars", 0) != 0;
+    return on;
+#endif
+}
+
+bool CutsceneFill()
+{
+#ifdef HD2_DEDICATED
+    return false;   // (no picture on the server)
+#else
+    static const bool on = ReadOption("Graphics", "CutsceneFill", 0) != 0;
+    return on;
+#endif
+}
+
+int MenuBandWidth(int screenWidth, int screenHeight)
+{
+    if (!MenuBars() || screenHeight <= 0 ||
+        static_cast<int64_t>(screenWidth) * 3 <= static_cast<int64_t>(screenHeight) * 4)
+        return screenWidth;
+    return static_cast<int>(static_cast<int64_t>(screenHeight) * 4 / 3);
+}
+
+void SetMenuScreen(bool on, int screenWidth, int screenHeight)
+{
+    menu_screen::g_left = 0;
+    menu_screen::g_width = 0;
+    if (!on)
+        return;
+    const int width = MenuBandWidth(screenWidth, screenHeight);
+    if (width < screenWidth) {
+        menu_screen::g_width = width;
+        menu_screen::g_left = BandLeft(width, screenWidth);
+    }
 }
 
 bool SeatedShadows()

@@ -27,6 +27,7 @@
 #include "game/human.h"
 #include "game/human_internal.h"
 #include "game/human_movement.h"
+#include "game/improved_options.h"
 #include "game/item_defs.h"
 #include "game/items.h"
 #include "game/pending.h"
@@ -280,7 +281,7 @@ void C_PlayerController::TickLocal(int timeDelta)
             float fov = 0.0f;
             if (m_handsItem && m_handsItem->GetDef()->GetSecondaryComponent())
                 fov = static_cast<C_ScopeComp *>(m_handsItem->GetDef()->GetSecondaryComponent())->GetAimedFovFactor();
-            GetGame()->GetFirstPersonView()->SetAimView(true, fov);
+            GetGame()->GetFirstPersonView()->SetAimView(true, improved::SightsFov(fov));
             m_scopeDelay = 0;
         }
     }
