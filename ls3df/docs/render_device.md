@@ -361,6 +361,43 @@ same, byte for byte (the game's captures, with the option on too, as they hold n
 255): every pixel is drawn once, 19 of each 64 by the farther one, and the frame's capture replays to the same
 picture; Direct3D 12, Vulkan and OpenGL agree.
 
+**Render scale and sharpening** (`[Render] RenderScale`, `Sharpening`: both backends). With either option the
+renderer makes the scene's own targets at `SceneSize` (the back buffer's size times the scale, rounded): a colour
+target with as many samples as the back buffer's, resolved into a plain one the resampling reads, and a depth of
+the same format; the scene's depth texture and the occlusion's targets are made at that size too, and their
+uniforms take it. A frame's commands up to `S_frame::scaledEnd` are drawn into them, each viewport and scissor of the
+back buffer's pixels scaled to theirs (`ScaledViewport`, `ScaledScissor`: a pre-transformed draw maps its positions
+through its viewport, so 2D drawn in the scene scales with it); then one pass on the back buffer's targets draws the
+scene over all of it (`resample.hlsl`) and the rest of the frame on top, over a cleared depth. The device sets
+`scaledEnd` as the frame runs (`SplitForScale`): the game's mission frames draw the world, clear the depth, draw the
+weapon in the hand, clear it again and draw the HUD (the compass and the order icons are 3D models, then the 2D), so
+the scene ends at the frame's last clear of the whole depth that follows a 3D draw (`S_command::clearsDepth`), and
+what follows is drawn at the back buffer's size over a cleared depth as the game's own was. The menus draw their 3D
+desk and then their text with no clear between, so they have no such clear and are drawn as before, whole; so are
+movies and anything else without one. A frame read back in the middle (`CopyRects` from the back buffer) runs in
+parts: every part ends with the scene resampled, so the picture read is whole, and once a part has drawn on the back
+buffer the rest of the frame is drawn there. A draw that fades with the scene's depth (soft particles, the shore),
+which is of the scene's size, is drawn as the game drew it when it lands on the back buffer. The water's reflection
+keeps its own target, half the back buffer's size, and the water's screen position (`water.yz`) is the scene's. The
+level-of-detail fades' screen pattern is of the scene's pixels: above 100 % the resampling averages it into a
+smoother blend, below it is coarser. The
+resampling: not larger than the back buffer, one bilinear sample at each pixel's place in the scene; larger, four
+bilinear samples a quarter of a pixel's footprint from its centre (at twice the size, exactly the footprint's 2 x 2
+texels). The sharpening is the contrast-adaptive filter of AMD's FidelityFX CAS on that result: the cross of the four
+neighbours, each resampled the same way, weighs against the centre by how much room the neighbourhood leaves before
+black or white against its brightest, so flat areas and strong edges are left as they are and soft detail gains
+contrast, without halos. The pipelines are the scene's own (the same samples and formats); if the targets cannot be
+made, the frame is drawn as before and the log says so. With the options off, the frames are drawn as before and the
+pictures are the same, byte for byte (the game's captures on both backends). On the captures the menus are untouched at
+every scale and the HUD's opaque parts are the same to the pixel (its blended edges take the scaled world behind
+them). At 200 % edges and alpha-tested leaves are smoothed: the frames with plain geometry come out up to 4 dB
+nearer the game's own pictures, the palm grove (frame 13, whose aliased leaves have no
+mip levels) 6 dB further; at 50 % the world is softer, 2 - 9 dB further. `test_render_replay --render-scale PERCENT --sharpening
+PERCENT` replays captures so; `--selftest --live <backend>` with them and `--soft` or `--water` checks the fades
+through the scene's targets (those checks' frames end with a depth clear, as the game's do). Direct3D 12, Vulkan and
+OpenGL agree, under their validation too, with MSAA, alpha to coverage, ambient occlusion, soft particles, the water,
+sun shadows and per-pixel lighting on as well.
+
 **In the game** (November 2026, Africa1 with a high-resolution texture pack): the gamma option works in full
 screen and the desktop is untouched after Alt-Tab; 4 samples with alpha to coverage stay smooth on both backends
 and leave the HUD as it was, with about 2.6 GB of address space free on Direct3D 12. They do not stop the palm

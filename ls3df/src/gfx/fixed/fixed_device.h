@@ -214,6 +214,8 @@ struct S_command {
     S_samplerKey samplers[kStages] = {};
     bool shadowed = false;          // the draw takes sun shadows: slot 3 is the casters' map (LS3DF.ini SunShadows)
     bool water = false;             // slot 2 is the frame's reflection (LS3DF.ini WaterReflections)
+    bool clearsDepth = false;       // a Clear of the whole back buffer's depth (LS3DF.ini RenderScale: the HUD follows
+                                    // the frame's last one)
 };
 
 // Where a frame's opaque scene ends: after it, before what is alpha-tested or blended and what follows the next
@@ -246,6 +248,11 @@ struct S_reflection {
 
 struct S_frame {
     std::vector<S_command> commands;
+    // LS3DF.ini RenderScale, Sharpening (a renderer with sceneScaled): commands [0, scaledEnd) are the scene's, drawn
+    // into the scene's targets, a viewport or scissor of the back buffer's pixels scaled to them, and then resampled
+    // into the back buffer; the rest (the HUD, after a clear of the whole depth) are drawn on it. 0: all of
+    // them are drawn on the back buffer.
+    uint32_t scaledEnd = 0;
     S_occlusion occlusion;
     S_sunShadows sun;
     S_reflection reflection;
@@ -261,6 +268,20 @@ struct S_occlusionUniforms {
 };
 // Its values for a frame on a back buffer of that size, and a blur's step in pixels.
 S_occlusionUniforms OcclusionUniforms(const S_occlusion &o, UINT width, UINT height, float stepX, float stepY);
+
+// LS3DF.ini RenderScale, Sharpening: whether the scene has targets of its own, and their size for a back buffer of
+// that size (each side scaled and rounded, at least 1).
+bool SceneScaleWanted();
+void SceneSize(UINT width, UINT height, UINT *sceneWidth, UINT *sceneHeight);
+// A command's viewport or scissor (the back buffer's pixels) in the scene's targets, `sx`, `sy` of their pixels for
+// one of the back buffer's (the scissor's edges rounded as the viewport's whole is).
+S_viewport ScaledViewport(const S_viewport &v, float sx, float sy);
+S_scissor ScaledScissor(const S_scissor &s, float sx, float sy);
+// fixed/resample.hlsl's block, and its values for a scene of that size resampled into a back buffer of that size.
+struct S_resampleUniforms {
+    F4 source, shape;
+};
+S_resampleUniforms ResampleUniforms(UINT sceneWidth, UINT sceneHeight, UINT width, UINT height);
 
 // What the frames cost since the last report (LS3DF.ini SDLGPUStats).
 struct S_stats {
@@ -303,6 +324,10 @@ public:
     bool sceneDepth = false;        // MakeTargets made the scene's depth texture, which soft particles read
     bool sunMap = false;            // the casters' map is made (LS3DF.ini SunShadows)
     bool reflection = false;        // the reflection's target is made (LS3DF.ini WaterReflections)
+    // LS3DF.ini RenderScale, Sharpening: MakeTargets made the scene's targets, of this size (the scene's depth texture
+    // and the occlusion's are of it too); without them, the back buffer's.
+    bool sceneScaled = false;
+    UINT sceneWidth = 0, sceneHeight = 0;
 };
 
 // The render device on a renderer (kept for the process's life).

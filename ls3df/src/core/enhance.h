@@ -62,6 +62,11 @@
 //   LodFades=1                 ; SDL_GPU and OpenGL: a model switching to another level of detail with the
 //                              ; distance cross-fades through a fine screen pattern instead of popping
 //   LodFadeTime=500            ; how long the cross-fade takes, in milliseconds (default 500)
+//   RenderScale=150            ; SDL_GPU and OpenGL: the 3D scene drawn at that percentage of the back buffer's size
+//                              ; (50 - 200; 100 or missing: as it is), then scaled to it before the HUD: above 100 a
+//                              ; smoother picture (supersampling), below a faster one; the HUD stays sharp
+//   Sharpening=30              ; SDL_GPU and OpenGL: the 3D scene sharpened, in percent (0 - 100; missing: none), by a
+//                              ; contrast-adaptive filter (no halos); most useful with RenderScale below 100
 //   OpenGL=1                   ; drawing through OpenGL 3.3 (SDL3.dll next to the DLL; gfx/opengl)
 //                              ; instead of Direct3D 8; Direct3D 8 when SDL3 is missing
 //   OpenGLStreaming=1          ; OpenGL: each frame's vertices, indices and uniforms written into fixed buffers
@@ -115,6 +120,8 @@ struct S_enhancements {
     int waterShorelineDistance;             // [Render] WaterShorelineDistance (centimetres)
     bool lodFades;                          // [Render] LodFades
     int lodFadeTime;                        // [Render] LodFadeTime (milliseconds)
+    int renderScale;                        // [Render] RenderScale (percent, 50 - 200; 100: off)
+    int sharpening;                         // [Render] Sharpening (percent, 0 - 100; 0: off)
 };
 
 // The options (LS3DF.ini is read on the first call).
