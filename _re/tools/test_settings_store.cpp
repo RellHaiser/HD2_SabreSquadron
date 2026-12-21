@@ -5,6 +5,7 @@
 // under HKCU\Software\HD2SettingsStoreTest, deleted again at the end), or any POSIX build (MinGW g++ with
 // LS3D_FORCE_POSIX here: no registry). argv[1] is a scratch folder.
 #include "common/win_shim.h"
+#include "../../ls3df/src/platform/module.h"
 
 #include <cstdio>
 #include <cstring>
@@ -209,6 +210,82 @@ void TestMerge(const std::string &dir)
           "Store: comments, CR LF and unknown values kept", written);
     Check(ReadFile(path + ".new").empty(), "Store: no temporary file left");
     std::remove(path.c_str());
+}
+
+// ---------------------------------------------------------------- the port's settings in one file
+
+void SetEnvironment(const char *name, const char *value)
+{
+#if defined(_WIN32)
+    _putenv_s(name, value ? value : "");
+#else
+    if (value)
+        setenv(name, value, 1);
+    else
+        unsetenv(name);
+#endif
+}
+
+void TestTakeIn(const std::string &dir)
+{
+    SetEnvironment("HD2_SETTINGS", nullptr);
+    const std::string path = dir + "take.ini";
+    std::remove(path.c_str());
+    WriteFile(dir + "HD2_Improved.ini", "; the player's notes\r\n[Graphics]\r\nHorPlus=1\r\nFieldOfView = 100\r\n[Mouse]\r\nFullTurns=1\r\n");
+    WriteFile(dir + "LS3DF.ini", "[Graphics]\nAnisotropicFiltering=16\n[Render]\nMSAA=4\nSDLGPU=1\n");
+    WriteFile(path, std::string("[") + kGame + "]\nlanguage=czech\n[Render]\nMSAA=8\n");
+    {
+        settings::C_Store store(path, {});
+        const std::string done = settings::TakeInLegacyFiles(store, dir);
+        Check(done.find("took in HD2_Improved.ini, LS3DF.ini") != std::string::npos, "TakeIn: the report", done);
+        CheckEqual(Value(store, "Graphics", "HorPlus"), "1", "TakeIn: a value of HD2_Improved.ini");
+        CheckEqual(Value(store, "Graphics", "FieldOfView"), "100", "TakeIn: a spaced value, trimmed");
+        CheckEqual(Value(store, "graphics", "AnisotropicFiltering"), "16", "TakeIn: LS3DF.ini's [Graphics] joins the same section");
+        CheckEqual(Value(store, "Render", "MSAA"), "8", "TakeIn: a value settings.ini has already wins");
+        CheckEqual(Value(store, "Render", "SDLGPU"), "1", "TakeIn: a new value in a section settings.ini has");
+        CheckEqual(Value(store, kGame, "language"), "czech", "TakeIn: the registry's section kept");
+        CheckEqual(Value(store, "Settings", "Version"), "1", "TakeIn: marked");
+        WriteFile(dir + "LS3DF.ini", "[Render]\nMSAA=2\nOpenGL=1\n");
+        CheckEqual(settings::TakeInLegacyFiles(store, dir), "", "TakeIn: once only");
+        CheckEqual(Value(store, "Render", "OpenGL"), "<missing>", "TakeIn: the legacy file is not read again");
+    }
+    {
+        std::remove(path.c_str());
+        SetEnvironment("HD2_SETTINGS", "NONE");
+        settings::C_Store store(path, {});
+        CheckEqual(settings::TakeInLegacyFiles(store, dir), "", "TakeIn: HD2_SETTINGS=none takes nothing in");
+        Check(ReadFile(path).empty(), "TakeIn: HD2_SETTINGS=none writes no file");
+        SetEnvironment("HD2_SETTINGS", nullptr);
+    }
+    {
+        std::remove((dir + "HD2_Improved.ini").c_str());
+        std::remove((dir + "LS3DF.ini").c_str());
+        settings::C_Store store(path, {});
+        const std::string done = settings::TakeInLegacyFiles(store, dir);
+        Check(done.find("holds the port's settings from now on") != std::string::npos, "TakeIn: no legacy files, marked", done);
+    }
+    std::remove(path.c_str());
+
+    // The engine's and the game's lookup (ls3d::platform::SettingsPath), next to this executable (writable: its folder).
+    char found[1024];
+    const std::string beside = user_data::Path(settings::kFileName);
+    const auto lookup = [&] {
+        return ls3d::platform::SettingsPath(reinterpret_cast<const void *>(&TestTakeIn), "LS3DF.ini", found, sizeof found)
+                   ? std::string(found)
+                   : std::string("<none>");
+    };
+    const std::string legacy = user_data::GameDirectory() + "LS3DF.ini";
+    std::remove(beside.c_str());
+    CheckEqual(lookup(), legacy, "SettingsPath: no settings.ini: the legacy file");
+    WriteFile(beside, std::string("[") + kGame + "]\nlanguage=english\n");
+    CheckEqual(lookup(), legacy, "SettingsPath: settings.ini without [Settings] Version: the legacy file");
+    WriteFile(beside, "[Settings]\nVersion=1\n[Render]\nMSAA=4\n");
+    CheckEqual(lookup(), beside, "SettingsPath: a marked settings.ini");
+    Check(ls3d::platform::IniInt("Render", "MSAA", 0, found) == 4, "SettingsPath: the engine's reader reads it");
+    SetEnvironment("HD2_SETTINGS", "none");
+    CheckEqual(lookup(), legacy, "SettingsPath: HD2_SETTINGS=none: the legacy file");
+    SetEnvironment("HD2_SETTINGS", nullptr);
+    std::remove(beside.c_str());
 }
 
 // ---------------------------------------------------------------- the store over a file
@@ -484,6 +561,7 @@ int main(int argc, char **argv)
 
     TestText();
     TestMerge(dir);
+    TestTakeIn(dir);
     TestStore(dir);
     TestUserData();
 #if !LS3D_POSIX

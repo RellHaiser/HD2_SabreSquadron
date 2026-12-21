@@ -155,8 +155,11 @@ struct S_enhancements {
     int toneCurveStrength;                  // [Render] ToneCurveStrength (percent, 0 - 100)
 };
 
-// The options (LS3DF.ini is read on the first call).
+// The options (the port's settings file, platform::SettingsPath: settings.ini, or LS3DF.ini before it, is read on the
+// first call).
 const S_enhancements &Enhancements();
+// The name of the file they were read from (for the log).
+const char *EnhancementsFile();
 // Replaces the options (tests, or an application that embeds the engine).
 void SetEnhancements(const S_enhancements &options);
 // A line in the engine log, written even after the driver turned the log off: the options'

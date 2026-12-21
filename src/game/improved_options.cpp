@@ -3,6 +3,7 @@
 #include "game/improved_options.h"
 
 #include "common/win_shim.h"
+#include "../../ls3df/src/platform/module.h"
 #if LS3D_POSIX && !defined(_WIN32)
 #include <dlfcn.h>
 #endif
@@ -16,9 +17,14 @@ namespace improved {
 
 namespace {
 
-// HD2_Improved.ini in the executable's folder.
+// The port's settings file: settings.ini, or HD2_Improved.ini in the executable's folder until the game's first run has
+// taken it in (ls3d::platform::SettingsPath). The dedicated server keeps to its HD2_Improved.ini: its folder may be a
+// client's, and its [Fixes] are the server's rule, not a player's choice.
 bool IniPath(char (&path)[MAX_PATH])
 {
+#ifndef HD2_DEDICATED
+    return ls3d::platform::SettingsPath(reinterpret_cast<const void *>(&IniPath), "HD2_Improved.ini", path, MAX_PATH);
+#else
     const DWORD length = GetModuleFileNameA(nullptr, path, MAX_PATH);
     if (length == 0 || length >= MAX_PATH)
         return false;
@@ -30,6 +36,7 @@ bool IniPath(char (&path)[MAX_PATH])
         return false;
     std::memcpy(slash + 1, name, sizeof name);
     return true;
+#endif
 }
 
 int ReadOption(const char *section, const char *key, int fallback)

@@ -497,6 +497,29 @@ public:
         return Save();
     }
 
+    // Adds the values of `sections` the file does not have yet (the registry is not asked) and rewrites it once; false when
+    // it could not be written.
+    bool AddMissing(const std::vector<S_Section> &sections)
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        Load();
+        for (const S_Section &add : sections) {
+            S_Section *found = Find(add.name);
+            if (!found) {
+                m_sections.push_back({add.name, {}});
+                found = &m_sections.back();
+            }
+            for (const S_Value &value : add.values) {
+                bool has = false;
+                for (const S_Value &v : found->values)
+                    has = has || SameName(v.name, value.name);
+                if (!has)
+                    found->values.push_back(value);
+            }
+        }
+        return Save();
+    }
+
     // Reads the file again (the next call does).
     void Reload()
     {
@@ -578,6 +601,55 @@ private:
 };
 
 constexpr const char kFileName[] = "settings.ini";
+
+// ---------------------------------------------------------------- the port's settings
+
+// settings.ini also holds the port's own settings, which LS3DF.ini and HD2_Improved.ini in the game's folder held before
+// (the engine's, and the game's improvements); [Settings] Version says it does, and the engine and the game then read it
+// (ls3d::platform::SettingsPath) and those two files no more.
+constexpr const char kVersionSection[] = "Settings";
+constexpr const char kVersionKey[] = "Version";
+constexpr const char kVersion[] = "1";
+constexpr const char *const kLegacyFiles[] = {"HD2_Improved.ini", "LS3DF.ini"};
+
+// HD2_SETTINGS=none in the environment: the port's settings stay in those two files (tests, runs that write them), as
+// ls3d::platform::LegacySettingsOnly.
+inline bool LegacyFilesOnly()
+{
+    const char *value = std::getenv("HD2_SETTINGS");
+    return value && SameName(value, "none");
+}
+
+// The first run with one settings file: `store` takes in the values of the legacy files in `folder` (with its separator)
+// that it does not have yet, and is marked as holding the port's settings. Nothing when it is marked already, or with
+// LegacyFilesOnly. Returns what was done, for the log: empty when nothing was.
+inline std::string TakeInLegacyFiles(C_Store &store, const std::string &folder)
+{
+    S_Value marker;
+    if (LegacyFilesOnly() || store.Get(kVersionSection, kVersionKey, marker))
+        return std::string();
+    std::vector<S_Section> sections;
+    std::string names;
+    for (const char *name : kLegacyFiles) {
+        FILE *file = std::fopen((folder + name).c_str(), "rb");
+        if (!file)
+            continue;
+        std::string text;
+        char buffer[4096];
+        for (size_t n; (n = std::fread(buffer, 1, sizeof buffer, file)) > 0;)
+            text.append(buffer, n);
+        std::fclose(file);
+        for (S_Section &section : Parse(text))
+            sections.push_back(std::move(section));
+        names += names.empty() ? name : std::string(", ") + name;
+    }
+    sections.push_back({kVersionSection, {{kVersionKey, TYPE_TEXT, kVersion}}});
+    if (!store.AddMissing(sections))
+        return store.FilePath() + ": could not be written; the port's settings stay in " +
+               (names.empty() ? std::string("their defaults") : names);
+    return names.empty() ? store.FilePath() + ": holds the port's settings from now on"
+                         : store.FilePath() + ": took in " + names + ", which are not read from now on";
+}
 
 // The game's store: settings.ini in the user data directory.
 inline C_Store &Store()

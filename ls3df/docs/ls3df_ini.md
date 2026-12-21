@@ -4,6 +4,16 @@ The port can do a few things the original engine cannot. They are all **off by d
 an `LS3DF.ini` the DLL behaves exactly like the original (the differential tests run this way). To
 turn them on, put an `LS3DF.ini` in the same folder as `LS3DF.dll`:
 
+> **One settings file.** With the port's 64-bit (and other portable) `HD2_Port.exe`, the first run takes
+> `LS3DF.ini` and `HD2_Improved.ini` into `settings.ini` in the user data folder (the game's folder when
+> it can write there, else `%APPDATA%\HD2SabreSquadron`, `~/.local/share/HD2SabreSquadron` or
+> `~/Library/Application Support/HD2SabreSquadron`), with the same sections and keys, and marks it
+> (`[Settings] Version=1`). From then on the DLL and the game read `settings.ini` and these two files
+> no more: change the keys there (comments and order are kept when the game writes it). Without a
+> marked `settings.ini` (the original executable, the 32-bit build, a first run) the DLL reads
+> `LS3DF.ini` as below. `HD2_SETTINGS=none` in the environment keeps to `LS3DF.ini` and
+> `HD2_Improved.ini` (tests, scripts that write them); the dedicated server always does.
+
 ```ini
 [Graphics]
 AnisotropicFiltering=16

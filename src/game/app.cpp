@@ -376,6 +376,12 @@ bool InitGame(HINSTANCE instance)                  // 0x006dc390 (DS 0x00725690)
 #endif
     g_instance = instance;
     SetCurrentDirectoryToExe();
+#if LS3D_PORTABLE && !defined(HD2_DEDICATED)
+    // The port's settings in one file: the first run takes LS3DF.ini and HD2_Improved.ini into settings.ini, before the
+    // engine or the game reads them (common/settings_store.h).
+    // (Logged once the engine's log is open.)
+    const std::string settingsTaken = settings::TakeInLegacyFiles(settings::Store(), user_data::GameDirectory());
+#endif
     if (!TEV("Game.exe :", 0x22F))
         return false;
 
@@ -398,6 +404,10 @@ bool InitGame(HINSTANCE instance)                  // 0x006dc390 (DS 0x00725690)
     g_netGame.Init();
     if (!InitGraphics())
         return false;
+#if LS3D_PORTABLE && !defined(HD2_DEDICATED)
+    if (!settingsTaken.empty())
+        dbgPrintf("Settings: %s", settingsTaken.c_str());
+#endif
 
 #if !defined(HD2_DEDICATED) && !LS3D_POSIX   // no window (no icon resource elsewhere)
     HWND window = GetIGraph()->GetHWND();
@@ -494,13 +504,14 @@ void SetKeyboardPolling(bool enable)
 }
 
 #ifndef HD2_DEDICATED   // (the server draws nothing: its loop stays the original's)
-// (Port enhancement, LS3DF.ini [Render] LowLatency, read from the LS3DF.ini next to the executable as the diagnostics'
-// keys are) The loop draws each frame after the update that used the frame's input: see RunGame.
+// (Port enhancement, [Render] LowLatency, read from the settings file as the diagnostics' keys are: settings.ini, or the
+// LS3DF.ini next to the executable before it) The loop draws each frame after the update that used the frame's input:
+// see RunGame.
 static bool LowLatencyLoop()
 {
     static const bool on = [] {
         char ini[diag::kPathSize];
-        return diag::ModuleFilePath("LS3DF.ini", ini, sizeof ini) && ls3d::platform::FileExists(ini) &&
+        return diag::SettingsFile(ini, sizeof ini) && ls3d::platform::FileExists(ini) &&
                ls3d::platform::IniInt("Render", "LowLatency", 0, ini) != 0;
     }();
     return on;

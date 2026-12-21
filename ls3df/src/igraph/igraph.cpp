@@ -1526,7 +1526,7 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
         const S_enhancements &e = Enhancements();
         if (e.anisotropy || e.trilinear || e.mipmaps || e.trueColorTextures || e.trueColorLightmaps ||
                     e.nearPortalDistance > 0.0f) {
-            EnhancementLog("Port enhancements (LS3DF.ini):");
+            EnhancementLog("Port enhancements (%s):", EnhancementsFile());
             if (e.anisotropy)
                 EnhancementLog("   Anisotropic filtering: %ix asked, %ix used (device maximum %lu%s)", e.anisotropy,
                                g_anisotropy, caps.MaxAnisotropy,

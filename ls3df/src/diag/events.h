@@ -305,14 +305,26 @@ inline bool ModuleFilePath(const char *name, char *path, size_t size)
     return platform::ModuleFilePath(&g_stream, name, path, size);
 }
 
-// The paths this header makes (LS3DF.ini, the hitch file next to the module).
+// The paths this header makes (the settings file, the hitch file next to the module).
 constexpr size_t kPathSize = 1024;
 
-// [Diagnostics] Events / EventBuffer of the LS3DF.ini next to the module: the ring's capacity, 0 when off.
+// The settings file the [Diagnostics] keys are read from: the port's (platform::SettingsPath: settings.ini, or the
+// LS3DF.ini next to the module before it). The dedicated server keeps to the LS3DF.ini next to it: its folder may be a
+// client's, whose settings are not the server's.
+inline bool SettingsFile(char *path, size_t size)
+{
+#ifdef HD2_DEDICATED
+    return ModuleFilePath("LS3DF.ini", path, size);
+#else
+    return platform::SettingsPath(&g_stream, "LS3DF.ini", path, size);
+#endif
+}
+
+// [Diagnostics] Events / EventBuffer of the settings file: the ring's capacity, 0 when off.
 inline uint32_t ConfiguredCapacity()
 {
     char ini[kPathSize];
-    if (!ModuleFilePath("LS3DF.ini", ini, sizeof ini) || !platform::FileExists(ini))
+    if (!SettingsFile(ini, sizeof ini) || !platform::FileExists(ini))
         return 0;
     if (!platform::IniInt("Diagnostics", "Events", 0, ini))
         return 0;
@@ -330,12 +342,12 @@ struct S_hitchConfig {
     uint32_t captures = 0;          // HitchCapture (the engine's)
 };
 
-// [Diagnostics] of the LS3DF.ini next to the module; false: no recorder (Events or Hitches off).
+// [Diagnostics] of the settings file; false: no recorder (Events or Hitches off).
 inline bool ConfiguredHitches(S_hitchConfig *c)
 {
     *c = S_hitchConfig();
     char ini[kPathSize];
-    if (!ModuleFilePath("LS3DF.ini", ini, sizeof ini) || !platform::FileExists(ini) ||
+    if (!SettingsFile(ini, sizeof ini) || !platform::FileExists(ini) ||
         !platform::IniInt("Diagnostics", "Events", 0, ini) || !platform::IniInt("Diagnostics", "Hitches", 1, ini))
         return false;
     auto get = [&](const char *key, uint32_t fallback, uint32_t low, uint32_t high) {
