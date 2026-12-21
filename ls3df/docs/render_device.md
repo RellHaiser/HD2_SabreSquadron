@@ -289,7 +289,8 @@ caster it takes, inside its tile and its volume, the pixel stage reads 4 x 4 tex
 bilinear samples (texels nearer the light by more than 5 cm count), and multiplies the colour by
 `1 - intensity * (1 - z) * covered` before the fog (which is what the engine's black overlay over the fogged picture
 came to), and by none on a face turned away from the light more than the opacity allows (`Culled`'s test, from the
-face normal of the position's derivatives). With the option off, the pictures are the same as before, byte for byte.
+face normal of the position's derivatives). Where casters' shadows overlap, the darkest one is taken: the engine's
+overlays, drawn one over another, darkened twice there (a seated soldier's shadow on the vehicle's). With the option off, the pictures are the same as before, byte for byte.
 `test_render_replay --selftest --live <backend> --sun-shadows` checks a square 1 m above a floor under a sun straight
 down: the floor under it darkens by 0.45 (128 to 70), elsewhere and marked for another caster it does not, and its
 captured frame replays to the same picture. The game's captures have no sun shadows in them: one made in the game

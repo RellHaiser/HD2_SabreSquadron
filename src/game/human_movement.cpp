@@ -18,6 +18,7 @@
 #include "game/human_anim_tables.h"
 #include "game/human_equipment.h"
 #include "game/human_internal.h"
+#include "game/improved_options.h"
 #include "game/pending.h"
 #include "game/shots.h"
 #include "game/surface_marks.h"
@@ -424,6 +425,11 @@ void C_HumanMovement::SetModelVisible(bool on)
 {
     if (m_shadow)
         m_shadow->SetOn(on);
+}
+
+bool C_HumanMovement::KeepsSeatedShadow() const
+{
+    return improved::SeatedShadows() && m_vehicle && !(m_vehicle->GetSeatFlags(m_seat) & SEAT_FLAG_HIDDEN);
 }
 
 // ------------------------------------------------------------------ actions

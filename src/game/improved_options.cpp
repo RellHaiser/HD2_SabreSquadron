@@ -3,6 +3,9 @@
 #include "game/improved_options.h"
 
 #include "common/win_shim.h"
+#if LS3D_POSIX && !defined(_WIN32)
+#include <dlfcn.h>
+#endif
 
 #include <cstring>
 
@@ -52,6 +55,31 @@ bool SoldierLighting()
 {
     static const bool on = ReadOption("Graphics", "SoldierLighting", 0) != 0;
     return on;
+}
+
+bool SeatedShadows()
+{
+#ifdef HD2_DEDICATED
+    return false;   // (no shadows on the server)
+#else
+    static const bool on = ReadOption("Graphics", "SeatedShadows", 0) != 0;
+    if (!on)
+        return false;
+    // Asked each time: the engine's device can change (LS3DF_SunShadows; none in the original's DLL).
+    using T_sunShadows = int (*)();
+#if !LS3D_POSIX
+    static const T_sunShadows sunShadows = [] {
+        const HMODULE engine = GetModuleHandleA("LS3DF.dll");
+        return engine ? reinterpret_cast<T_sunShadows>(reinterpret_cast<void *>(GetProcAddress(engine, "LS3DF_SunShadows")))
+                      : nullptr;
+    }();
+#elif !defined(_WIN32)
+    static const T_sunShadows sunShadows = reinterpret_cast<T_sunShadows>(dlsym(RTLD_DEFAULT, "LS3DF_SunShadows"));
+#else
+    const T_sunShadows sunShadows = nullptr;    // (a LS3D_FORCE_POSIX check build on Windows)
+#endif
+    return sunShadows && sunShadows() != 0;
+#endif
 }
 
 }  // namespace improved

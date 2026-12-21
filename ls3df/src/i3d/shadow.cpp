@@ -1413,3 +1413,8 @@ void I3D_shadow_visual::Draw(const S_renderItem *item)
     g_pGfx->SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
     g_pGfx->SetRenderState(D3DRS_LIGHTING, TRUE);
 }
+
+extern "C" LS3D_EXPORT int LS3DF_SunShadows()
+{
+    return gfx::g_pGfx && gfx::g_pGfx->SunShadows() ? 1 : 0;
+}

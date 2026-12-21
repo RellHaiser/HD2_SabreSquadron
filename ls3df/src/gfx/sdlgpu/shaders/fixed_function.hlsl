@@ -537,7 +537,9 @@ float ShadowWeight(int i, float f)
 // whose shadow the draw takes and whose volume holds the point darkens it by the share of its tile's texels
 // around the point that are nearer the light, as much as the engine's projected shadow did there (its
 // intensity, faded along the volume). A surface facing away from the light more than the caster's limit takes
-// none, as the engine's projection left those faces out.
+// none, as the engine's projection left those faces out. Where shadows overlap (a soldier's in a vehicle's) the
+// darkest one is taken, not each in turn: the engine's projected shadows, drawn one over another, darkened
+// twice there.
 float SunLight(float3 position, float3 dx, float3 dy)
 {
     const float4 p = float4(position, 1.0);
@@ -576,7 +578,7 @@ float SunLight(float3 position, float3 dx, float3 dy)
                 covered += d < depth ? ShadowWeight(x, f.x) * ShadowWeight(y, f.y) : 0.0;
             }
         }
-        light *= 1.0 - fade.z * (1.0 - along) * facing * (covered / 9.0);
+        light = min(light, 1.0 - fade.z * (1.0 - along) * facing * (covered / 9.0));
     }
     return light;
 }
