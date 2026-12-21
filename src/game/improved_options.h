@@ -20,6 +20,8 @@
 //                     ; posed seat weapon do; those in hidden seats, inside a tank, never have one), while
 //                     ; the engine draws the sun's shadows from its map (LS3DF.ini SunShadows): the projected
 //                     ; shadows darken twice where a soldier's lies on the vehicle's
+//   HorPlus=1         ; on a screen wider than 4:3 the view keeps 4:3's height and widens at the sides (default
+//                     ; 0: the original keeps the width, so a wide screen loses the top and bottom)
 //
 // The mouse options change only how this machine's view turns:
 //
@@ -41,6 +43,11 @@ bool SimulationFixes();
 bool VehicleLighting();
 bool SoldierLighting();
 bool SeatedShadows();   // (and only while the engine draws the sun's shadows: asked each time)
+bool HorPlus();
+// With HorPlus, the angle to give a camera of `aspect` (width / height) for the view a 4:3 one has with `fov`; and back.
+// Without it, or at 4:3 and narrower, `fov` itself.
+float ViewFov(float fov, float aspect);
+float ViewFovBack(float fov, float aspect);
 
 // The [Mouse] options (read once, on first use).
 bool MouseFullTurns();

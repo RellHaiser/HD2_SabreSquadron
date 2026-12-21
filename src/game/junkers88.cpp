@@ -355,7 +355,8 @@ void C_Junkers88::StopMission(bool server)              // 0x005efc10
         m_trace->Release();
         m_trace = nullptr;
     }
-    Scene()->GetActiveCamera()->SetFOV(GetGame()->GetCutsceneFOV());
+    I3D_camera *camera = Scene()->GetActiveCamera();
+    camera->SetFOV(improved::ViewFov(GetGame()->GetCutsceneFOV(), camera->GetAspectRatio()));
 }
 
 // --- the chatter -----------------------------------------------------------------------------------

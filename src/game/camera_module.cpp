@@ -19,6 +19,7 @@
 #include "game/human.h"
 #include "game/human_movement.h"
 #include "game/human_pose_internal.h"
+#include "game/improved_options.h"
 #include "game/junkers88.h"
 #include "game/pending.h"
 #include "game/profile.h"
@@ -179,7 +180,7 @@ void C_CameraModule::StartMission(bool server)
     if (!m_sceneCamera || !m_gameCamera) {
         dbgPrintf(C_fstr("###### (MO) Game camera not created."));
     } else {
-        m_gameCamera->SetFOV(game->GetCutsceneFOV());
+        m_gameCamera->SetFOV(improved::ViewFov(game->GetCutsceneFOV(), m_gameCamera->GetAspectRatio()));
         m_gameCamera->SetRange(game->GetNearClip(), game->GetFarClip());
         game->GetScene()->SetActiveCamera(m_gameCamera);
         // In the scene camera's place.
@@ -346,32 +347,51 @@ float C_CameraModule::GetViewDistance()
     return farRange;
 }
 
+namespace {
+// (1.12-improved, HD2_Improved.ini [Graphics] HorPlus: the angles are widened for the screen, and those asked for are
+// kept, so the Get functions answer what the Set ones were given and the eased fields of view settle.)
+float s_fovAsked = -1.0f;
+float s_fovSet = -1.0f;
+float s_nearFovAsked = -1.0f;
+float s_nearFovSet = -1.0f;
+}  // namespace
+
 bool C_CameraModule::SetNearSectorFov(float fov)
 {
     if (!m_gameCamera)
         return false;
-    m_gameCamera->SetNearSectorFOV(fov);
+    s_nearFovAsked = fov;
+    s_nearFovSet = improved::ViewFov(fov, m_gameCamera->GetAspectRatio());
+    m_gameCamera->SetNearSectorFOV(s_nearFovSet);
     m_gameCamera->Update();
     return true;
 }
 
 float C_CameraModule::GetNearSectorFov()
 {
-    return m_gameCamera ? m_gameCamera->GetNearSectorFOV() : 1.3962635f;
+    if (!m_gameCamera)
+        return 1.3962635f;
+    const float fov = m_gameCamera->GetNearSectorFOV();
+    return fov == s_nearFovSet ? s_nearFovAsked : improved::ViewFovBack(fov, m_gameCamera->GetAspectRatio());
 }
 
 bool C_CameraModule::SetFov(float fov)
 {
     if (!m_gameCamera)
         return false;
-    m_gameCamera->SetFOV(fov);
+    s_fovAsked = fov;
+    s_fovSet = improved::ViewFov(fov, m_gameCamera->GetAspectRatio());
+    m_gameCamera->SetFOV(s_fovSet);
     m_gameCamera->Update();
     return true;
 }
 
 float C_CameraModule::GetFov()
 {
-    return m_gameCamera ? m_gameCamera->GetFOV() : 1.3962635f;   // 80 degrees
+    if (!m_gameCamera)
+        return 1.3962635f;   // 80 degrees
+    const float fov = m_gameCamera->GetFOV();
+    return fov == s_fovSet ? s_fovAsked : improved::ViewFovBack(fov, m_gameCamera->GetAspectRatio());
 }
 
 void C_CameraModule::SetViewDir(const S_vector4 &dir)
@@ -633,7 +653,7 @@ void C_CameraHumanEffects::SetTactical(bool on)
     m_flightSpeed = 0.0f;
     m_gameCamera = GetGame()->GetScene()->GetActiveCamera();
     m_camera->Duplicate(m_gameCamera);
-    m_camera->SetFOV(GetGame()->GetCutsceneFOV());
+    m_camera->SetFOV(improved::ViewFov(GetGame()->GetCutsceneFOV(), m_gameCamera->GetAspectRatio()));
     m_camera->SetRange(GetGame()->GetNearClip(), GetGame()->GetFarClip());
     m_camera->SetAspectRatio(m_gameCamera->GetAspectRatio());
 
@@ -1815,10 +1835,11 @@ void C_CameraModule::SelectView(int)
                 if (vehicle->GetType() == ACTOR_JUNKERS88) {
                     if (!firstPerson) {
                         m_view = 10;
-                        m_gameCamera->SetFOV(GetGame()->GetCutsceneFOV());
+                        m_gameCamera->SetFOV(improved::ViewFov(GetGame()->GetCutsceneFOV(), m_gameCamera->GetAspectRatio()));
                     } else {
                         m_view = 8;
-                        m_gameCamera->SetFOV(static_cast<C_Junkers88 *>(vehicle)->GetGunFov());
+                        m_gameCamera->SetFOV(improved::ViewFov(static_cast<C_Junkers88 *>(vehicle)->GetGunFov(),
+                                                               m_gameCamera->GetAspectRatio()));
                     }
                 } else {
                     m_view = 8;

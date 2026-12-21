@@ -7,6 +7,8 @@
 #include <dlfcn.h>
 #endif
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace improved {
@@ -77,6 +79,40 @@ bool MouseZoomMatched()
 {
     static const bool on = ReadOption("Mouse", "ZoomMatched", 0) != 0;
     return on;
+}
+
+bool HorPlus()
+{
+#ifdef HD2_DEDICATED
+    return false;   // (no view on the server)
+#else
+    static const bool on = ReadOption("Graphics", "HorPlus", 0) != 0;
+    return on;
+#endif
+}
+
+namespace {
+constexpr float ASPECT_4_3 = 4.0f / 3.0f;
+// The engine's cameras take their angle across the screen; beyond 2.5:1 they take it whole as the half angle, at
+// most 1.5 (LS3DF's camera.cpp, Cotangent).
+constexpr float ASPECT_WHOLE_ANGLE = 2.5f;
+constexpr float HALF_ANGLE_MAX = 1.5f;
+}  // namespace
+
+float ViewFov(float fov, float aspect)
+{
+    if (!HorPlus() || !(aspect > ASPECT_4_3))
+        return fov;
+    const float half = std::atan(std::tan(fov * 0.5f) * (aspect / ASPECT_4_3));
+    return aspect > ASPECT_WHOLE_ANGLE ? std::min(half, HALF_ANGLE_MAX) : half + half;
+}
+
+float ViewFovBack(float fov, float aspect)
+{
+    if (!HorPlus() || !(aspect > ASPECT_4_3))
+        return fov;
+    const float half = aspect > ASPECT_WHOLE_ANGLE ? fov : fov * 0.5f;
+    return 2.0f * std::atan(std::tan(half) / (aspect / ASPECT_4_3));
 }
 
 bool SeatedShadows()
