@@ -349,7 +349,8 @@ float C_CameraModule::GetViewDistance()
 
 namespace {
 // (1.12-improved, HD2_Improved.ini [Graphics] HorPlus: the angles are widened for the screen, and those asked for are
-// kept, so the Get functions answer what the Set ones were given and the eased fields of view settle.)
+// kept, so the Get functions answer what the Set ones were given and the eased fields of view settle. An angle set
+// another way, such as a cutscene's or a script's, is answered as it is, as the original does.)
 float s_fovAsked = -1.0f;
 float s_fovSet = -1.0f;
 float s_nearFovAsked = -1.0f;
@@ -372,7 +373,7 @@ float C_CameraModule::GetNearSectorFov()
     if (!m_gameCamera)
         return 1.3962635f;
     const float fov = m_gameCamera->GetNearSectorFOV();
-    return fov == s_nearFovSet ? s_nearFovAsked : improved::ViewFovBack(fov, m_gameCamera->GetAspectRatio());
+    return fov == s_nearFovSet ? s_nearFovAsked : fov;
 }
 
 bool C_CameraModule::SetFov(float fov)
@@ -391,7 +392,7 @@ float C_CameraModule::GetFov()
     if (!m_gameCamera)
         return 1.3962635f;   // 80 degrees
     const float fov = m_gameCamera->GetFOV();
-    return fov == s_fovSet ? s_fovAsked : improved::ViewFovBack(fov, m_gameCamera->GetAspectRatio());
+    return fov == s_fovSet ? s_fovAsked : fov;
 }
 
 void C_CameraModule::SetViewDir(const S_vector4 &dir)

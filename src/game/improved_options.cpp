@@ -107,14 +107,6 @@ float ViewFov(float fov, float aspect)
     return aspect > ASPECT_WHOLE_ANGLE ? std::min(half, HALF_ANGLE_MAX) : half + half;
 }
 
-float ViewFovBack(float fov, float aspect)
-{
-    if (!HorPlus() || !(aspect > ASPECT_4_3))
-        return fov;
-    const float half = aspect > ASPECT_WHOLE_ANGLE ? fov : fov * 0.5f;
-    return 2.0f * std::atan(std::tan(half) / (aspect / ASPECT_4_3));
-}
-
 bool SeatedShadows()
 {
 #ifdef HD2_DEDICATED

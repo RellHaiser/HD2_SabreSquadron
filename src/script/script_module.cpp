@@ -6,6 +6,7 @@
 #include "common/chunk.h"
 #include "game/actor.h"
 #include "game/game.h"
+#include "game/improved_options.h"
 #include "game/interface.h"
 #include "game/pending.h"
 #include "game/world.h"
@@ -723,7 +724,11 @@ void C_ScriptModule::EndCutscene()                      // 0x00423eb0 (DS 0x0044
         m_inputDelay = 500;
         const int height = GetIGraph()->ScrnY();                // (the original asks for the height first)
         GetGame()->GetScene()->SetViewport(0, 0, GetIGraph()->ScrnX(), height);
-        GetGame()->GetScene()->GetActiveCamera()->SetAspectRatio(4.0f / 3.0f);
+        // (1.12-improved, HD2_Improved.ini [Graphics] HorPlus: the screen's own shape. The original's 4:3 stretches
+        // the view sideways on a wider screen after the first cutscene.)
+        const float aspect = improved::HorPlus() && height > 0 ? static_cast<float>(GetIGraph()->ScrnX()) / height
+                                                               : 4.0f / 3.0f;
+        GetGame()->GetScene()->GetActiveCamera()->SetAspectRatio(aspect);
     }
     GetGEffects()->Fade(0, FADE_OUT, nullptr);
 

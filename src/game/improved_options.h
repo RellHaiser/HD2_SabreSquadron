@@ -44,10 +44,9 @@ bool VehicleLighting();
 bool SoldierLighting();
 bool SeatedShadows();   // (and only while the engine draws the sun's shadows: asked each time)
 bool HorPlus();
-// With HorPlus, the angle to give a camera of `aspect` (width / height) for the view a 4:3 one has with `fov`; and back.
+// With HorPlus, the angle to give a camera of `aspect` (width / height) for the view a 4:3 one has with `fov`.
 // Without it, or at 4:3 and narrower, `fov` itself.
 float ViewFov(float fov, float aspect);
-float ViewFovBack(float fov, float aspect);
 
 // The [Mouse] options (read once, on first use).
 bool MouseFullTurns();
