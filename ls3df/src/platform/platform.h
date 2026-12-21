@@ -147,6 +147,8 @@ HMENU LoadDefaultMenu();
 void Refresh(HWND window);
 void Focus(HWND window);
 void Minimize(HWND window);
+// Keeps the window above every other one (a full-screen window with the focus), or lets others over it.
+void SetOnTop(HWND window, bool onTop);
 bool SetTitle(HWND window, const char *title);
 // True when the foreground window is `window` or one of its children (the focus stays in the
 // engine's windows).

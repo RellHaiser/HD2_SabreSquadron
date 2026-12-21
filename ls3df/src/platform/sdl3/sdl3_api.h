@@ -27,6 +27,7 @@ namespace ls3d::sdl3 {
     X(SDL_SetWindowFullscreen)                                                                           \
     X(SDL_SetWindowFullscreenMode)                                                                       \
     X(SDL_MinimizeWindow)                                                                                \
+    X(SDL_SetWindowAlwaysOnTop)                                                                          \
     X(SDL_SetWindowTitle)                                                                                \
     X(SDL_RaiseWindow)                                                                                   \
     X(SDL_GetWindowFlags)                                                                                \

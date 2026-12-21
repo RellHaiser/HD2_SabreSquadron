@@ -137,6 +137,7 @@ public:
     void Refresh(HWND) override {}
     void Focus(HWND) override {}
     void Minimize(HWND) override {}
+    void SetOnTop(HWND, bool) override {}
     bool SetTitle(HWND, const char *) override { return false; }
     bool ForegroundIsOwn(HWND) override { return false; }
     POINT ClientOrigin(HWND, bool, bool) override { return POINT{0, 0}; }

@@ -830,11 +830,19 @@ void IGraphWindowEvents::OnActivate(bool active, bool minimized)
         }
         g_inactive = true;
         // Direct3D's exclusive full screen leaves by itself; a window over the display would stay on top.
-        if (gfx::g_pGfx->HasDevice() && gfx::g_pGfx->BorderlessFullScreen())
-            platform::Minimize(g_mainWnd);
+        // (Port enhancement, LS3DF.ini [Render] MinimizeOnFocusLoss=0: it stays on the display, under the
+        // program that took the focus, as borderless windows do.)
+        if (gfx::g_pGfx->HasDevice() && gfx::g_pGfx->BorderlessFullScreen()) {
+            if (Enhancements().minimizeOnFocusLoss)
+                platform::Minimize(g_mainWnd);
+            else
+                platform::SetOnTop(g_mainWnd, false);
+        }
     } else if (reactivate) {
         g_pIGraph->SetAppName(g_savedAppName);
         g_inactive = false;
+        if (gfx::g_pGfx->HasDevice() && gfx::g_pGfx->BorderlessFullScreen() && !Enhancements().minimizeOnFocusLoss)
+            platform::SetOnTop(g_mainWnd, true);
         if (gfx::g_pGfx->HasDevice())
             i3d::ReapplyDriverStates();
         // The players' volume is lost with the focus.
