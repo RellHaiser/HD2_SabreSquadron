@@ -1,5 +1,6 @@
 #include "script/script_module.h"
 
+#include <cstdint>
 #include <cstdio>
 #include <cstring>
 
@@ -546,6 +547,14 @@ void C_ScriptModule::Update(int timeDelta)
 void C_ScriptModule::SetLetterboxViewport(int width, int height)
 {
     // 16:9 band in the middle of the screen.
+    // (Fix: on a screen wider than 16:9 the original's band is taller than the screen, so the scenes, staged for
+    // 16:9, lose their top and bottom. There the band is as tall as the screen, centred, with bars at the sides.)
+    if (static_cast<int64_t>(width) * 9 > static_cast<int64_t>(height) * 16) {
+        const float bandWidth = height / 9.0f * 16.0f;
+        const float left = (width - bandWidth) * 0.5f;
+        GetGame()->GetScene()->SetViewport(static_cast<int>(left), 0, static_cast<int>(width - left), height);
+        return;
+    }
     const float bandHeight = width * 0.0625f * 9.0f;
     const float top = (height - bandHeight) * 0.5f;
     GetGame()->GetScene()->SetViewport(0, static_cast<int>(top), width, static_cast<int>(height - top));
