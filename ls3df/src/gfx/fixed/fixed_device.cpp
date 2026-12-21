@@ -105,10 +105,23 @@ S_occlusionUniforms OcclusionUniforms(const S_occlusion &o, UINT width, UINT hei
     return u;
 }
 
+namespace {
+// The tone curve's k (resample.hlsl): up to 2, where it is level at white.
+float ToneCurve()
+{
+    return Enhancements().toneCurve ? Enhancements().toneCurveStrength * 0.02f : 0.0f;
+}
+}  // namespace
+
+bool BloomWanted()
+{
+    return Enhancements().bloom && Enhancements().bloomStrength > 0;
+}
+
 bool SceneScaleWanted()
 {
     const int scale = Enhancements().renderScale;
-    return (scale && scale != 100) || Enhancements().sharpening > 0;
+    return (scale && scale != 100) || Enhancements().sharpening > 0 || BloomWanted() || ToneCurve() > 0;
 }
 
 void SceneSize(UINT width, UINT height, UINT *sceneWidth, UINT *sceneHeight)
@@ -131,13 +144,40 @@ S_scissor ScaledScissor(const S_scissor &s, float sx, float sy)
     return {x0, y0, x1 - x0, y1 - y0};
 }
 
-S_resampleUniforms ResampleUniforms(UINT sceneWidth, UINT sceneHeight, UINT width, UINT height)
+S_resampleUniforms ResampleUniforms(UINT sceneWidth, UINT sceneHeight, UINT width, UINT height, bool bloom)
 {
     S_resampleUniforms u = {};
     const float sw = static_cast<float>(sceneWidth), sh = static_cast<float>(sceneHeight);
     const float sx = sw / static_cast<float>(width), sy = sh / static_cast<float>(height);
     u.source = {1.0f / sw, 1.0f / sh, sw, sh};
     u.shape = {sx, sy, sx > 1.0f || sy > 1.0f ? 1.0f : 0.0f, Enhancements().sharpening * 0.01f};
+    u.look = {ToneCurve(), bloom ? Enhancements().bloomStrength * 0.01f : 0.0f, 0, 0};
+    return u;
+}
+
+S_bloomSizes BloomSizes(UINT sceneWidth, UINT sceneHeight)
+{
+    S_bloomSizes s = {};
+    const long wanted = std::lround(std::log2(std::max(1.0, sceneHeight / 34.0)));
+    s.count = static_cast<int>(std::clamp<long>(wanted, 1, kBloomLevels));
+    for (int i = 0; i < s.count; ++i) {
+        s.width[i] = std::max<UINT>(1, sceneWidth >> (i + 1));
+        s.height[i] = std::max<UINT>(1, sceneHeight >> (i + 1));
+    }
+    return s;
+}
+
+S_bloomUniforms BloomUniforms(const S_bloomSizes &sizes, UINT sceneWidth, UINT sceneHeight, int level, bool up)
+{
+    const int from = up ? level + 1 : level - 1;
+    S_bloomUniforms u = {};
+    u.size = {1.0f / static_cast<float>(sizes.width[level]), 1.0f / static_cast<float>(sizes.height[level]),
+              1.0f / static_cast<float>(from < 0 ? sceneWidth : sizes.width[from]),
+              1.0f / static_cast<float>(from < 0 ? sceneHeight : sizes.height[from])};
+    const float threshold = Enhancements().bloomThreshold * 0.01f;
+    // Up: what comes holds the mean of the smaller levels already, n of them against this one.
+    const float smaller = static_cast<float>(sizes.count - 1 - level);
+    u.shape = {!up && level == 0 ? 1.0f : 0.0f, threshold, 1.0f / (1.0f - threshold), up ? smaller / (smaller + 1.0f) : 0.0f};
     return u;
 }
 
@@ -1861,7 +1901,11 @@ private:
             Trace("scene %ux%u (RenderScale %d%%), sharpening %d%%", renderer->sceneWidth, renderer->sceneHeight,
                   Enhancements().renderScale, Enhancements().sharpening);
         else if (SceneScaleWanted())
-            Trace("RenderScale, Sharpening: the scene's targets cannot be made, drawn on the back buffer");
+            Trace("RenderScale, Sharpening, Bloom, ToneCurve: the scene's targets cannot be made, drawn on the back buffer");
+        if (renderer->sceneScaled && (BloomWanted() || ToneCurve() > 0))
+            Trace("bloom %s (strength %d%%, threshold %d%%), tone curve %d%%", !BloomWanted() ? "off" : renderer->bloom ? "on" : "off (no targets)",
+                  Enhancements().bloomStrength, Enhancements().bloomThreshold,
+                  Enhancements().toneCurve ? Enhancements().toneCurveStrength : 0);
         Trace("back buffer %ux%u, %d samples a pixel, alpha to coverage %s, ambient occlusion %s, cubic lightmaps %s, "
               "soft particles %s, water reflections %s, water shoreline %s, water motion %s, water glint %s, "
               "water frame blending %s, level-of-detail fades %s",
@@ -2833,7 +2877,7 @@ private:
         o.split = static_cast<uint32_t>(frame.commands.size());
         occlusionDone = true;
     }
-    // (LS3DF.ini RenderScale, Sharpening.) The commands drawn into the scene's targets: up to the frame's last clear
+    // (LS3DF.ini RenderScale, Sharpening, Bloom, ToneCurve.) The commands drawn into the scene's targets: up to the frame's last clear
     // of the whole depth that follows a 3D draw, and at least the scene that ambient occlusion ends. In a mission the
     // game draws the world, clears the depth, draws the weapon in the hand, clears it again and draws the HUD: its 3D
     // models (the compass, the order icons, the crosshair) and then its 2D. What follows that clear is drawn on the

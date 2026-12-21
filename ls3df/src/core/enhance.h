@@ -81,6 +81,12 @@
 //                              ; smoother picture (supersampling), below a faster one; the HUD stays sharp
 //   Sharpening=30              ; SDL_GPU and OpenGL: the 3D scene sharpened, in percent (0 - 100; missing: none), by a
 //                              ; contrast-adaptive filter (no halos); most useful with RenderScale below 100
+//   Bloom=1                    ; SDL_GPU and OpenGL: a soft glow around the 3D scene's brightest parts (not the HUD)
+//   BloomStrength=25           ; how strong it is, in percent (0 - 100; missing: 25)
+//   BloomThreshold=60          ; how bright a part must be to glow at all, in percent (0 - 95; missing: 60)
+//   ToneCurve=1                ; SDL_GPU and OpenGL: a little more contrast in the 3D scene's middle and bright tones;
+//                              ; dark ones are left nearly as they were (not the HUD)
+//   ToneCurveStrength=50       ; how much of it, in percent (0 - 100; missing: 50)
 //   OpenGL=1                   ; drawing through OpenGL 3.3 (SDL3.dll next to the DLL; gfx/opengl)
 //                              ; instead of Direct3D 8; Direct3D 8 when SDL3 is missing
 //   OpenGLStreaming=1          ; OpenGL: each frame's vertices, indices and uniforms written into fixed buffers
@@ -142,6 +148,11 @@ struct S_enhancements {
     int lodFadeTime;                        // [Render] LodFadeTime (milliseconds)
     int renderScale;                        // [Render] RenderScale (percent, 50 - 200; 100: off)
     int sharpening;                         // [Render] Sharpening (percent, 0 - 100; 0: off)
+    bool bloom;                             // [Render] Bloom
+    int bloomStrength;                      // [Render] BloomStrength (percent, 0 - 100)
+    int bloomThreshold;                     // [Render] BloomThreshold (percent, 0 - 95)
+    bool toneCurve;                         // [Render] ToneCurve
+    int toneCurveStrength;                  // [Render] ToneCurveStrength (percent, 0 - 100)
 };
 
 // The options (LS3DF.ini is read on the first call).

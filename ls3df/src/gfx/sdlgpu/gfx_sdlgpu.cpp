@@ -196,7 +196,18 @@ public:
             resamplePS = shader(kResamplePSDxil, kResamplePSDxilSize, kResamplePSSpirv, kResamplePSSpirvSize, "PSMain",
                                 SDL_GPU_SHADERSTAGE_FRAGMENT, kSamplerSlots, 1);
             if (!resampleVS || !resamplePS)
-                EnhancementLog("LS3DF.ini RenderScale, Sharpening: the shaders do not load (%s), drawing without", api.SDL_GetError());
+                EnhancementLog("LS3DF.ini RenderScale, Sharpening, Bloom, ToneCurve: the shaders do not load (%s), drawing without",
+                               api.SDL_GetError());
+        }
+        if (BloomWanted()) {
+            bloomVS = shader(kBloomVSDxil, kBloomVSDxilSize, kBloomVSSpirv, kBloomVSSpirvSize, "VSMain",
+                             SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
+            bloomPS[0] = shader(kBloomDownPSDxil, kBloomDownPSDxilSize, kBloomDownPSSpirv, kBloomDownPSSpirvSize, "PSDown",
+                                SDL_GPU_SHADERSTAGE_FRAGMENT, kSamplerSlots, 1);
+            bloomPS[1] = shader(kBloomUpPSDxil, kBloomUpPSDxilSize, kBloomUpPSSpirv, kBloomUpPSSpirvSize, "PSUp",
+                                SDL_GPU_SHADERSTAGE_FRAGMENT, kSamplerSlots, 1);
+            if (!bloomVS || !bloomPS[0] || !bloomPS[1])
+                EnhancementLog("LS3DF.ini Bloom: the shaders do not load (%s), drawing without", api.SDL_GetError());
         }
         if (!vertexShader || !pixelShader || !presentVS || !presentPS) {
             EnhancementLog("LS3DF.ini SDLGPU: the shaders do not load (%s)", api.SDL_GetError());
@@ -337,11 +348,11 @@ public:
             api.SDL_ReleaseGPUTexture(gpu, whiteTexture);
         whiteTexture = nullptr;
         for (SDL_GPUShader *s : {vertexShader, pixelShader, presentVS, presentPS, occlusionVS, occlusionPS[0], occlusionPS[1], occlusionPS[2],
-                                 resampleVS, resamplePS})
+                                 resampleVS, resamplePS, bloomVS, bloomPS[0], bloomPS[1]})
             if (s)
                 api.SDL_ReleaseGPUShader(gpu, s);
         vertexShader = pixelShader = presentVS = presentPS = occlusionVS = occlusionPS[0] = occlusionPS[1] = occlusionPS[2] = nullptr;
-        resampleVS = resamplePS = nullptr;
+        resampleVS = resamplePS = bloomVS = bloomPS[0] = bloomPS[1] = nullptr;
         if (window)
             api.SDL_ReleaseWindowFromGPUDevice(gpu, window);
         api.SDL_DestroyGPUDevice(gpu);
@@ -413,6 +424,7 @@ public:
         sceneWidth = present.BackBufferWidth;
         sceneHeight = present.BackBufferHeight;
         MakeSceneTargets(count);
+        MakeBloomTargets();
         MakeOcclusionTargets();
         MakeReflectionTargets();
         cleared = false;
@@ -450,6 +462,7 @@ public:
             api.SDL_ReleaseGPUTexture(gpu, multisampled);
         backBuffer = depth = multisampled = nullptr;
         ReleaseSceneTargets();
+        ReleaseBloomTargets();
         ReleaseOcclusionTargets();
         ReleaseReflectionTargets();
     }
@@ -694,6 +707,8 @@ public:
             DrawCommands(pass, frame, frame.commands, split, frame.scaledEnd, PASS_FRAME, depthTexture, sx, sy);
         }
         api.SDL_EndGPURenderPass(pass);
+        if (bloom)
+            RunBloomPasses();
         // The back buffer: the scene resampled over all of it, then the rest of the run.
         SDL_GPUColorTargetInfo back = {};
         back.texture = multisampled ? multisampled : backBuffer;
@@ -715,11 +730,13 @@ public:
         api.SDL_SetGPUViewport(pass, &whole);
         api.SDL_SetGPUScissor(pass, &wholeRect);
         api.SDL_BindGPUGraphicsPipeline(pass, resamplePipeline);
-        const S_resampleUniforms u = ResampleUniforms(sceneWidth, sceneHeight, present.BackBufferWidth, present.BackBufferHeight);
+        const S_resampleUniforms u = ResampleUniforms(sceneWidth, sceneHeight, present.BackBufferWidth, present.BackBufferHeight, bloom);
         api.SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof u);
         SDL_GPUTextureSamplerBinding bindings[kSamplerSlots];
         for (SDL_GPUTextureSamplerBinding &b : bindings)
             b = {sceneResolved, presentSampler};
+        if (bloom)
+            bindings[1].texture = bloomTextures[0];
         api.SDL_BindGPUFragmentSamplers(pass, 0, bindings, kSamplerSlots);
         api.SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
         DrawCommands(pass, frame, frame.commands, frame.scaledEnd, static_cast<uint32_t>(frame.commands.size()), PASS_FRAME, nullptr);
@@ -1076,7 +1093,7 @@ private:
         UINT width, height;
         SceneSize(present.BackBufferWidth, present.BackBufferHeight, &width, &height);
         const auto fail = [&](const char *what) {
-            EnhancementLog("LS3DF.ini RenderScale, Sharpening: %s cannot be made (%s), drawing without", what, api.SDL_GetError());
+            EnhancementLog("LS3DF.ini RenderScale, Sharpening, Bloom, ToneCurve: %s cannot be made (%s), drawing without", what, api.SDL_GetError());
             ReleaseSceneTargets();
         };
         SDL_GPUTextureCreateInfo info = {};
@@ -1139,6 +1156,90 @@ private:
                 api.SDL_ReleaseGPUTexture(gpu, *t);
             *t = nullptr;
         }
+    }
+
+    // ---- the glow (LS3DF.ini Bloom): its targets (BloomSizes) and the pipelines of its passes down and up.
+    void MakeBloomTargets()
+    {
+        if (!BloomWanted() || !sceneScaled || !bloomVS || !bloomPS[0] || !bloomPS[1])
+            return;
+        const auto fail = [&](const char *what) {
+            EnhancementLog("LS3DF.ini Bloom: %s cannot be made (%s), drawing without", what, api.SDL_GetError());
+            ReleaseBloomTargets();
+        };
+        bloomSizes = BloomSizes(sceneWidth, sceneHeight);
+        SDL_GPUTextureCreateInfo info = {};
+        info.type = SDL_GPU_TEXTURETYPE_2D;
+        info.format = SDL_GPU_TEXTUREFORMAT_R16G16B16A16_FLOAT;
+        info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        info.layer_count_or_depth = info.num_levels = 1;
+        for (int i = 0; i < bloomSizes.count; ++i) {
+            info.width = bloomSizes.width[i];
+            info.height = bloomSizes.height[i];
+            bloomTextures[i] = api.SDL_CreateGPUTexture(gpu, &info);
+            if (!bloomTextures[i])
+                return fail("a target");
+        }
+        for (int up = 0; up < 2; ++up) {
+            SDL_GPUColorTargetDescription target = {};
+            target.format = info.format;
+            if (up) {
+                target.blend_state.enable_blend = true;
+                target.blend_state.src_color_blendfactor = target.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_SRC_ALPHA;
+                target.blend_state.dst_color_blendfactor = target.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+                target.blend_state.color_blend_op = target.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+            }
+            SDL_GPUGraphicsPipelineCreateInfo p = {};
+            p.vertex_shader = bloomVS;
+            p.fragment_shader = bloomPS[up];
+            p.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+            p.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+            p.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+            p.target_info.color_target_descriptions = &target;
+            p.target_info.num_color_targets = 1;
+            bloomPipelines[up] = api.SDL_CreateGPUGraphicsPipeline(gpu, &p);
+            if (!bloomPipelines[up])
+                return fail("a pipeline");
+        }
+        bloom = true;
+    }
+    void ReleaseBloomTargets()
+    {
+        bloom = false;
+        for (SDL_GPUGraphicsPipeline *&p : bloomPipelines) {
+            if (p)
+                api.SDL_ReleaseGPUGraphicsPipeline(gpu, p);
+            p = nullptr;
+        }
+        for (SDL_GPUTexture *&t : bloomTextures) {
+            if (t)
+                api.SDL_ReleaseGPUTexture(gpu, t);
+            t = nullptr;
+        }
+    }
+    // The finished scene's glow into bloomTextures[0].
+    void RunBloomPasses()
+    {
+        const auto fullPass = [&](int level, bool up) {
+            SDL_GPUColorTargetInfo info = {};
+            info.texture = bloomTextures[level];
+            info.load_op = up ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_DONT_CARE;
+            info.store_op = SDL_GPU_STOREOP_STORE;
+            SDL_GPURenderPass *pass = api.SDL_BeginGPURenderPass(cmd, &info, 1, nullptr);
+            api.SDL_BindGPUGraphicsPipeline(pass, bloomPipelines[up]);
+            const S_bloomUniforms u = BloomUniforms(bloomSizes, sceneWidth, sceneHeight, level, up);
+            api.SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof u);
+            SDL_GPUTextureSamplerBinding bindings[kSamplerSlots];
+            for (SDL_GPUTextureSamplerBinding &b : bindings)
+                b = {up ? bloomTextures[level + 1] : level ? bloomTextures[level - 1] : sceneResolved, presentSampler};
+            api.SDL_BindGPUFragmentSamplers(pass, 0, bindings, kSamplerSlots);
+            api.SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+            api.SDL_EndGPURenderPass(pass);
+        };
+        for (int i = 0; i < bloomSizes.count; ++i)
+            fullPass(i, false);
+        for (int i = bloomSizes.count - 2; i >= 0; --i)
+            fullPass(i, true);
     }
 
     // Slot 0 the plain depth, slot 1 `occlusion`. (All the slots: kSamplerSlots.)
@@ -1513,6 +1614,11 @@ private:
     SDL_GPUTexture *sceneResolved = nullptr, *sceneMultisampled = nullptr, *sceneDepthTarget = nullptr;
     SDL_GPUGraphicsPipeline *resamplePipeline = nullptr;
     bool sceneCleared = false;
+    // LS3DF.ini Bloom: the glow's targets (MakeBloomTargets), and its passes down and up.
+    SDL_GPUShader *bloomVS = nullptr, *bloomPS[2] = {};
+    SDL_GPUTexture *bloomTextures[kBloomLevels] = {};
+    SDL_GPUGraphicsPipeline *bloomPipelines[2] = {};
+    S_bloomSizes bloomSizes = {};
     SDL_GPUGraphicsPipeline *presentPipeline = nullptr;
     uint8_t rampTexels[1024] = {};
     bool rampLoaded = false;
