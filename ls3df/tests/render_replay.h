@@ -663,13 +663,16 @@ private:
             device->MarkDither(from, to);
             return true;
         }
-        case OP_SUN_SHADOWS: {
+        case OP_SUN_SHADOWS:
+        case OP_SUN_CUTOUTS: {
             D3DMATRIX light;
             in.Bytes(&light, sizeof light);
             const uint32_t count = in.U();
             std::vector<S_sunCaster> casters;
-            std::vector<std::vector<float>> vertices;
+            std::vector<std::vector<float>> vertices, uvs;
             std::vector<std::vector<uint16_t>> indices;
+            std::vector<std::vector<S_sunCutout>> cutouts;
+            std::vector<std::vector<std::vector<uint16_t>>> cutoutIndices;
             for (uint32_t i = 0; i < count && in.Left() >= 24; ++i) {
                 S_sunCaster c = {};
                 const uint32_t nv = in.U(), ni = in.U();
@@ -686,11 +689,37 @@ private:
                     in.Skip(2);
                 c.numVertices = nv;
                 c.numIndices = ni;
+                uvs.emplace_back();
+                cutouts.emplace_back();
+                cutoutIndices.emplace_back();
+                const uint32_t nc = r.op == OP_SUN_CUTOUTS && in.Left() >= 4 ? in.U() : 0;
+                if (nc) {
+                    uvs.back().resize(static_cast<size_t>(nv) * 2);
+                    in.Bytes(uvs.back().data(), nv * 8);
+                }
+                for (uint32_t k = 0; k < nc && in.Left() >= 8; ++k) {
+                    S_sunCutout t = {};
+                    t.texture = TextureOf(in.U());
+                    t.numIndices = in.U();
+                    cutoutIndices.back().emplace_back(t.numIndices);
+                    in.Bytes(cutoutIndices.back().back().data(), t.numIndices * 2);
+                    if (t.numIndices & 1)
+                        in.Skip(2);
+                    if (t.texture)
+                        cutouts.back().push_back(t);
+                    else
+                        cutoutIndices.back().pop_back();
+                }
                 casters.push_back(c);
             }
             for (size_t i = 0; i < casters.size(); ++i) {
                 casters[i].vertices = vertices[i].data();
                 casters[i].indices = indices[i].data();
+                for (size_t k = 0; k < cutouts[i].size(); ++k)
+                    cutouts[i][k].indices = cutoutIndices[i][k].data();
+                casters[i].cutouts = cutouts[i].empty() ? nullptr : cutouts[i].data();
+                casters[i].numCutouts = static_cast<uint32_t>(cutouts[i].size());
+                casters[i].uvs = cutouts[i].empty() ? nullptr : uvs[i].data();
             }
             device->SetSunShadows(light, casters.data(), static_cast<int>(casters.size()));
             return true;

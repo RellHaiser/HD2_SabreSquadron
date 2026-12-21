@@ -296,6 +296,24 @@ down: the floor under it darkens by 0.45 (128 to 70), elsewhere and marked for a
 captured frame replays to the same picture. The game's captures have no sun shadows in them: one made in the game
 with the option does.
 
+**Detailed shadows** (`[Render] DetailedShadows`, with `SunShadows`: both backends). The `.6ds` shapes are coarse (the
+SAS jeep's body is 106 triangles; every soldier shares `shdpuppet`'s 26 rigid pieces), so a seated soldier's hands do
+not meet the wheel or the gun in the shadows. With the option, `SubmitSunShadows` gives the device each caster's
+model's own meshes instead (`DetailedCaster`): every visual under the model that is on (object, lightmapped, morph,
+skinned) at the level of detail it is drawn with, a skinned one through `SkinnedVertices` as for the projection's
+receivers, in world space; the models linked into it too (a soldier's weapon and gear), except one with a skinned
+mesh of its own (a soldier in a vehicle's seat, whose shadow is the game's to decide: `SeatedShadows`). The volume
+starts where `UpdateLight` would put it for those vertices. Face groups whose material is additive or below half
+opacity (lights, glass) cast nothing; those whose texture has alpha (`MATF_ALPHA`, `MATF_COLORKEY`) go to the device as
+cutouts (`S_sunCutout`: the texture and its triangles, with the caster's texture coordinates), which it draws into the
+tile with the texture at stage 0 and the alpha test (at least one half passes), so a wheel's spokes or a grille cast
+as they are drawn. The cutouts' textures are held and uploaded with the frame's own. A capture records casters with
+cutouts as `OP_SUN_CUTOUTS` (`OP_SUN_SHADOWS` and per caster its cutouts: their texture ids and triangles, and the
+texture coordinates); without any, as before. The game still makes a shadow only for a model with a `.6ds` (and
+picks the casters, the light and the volume's length from it), so the companion mod's shadow files are still what
+gives the jeep or the FlaK truck one at all. The self-test's third caster, a square textured opaque on its left half
+and clear on its right, darkens the floor under its left half only.
+
 **Water** (`[Render] WaterReflections`, `WaterReflectionStrength`, `WaterShoreline`, `WaterShorelineDistance`: both
 backends). The game's water is not one kind of material. Rivers and some seas are animated materials
 (`MATF_ANIMATED`) with a texture, often with an opacity map (rivers `ALPR`, the Normandy sea `MORE`, the Africa

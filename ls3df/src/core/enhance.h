@@ -55,6 +55,9 @@
 //   SunShadows=1               ; SDL_GPU and OpenGL: the shadows characters and vehicles cast in the sun
 //                              ; drawn from a GPU shadow map instead of projected by the CPU: sharper, and
 //                              ; only on what is behind the caster (the same shadows, darkness and fade)
+//   DetailedShadows=1          ; with SunShadows: the shadows cast from the soldiers' and vehicles' own models (as
+//                              ; they are drawn: every part, the bodies bending) instead of the shadow files' simpler
+//                              ; shapes; what the alpha test cuts out of a surface casts none, glass and lights neither
 //   WaterReflections=1         ; SDL_GPU and OpenGL: rivers, lakes and the sea reflect the scene around them,
 //                              ; more as they are seen at a lower angle (Fresnel), rippled by their texture
 //   WaterReflectionStrength=80 ; how much they reflect at the most, in percent (default 80)
@@ -122,6 +125,7 @@ struct S_enhancements {
     int softParticlesDistance;              // [Render] SoftParticlesDistance (centimetres)
     bool perPixelLighting;                  // [Render] PerPixelLighting
     bool sunShadows;                        // [Render] SunShadows
+    bool detailedShadows;                   // [Render] DetailedShadows
     bool waterReflections;                  // [Render] WaterReflections
     int waterReflectionStrength;            // [Render] WaterReflectionStrength (percent)
     bool waterShoreline;                    // [Render] WaterShoreline

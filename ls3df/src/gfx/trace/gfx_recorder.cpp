@@ -177,6 +177,18 @@ public:
     {
         Guard g(m);
         if (out && casters && count > 0) {
+            // (Cutouts, LS3DF.ini DetailedShadows: their textures defined first; without any, the older op.)
+            bool cut = false;
+            for (int i = 0; i < count; ++i) {
+                const S_sunCaster &c = casters[i];
+                if (!c.cutouts || !c.uvs || !c.vertices)
+                    continue;
+                for (uint32_t k = 0; k < c.numCutouts; ++k) {
+                    cut = true;
+                    if (c.cutouts[k].texture)
+                        DefineTexture(c.cutouts[k].texture);
+                }
+            }
             P p;
             p.Bytes(&light, sizeof light).U(static_cast<uint32_t>(count));
             for (int i = 0; i < count; ++i) {
@@ -188,8 +200,22 @@ public:
                 p.Bytes(c.indices, indexCount * 2);
                 if (indexCount & 1)
                     p.Bytes("\0\0", 2);
+                if (!cut)
+                    continue;
+                const uint32_t cutouts = c.cutouts && c.uvs && vertexCount ? c.numCutouts : 0;
+                p.U(cutouts);
+                if (!cutouts)
+                    continue;
+                p.Bytes(c.uvs, vertexCount * 8);
+                for (uint32_t k = 0; k < cutouts; ++k) {
+                    const S_sunCutout &t = c.cutouts[k];
+                    const uint32_t n = t.indices ? t.numIndices : 0;
+                    p.U(Id(t.texture)).U(n).Bytes(t.indices, n * 2);
+                    if (n & 1)
+                        p.Bytes("\0\0", 2);
+                }
             }
-            Emit(OP_SUN_SHADOWS, p);
+            Emit(cut ? OP_SUN_CUTOUTS : OP_SUN_SHADOWS, p);
         }
         return in->SetSunShadows(light, casters, count);
     }
