@@ -19,6 +19,13 @@
 
 namespace replay {
 
+// (LS3DF.ini WaterMotion, WaterGlint.) A capture made before the game told which water is still: each water mark
+// replayed as still water, at this time and with this sun (test_render_replay --still-water).
+inline bool g_stillWaterForced = false;
+inline ls3d::gfx::S_stillWater g_stillWater = {};
+// The indexed draw (counted from 0 in the frame) replayed marked as still water, if any (--water-draw).
+inline int g_waterDraw = -1;
+
 using namespace ls3d;
 using namespace ls3d::gfx;
 using namespace ls3d::gfx::trace;
@@ -313,6 +320,7 @@ public:
     // stage 1 DISABLE. `particleDraws` counts the draws marked, by a capture's marks or so.
     bool markParticles = false;
     int particleDraws = 0;
+    int indexedDraws = 0;           // (the frame's indexed draws so far: --water-draw)
     bool blending = false, lighting = true, clampU = false, clampV = false, particlesMarked = false;
     bool noVsync = false;               // presents not waiting for the display (where the device allows)
     std::string error;                  // the first failure that stopped the replay
@@ -612,7 +620,14 @@ private:
                 device->MarkParticles(true);
             if (particle || particlesMarked)
                 ++particleDraws;
+            const bool water = indexedDraws++ == g_waterDraw;
+            if (water) {
+                device->MarkStillWater(g_stillWater);
+                device->MarkWater(true);
+            }
             Check(device->DrawIndexedPrimitive(static_cast<D3DPRIMITIVETYPE>(type), minIndex, vertices, start, count));
+            if (water)
+                device->MarkWater(false);
             if (particle)
                 device->MarkParticles(false);
             return true;
@@ -685,9 +700,23 @@ private:
             device->MarkShadowReceiver(low, high);
             return true;
         }
-        case OP_WATER:
-            device->MarkWater(in.U() != 0);
+        case OP_WATER: {
+            const bool on = in.U() != 0;
+            if (on && g_stillWaterForced)
+                device->MarkStillWater(g_stillWater);
+            device->MarkWater(on);
             return true;
+        }
+        case OP_STILL_WATER: {
+            ls3d::gfx::S_stillWater water;
+            water.time = static_cast<int32_t>(in.U());
+            for (float &v : water.sun)
+                v = in.F();
+            for (float &v : water.sunColor)
+                v = in.F();
+            device->MarkStillWater(water);
+            return true;
+        }
         case OP_FRAME_IMAGE: {
             const uint32_t width = in.U(), height = in.U(), format = in.U();
             uint32_t rowBytes, rows;

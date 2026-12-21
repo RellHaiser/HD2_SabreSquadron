@@ -305,7 +305,7 @@ What the game knows is its collision's water surfaces (`COLLISION_FLAG_WATER` tr
 soldier swims in): the port's game hands them to the engine in world space after loading a level's collision
 (`LS3DF_SetWaterSurfaces`, an export of the port's DLL looked up at run time, so the original DLL is left alone;
 none on unloading it, and none from the dedicated server). A mesh's or lightmapped mesh's draw is water
-(`i3d/water.cpp`'s `IsWaterDraw`) if its material is animated, textured and neither colour-keyed nor additive
+(`i3d/water.cpp`'s `BeginWaterDraw`) if its material is animated, textured and neither colour-keyed nor additive
 (`IsWaterMaterial`), or if its visual's world box is at least 4 m across, flat (10 cm, and 0.2 % of its size) and lies over a water
 surface, within 50 cm of its height (with SDLGPUStats, `LS3DF_render.log` names each such visual); the device is told
 so (`MarkWater`; `OP_WATER` in a capture), when it says it draws water (`WaterSurfaces`). The engine's bump-mapped environment path (`object.cpp`'s
@@ -334,6 +334,28 @@ must fade there (96 to 68), and replays the reflection's frame to the same pictu
 agree, under their validation too. One plane a frame: water at another height (a river running downhill in steps)
 is drawn as before. Trees and other alpha-tested draws are in the reflection, but not in the scene's depth, so the
 shore does not fade against them.
+
+**Still water** (`[Render] WaterMotion`, `WaterGlint`: both backends). Water found from the collision (a plain mesh,
+not an animated material) is still water: level, and drawn as one unmoving texture, so it looks like ice. Before
+marking it the engine tells the device so (`MarkStillWater`; `OP_STILL_WATER` in a capture), with the driver's time
+(`g_driverTime`, which a capture keeps, so a replay draws the same moment) and the sun: the light sector's strongest
+directional light that is on, its direction and diffuse colour in world space. The device (`StillWater`) takes the
+water's texture (the last stage's that has one) and its scale on the mesh, texture units per metre from the first
+64 triangles' edges in world space (8 m a repeat when it cannot tell: another coordinate set's layout, generated or
+transformed coordinates). With `WaterMotion`, on a texture that repeats (wrapped), the shader reads the texture
+shifted: it drifts 12 cm a second, and a second layer of the same texture, 2.6 times as large, drifts 35 cm a second
+across it; that layer's brightness change over 2 texels sways where the texture is read (3 m for a unit of change,
+so some tens of centimetres). The colours stay the texture's (only where they are read moves), and the reflection's
+ripples, read the same way, move with it. With `WaterGlint`, when the sun is more than 3° above the horizon, the
+waves' slope comes from the texture's brightness change where it is read (a metre of height for its whole range,
+the texture's directions in camera space from how its coordinates change across the pixel); a Blinn-Phong highlight
+of the sun (a power of 2000, 16 times the sun's colour where it peaks, times Fresnel's factor at the half-way
+vector) is added before the fog, and not in the sun's shadows (`SunShadows`). The slopes break the sun's reflection
+into glints along its path. With both options off the pictures are the same as before, byte for byte. A capture
+made before still water was marked can be replayed with it: `test_render_replay --water-motion --water-glint
+--still-water <ms> [x,y,z] [--water-draw <n>]` marks every water draw (or the frame's indexed draw `n`) as still
+water at that time, with that sun. With SDLGPUStats the log counts still water's draws, and those moving and
+glinting.
 
 **Level-of-detail fades** (`[Render] LodFades`, `LodFadeTime`: both backends). A mesh draws one level of detail,
 chosen by its distance (`I3D_object::SelectLevel`): level k up to `sqrt(lodDistance)` of its own, in the units the

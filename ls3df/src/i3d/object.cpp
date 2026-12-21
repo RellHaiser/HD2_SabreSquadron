@@ -931,10 +931,8 @@ void DrawMeshItem(I3D_object *v, const S_renderItem *item)
     SetVertexFormat(static_cast<int>(vb->buffer->format));
     g_pGfx->SetStreamSource(0, vb->vb, vb->buffer->stride);
     g_pGfx->SetIndices(fg->faces.ib, vb->offset);
-    // (Port: LS3DF.ini WaterReflections, WaterShoreline.) The backend told it is water.
-    const bool water = g_pGfx->WaterSurfaces() && IsWaterDraw(fg->material, v);
-    if (water)
-        g_pGfx->MarkWater(true);
+    // (Port: LS3DF.ini WaterReflections, WaterShoreline, WaterMotion, WaterGlint.) The backend told it is water.
+    const bool water = g_pGfx->WaterSurfaces() && BeginWaterDraw(fg->material, v);
     if (fadeItem)
         g_pGfx->MarkDither(static_cast<float>(item->data08 >> 8 & 0xFF) / 255.0f,
                            static_cast<float>(item->data08 >> 16 & 0xFF) / 255.0f);

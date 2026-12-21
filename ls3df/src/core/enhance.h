@@ -61,6 +61,11 @@
 //   WaterShoreline=1           ; SDL_GPU and OpenGL: see-through water fades out where it is shallow
 //                              ; instead of showing a hard line at the shore
 //   WaterShorelineDistance=60  ; the depth it fades over, in centimetres along the view (default 60)
+//   WaterMotion=1              ; SDL_GPU and OpenGL: still water (the sea of the Arctic and Normandy missions,
+//                              ; a plain mesh) moves: its texture drifts and sways, and so do the ripples of
+//                              ; its reflection (with the port's game, which tells which meshes are water)
+//   WaterGlint=1               ; SDL_GPU and OpenGL: the sun glints on still water's waves (with WaterMotion
+//                              ; they move); none in the shadows the sun casts
 //   LodFades=1                 ; SDL_GPU and OpenGL: a model switching to another level of detail with the
 //                              ; distance cross-fades through a fine screen pattern instead of popping
 //   LodFadeTime=500            ; how long the cross-fade takes, in milliseconds (default 500)
@@ -121,6 +126,8 @@ struct S_enhancements {
     int waterReflectionStrength;            // [Render] WaterReflectionStrength (percent)
     bool waterShoreline;                    // [Render] WaterShoreline
     int waterShorelineDistance;             // [Render] WaterShorelineDistance (centimetres)
+    bool waterMotion;                       // [Render] WaterMotion
+    bool waterGlint;                        // [Render] WaterGlint
     bool lodFades;                          // [Render] LodFades
     int lodFadeTime;                        // [Render] LodFadeTime (milliseconds)
     int renderScale;                        // [Render] RenderScale (percent, 50 - 200; 100: off)

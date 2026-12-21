@@ -73,6 +73,9 @@ enum E_op : uint32_t {
     // float from, to: the draws that follow keep only the pixels in that range of the screen pattern
     // (gfx::Device::MarkDither; LS3DF.ini LodFades); 0, 1: all
     OP_DITHER = 36,
+    // The water surface that begins next is still water (gfx::Device::MarkStillWater; LS3DF.ini WaterMotion,
+    // WaterGlint): i32 time (ms), float sun x, y, z, its colour r, g, b
+    OP_STILL_WATER = 37,
 };
 
 // The bytes of a row and the number of rows of a `width` x `height` image in `format` (block rows for

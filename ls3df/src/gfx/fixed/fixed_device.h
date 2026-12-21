@@ -81,7 +81,18 @@ struct S_pixelUniforms {
                                     // camera depth of 1, for a unit of the water texture's change)
     F4 waterPlane;                  // the water's normal in camera space (towards the camera)
     I4 waterFlags;                  // x: the stage of the water's texture (its ripples), y: 1, the draw's alpha
-                                    // weighs its blend (source alpha, inverse source alpha)
+                                    // weighs its blend (source alpha, inverse source alpha); z: 1, it moves
+                                    // (LS3DF.ini WaterMotion); w: 1, the sun glints on it (WaterGlint)
+    // LS3DF.ini WaterMotion, WaterGlint: still water.
+    F4 waterMotion;                 // x, y: its texture's drift (texture coordinates); z, w: the drift of the
+                                    // second layer that sways it
+    F4 waterWave;                   // x: the second layer's scale (of the texture coordinates); y: how far it sways
+                                    // the texture (texture coordinates for a unit of its change over 2 texels);
+                                    // z: the waves' height for a unit of the texture's brightness (metres); w:
+                                    // the glint's sharpness (the power of its highlight)
+    F4 waterSun;                    // x, y, z: towards the sun, in camera space; w: the glint's strength
+    F4 waterSunColor;               // the sun's colour
+    F4 waterUp;                     // up, in camera space (still water is level)
     F4 dither;                      // LS3DF.ini LodFades: x, y the pattern's range of the pixels kept (MarkDither);
                                     // z: 1, the draw keeps only those
 };
