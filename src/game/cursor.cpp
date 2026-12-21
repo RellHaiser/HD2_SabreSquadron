@@ -189,7 +189,9 @@ bool C_Cursor::Update(int time)
 
 void C_Cursor::Draw() const
 {
-    const float x = g_cursorX + static_cast<float>(improved::MenuLeft()), y = g_cursorY;
+    // (MenuBars: the band's edge from the width Init took, so the two always agree.)
+    const int left = improved::BandLeft(static_cast<int>(m_screenWidth), GetIGraph()->ScrnX());
+    const float x = g_cursorX + static_cast<float>(left), y = g_cursorY;
     const float width = m_screenWidth * (1.0f / 1024.0f) * DRAWN_SIZE;
     const float height = m_screenHeight * (1.0f / 768.0f) * DRAWN_SIZE;
     IGraph *graph = GetIGraph();

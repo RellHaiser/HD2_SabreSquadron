@@ -535,9 +535,11 @@ void C_TextBox::AttachTo(I3D_scene *scene, I3D_frame *visual)
     if (!visual)
         return;
     const I3D_bbox box = static_cast<I3D_visual *>(visual)->GetWorldBound();
-    // (1.12-improved, HD2_Improved.ini [Graphics] MenuBars) A scene drawn in the middle of the screen, the menus' or the
-    // loading screen's band: the box in that part, as wide as it (BandLeft places it).
-    if (scene) {
+    // (1.12-improved, HD2_Improved.ini [Graphics] MenuBars) A scene whose viewport is narrower than the screen and
+    // centred in it is the menus' or the loading screen's band: the box in that part, as wide as it (BandLeft places
+    // it). Any other scene, or MenuBars off: the whole screen, as the original. Set again on each attach.
+    m_screenWidth = static_cast<int16_t>(GetIGraph()->ScrnX());
+    if (scene && improved::MenuBars()) {
         const int *viewport = scene->GetViewportRect();
         const int part = viewport[2] - viewport[0];
         if (viewport[0] > 0 && part > 0 && improved::BandLeft(part, GetIGraph()->ScrnX()) == viewport[0])

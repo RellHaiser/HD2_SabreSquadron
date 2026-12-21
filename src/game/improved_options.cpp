@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 
 namespace improved {
@@ -189,9 +190,9 @@ bool CutsceneFill()
 int MenuBandWidth(int screenWidth, int screenHeight)
 {
     if (!MenuBars() || screenHeight <= 0 ||
-        static_cast<long long>(screenWidth) * 3 <= static_cast<long long>(screenHeight) * 4)
+        static_cast<int64_t>(screenWidth) * 3 <= static_cast<int64_t>(screenHeight) * 4)
         return screenWidth;
-    return static_cast<int>(static_cast<long long>(screenHeight) * 4 / 3);
+    return static_cast<int>(static_cast<int64_t>(screenHeight) * 4 / 3);
 }
 
 void SetMenuScreen(bool on, int screenWidth, int screenHeight)
