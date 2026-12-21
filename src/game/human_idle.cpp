@@ -885,7 +885,7 @@ void C_HumanIdle::UpdateInteraction(int time)
             model->SetOn(false);
         if (I3D_frame *model = equipment->GetModel(2))
             model->SetOn(false);
-        if (movement->m_shadow && removeShadow)
+        if (movement->m_shadow && removeShadow && !movement->KeepsSeatedShadow())
             m_owner->GetMovement()->m_visual.RemoveShadow();
         UpdateActivePlayerCamera(m_owner);
         movement->m_interactionTime = MOVE_NO_TIME;

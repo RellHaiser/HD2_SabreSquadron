@@ -1167,6 +1167,10 @@ public:
     const uint32_t *GetGround() const { return reinterpret_cast<const uint32_t *>(m_ground); }
     // Turns the shadow on or off (none: nothing).
     void SetModelVisible(bool on);
+    // (1.12-improved, HD2_Improved.ini [Graphics] SeatedShadows) Whether the human keeps the shadow in the
+    // vehicle seat it is in: any seat whose occupant is drawn (not SEAT_FLAG_HIDDEN). The original removes it in
+    // every seat but a posed seat weapon's (C_HumanIdle::UpdateInteraction, C_HumanEquipment::UpdateModelNames).
+    bool KeepsSeatedShadow() const;
     void Interact(C_Actor *target, uint32_t interaction, intptr_t arg) { m_idle.Interact(target, interaction, arg); }
     void PlayAnimation(const char *name, int a, int b, int c) { m_animPlayer.PlayAnimation(name, a, b, c); }
     I3D_frame *GetShadowFrame() const { return m_shadow; }

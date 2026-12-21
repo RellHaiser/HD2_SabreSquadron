@@ -1636,7 +1636,8 @@ void C_HumanEquipment::UpdateModelNames()
     bool visible = false;
     if (shown) {
         const int a44 = movement->GetSeatMode();
-        visible = a44 < 1 || (a44 >= 6 && movement->GetState() != 0x9F);
+        visible = a44 < 1 || (a44 >= 6 && movement->GetState() != 0x9F) ||
+                  (a44 <= 5 && movement->KeepsSeatedShadow());     // (HD2_Improved.ini SeatedShadows)
     }
     movement->SetModelVisible(visible);
 }

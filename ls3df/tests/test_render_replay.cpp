@@ -216,11 +216,14 @@ bool SoftParticleCheck(Device *d, HWND window, S_softCheck *out)
 // device as a sun shadow's, not drawn) with the sun straight down. The floor drawn marked for the caster must be
 // darker under it as the engine's shadow would be there (intensity 0.6, a volume from the caster 4 m long: at
 // 1 m, 0.45 of the light gone) and as lit as ever away from it; marked for another caster, or not marked, lit
-// everywhere. The marked frame is captured too: replayed, it must draw the same picture.
+// everywhere. A second caster, the same square, overlaps the first: the floor marked for both darkens as much as
+// for one (the darkest shadow, not each in turn). The marked frame is captured too: replayed, it must draw the
+// same picture.
 struct S_sunCheck {
     bool taken = false;                 // SetSunShadows took the caster
     int under = -1, away = -1;          // marked: the floor's green under the caster, and away from it
     int otherBit = -1, unmarked = -1;   // under it, marked for another caster, and not marked
+    int both = -1;                      // under it, marked for it and the second caster over it
     std::string capture;                // the marked frame's capture
 };
 bool SunShadowCheck(Device *d, HWND window, S_sunCheck *out)
@@ -261,7 +264,8 @@ bool SunShadowCheck(Device *d, HWND window, S_sunCheck *out)
     light.m[3][3] = 1;
     const float square[4][4] = {{-0.5f, 0, 3.5f, 1}, {0.5f, 0, 3.5f, 1}, {-0.5f, 0, 4.5f, 1}, {0.5f, 0, 4.5f, 1}};
     const uint16_t faces[6] = {0, 1, 2, 2, 1, 3};
-    S_sunCaster caster = {};
+    S_sunCaster casters[2] = {};
+    S_sunCaster &caster = casters[0];
     caster.vertices = &square[0][0];
     caster.numVertices = 4;
     caster.indices = faces;
@@ -270,6 +274,7 @@ bool SunShadowCheck(Device *d, HWND window, S_sunCheck *out)
     caster.depth = 4;
     caster.intensity = 0.6f;
     caster.opacity = 0.117f;
+    casters[1] = caster;
     struct V {
         float x, y, z;
         DWORD diffuse;
@@ -277,9 +282,10 @@ bool SunShadowCheck(Device *d, HWND window, S_sunCheck *out)
     const DWORD grey = 0xff808080;
     const V floor[6] = {{-10, -1, 1, grey}, {-10, -1, 9.5f, grey}, {10, -1, 1, grey},
                         {10, -1, 1, grey}, {-10, -1, 9.5f, grey}, {10, -1, 9.5f, grey}};
-    // Frames: one before the capture, then the floor marked for the caster (captured), for another, not marked.
+    // Frames: one before the capture, then the floor marked for the caster (captured), for another (none: the
+    // third), not marked, and for both casters.
     bool ok = true;
-    for (int frame = 0; frame < 4 && ok; ++frame) {
+    for (int frame = 0; frame < 5 && ok; ++frame) {
         d->SetTransform(D3DTS_WORLD, &identity);
         d->SetTransform(D3DTS_VIEW, &identity);
         d->SetTransform(D3DTS_PROJECTION, &projection);
@@ -296,10 +302,10 @@ bool SunShadowCheck(Device *d, HWND window, S_sunCheck *out)
         d->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
         d->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xff000000, 1.0f, 0);
         d->BeginScene();
-        const bool taken = d->SetSunShadows(light, &caster, 1);
+        const bool taken = d->SetSunShadows(light, casters, 2);
         if (frame == 1)
             out->taken = taken;
-        const uint32_t bits = frame == 1 ? 1u : frame == 2 ? 2u : 0u;
+        const uint32_t bits = frame == 1 ? 1u : frame == 2 ? 4u : frame == 4 ? 3u : 0u;
         if (bits)
             d->MarkShadowReceiver(bits, 0);
         d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, floor, sizeof(V));
@@ -323,7 +329,7 @@ bool SunShadowCheck(Device *d, HWND window, S_sunCheck *out)
                     out->under = green(128, 144);
                     out->away = green(40, 144);
                 } else {
-                    (frame == 2 ? out->otherBit : out->unmarked) = green(128, 144);
+                    (frame == 2 ? out->otherBit : frame == 3 ? out->unmarked : out->both) = green(128, 144);
                 }
                 d->UnlockRect(image);
             }
@@ -1066,11 +1072,13 @@ int main(int argc, char **argv)
         if (sun && (live == "sdlgpu" || live == "opengl")) {
             S_sunCheck c;
             const bool drawn = SunShadowCheck(g_pGfx, window, &c);
-            // Under the caster 128 x (1 - 0.45): about 70; everywhere else 128.
+            // Under the caster 128 x (1 - 0.45): about 70, and as much under both (not 128 x 0.55 x 0.55: 39);
+            // everywhere else 128.
             const auto within = [](int v, int want) { return v >= want - 3 && v <= want + 3; };
-            bool ok = drawn && c.taken && within(c.under, 70) && within(c.away, 128) && within(c.otherBit, 128) && within(c.unmarked, 128);
-            std::printf("self-test: sun shadows: under the caster %d (another caster's mark %d, unmarked %d), away from it %d%s%s\n",
-                        c.under, c.otherBit, c.unmarked, c.away, c.taken ? "" : ", the caster not taken", ok ? "" : "  FAIL");
+            bool ok = drawn && c.taken && within(c.under, 70) && within(c.away, 128) && within(c.otherBit, 128) &&
+                      within(c.unmarked, 128) && c.both == c.under;
+            std::printf("self-test: sun shadows: under the caster %d (another caster's mark %d, unmarked %d, both casters' %d), away from it %d%s%s\n",
+                        c.under, c.otherBit, c.unmarked, c.both, c.away, c.taken ? "" : ", the caster not taken", ok ? "" : "  FAIL");
             // Its capture replayed on the same backend: the same picture.
             replay::Capture capture;
             if (ok && (c.capture.empty() || !capture.Open(c.capture.c_str()))) {

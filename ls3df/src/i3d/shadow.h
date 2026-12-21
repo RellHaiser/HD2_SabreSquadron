@@ -13,6 +13,7 @@
 #include "core/layout.h"
 #include "i3d/vb_manager.h"
 #include "i3d/visual.h"
+#include "platform/win_types.h"
 
 class I3D_scene;
 class I3D_sector;
@@ -176,3 +177,8 @@ namespace ls3d::i3d {
 extern C_vector<I3D_shadow *> g_shadows;
 
 }  // namespace ls3d::i3d
+
+// (Port: LS3DF.ini SunShadows) 1 while the device draws the shadows the sun casts from its shadow map (the option
+// on, with a backend that has one), else 0. A port game asks, if the DLL has it (HD2_Improved.ini SeatedShadows:
+// where a seated soldier's shadow lies on its vehicle's, the map's darken once, the projected ones twice).
+extern "C" LS3D_EXPORT int LS3DF_SunShadows();

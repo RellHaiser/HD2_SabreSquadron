@@ -16,6 +16,10 @@
 //   VehicleLighting=1 ; vehicles darken in shade as soldiers do (default 0: always fully lit)
 //   SoldierLighting=1 ; a soldier's shade measured more often and at three heights, so it fades in
 //                     ; and out (default 0: the original's one point every 0.25 - 1.4 s)
+//   SeatedShadows=1   ; soldiers in a vehicle's seats keep their shadow (default 0: only gunners at a
+//                     ; posed seat weapon do; those in hidden seats, inside a tank, never have one), while
+//                     ; the engine draws the sun's shadows from its map (LS3DF.ini SunShadows): the projected
+//                     ; shadows darken twice where a soldier's lies on the vehicle's
 #pragma once
 
 namespace improved {
@@ -26,5 +30,6 @@ bool SimulationFixes();
 // The [Graphics] options (read once, on first use).
 bool VehicleLighting();
 bool SoldierLighting();
+bool SeatedShadows();   // (and only while the engine draws the sun's shadows: asked each time)
 
 }  // namespace improved
