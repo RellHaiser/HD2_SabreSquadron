@@ -1,5 +1,6 @@
 #include "script/script_module.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -34,6 +35,24 @@ enum : uint16_t {
     CHUNK_SCRIPT = 0x44C,
     CHUNK_FAKE_CUTSCENE = 0x47E,
 };
+
+// The widest picture CutsceneFill fills (21:9 screens, 3440x1440 too).
+constexpr float CUTSCENE_FILL_ASPECT = 2.4f;
+constexpr float CUTSCENE_ASPECT = 16.0f / 9.0f;
+
+// A cutscene's picture on a screen `width` x `height`: its width (as tall as the screen) on a screen wider than 16:9,
+// else 0 (the 16:9 band, as wide as the screen). (Fix: the original's band there is taller than the screen, its top
+// and bottom off it; a viewport off the screen is not drawn. Centred 16:9 with bars at the sides; with
+// HD2_Improved.ini [Graphics] CutsceneFill, as wide as the screen up to 2.4:1, the camera made as wide (its angle
+// across kept), so the staged 16:9 view shows less at its top and bottom.)
+float CutscenePictureWidth(int width, int height)
+{
+    if (static_cast<int64_t>(width) * 9 <= static_cast<int64_t>(height) * 16)
+        return 0.0f;
+    if (improved::CutsceneFill())
+        return std::min(static_cast<float>(width), static_cast<float>(height) * CUTSCENE_FILL_ASPECT);
+    return static_cast<float>(height) * CUTSCENE_ASPECT;
+}
 
 // Frames of other models linked into a model being reloaded (StopMission).
 struct S_Relink {
@@ -547,11 +566,9 @@ void C_ScriptModule::Update(int timeDelta)
 void C_ScriptModule::SetLetterboxViewport(int width, int height)
 {
     // 16:9 band in the middle of the screen.
-    // (Fix: on a screen wider than 16:9 the original's band is taller than the screen, so the scenes, staged for
-    // 16:9, lose their top and bottom. There the band is as tall as the screen, centred, with bars at the sides.)
-    if (static_cast<int64_t>(width) * 9 > static_cast<int64_t>(height) * 16) {
-        const float bandWidth = height / 9.0f * 16.0f;
-        const float left = (width - bandWidth) * 0.5f;
+    // (Fix: on a screen wider than 16:9, the picture of CutscenePictureWidth, as tall as the screen and centred.)
+    if (const float pictureWidth = CutscenePictureWidth(width, height); pictureWidth > 0.0f) {
+        const float left = (width - pictureWidth) * 0.5f;
         GetGame()->GetScene()->SetViewport(static_cast<int>(left), 0, static_cast<int>(width - left), height);
         return;
     }
@@ -691,7 +708,10 @@ void C_ScriptModule::RunCutscene(int cutscene)          // 0x00423c70 (DS 0x0044
     I3D_camera *camera = scene->GetActiveCamera();
     m_savedAspectRatio = camera->GetAspectRatio();
     m_savedFOV = camera->GetFOV();
-    camera->SetAspectRatio(16.0f / 9.0f);
+    // (CutsceneFill: the picture's shape; CutscenePictureWidth.)
+    const float pictureWidth = CutscenePictureWidth(viewport[2], viewport[3]);
+    camera->SetAspectRatio(pictureWidth > 0.0f && viewport[3] > 0 ? pictureWidth / static_cast<float>(viewport[3])
+                                                                  : CUTSCENE_ASPECT);
     camera->SetFOV(GetGame()->GetCutsceneFOV());
     ResetSpeechSlots();
 }

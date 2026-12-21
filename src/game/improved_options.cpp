@@ -176,6 +176,16 @@ bool MenuBars()
 #endif
 }
 
+bool CutsceneFill()
+{
+#ifdef HD2_DEDICATED
+    return false;   // (no picture on the server)
+#else
+    static const bool on = ReadOption("Graphics", "CutsceneFill", 0) != 0;
+    return on;
+#endif
+}
+
 int MenuBandWidth(int screenWidth, int screenHeight)
 {
     if (!MenuBars() || screenHeight <= 0 ||

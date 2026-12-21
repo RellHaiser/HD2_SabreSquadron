@@ -24,6 +24,8 @@
 //                     ; 0: the original keeps the width, so a wide screen loses the top and bottom)
 //   MenuBars=1        ; on a screen wider than 4:3 the menus keep their 4:3 shape, in the middle with black bars at
 //                     ; the sides (default 0: stretched to the screen's width)
+//   CutsceneFill=1    ; on a screen wider than 16:9 the cutscenes fill its width, less of their top and bottom shown
+//                     ; (up to 2.4:1; wider, bars at the sides for the rest) (default 0: 16:9, bars at the sides)
 //   FieldOfView=100   ; the player's view wider or narrower: the angle, 60 - 120 degrees across a 4:3 screen, that
 //                     ; the normal 80 degree view becomes; every angle of the view is scaled alike (the sights,
 //                     ; scopes and binoculars too, so their zoom against the view stays), and HorPlus widens the
@@ -62,6 +64,7 @@ float WeaponViewFov(float fov, float aspect);
 // that FieldOfView's scaling makes `fov` again.
 float SightsFov(float fov);
 bool MenuBars();
+bool CutsceneFill();
 // The menus' part of the screen, in pixels. The menu state sets it while it runs (with the screen's size; false: the
 // whole screen again): with MenuBars on a screen wider than 4:3, a 4:3 band in the middle as tall as the screen.
 // MenuLeft is its left edge (0 for the whole screen), MenuWidth its width (`screenWidth` for the whole screen). The
