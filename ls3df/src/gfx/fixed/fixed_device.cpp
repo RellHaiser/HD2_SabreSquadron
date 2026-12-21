@@ -916,12 +916,21 @@ public:
     }
     bool WaterSurfaces() override
     {
-        return (Enhancements().waterReflections && renderer->reflection) || (Enhancements().waterShoreline && renderer->sceneDepth);
+        return (Enhancements().waterReflections && renderer->reflection) || (Enhancements().waterShoreline && renderer->sceneDepth) ||
+               Enhancements().waterMotion || Enhancements().waterGlint;
     }
     void MarkWater(bool on) override
     {
         Guard g(m);
         waterMark = on;
+        if (!on)
+            stillMark = false;
+    }
+    void MarkStillWater(const S_stillWater &water) override
+    {
+        Guard g(m);
+        stillWater = water;
+        stillMark = true;
     }
     HRESULT Present() override
     {
@@ -991,6 +1000,8 @@ public:
                       w.refused[WATER_NOT_SCENE] / n, w.refused[WATER_BLEND] / n, w.refused[WATER_STAGES] / n,
                       w.refused[WATER_NO_TRIANGLES] / n, w.refused[WATER_NOT_FLAT] / n, w.unevenSpread, w.unevenSize,
                       w.refused[WATER_CAMERA] / n);
+            if (w.still)
+                Trace("  still water: %.1f draws a frame, %.1f moving, %.1f glinting", w.still / n, w.moving / n, w.glinting / n);
             // (LS3DF.ini LodFades: the draws of models cross-fading between two levels of detail.)
             if (Enhancements().lodFades)
                 Trace("  level-of-detail fades: %.1f draws a frame cross-fading", ditherDraws / n);
@@ -1597,14 +1608,15 @@ private:
         else if (SceneScaleWanted())
             Trace("RenderScale, Sharpening: the scene's targets cannot be made, drawn on the back buffer");
         Trace("back buffer %ux%u, %d samples a pixel, alpha to coverage %s, ambient occlusion %s, cubic lightmaps %s, "
-              "soft particles %s, water reflections %s, water shoreline %s, level-of-detail fades %s",
+              "soft particles %s, water reflections %s, water shoreline %s, water motion %s, water glint %s, "
+              "level-of-detail fades %s",
               present.BackBufferWidth, present.BackBufferHeight, renderer->samples,
               renderer->samples > 1 && Enhancements().alphaToCoverage ? "on" : "off", Enhancements().occlusion ? "on" : "off",
               Enhancements().bicubicLightmaps ? "on" : "off",
               !Enhancements().softParticles ? "off" : renderer->sceneDepth ? "on" : "off (no depth buffer)",
               !Enhancements().waterReflections ? "off" : renderer->reflection ? "on" : "off (no target)",
               !Enhancements().waterShoreline ? "off" : renderer->sceneDepth ? "on" : "off (no depth buffer)",
-              Enhancements().lodFades ? "on" : "off");
+              Enhancements().waterMotion ? "on" : "off", Enhancements().waterGlint ? "on" : "off", Enhancements().lodFades ? "on" : "off");
         return true;
     }
 
@@ -2053,6 +2065,8 @@ private:
             u->soft = {frame.occlusion.p33, frame.occlusion.p43, 1.0f / distance, 0.0f};
             ++waterStats.shore;
         }
+        if (stillMark && (Enhancements().waterMotion || Enhancements().waterGlint))
+            StillWater(c, vertexData, vertexBytes, stride, indexList, u);
         if (!Enhancements().waterReflections || !renderer->reflection)
             return;
         if (c.key.blend && !alphaBlend) {
@@ -2166,6 +2180,100 @@ private:
         w.projection = projection;
         waterDraws.push_back(w);
         ++waterStats.candidates;
+    }
+
+    // (LS3DF.ini WaterMotion, WaterGlint.) Still water (MarkStillWater): its texture (the last stage's that has
+    // one) drifts slowly and sways as a second, larger layer of it drifts across, by the driver's time; the sun
+    // glints on the waves its brightness gives. Speeds and heights are in metres: the texture's scale on the mesh
+    // from its first triangles (8 m a repeat when they do not tell).
+    void StillWater(const S_command &c, const void *vertexData, size_t vertexBytes, UINT stride,
+                    const std::vector<uint16_t> *indexList, S_pixelUniforms *u)
+    {
+        ++waterStats.still;
+        int stage = -1, stages = 0;
+        for (; stages < kStages && tss[stages][D3DTSS_COLOROP] != D3DTOP_DISABLE; ++stages)
+            if (c.textures[stages])
+                stage = stages;
+        if (stages > 2 || stage < 0)
+            return;
+        // Texture coordinates per metre.
+        double perMetre = 1.0 / 8.0;
+        const DWORD index = tss[stage][D3DTSS_TEXCOORDINDEX];
+        uint32_t position = ~0u, coordinates = ~0u;
+        for (const S_layout::S_attribute &a : c.layout->attributes) {
+            if (a.location == 0 && a.format == EL_FLOAT3)
+                position = a.offset;
+            if (a.location == 4 + (index & 0xffff) && a.format == EL_FLOAT2)
+                coordinates = a.offset;
+        }
+        if (position != ~0u && coordinates != ~0u && (index >> 16) == 0 && tss[stage][D3DTSS_TEXTURETRANSFORMFLAGS] == 0) {
+            const auto *bytes = static_cast<const uint8_t *>(vertexData);
+            const size_t corners = std::min<size_t>(indexList ? indexList->size() : c.count, 3 * 64);
+            double metres = 0, units = 0;
+            for (size_t t = 0; t + 2 < corners; t += 3) {
+                F4 p[3];
+                float uv[3][2];
+                bool inside = true;
+                for (int k = 0; k < 3 && inside; ++k) {
+                    const size_t v = indexList ? (*indexList)[t + k] : t + k;
+                    inside = v * stride + std::max(position + 12, coordinates + 8) <= vertexBytes;
+                    if (!inside)
+                        break;
+                    D3DVECTOR q;
+                    std::memcpy(&q, bytes + v * stride + position, 12);
+                    p[k] = TransformPoint(q, world);
+                    std::memcpy(uv[k], bytes + v * stride + coordinates, 8);
+                }
+                for (int k = 0; inside && k < 3; ++k) {
+                    const int j = (k + 1) % 3;
+                    const double dx = p[j].x - p[k].x, dy = p[j].y - p[k].y, dz = p[j].z - p[k].z;
+                    const double du = uv[j][0] - uv[k][0], dv = uv[j][1] - uv[k][1];
+                    metres += std::sqrt(dx * dx + dy * dy + dz * dz);
+                    units += std::sqrt(du * du + dv * dv);
+                }
+            }
+            if (metres > 1e-3 && units > 1e-6 && std::isfinite(units / metres))
+                perMetre = units / metres;
+        }
+        u->waterFlags.x = stage;
+        const double seconds = stillWater.time * 0.001;
+        const bool wraps = tss[stage][D3DTSS_ADDRESSU] == D3DTADDRESS_WRAP && tss[stage][D3DTSS_ADDRESSV] == D3DTADDRESS_WRAP;
+        if (Enhancements().waterMotion && wraps) {
+            // The texture drifts 12 cm a second; the layer that sways it, 2.6 times its size, 35 cm a second across
+            // it, swaying it by up to about 30 cm.
+            const auto drift = [&](double metresPerSecond, double x, double y, double scale) {
+                const double along = metresPerSecond * perMetre * scale * seconds;
+                return F4{static_cast<float>(along * x - std::floor(along * x)), static_cast<float>(along * y - std::floor(along * y)), 0, 0};
+            };
+            const float scale = 0.38f;
+            const F4 a = drift(0.12, 0.8, 0.6, 1.0), b = drift(0.35, -0.6, 0.8, scale);
+            u->waterMotion = {a.x, a.y, b.x, b.y};
+            u->waterWave.x = scale;
+            u->waterWave.y = static_cast<float>(3.0 * perMetre);
+            u->waterFlags.z = 1;
+            ++waterStats.moving;
+        }
+        const float *sun = stillWater.sun;
+        if (Enhancements().waterGlint && sun[1] < -0.05f) {
+            // Towards the sun and up, in camera space (directions: the view's rotation).
+            const float toSun[3] = {-sun[0], -sun[1], -sun[2]};
+            float cs[3], up[3];
+            for (int j = 0; j < 3; ++j) {
+                cs[j] = toSun[0] * view.m[0][j] + toSun[1] * view.m[1][j] + toSun[2] * view.m[2][j];
+                up[j] = view.m[1][j];
+            }
+            // A sharp highlight (a power of 2000: the sun's reflection, a degree or so wide), 16 times the sun's light
+            // where it peaks: past white, so a glint is white but where the waves turn from it.
+            u->waterSun = {cs[0], cs[1], cs[2], 16.0f};
+            u->waterWave.w = 2000.0f;
+            u->waterSunColor = {stillWater.sunColor[0], stillWater.sunColor[1], stillWater.sunColor[2], 0};
+            u->waterUp = {up[0], up[1], up[2], 0};
+            // The waves: a metre high for the texture's whole range of brightness (its few tenths' changes: slopes of
+            // some degrees, which break the sun's reflection into glints along its path).
+            u->waterWave.z = 1.0f;
+            u->waterFlags.w = 1;
+            ++waterStats.glinting;
+        }
     }
 
     // Lengyel's oblique near plane: Direct3D's `projection` (clip z from 0 to w) with its near plane made `plane` (camera
@@ -2321,7 +2429,7 @@ private:
             u.water = {strength, 1.0f / (scaled ? renderer->sceneWidth : width), 1.0f / (scaled ? renderer->sceneHeight : height),
                        ripples};
             u.waterPlane = {w.normal[0], w.normal[1], w.normal[2], 0};
-            u.waterFlags = {w.stage, w.blended ? 1 : 0, 0, 0};
+            u.waterFlags = {w.stage, w.blended ? 1 : 0, u.waterFlags.z, u.waterFlags.w};
             frame.pixelBlocks.push_back(u);
             c.pixelUniforms = static_cast<uint32_t>(frame.pixelBlocks.size() - 1);
             c.water = true;
@@ -2553,10 +2661,13 @@ private:
         D3DMATRIX projection;
     };
     bool waterMark = false;
+    // (LS3DF.ini WaterMotion, WaterGlint.) The water drawn is still water (MarkStillWater): its time and sun.
+    bool stillMark = false;
+    S_stillWater stillWater = {};
     // (SDLGPUStats: what became of them, over the stats' 5 seconds.)
     enum E_waterRefusal { WATER_NOT_SCENE, WATER_BLEND, WATER_STAGES, WATER_NO_TRIANGLES, WATER_NOT_FLAT, WATER_CAMERA, WATER_REFUSALS };
     struct S_waterStats {
-        uint32_t marked, shore, candidates, reflections, mirrored, readers, refused[WATER_REFUSALS];
+        uint32_t marked, shore, candidates, reflections, mirrored, readers, still, moving, glinting, refused[WATER_REFUSALS];
         float unevenSpread, unevenSize;
     } waterStats = {};
     std::vector<uint32_t> waterCommands;

@@ -7,7 +7,12 @@
 #include <unordered_map>
 #include <vector>
 
+#include "gfx/gfx.h"
+#include "i3d/i3d.h"
+#include "i3d/light.h"
 #include "i3d/material.h"
+#include "i3d/render_helpers.h"
+#include "i3d/sector.h"
 #include "i3d/visual.h"
 
 namespace ls3d::gfx::fixed {
@@ -58,24 +63,61 @@ bool OnSurface(const I3D_bbox &box)
     return false;
 }
 
+// Still water's sun: the light sector's strongest directional light that is on.
+void Sun(gfx::S_stillWater *water)
+{
+    const I3D_sector *sector = GetLightSector();
+    const I3D_light *sun = nullptr;
+    float strongest = 0.0f;
+    for (int i = 0; sector && i < sector->lights.Size(); ++i) {
+        const I3D_light *l = sector->lights[i];
+        if (l->lightType != I3DLIGHT_DIRECTIONAL || !(l->frameFlags & FRMFLAGS_ON))
+            continue;
+        const float strength = l->effectiveColor.x + l->effectiveColor.y + l->effectiveColor.z;
+        if (strength > strongest)
+            strongest = strength, sun = l;
+    }
+    if (!sun)
+        return;
+    const D3DVECTOR &d = sun->d3dLight.Direction;
+    const float length = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+    if (!(length > 1e-6f))
+        return;
+    water->sun[0] = d.x / length, water->sun[1] = d.y / length, water->sun[2] = d.z / length;
+    water->sunColor[0] = std::min(std::max(sun->d3dLight.Diffuse.r, 0.0f), 1.0f);
+    water->sunColor[1] = std::min(std::max(sun->d3dLight.Diffuse.g, 0.0f), 1.0f);
+    water->sunColor[2] = std::min(std::max(sun->d3dLight.Diffuse.b, 0.0f), 1.0f);
+}
+
 }  // namespace
 
-bool IsWaterDraw(const I3D_material *material, I3D_visual *visual)
+bool BeginWaterDraw(const I3D_material *material, I3D_visual *visual)
 {
-    if (IsWaterMaterial(material))
-        return true;
-    if (g_surfaces.empty() || !visual)
+    bool water = IsWaterMaterial(material), still = false;
+    if (!water && !g_surfaces.empty() && visual) {
+        const I3D_bbox &box = visual->GetWorldBound();
+        auto found = g_answers.find(visual);
+        if (found != g_answers.end() && std::memcmp(&found->second.box, &box, sizeof box) == 0) {
+            still = found->second.water;
+        } else {
+            still = OnSurface(box);
+            if (still && found == g_answers.end())
+                gfx::fixed::Trace("water: \"%s\" lies on the level's water (%.2f m high, %.0f x %.0f m)", visual->GetName(),
+                                  (box.min.y + box.max.y) * 0.5f, box.max.x - box.min.x, box.max.z - box.min.z);
+            g_answers[visual] = {box, still};
+        }
+        water = still;
+    }
+    if (!water)
         return false;
-    const I3D_bbox &box = visual->GetWorldBound();
-    auto found = g_answers.find(visual);
-    if (found != g_answers.end() && std::memcmp(&found->second.box, &box, sizeof box) == 0)
-        return found->second.water;
-    const bool water = OnSurface(box);
-    if (water && found == g_answers.end())
-        gfx::fixed::Trace("water: \"%s\" lies on the level's water (%.2f m high, %.0f x %.0f m)", visual->GetName(),
-                          (box.min.y + box.max.y) * 0.5f, box.max.x - box.min.x, box.max.z - box.min.z);
-    g_answers[visual] = {box, water};
-    return water;
+    if (still) {
+        gfx::S_stillWater s = {};
+        s.time = g_driverTime;
+        Sun(&s);
+        gfx::g_pGfx->MarkStillWater(s);
+    }
+    gfx::g_pGfx->MarkWater(true);
+    return true;
 }
 
 }  // namespace ls3d::i3d

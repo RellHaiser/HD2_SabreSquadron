@@ -44,6 +44,10 @@
 //   WaterReflectionStrength and WaterShorelineDistance, for SDL_GPU and OpenGL; with --selftest --live sdlgpu | opengl
 //   a wall's reflection in water and a shore are checked (WaterCheck), and the frame's capture replayed. A capture's
 //   own water marks (the game's, with the options) are drawn; the pictures are named <capture>...water.<backend>.png.
+//   --water-motion, --water-glint: LS3DF.ini's WaterMotion and WaterGlint, for SDL_GPU and OpenGL; a capture's still
+//   water marks (the game's) are drawn so. --still-water MS [X,Y,Z]: a capture made without them has every water
+//   mark replayed as still water at that time (ms), the sun's light going along X, Y, Z (world space; default
+//   0.5,-0.5,0.7), white; --water-draw N marks the frame's indexed draw N (from 0) as still water as well. The pictures are named <capture>...motion|.glint|.still<MS>.<backend>.png.
 //   --lod-fades: LS3DF.ini's LodFades, for SDL_GPU and OpenGL; with --selftest --live sdlgpu | opengl two quads
 //   given complementary ranges of the screen pattern are checked (LodFadeCheck: each pixel drawn once, the farther
 //   one the pattern's share), and the frame's capture replayed. A capture's own pattern marks are drawn.
@@ -939,7 +943,7 @@ int main(int argc, char **argv)
     bool noVsync = false, fullscreen = false;             // (the SDL_GPU backend: the least it must reach; 0: report only)
     int msaa = 0;
     bool alphaCoverage = false, gamma = false, occlusion = false, bicubic = false, soft = false, perPixel = false, sun = false;
-    bool water = false, lodFades = false;
+    bool water = false, waterMotion = false, waterGlint = false, lodFades = false;
     int renderScale = 0, sharpening = 0;
     int occlusionStrength = 75, occlusionRadius = 60, softDistance = 100, waterStrength = 80, shorelineDistance = 60;
     for (int i = 1; i < argc; ++i) {
@@ -999,6 +1003,24 @@ int main(int argc, char **argv)
             sharpening = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--water"))
             water = true;
+        else if (!std::strcmp(argv[i], "--water-draw") && i + 1 < argc)
+            replay::g_waterDraw = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--water-motion"))
+            waterMotion = true;
+        else if (!std::strcmp(argv[i], "--water-glint"))
+            waterGlint = true;
+        else if (!std::strcmp(argv[i], "--still-water") && i + 1 < argc) {
+            replay::g_stillWaterForced = true;
+            replay::g_stillWater.time = std::atoi(argv[++i]);
+            float light[3] = {0.5f, -0.5f, 0.7f};
+            if (i + 1 < argc && std::sscanf(argv[i + 1], "%f,%f,%f", &light[0], &light[1], &light[2]) == 3)
+                ++i;
+            const float length = std::sqrt(light[0] * light[0] + light[1] * light[1] + light[2] * light[2]);
+            for (int k = 0; k < 3; ++k) {
+                replay::g_stillWater.sun[k] = length > 0 ? light[k] / length : 0.0f;
+                replay::g_stillWater.sunColor[k] = 1.0f;
+            }
+        }
         else if (!std::strcmp(argv[i], "--water-strength") && i + 1 < argc)
             waterStrength = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--shoreline-distance") && i + 1 < argc)
@@ -1014,12 +1036,15 @@ int main(int argc, char **argv)
         else
             captures.push_back(argv[i]);
     }
-    if (msaa || alphaCoverage || occlusion || bicubic || soft || perPixel || sun || water || lodFades || renderScale || sharpening) {
+    if (msaa || alphaCoverage || occlusion || bicubic || soft || perPixel || sun || water || waterMotion || waterGlint || lodFades ||
+        renderScale || sharpening) {
         S_enhancements e = Enhancements();
         e.renderScale = renderScale ? renderScale : 100;
         e.sharpening = sharpening;
         e.lodFades = lodFades;
         e.waterReflections = e.waterShoreline = water;
+        e.waterMotion = waterMotion;
+        e.waterGlint = waterGlint;
         e.waterReflectionStrength = waterStrength;
         e.waterShorelineDistance = shorelineDistance;
         e.perPixelLighting = perPixel;
@@ -1035,6 +1060,8 @@ int main(int argc, char **argv)
         SetEnhancements(e);
     }
     const std::string tag = (msaa ? ".msaa" + std::to_string(msaa) + (alphaCoverage ? ".a2c" : "") : "") + (g_anisotropy ? ".aniso" : "") + (occlusion ? ".ao" : "") + (bicubic ? ".cubic" : "") + (soft ? ".soft" : "") + (perPixel ? ".ppl" : "") + (sun ? ".sun" : "") + (water ? ".water" : "") +
+                            (waterMotion ? ".motion" : "") + (waterGlint ? ".glint" : "") +
+                            (replay::g_stillWaterForced ? ".still" + std::to_string(replay::g_stillWater.time) : "") +
                             (renderScale ? ".scale" + std::to_string(renderScale) : "") + (sharpening ? ".sharp" + std::to_string(sharpening) : "");
     WNDCLASSA wc = {};
     wc.lpfnWndProc = DefWindowProcA;

@@ -208,6 +208,14 @@ public:
             Emit(OP_WATER, P().U(on ? 1 : 0));
         in->MarkWater(on);
     }
+    void MarkStillWater(const S_stillWater &water) override
+    {
+        Guard g(m);
+        if (out)
+            Emit(OP_STILL_WATER, P().U(static_cast<uint32_t>(water.time)).F(water.sun[0]).F(water.sun[1]).F(water.sun[2])
+                                     .F(water.sunColor[0]).F(water.sunColor[1]).F(water.sunColor[2]));
+        in->MarkStillWater(water);
+    }
     HRESULT Present() override
     {
         Guard g(m);

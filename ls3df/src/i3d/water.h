@@ -3,7 +3,8 @@
 // plain textured mesh. The game's collision knows the water surfaces (COLLISION_FLAG_WATER triangles and
 // rectangles: what a soldier swims in); a port game hands them over after loading a level's collision
 // (LS3DF_SetWaterSurfaces), and a visual whose world box is flat and lies on one of them, at its height, is
-// water too. The backend then checks each draw's own triangles (flat, in one plane) before it reflects in it.
+// water too: still water (LS3DF.ini WaterMotion, WaterGlint), which the backend moves and on which the sun glints.
+// The backend then checks each draw's own triangles (flat, in one plane) before it reflects in it.
 #pragma once
 
 #include <cstdint>
@@ -15,8 +16,10 @@ class I3D_visual;
 
 namespace ls3d::i3d {
 
-// A draw of `material` by `visual` is water (only asked while the backend draws water: gfx::Device::WaterSurfaces).
-bool IsWaterDraw(const I3D_material *material, I3D_visual *visual);
+// A draw of `material` by `visual` that is water marks it so (gfx::Device::MarkWater(true), still water's time and
+// sun first: MarkStillWater) and returns true; the caller ends it with MarkWater(false) after the draw. Only asked
+// while the backend draws water (gfx::Device::WaterSurfaces).
+bool BeginWaterDraw(const I3D_material *material, I3D_visual *visual);
 
 }  // namespace ls3d::i3d
 

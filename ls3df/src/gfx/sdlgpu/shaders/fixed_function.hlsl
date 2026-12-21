@@ -23,7 +23,9 @@
 // With LS3DF.ini SunShadows a draw that takes them is darkened where a caster of the sun's shadow map is
 // between it and the light, as the engine's projected shadows darkened what they fell on. With LS3DF.ini
 // WaterReflections a water draw shows the scene mirrored in its plane (drawn before, slot 2), as much as
-// Fresnel's law has water reflect at the angle it is seen, rippled by its own texture.
+// Fresnel's law has water reflect at the angle it is seen, rippled by its own texture. With LS3DF.ini
+// WaterMotion still water's texture drifts and sways (a second, larger layer of it moving across shifts where it
+// is read), and with WaterGlint the sun glints on the waves its brightness gives.
 
 #define MAX_LIGHTS 8
 #define STAGES 3
@@ -328,7 +330,15 @@ BLOCK(PixelUniforms, b0, space3)
                                 // and height, w: the ripples' reach (reflection coordinates at camera depth 1 for a
                                 // unit of its texture's change)
     float4 waterPlane;          // the water's normal in camera space
-    int4 waterFlags;            // x: its texture's stage, y: its alpha weighs its blend
+    int4 waterFlags;            // x: its texture's stage, y: its alpha weighs its blend, z: it moves, w: the sun
+                                // glints on it
+    float4 waterMotion;         // still water's: x, y its texture's drift; z, w the swaying layer's
+    float4 waterWave;           // x: the swaying layer's scale, y: how far it sways the texture (for a unit of
+                                // its change over 2 texels), z: the waves' height for a unit of brightness (m),
+                                // w: the glint's sharpness
+    float4 waterSun;            // x, y, z: towards the sun (camera space), w: the glint's strength
+    float4 waterSunColor;
+    float4 waterUp;             // up (camera space)
     float4 dither;              // LS3DF.ini LodFades: x, y the pattern's range of the pixels kept; z: 1, it applies
 };
 
@@ -485,9 +495,14 @@ float4 Cubic(int stage, float2 uv)
            g1.y * (g0.x * Bilinear(stage, float2(c0.x, c1.y)) + g1.x * Bilinear(stage, float2(c1.x, c1.y)));
 }
 
+float2 Projected(float4 t)
+{
+    return t.xy / (t.w != 0.0 ? t.w : 1.0);
+}
+
 float4 Sample(int stage, float4 t, float2 offset)
 {
-    const float2 uv = t.xy / (t.w != 0.0 ? t.w : 1.0) + offset;
+    const float2 uv = Projected(t) + offset;
     // (A uniform's choice: the samples stay in uniform control flow.)
     if ((coverage.y & (1 << stage)) != 0)
         return Cubic(stage, uv);
@@ -607,6 +622,19 @@ float4 PSMain(VSOut i) SEM(SV_Target)
     tc[0] = i.tex0;
     tc[1] = i.tex1;
     tc[2] = i.tex2;
+    // Still water that moves (LS3DF.ini WaterMotion): where its texture is read, shifted by its drift and by the
+    // brightness changes of the larger layer drifting across.
+    const int ws = waterFlags.x;
+    const float3 luma = float3(0.299, 0.587, 0.114);
+    float2 waterShift = float2(0.0, 0.0);
+    if (waterFlags.z != 0) {
+        const float2 texel = 1.0 / max(TextureSize(ws), float2(1.0, 1.0));
+        const float2 b = Projected(tc[ws]) * waterWave.x + waterMotion.zw;
+        const float b0 = dot(Bilinear(ws, b).rgb, luma);
+        const float bu = dot(Bilinear(ws, b + float2(2.0 * texel.x, 0.0)).rgb, luma);
+        const float bv = dot(Bilinear(ws, b + float2(0.0, 2.0 * texel.y)).rgb, luma);
+        waterShift = waterMotion.xy + float2(bu - b0, bv - b0) * waterWave.y;
+    }
     // Every stage's texture is sampled outside any branch: a sample in divergent control flow has no
     // reliable derivatives, and Vulkan's drivers then pick the smallest mip level. (An unbound stage
     // samples white.)
@@ -614,7 +642,7 @@ float4 PSMain(VSOut i) SEM(SV_Target)
     UNROLL for (int s = 0; s < STAGES; ++s) {
         const int4 c = colorStage[s];
         const int4 a = alphaStage[s];
-        const float4 tex = Sample(s, tc[s], bump);
+        const float4 tex = Sample(s, tc[s], bump + (s == ws ? waterShift : float2(0.0, 0.0)));
         // DISABLE ends the stages; so does a stage that reads a texture it does not have (Direct3D's
         // drivers treat it as disabled).
         const bool readsTexture = (c.y & 15) == 2 || (c.z & 15) == 2 || (a.x != 1 && ((a.y & 15) == 2 || (a.z & 15) == 2));
@@ -657,8 +685,48 @@ float4 PSMain(VSOut i) SEM(SV_Target)
     }
     // Sun shadows (LS3DF.ini): darkened before the fog, as the engine's shadow, drawn over the fogged picture with
     // its colour fogged, darkened it.
-    if (shadow.x != 0)
-        current.rgb *= SunLight(i.litPosition.xyz, positionDx, positionDy);
+    float sunLit = 1.0;
+    if (shadow.x != 0) {
+        sunLit = SunLight(i.litPosition.xyz, positionDx, positionDy);
+        current.rgb *= sunLit;
+    }
+    // The water texture's brightness changes over 2 texels, where it is read: its ripples, its waves.
+    float2 waterChange = float2(0.0, 0.0);
+    if (water.x > 0.0 || waterFlags.w != 0) {
+        const float2 texel = 1.0 / max(TextureSize(ws), float2(1.0, 1.0));
+        const float l0 = dot(Sample(ws, tc[ws], waterShift).rgb, luma);
+        const float lu = dot(Sample(ws, tc[ws], waterShift + float2(2.0 * texel.x, 0.0)).rgb, luma);
+        const float lv = dot(Sample(ws, tc[ws], waterShift + float2(0.0, 2.0 * texel.y)).rgb, luma);
+        waterChange = float2(lu - l0, lv - l0);
+    }
+    // The sun's glint on still water (LS3DF.ini WaterGlint): the waves' slope from the texture's brightness (its
+    // directions in camera space from how the texture coordinates change across the pixel), a sharp highlight of
+    // the sun where they face halfway between it and the eye, as much as Fresnel's law has water reflect there;
+    // none in the sun's shadows. Before the fog.
+    if (waterFlags.w != 0) {
+        const float2 uv = Projected(tc[ws]);
+        const float2 uvDx = ddx(uv);
+        const float2 uvDy = ddy(uv);
+        const float3 up = waterUp.xyz;
+        const float3 acrossDy = cross(positionDy, up);
+        const float3 acrossDx = cross(up, positionDx);
+        const float det = dot(positionDx, acrossDy);
+        float3 slope = float3(0.0, 0.0, 0.0);
+        if (abs(det) > 1e-12) {
+            const float3 alongU = (acrossDy * uvDx.x + acrossDx * uvDy.x) / det;
+            const float3 alongV = (acrossDy * uvDx.y + acrossDx * uvDy.y) / det;
+            const float2 texel = 1.0 / max(TextureSize(ws), float2(1.0, 1.0));
+            const float2 perUnit = waterChange / (2.0 * texel);
+            slope = waterWave.z * (perUnit.x * alongU + perUnit.y * alongV);
+        }
+        const float3 n = normalize(up - slope);
+        const float3 eye = normalize(-i.litPosition.xyz);
+        const float3 halfway = normalize(waterSun.xyz + eye);
+        const float facing = saturate(dot(n, halfway));
+        const float f = 0.02 + 0.98 * pow(1.0 - saturate(dot(halfway, eye)), 5.0);
+        const float glint = pow(facing, waterWave.w) * f * saturate(dot(n, waterSun.xyz) * 4.0);
+        current.rgb = saturate(current.rgb + waterSunColor.rgb * (glint * waterSun.w * sunLit));
+    }
     if (pixelFlags.x != 0)
         current.rgb = lerp(fogColor.rgb, current.rgb, saturate(i.specular.a));
     // Water (LS3DF.ini WaterReflections): the scene mirrored in its plane, as much as Fresnel's law has water (an
@@ -666,13 +734,7 @@ float4 PSMain(VSOut i) SEM(SV_Target)
     // its texture brightens and darkens, the reflection is read that much aside (less the farther it is). On
     // see-through water what it reflects covers what is behind it too, as alpha.
     if (water.x > 0.0) {
-        const int ws = waterFlags.x;
-        const float2 texel = 1.0 / max(TextureSize(ws), float2(1.0, 1.0));
-        const float3 luma = float3(0.299, 0.587, 0.114);
-        const float l0 = dot(Sample(ws, tc[ws], float2(0.0, 0.0)).rgb, luma);
-        const float lu = dot(Sample(ws, tc[ws], float2(2.0 * texel.x, 0.0)).rgb, luma);
-        const float lv = dot(Sample(ws, tc[ws], float2(0.0, 2.0 * texel.y)).rgb, luma);
-        const float2 ripple = float2(lu - l0, lv - l0) * (water.w / max(i.litPosition.z, 1.0));
+        const float2 ripple = waterChange * (water.w / max(i.litPosition.z, 1.0));
         const float3 reflected = Bilinear(2, i.position.xy * water.yz + ripple).rgb;
         const float facing = saturate(abs(dot(waterPlane.xyz, normalize(-i.litPosition.xyz))));
         const float f = (0.02 + 0.98 * pow(1.0 - facing, 5.0)) * water.x;

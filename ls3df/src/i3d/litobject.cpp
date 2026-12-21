@@ -876,10 +876,8 @@ void I3D_lit_object::Draw(const S_renderItem *item)
     SetVertexFormat(static_cast<int>(l->vertices.buffer->format), false);
     g_pGfx->SetStreamSource(0, l->vertices.vb, l->vertices.buffer->stride);
     g_pGfx->SetIndices(ib->ib, l->vertices.offset);
-    // (Port: LS3DF.ini WaterReflections, WaterShoreline.) The backend told it is water.
-    const bool water = g_pGfx->WaterSurfaces() && IsWaterDraw(mat, this);
-    if (water)
-        g_pGfx->MarkWater(true);
+    // (Port: LS3DF.ini WaterReflections, WaterShoreline, WaterMotion, WaterGlint.) The backend told it is water.
+    const bool water = g_pGfx->WaterSurfaces() && BeginWaterDraw(mat, this);
     g_pGfx->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, static_cast<UINT>(numVertices), ib->offset + item->data08,
                                  static_cast<UINT>(fg->numFaces));
     if (water)

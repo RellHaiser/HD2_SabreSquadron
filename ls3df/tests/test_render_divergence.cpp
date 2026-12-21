@@ -255,6 +255,10 @@ bool IndexCapture(const char *path, S_index *x)
             need = 8;
             exact = true;
             break;
+        case OP_STILL_WATER:
+            need = 28;
+            exact = true;
+            break;
         case OP_FRAME_IMAGE: {
             need = 12;
             uint32_t rowBytes, rows;

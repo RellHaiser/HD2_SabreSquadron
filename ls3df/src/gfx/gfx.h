@@ -26,6 +26,14 @@ struct Surface;
 struct VertexBuffer;
 struct IndexBuffer;
 
+// Still water (Device::MarkStillWater; LS3DF.ini WaterMotion, WaterGlint): the time it moves by, and the sun that
+// glints on it.
+struct S_stillWater {
+    int32_t time;                           // the driver's time, in milliseconds
+    float sun[3];                           // where the sun's light goes, in world space (unit length; 0, 0, 0: no sun)
+    float sunColor[3];                      // its colour (its Direct3D light's diffuse)
+};
+
 // A shadow that the sun casts (LS3DF.ini SunShadows; Device::SetSunShadows): the engine's projected
 // shadow (i3d/shadow.h), its casters' simplified mesh in world space, and its volume along the light.
 struct S_sunCaster {
@@ -96,12 +104,17 @@ public:
     // The draws that follow take the shadows of the casters whose bits are set (bit i of `low`, then of
     // `high`: SetSunShadows' caster i, then 32 + i); none set: they take none, as before.
     virtual void MarkShadowReceiver(uint32_t /*low*/, uint32_t /*high*/) {}
-    // Port enhancement (LS3DF.ini WaterReflections, WaterShoreline): true when the backend draws water surfaces
-    // with reflections or a soft shore (SDL_GPU and OpenGL with either option).
+    // Port enhancement (LS3DF.ini WaterReflections, WaterShoreline, WaterMotion, WaterGlint): true when the
+    // backend draws water surfaces with reflections, a soft shore, motion or the sun's glint (SDL_GPU and OpenGL
+    // with any of the options).
     virtual bool WaterSurfaces() { return false; }
     // The draws that follow, until MarkWater(false), are a water surface: an animated material's (a river, a lake,
     // the sea). The device finds its plane from the vertices; a draw that is not flat is drawn as before.
     virtual void MarkWater(bool) {}
+    // (LS3DF.ini WaterMotion, WaterGlint.) The water surface MarkWater(true) is about to begin is still water: a
+    // plain mesh on the level's collision water (no animated material), horizontal, which the device moves and on
+    // which the sun glints. Until MarkWater(false).
+    virtual void MarkStillWater(const S_stillWater &) {}
     // Port enhancement (LS3DF.ini LodFades): true when the backend can keep a share of a draw's pixels through a
     // screen pattern (SDL_GPU and OpenGL with the option), so two levels of detail can cross-fade.
     virtual bool LodFades() { return false; }
