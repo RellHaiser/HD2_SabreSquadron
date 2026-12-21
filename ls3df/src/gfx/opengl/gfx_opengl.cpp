@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
 #include <map>
 #include <string>
@@ -35,6 +36,7 @@
 #include "core/enhance.h"
 #include "diag/events.h"
 #include "gfx/fixed/fixed_device.h"
+#include "gfx/gpu_report.h"
 #include "platform/sdl3/sdl3_api.h"
 #include "sdlgpu_shaders.h"
 
@@ -193,6 +195,7 @@ public:
         window = static_cast<SDL_Window *>(EngineWindow(hwnd, true, &ownWindow));
         if (!window) {
             EnhancementLog("LS3DF.ini OpenGL: no SDL window for the engine's (%s)", api.SDL_GetError());
+            GpuCrumb("OpenGL: no SDL window: %s", api.SDL_GetError());
             return false;
         }
         api.SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
@@ -202,6 +205,7 @@ public:
         context = api.SDL_GL_CreateContext(window);
         if (!context) {
             EnhancementLog("LS3DF.ini OpenGL: no OpenGL 3.3 context (%s)", api.SDL_GetError());
+            GpuCrumb("OpenGL: no 3.3 context: %s", api.SDL_GetError());
             ReleaseDevice();
             return false;
         }
@@ -216,6 +220,7 @@ public:
 #undef LS3D_GL_LOAD
         if (!found) {
             EnhancementLog("LS3DF.ini OpenGL: the driver lacks OpenGL 3.3's functions");
+            GpuCrumb("OpenGL: the driver lacks OpenGL 3.3's functions");
             ReleaseDevice();
             return false;
         }
@@ -360,12 +365,20 @@ public:
         const char *version = reinterpret_cast<const char *>(gl.glGetString(GL_VERSION));
         EnhancementLog("LS3DF.ini OpenGL: drawing with OpenGL %s", version ? version : "?");
         Trace("device: OpenGL %s", version ? version : "?");
+        // (Port enhancement) The GPU's identity for log.txt and the crash report (gfx/gpu_report.h).
+        const char *vendor = reinterpret_cast<const char *>(gl.glGetString(GL_VENDOR));
+        const char *renderer = reinterpret_cast<const char *>(gl.glGetString(GL_RENDERER));
+        const int sdl = api.SDL_GetVersion ? api.SDL_GetVersion() : 0;
+        GpuIdentity("OpenGL %s on %s (%s), SDL %d.%d.%d", version ? version : "?", renderer ? renderer : "?",
+                    vendor ? vendor : "?", SDL_VERSIONNUM_MAJOR(sdl), SDL_VERSIONNUM_MINOR(sdl), SDL_VERSIONNUM_MICRO(sdl));
+        GpuCrumb("device made");
         return true;
     }
 
     void ReleaseDevice() override
     {
         if (context) {
+            GpuCrumb("device released");
             for (S_gpuTimer &t : gpuTimers) {
                 if (t.queries[0])
                     gl.glDeleteQueries(2, t.queries);
@@ -450,8 +463,11 @@ public:
             gl.glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w, h);
             gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, depthTarget);
         }
-        if (gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        if (const GLenum status = gl.glCheckFramebufferStatus(GL_FRAMEBUFFER); status != GL_FRAMEBUFFER_COMPLETE) {
             EnhancementLog("LS3DF.ini OpenGL: the back buffer cannot be made");
+            char reason[48];
+            std::snprintf(reason, sizeof reason, "framebuffer status 0x%04X", status);
+            GpuFailure("the back buffer", reason);
             return false;
         }
         drawFramebuffer = samples > 1 ? multisampledFramebuffer : framebuffer;
@@ -475,10 +491,14 @@ public:
         const E_presentMode mode = ChoosePresentMode(p);
         api.SDL_GL_SetSwapInterval(mode == PRESENT_VSYNC ? 1 : 0);
         Trace("present mode: %s", mode == PRESENT_VSYNC ? "vsync" : "no waiting");
+        GpuCrumb("targets made: %ux%u, %d samples, %s", p.BackBufferWidth, p.BackBufferHeight, samples,
+                 mode == PRESENT_VSYNC ? "vsync" : "no waiting");
         return true;
     }
     void ReleaseTargets() override
     {
+        if (framebuffer)
+            GpuCrumb("targets released");
         if (framebuffer)
             gl.glDeleteFramebuffers(1, &framebuffer), framebuffer = 0;
         if (colorTarget)
@@ -990,8 +1010,10 @@ public:
         GpuEnd();
         const auto start = std::chrono::steady_clock::now();
         diag::Mark(diag::EV_GL_SWAP_BEGIN);
-        api.SDL_GL_SwapWindow(window);
+        if (!api.SDL_GL_SwapWindow(window))
+            GpuFailure("SDL_GL_SwapWindow", api.SDL_GetError());
         diag::Mark(diag::EV_GL_SWAP_END);
+        GpuPresented();
         // (Port enhancement, LS3DF.ini LowLatency) The driver lets swaps queue up, each frame then shown that much later:
         // wait here for this one, before the game reads its next input (an emulator's "hard GPU sync"). Drivers whose
         // swap call waits for the frame before it themselves (Intel's on Windows) keep that wait, between the input

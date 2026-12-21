@@ -609,6 +609,20 @@ void ReportSignalException(int signal, siginfo_t *info, void *context)
 }
 #endif
 
+// (Port: LS3DF.dll's GPU breadcrumbs, its gfx/gpu_report.h.) LS3DF_GpuReport, a named export the original DLL and the
+// server's LS3DRF lack (null then: the report has no GPU part). Looked up once at start, not in the crash handler.
+using T_gpuReport = int (*)(char *buffer, int size);
+#if !LS3D_POSIX
+const T_gpuReport s_gpuReport = [] {
+    const HMODULE engine = GetModuleHandleA("LS3DF.dll");
+    return engine ? reinterpret_cast<T_gpuReport>(reinterpret_cast<void *>(GetProcAddress(engine, "LS3DF_GpuReport"))) : nullptr;
+}();
+#elif !defined(_WIN32)
+const T_gpuReport s_gpuReport = reinterpret_cast<T_gpuReport>(dlsym(RTLD_DEFAULT, "LS3DF_GpuReport"));
+#else
+const T_gpuReport s_gpuReport = nullptr;    // (a LS3D_FORCE_POSIX check build on Windows)
+#endif
+
 // Adds one copy of the report to a file (the ends of OnFatalError).
 void AppendToFile(const char *path, const char *text)
 {
@@ -810,6 +824,14 @@ void OnFatalError(const char *report)
 #endif
 #endif
     AppendToFile(s_path, s_buffer);
+    // (Port) What the engine knows of the GPU: its identity, the frames presented, its last lifecycle events and failures.
+    if (s_gpuReport) {
+        static char s_gpu[8192];
+        std::strcpy(s_gpu, "\n");     // (a text-mode file: \n is the line end)
+        const int written = s_gpuReport(s_gpu + 1, static_cast<int>(sizeof(s_gpu)) - 1);
+        if (written > 0)
+            AppendToFile(s_path, s_gpu);
+    }
     // Left out: the second copy, to \\Intra\HD2_graf\CRASH_REPORTS\<file name>, the developer's own network share.
 }
 

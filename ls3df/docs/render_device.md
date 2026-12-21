@@ -556,6 +556,30 @@ Direct3D 12 and Vulkan draw the same pictures (the self-test: identical, 47.2 dB
 Direct3D 8). `--repeat N` draws a capture N more times and times it (`--no-vsync` for SDL_GPU;
 Direct3D 8 windowed always waits): the mission captures take 5 - 7 ms a frame on SDL_GPU.
 
+## The GPU report
+
+(The niche roadmap's GPU failure breadcrumbs; always on, for SDL_GPU and OpenGL; `src/gfx/gpu_report.h`.)
+
+- **Which GPU:** when the device is made, `log.txt` gets a line `GPU: ...`: the API (Direct3D 12, Vulkan or OpenGL),
+  the device's and the driver's names and version, and SDL's version, for example
+  `GPU: SDL_GPU vulkan on Intel(R) UHD Graphics 750, driver Intel Corporation 101.7092, SDL 3.4.18`. SDL_GPU's names
+  need SDL 3.4 (`SDL_GetGPUDeviceProperties`, loaded only if the SDL3.dll has it: an older one still draws, the
+  line then names the API only). IGraph's adapter block above it still names the fixed-function renderer.
+- **Breadcrumbs:** the device's life (made, released, its targets made and released, so a reset too) and what failed,
+  each one line stamped with the frames presented before it, in a ring of the last 32. Nothing is recorded per frame.
+- **Failures:** a swapchain image not acquired, a submit refused, SDL_GL_SwapWindow failing, a back buffer or a
+  pipeline that cannot be made. The first of each kind goes to `log.txt` with SDL's or the driver's words and the
+  breadcrumbs before it; later ones of that kind are counted. Nothing is called a lost device: SDL_GPU reports none
+  (Direct3D 12's device removal and Vulkan's lost device show as these calls failing), and OpenGL's robustness
+  extension is not asked for. Nothing tries to recover.
+- **Crashes:** `LS3DF_GpuReport`, an export of the port's DLL looked up at run time like `LS3DF_SetWaterSurfaces`,
+  gives the identity, the frames presented, the repeated failures and the breadcrumbs as text. `HD2_Port.exe`'s crash
+  report appends it to `HD2_Port.RPT`; with the original DLL, or the server's LS3DRF, there is no GPU part. The text is
+  made when each event happens, so the export only copies it (safe in a crash handler).
+- `test_gpu_report`: the ring (the last 32 kept, oldest first), failures counted, the text cut to the caller's buffer.
+  In the game (Intel UHD 750): the line on Direct3D 12, Vulkan and OpenGL; a crash of a Vulkan and an OpenGL run
+  writes the GPU part (none with the original DLL); a failure at run time was not provoked.
+
 ## Not covered
 
 Like the rest of the renderer, the backend has not run on a real Direct3D device yet. The tests'

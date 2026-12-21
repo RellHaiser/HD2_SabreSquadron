@@ -129,10 +129,18 @@ namespace ls3d::sdl3 {
     X(SDL_WaitAndAcquireGPUSwapchainTexture)                                                             \
     X(SDL_BlitGPUTexture)
 
+// (Port enhancement: the GPU's identity in log.txt and the crash report, gfx/gpu_report.h.) Loaded if the SDL3.dll
+// has them; null otherwise (SDL_GetGPUDeviceProperties is SDL 3.4's): nothing else depends on them.
+#define LS3D_SDL_OPTIONAL_FUNCTIONS(X)                                                                   \
+    X(SDL_GetVersion)                                                                                    \
+    X(SDL_GetStringProperty)                                                                             \
+    X(SDL_GetGPUDeviceProperties)
+
 struct S_api {
 #define LS3D_SDL_MEMBER(name) decltype(&::name) name;
     LS3D_SDL_FUNCTIONS(LS3D_SDL_MEMBER)
     LS3D_SDL_GPU_FUNCTIONS(LS3D_SDL_MEMBER)
+    LS3D_SDL_OPTIONAL_FUNCTIONS(LS3D_SDL_MEMBER)
 #undef LS3D_SDL_MEMBER
 };
 extern S_api api;
@@ -140,7 +148,7 @@ extern S_api api;
 // Loads SDL3.dll and starts SDL's video (once; on the thread that will own the window). False when
 // either fails.
 bool Start();
-// Start, and SDL_GPU's functions too (SDL 3.2 or later). False when one is missing.
+// Start, and SDL_GPU's functions too (SDL 3.2 or later). False when one is missing (not the optional ones).
 bool StartGpu();
 
 // The engine's main window (null before it is created). The handle IGraph and the game get for it is

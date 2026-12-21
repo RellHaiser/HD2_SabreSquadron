@@ -23,6 +23,7 @@
 #include "core/enhance.h"
 #include "diag/events.h"
 #include "gfx/fixed/fixed_device.h"
+#include "gfx/gpu_report.h"
 #include "platform/sdl3/sdl3_api.h"
 #include "sdlgpu_shaders.h"
 
@@ -117,6 +118,7 @@ public:
         window = static_cast<SDL_Window *>(EngineWindow(hwnd, false, &ownWindow));
         if (!window) {
             EnhancementLog("LS3DF.ini SDLGPU: no SDL window for the engine's (%s)", api.SDL_GetError());
+            GpuCrumb("SDL_GPU: no SDL window: %s", api.SDL_GetError());
             return false;
         }
         SDL_GPUShaderFormat formats = 0;
@@ -135,6 +137,7 @@ public:
         }
         if (!gpu) {
             EnhancementLog("LS3DF.ini SDLGPU: no GPU device (%s)", api.SDL_GetError());
+            GpuCrumb("SDL_GPU: no device (driver asked: %s): %s", driver ? driver : "SDL's choice", api.SDL_GetError());
             if (ownWindow)
                 api.SDL_DestroyWindow(window);
             window = nullptr;
@@ -143,6 +146,7 @@ public:
         }
         if (!api.SDL_ClaimWindowForGPUDevice(gpu, window)) {
             EnhancementLog("LS3DF.ini SDLGPU: the window cannot be drawn to (%s)", api.SDL_GetError());
+            GpuCrumb("SDL_GPU: the window cannot be claimed: %s", api.SDL_GetError());
             api.SDL_DestroyGPUDevice(gpu);
             gpu = nullptr;
             if (ownWindow)
@@ -249,13 +253,36 @@ public:
         }
         EnhancementLog("LS3DF.ini SDLGPU: drawing with SDL_GPU on %s", api.SDL_GetGPUDeviceDriver(gpu));
         Trace("device: %s", api.SDL_GetGPUDeviceDriver(gpu));
+        Identify();
+        GpuCrumb("device made");
         return true;
+    }
+
+    // (Port enhancement) The GPU's identity for log.txt and the crash report (gfx/gpu_report.h). The device's and
+    // the driver's names need SDL 3.4 (SDL_GetGPUDeviceProperties); an older SDL3 gives the API's name only.
+    void Identify()
+    {
+        const char *name = nullptr;
+        const char *driverName = nullptr;
+        const char *driverVersion = nullptr;
+        if (api.SDL_GetGPUDeviceProperties && api.SDL_GetStringProperty) {
+            const SDL_PropertiesID props = api.SDL_GetGPUDeviceProperties(gpu);
+            name = api.SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, nullptr);
+            driverName = api.SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_DRIVER_NAME_STRING, nullptr);
+            driverVersion = api.SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_DRIVER_VERSION_STRING, nullptr);
+        }
+        const int sdl = api.SDL_GetVersion ? api.SDL_GetVersion() : 0;
+        GpuIdentity("SDL_GPU %s on %s, driver %s%s%s, SDL %d.%d.%d", api.SDL_GetGPUDeviceDriver(gpu),
+                    name ? name : "(not told: SDL before 3.4)", driverName ? driverName : "",
+                    driverName && driverVersion ? " " : "", driverVersion ? driverVersion : (driverName ? "" : "(not told)"),
+                    SDL_VERSIONNUM_MAJOR(sdl), SDL_VERSIONNUM_MINOR(sdl), SDL_VERSIONNUM_MICRO(sdl));
     }
 
     void ReleaseDevice() override
     {
         if (!gpu)
             return;
+        GpuCrumb("device released");
         SubmitEarly();
         api.SDL_WaitForGPUIdle(gpu);
         for (auto &p : pipelines)
@@ -400,11 +427,19 @@ public:
         // while the one before is still queued. (SDL flushes the queue here: a device reset, not every frame.)
         if (Enhancements().lowLatency && !api.SDL_SetGPUAllowedFramesInFlight(gpu, 1))
             Trace("LowLatency: one frame in flight refused (%s)", api.SDL_GetError());
+        if (backBuffer)
+            GpuCrumb("targets made: %ux%u, %d samples, depth %s, %s", present.BackBufferWidth, present.BackBufferHeight,
+                     samples > 1 ? samples : 1, depth ? "yes" : "no",
+                     mode == SDL_GPU_PRESENTMODE_VSYNC ? "vsync" : mode == SDL_GPU_PRESENTMODE_MAILBOX ? "mailbox" : "immediate");
+        else
+            GpuFailure("SDL_CreateGPUTexture (the back buffer)", api.SDL_GetError());
         return backBuffer != nullptr;
     }
     void ReleaseTargets() override
     {
         SubmitEarly();          // (before the swapchain changes)
+        if (backBuffer)
+            GpuCrumb("targets released");
         if (backBuffer)
             api.SDL_ReleaseGPUTexture(gpu, backBuffer);
         if (depth)
@@ -784,6 +819,8 @@ public:
             diag::Mark(diag::EV_ACQUIRE_BEGIN);
             acquired = window && api.SDL_WaitAndAcquireGPUSwapchainTexture(cmd, window, &swapchain, &w, &h);
             diag::Mark(diag::EV_ACQUIRE_END);
+            if (window && !acquired)
+                GpuFailure("SDL_WaitAndAcquireGPUSwapchainTexture", api.SDL_GetError());
             stats->acquire += std::chrono::steady_clock::now() - start;
         }
         SDL_GPUGraphicsPipeline *throughRamp = acquired && swapchain && ramp ? PresentPipeline() : nullptr;
@@ -822,11 +859,13 @@ public:
             api.SDL_BlitGPUTexture(target, &blit);
         }
         diag::Mark(diag::EV_SUBMIT_BEGIN);
-        api.SDL_SubmitGPUCommandBuffer(cmd);
-        if (target != cmd)
-            api.SDL_SubmitGPUCommandBuffer(target);
+        if (!api.SDL_SubmitGPUCommandBuffer(cmd))
+            GpuFailure("SDL_SubmitGPUCommandBuffer (the frame)", api.SDL_GetError());
+        if (target != cmd && !api.SDL_SubmitGPUCommandBuffer(target))
+            GpuFailure("SDL_SubmitGPUCommandBuffer (the picture)", api.SDL_GetError());
         diag::Mark(diag::EV_SUBMIT_END);
         cmd = nullptr;
+        GpuPresented();
         if (Enhancements().lowLatency && window)
             AcquireEarly();
     }
@@ -843,6 +882,10 @@ public:
         earlySwapchain = nullptr;
         earlyAcquired = early && api.SDL_WaitAndAcquireGPUSwapchainTexture(early, window, &earlySwapchain, &earlyW, &earlyH);
         diag::Mark(diag::EV_PRESENT_WAIT_END);
+        if (!early)
+            GpuFailure("SDL_AcquireGPUCommandBuffer (LowLatency)", api.SDL_GetError());
+        else if (!earlyAcquired)
+            GpuFailure("SDL_WaitAndAcquireGPUSwapchainTexture (LowLatency)", api.SDL_GetError());
         stats->acquire += std::chrono::steady_clock::now() - start;
     }
     // An early command buffer not yet presented (a reset, the device's end): submitted, its texture black.
@@ -858,7 +901,8 @@ public:
             target.store_op = SDL_GPU_STOREOP_STORE;
             api.SDL_EndGPURenderPass(api.SDL_BeginGPURenderPass(early, &target, 1, nullptr));
         }
-        api.SDL_SubmitGPUCommandBuffer(early);
+        if (!api.SDL_SubmitGPUCommandBuffer(early))
+            GpuFailure("SDL_SubmitGPUCommandBuffer (LowLatency)", api.SDL_GetError());
         early = nullptr;
     }
 
@@ -880,6 +924,8 @@ public:
         api.SDL_DownloadFromGPUTexture(copy, &from, &to);
         api.SDL_EndGPUCopyPass(copy);
         SDL_GPUFence *fence = api.SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+        if (!fence)
+            GpuFailure("SDL_SubmitGPUCommandBufferAndAcquireFence (a read-back)", api.SDL_GetError());
         if (fence) {
             api.SDL_WaitForGPUFences(gpu, true, &fence, 1);
             api.SDL_ReleaseGPUFence(gpu, fence);
@@ -1283,8 +1329,10 @@ private:
         SDL_GPUGraphicsPipeline *made = api.SDL_CreateGPUGraphicsPipeline(gpu, &info);
         diag::Mark(diag::EV_PIPELINE_CREATE_END);
         Trace("    -> %s", made ? "made" : api.SDL_GetError());
-        if (!made)
+        if (!made) {
             EnhancementLog("LS3DF.ini SDLGPU: a pipeline cannot be made (%s)", api.SDL_GetError());
+            GpuCrumb("pipeline %zu cannot be made: %s", cache.size(), api.SDL_GetError());
+        }
         cache[key] = made;
         return made;
     }
@@ -1311,7 +1359,8 @@ private:
         SDL_GPUBufferRegion to = {buffer, 0, size};
         api.SDL_UploadToGPUBuffer(copy, &from, &to, false);
         api.SDL_EndGPUCopyPass(copy);
-        api.SDL_SubmitGPUCommandBuffer(uploads);
+        if (!api.SDL_SubmitGPUCommandBuffer(uploads))
+            GpuFailure("SDL_SubmitGPUCommandBuffer (an upload)", api.SDL_GetError());
         api.SDL_ReleaseGPUTransferBuffer(gpu, transfer);
     }
     void UploadTexture(SDL_GPUTexture *texture, Uint32 level, Uint32 w, Uint32 h, const void *data, Uint32 size)
@@ -1334,7 +1383,8 @@ private:
         to.d = 1;
         api.SDL_UploadToGPUTexture(copy, &from, &to, false);
         api.SDL_EndGPUCopyPass(copy);
-        api.SDL_SubmitGPUCommandBuffer(uploads);
+        if (!api.SDL_SubmitGPUCommandBuffer(uploads))
+            GpuFailure("SDL_SubmitGPUCommandBuffer (an upload)", api.SDL_GetError());
         api.SDL_ReleaseGPUTransferBuffer(gpu, transfer);
     }
 
@@ -1406,6 +1456,8 @@ private:
         // 16 MB until the GPU is done with it, which a 32-bit process must keep bounded).
         if (SDL_GPUFence *fence = api.SDL_SubmitGPUCommandBufferAndAcquireFence(uploads))
             stagingFences.push_back(fence);
+        else
+            GpuFailure("SDL_SubmitGPUCommandBufferAndAcquireFence (textures)", api.SDL_GetError());
         while (stagingFences.size() > kStagingInFlight) {
             const auto start = std::chrono::steady_clock::now();
             SDL_GPUFence *oldest = stagingFences.front();

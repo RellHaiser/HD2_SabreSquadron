@@ -40,6 +40,10 @@ bool Start()
     }
     state = 1;
     g_library = library;
+    // (Port enhancement: the optional ones, gfx/gpu_report.h; null when this SDL3 has none.)
+#define LS3D_SDL_LOAD_OPTIONAL(name) api.name = reinterpret_cast<decltype(api.name)>(platform::LibrarySymbol(library, #name));
+    LS3D_SDL_OPTIONAL_FUNCTIONS(LS3D_SDL_LOAD_OPTIONAL)
+#undef LS3D_SDL_LOAD_OPTIONAL
     return true;
 }
 
