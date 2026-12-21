@@ -48,6 +48,10 @@
 //   water marks (the game's) are drawn so. --still-water MS [X,Y,Z]: a capture made without them has every water
 //   mark replayed as still water at that time (ms), the sun's light going along X, Y, Z (world space; default
 //   0.5,-0.5,0.7), white; --water-draw N marks the frame's indexed draw N (from 0) as still water as well. The pictures are named <capture>...motion|.glint|.still<MS>.<backend>.png.
+//   --water-frame-blend: LS3DF.ini's WaterFrameBlend, for SDL_GPU and OpenGL; with --selftest --live sdlgpu | opengl
+//   a quad of animated water a quarter of the way from a red frame to a blue one is checked (WaterFrameCheck), and the
+//   frame's capture replayed. A capture's own frame marks (the game's) are drawn; --water-frame F replays each as F of
+//   the way to its next frame (0 - 1). The pictures are named <capture>...frames.<backend>.png.
 //   --lod-fades: LS3DF.ini's LodFades, for SDL_GPU and OpenGL; with --selftest --live sdlgpu | opengl two quads
 //   given complementary ranges of the screen pattern are checked (LodFadeCheck: each pixel drawn once, the farther
 //   one the pattern's share), and the frame's capture replayed. A capture's own pattern marks are drawn.
@@ -658,6 +662,163 @@ bool LodFadeCheck(Device *d, HWND window, S_lodFadeCheck *out)
     return ok;
 }
 
+// (LS3DF.ini WaterFrameBlend.) Pre-transformed quads drawn as animated water, the second frame captured: over the
+// lower half, a frame of red whose next is blue, a quarter of the way there (its colour, as read back); over the upper
+// half, point-sampled, a white square on black (texels 4 - 7 of 16) whose next frame has it a texel further right
+// and down, half way there: it glides, a sharp square half a texel on (not two squares fading).
+struct S_waterFrameCheck {
+    int red = -1, green = -1, blue = -1;    // the lower half's middle pixel's
+    int uneven = -1;                        // pixels of the lower half more than 2 from it in any channel
+    int glide[4] = {-1, -1, -1, -1};        // the upper half's brightness across the square's row: at texels 4.3, 4.8,
+                                            // 8.3, 8.8 (black, white, white, black when it glides)
+    std::string capture;
+};
+bool WaterFrameCheck(Device *d, HWND window, S_waterFrameCheck *out)
+{
+    if (!d->Open())
+        return false;
+    D3DDISPLAYMODE mode = {};
+    d->GetAdapterDisplayMode(0, &mode);
+    D3DPRESENT_PARAMETERS p = {};
+    p.BackBufferWidth = 256;
+    p.BackBufferHeight = 192;
+    p.BackBufferFormat = mode.Format;
+    p.BackBufferCount = 1;
+    p.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    p.hDeviceWindow = window;
+    p.Windowed = TRUE;
+    p.EnableAutoDepthStencil = TRUE;
+    p.AutoDepthStencilFormat = D3DFMT_D16;
+    if (FAILED(d->CreateDevice(0, D3DDEVTYPE_HAL, window, D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_MULTITHREADED, &p))) {
+        d->Close();
+        return false;
+    }
+    const auto solid = [&](DWORD colour) {
+        Texture *t = nullptr;
+        d->CreateTexture(4, 4, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t);
+        Surface *s = nullptr;
+        if (t)
+            d->GetSurfaceLevel(t, 0, &s);
+        D3DLOCKED_RECT r;
+        if (s && SUCCEEDED(d->LockRect(s, &r, nullptr, 0))) {
+            for (UINT y = 0; y < 4; ++y)
+                for (UINT x = 0; x < 4; ++x)
+                    reinterpret_cast<DWORD *>(static_cast<BYTE *>(r.pBits) + y * r.Pitch)[x] = colour;
+            d->UnlockRect(s);
+        }
+        if (s)
+            d->Release(s);
+        return t;
+    };
+    Texture *red = solid(0xffff0000), *blue = solid(0xff0000ff);
+    const auto square = [&](UINT at) {
+        Texture *t = nullptr;
+        d->CreateTexture(16, 16, 1, 0, D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, &t);
+        Surface *s = nullptr;
+        if (t)
+            d->GetSurfaceLevel(t, 0, &s);
+        D3DLOCKED_RECT r;
+        if (s && SUCCEEDED(d->LockRect(s, &r, nullptr, 0))) {
+            for (UINT y = 0; y < 16; ++y)
+                for (UINT x = 0; x < 16; ++x)
+                    reinterpret_cast<DWORD *>(static_cast<BYTE *>(r.pBits) + y * r.Pitch)[x] =
+                        x >= at && x < at + 4 && y >= at && y < at + 4 ? 0xffffffffu : 0xff000000u;
+            d->UnlockRect(s);
+        }
+        if (s)
+            d->Release(s);
+        return t;
+    };
+    Texture *before = square(4), *after = square(5);
+    struct V {
+        float x, y, z, rhw;
+        float u, v;
+    };
+    const float xs[6] = {-1, 257, -1, -1, 257, 257}, ys[6] = {0, 0, 1, 1, 0, 1};
+    V lower[6], upper[6];
+    for (int i = 0; i < 6; ++i) {
+        const float u = xs[i] < 0 ? 0.0f : 1.0f, v = ys[i];
+        lower[i] = {xs[i], 96 + ys[i] * 97, 0.5f, 1.0f, u, v};
+        upper[i] = {xs[i], ys[i] * 96, 0.5f, 1.0f, u, v};
+    }
+    bool ok = red && blue && before && after;
+    for (int frame = 0; frame < 2 && ok; ++frame) {
+        d->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_TEX1);
+        d->SetRenderState(D3DRS_LIGHTING, FALSE);
+        d->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+        d->SetRenderState(D3DRS_ZENABLE, TRUE);
+        d->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+        d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+        d->SetTexture(0, red);
+        d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+        d->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_TEXTURE);
+        d->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+        d->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_TEXTURE);
+        d->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+        d->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xff000000, 1.0f, 0);
+        d->BeginScene();
+        d->MarkWaterFrame(red, blue, 0.25f);
+        d->MarkWater(true);
+        d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, lower, sizeof(V));
+        d->MarkWater(false);
+        d->SetTexture(0, before);
+        d->SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_POINT);
+        d->SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_POINT);
+        d->MarkWaterFrame(before, after, 0.5f);
+        d->MarkWater(true);
+        d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, upper, sizeof(V));
+        d->MarkWater(false);
+        d->SetTextureStageState(0, D3DTSS_MAGFILTER, D3DTEXF_LINEAR);
+        d->SetTextureStageState(0, D3DTSS_MINFILTER, D3DTEXF_LINEAR);
+        d->EndScene();
+        d->SetTexture(0, nullptr);
+        if (frame == 1) {
+            Surface *target = nullptr, *image = nullptr;
+            D3DSURFACE_DESC desc = {};
+            D3DLOCKED_RECT locked = {};
+            ok = SUCCEEDED(d->GetRenderTarget(&target)) && target && SUCCEEDED(d->GetDesc(target, &desc)) &&
+                 (desc.Format == D3DFMT_X8R8G8B8 || desc.Format == D3DFMT_A8R8G8B8) &&
+                 SUCCEEDED(d->CreateImageSurface(desc.Width, desc.Height, desc.Format, &image)) && image &&
+                 SUCCEEDED(d->CopyRects(target, nullptr, 0, image, nullptr)) &&
+                 SUCCEEDED(d->LockRect(image, &locked, nullptr, D3DLOCK_READONLY));
+            if (ok) {
+                const auto at = [&](UINT x, UINT y) { return static_cast<const uint8_t *>(locked.pBits) + y * locked.Pitch + x * 4; };
+                const uint8_t *middle = at(desc.Width / 2, desc.Height * 3 / 4);
+                out->red = middle[2], out->green = middle[1], out->blue = middle[0];
+                // (The square's row: texel 6.5 of the upper half's 96 pixels.)
+                const UINT xs4[4] = {68, 76, 132, 140};
+                for (int k = 0; k < 4; ++k)
+                    out->glide[k] = at(xs4[k], 39)[1];
+                int uneven = 0;
+                for (UINT y = desc.Height / 2 + 1; y < desc.Height; ++y)
+                    for (UINT x = 0; x < desc.Width; ++x)
+                        for (int k = 0; k < 3; ++k)
+                            if (std::abs(at(x, y)[k] - middle[k]) > 2) {
+                                ++uneven;
+                                break;
+                            }
+                out->uneven = uneven;
+                d->UnlockRect(image);
+            }
+            if (image)
+                d->Release(image);
+            if (target)
+                d->Release(target);
+        }
+        if (frame == 0)
+            RequestFrameCapture();
+        d->Present();
+        if (frame == 1)
+            out->capture = LastFrameCapture();
+    }
+    for (Texture *t : {red, blue, before, after})
+        if (t)
+            d->Release(t);
+    d->ReleaseDevice();
+    d->Close();
+    return ok;
+}
+
 // A scene drawn through `d` on `window` for two frames, the second captured: what the recorder must
 // carry over from before the capture (states, a write-only vertex buffer, a default-pool texture
 // filled by UpdateTexture, lights, fog) and what changes during it (a buffer and a texture written
@@ -976,7 +1137,7 @@ int main(int argc, char **argv)
     bool noVsync = false, fullscreen = false;             // (the SDL_GPU backend: the least it must reach; 0: report only)
     int msaa = 0;
     bool alphaCoverage = false, gamma = false, occlusion = false, bicubic = false, soft = false, perPixel = false, sun = false;
-    bool water = false, waterMotion = false, waterGlint = false, lodFades = false;
+    bool water = false, waterMotion = false, waterGlint = false, waterFrameBlend = false, lodFades = false;
     int renderScale = 0, sharpening = 0;
     int occlusionStrength = 75, occlusionRadius = 60, softDistance = 100, waterStrength = 80, shorelineDistance = 60;
     for (int i = 1; i < argc; ++i) {
@@ -1042,6 +1203,10 @@ int main(int argc, char **argv)
             waterMotion = true;
         else if (!std::strcmp(argv[i], "--water-glint"))
             waterGlint = true;
+        else if (!std::strcmp(argv[i], "--water-frame-blend"))
+            waterFrameBlend = true;
+        else if (!std::strcmp(argv[i], "--water-frame") && i + 1 < argc)
+            replay::g_waterFrameFraction = static_cast<float>(std::atof(argv[++i]));
         else if (!std::strcmp(argv[i], "--still-water") && i + 1 < argc) {
             replay::g_stillWaterForced = true;
             replay::g_stillWater.time = std::atoi(argv[++i]);
@@ -1069,7 +1234,8 @@ int main(int argc, char **argv)
         else
             captures.push_back(argv[i]);
     }
-    if (msaa || alphaCoverage || occlusion || bicubic || soft || perPixel || sun || water || waterMotion || waterGlint || lodFades ||
+    if (msaa || alphaCoverage || occlusion || bicubic || soft || perPixel || sun || water || waterMotion || waterGlint ||
+        waterFrameBlend || lodFades ||
         renderScale || sharpening) {
         S_enhancements e = Enhancements();
         e.renderScale = renderScale ? renderScale : 100;
@@ -1078,6 +1244,7 @@ int main(int argc, char **argv)
         e.waterReflections = e.waterShoreline = water;
         e.waterMotion = waterMotion;
         e.waterGlint = waterGlint;
+        e.waterFrameBlend = waterFrameBlend;
         e.waterReflectionStrength = waterStrength;
         e.waterShorelineDistance = shorelineDistance;
         e.perPixelLighting = perPixel;
@@ -1093,7 +1260,7 @@ int main(int argc, char **argv)
         SetEnhancements(e);
     }
     const std::string tag = (msaa ? ".msaa" + std::to_string(msaa) + (alphaCoverage ? ".a2c" : "") : "") + (g_anisotropy ? ".aniso" : "") + (occlusion ? ".ao" : "") + (bicubic ? ".cubic" : "") + (soft ? ".soft" : "") + (perPixel ? ".ppl" : "") + (sun ? ".sun" : "") + (water ? ".water" : "") +
-                            (waterMotion ? ".motion" : "") + (waterGlint ? ".glint" : "") +
+                            (waterMotion ? ".motion" : "") + (waterGlint ? ".glint" : "") + (waterFrameBlend ? ".frames" : "") +
                             (replay::g_stillWaterForced ? ".still" + std::to_string(replay::g_stillWater.time) : "") +
                             (renderScale ? ".scale" + std::to_string(renderScale) : "") + (sharpening ? ".sharp" + std::to_string(sharpening) : "");
     WNDCLASSA wc = {};
@@ -1203,6 +1370,33 @@ int main(int argc, char **argv)
                                                                              : replay::S_difference{};
                 const bool same = ran && !r.reference.bgr.empty() && d.pixelsOver == 0;
                 std::printf("self-test: level-of-detail fades: the capture replayed: %s, %llu pixels apart (largest %u)%s\n",
+                            ran ? "drawn" : r.error.c_str(), static_cast<unsigned long long>(d.pixelsOver), d.maxChannel,
+                            same ? "" : "  FAIL");
+                ok = same;
+            }
+            if (!ok)
+                return 1;
+        }
+        if (waterFrameBlend && (live == "sdlgpu" || live == "opengl")) {
+            S_waterFrameCheck c;
+            const bool drawn = WaterFrameCheck(g_pGfx, window, &c);
+            // A quarter of the way from red to blue: 191, 0, 64.
+            const bool glides = c.glide[0] < 30 && c.glide[1] > 225 && c.glide[2] > 225 && c.glide[3] < 30;
+            bool ok = drawn && std::abs(c.red - 191) <= 2 && c.green <= 2 && std::abs(c.blue - 64) <= 2 && c.uneven == 0 && glides;
+            std::printf("self-test: water frame blending: %d, %d, %d (want 191, 0, 64), %d pixels otherwise; the moving square "
+                        "across: %d %d %d %d (want dark, white, white, dark)%s\n",
+                        c.red, c.green, c.blue, c.uneven, c.glide[0], c.glide[1], c.glide[2], c.glide[3], ok ? "" : "  FAIL");
+            replay::Capture capture;
+            if (ok && (c.capture.empty() || !capture.Open(c.capture.c_str()))) {
+                std::printf("self-test: water frame blending: no capture  FAIL\n");
+                ok = false;
+            } else if (ok) {
+                replay::Replayer r(g_pGfx, window);
+                const bool ran = r.Run(capture);
+                const replay::S_difference d = ran && !r.reference.bgr.empty() ? replay::Compare(r.reference, r.picture, 0, nullptr)
+                                                                             : replay::S_difference{};
+                const bool same = ran && !r.reference.bgr.empty() && d.pixelsOver == 0;
+                std::printf("self-test: water frame blending: the capture replayed: %s, %llu pixels apart (largest %u)%s\n",
                             ran ? "drawn" : r.error.c_str(), static_cast<unsigned long long>(d.pixelsOver), d.maxChannel,
                             same ? "" : "  FAIL");
                 ok = same;

@@ -539,6 +539,178 @@ void ToBgra(D3DFORMAT format, const uint8_t *src, uint32_t width, uint8_t *dst)
     }
 }
 
+// (LS3DF.ini WaterFrameBlend.) A texture's first level as brightness (0 - 1), averaged down in square blocks to at
+// most kDriftWidth across: what an animation's frames are compared by. False for a format it cannot read or a level
+// not filled yet.
+constexpr UINT kDriftWidth = 128;
+struct S_luma {
+    int w = 0, h = 0;
+    std::vector<float> v;
+    float At(int x, int y) const { return v[static_cast<size_t>(((y % h) + h) % h) * w + ((x % w) + w) % w]; }
+    // Bilinear, wrapped (texel centres at whole coordinates).
+    float Sample(double x, double y) const
+    {
+        const double fx = std::floor(x), fy = std::floor(y);
+        const int x0 = static_cast<int>(fx), y0 = static_cast<int>(fy);
+        const float tx = static_cast<float>(x - fx), ty = static_cast<float>(y - fy);
+        return (At(x0, y0) * (1 - tx) + At(x0 + 1, y0) * tx) * (1 - ty) + (At(x0, y0 + 1) * (1 - tx) + At(x0 + 1, y0 + 1) * tx) * ty;
+    }
+};
+
+bool TextureLuma(const S_texture &t, S_luma *out)
+{
+    if (t.data.empty() || t.surfaces.empty())
+        return false;
+    const UINT w = t.surfaces[0].width, h = t.surfaces[0].height;
+    const std::vector<uint8_t> &d = t.data[0];
+    uint32_t rowBytes, rowCount;
+    if (!w || !h || !FormatRows(t.format, w, h, &rowBytes, &rowCount) || d.size() < static_cast<size_t>(rowBytes) * rowCount)
+        return false;
+    std::vector<float> full(static_cast<size_t>(w) * h);
+    const auto put = [&](UINT x, UINT y, uint32_t b, uint32_t g, uint32_t r) {
+        full[static_cast<size_t>(y) * w + x] = (0.114f * b + 0.587f * g + 0.299f * r) / 255.0f;
+    };
+    switch (t.format) {
+    case D3DFMT_DXT1:
+    case D3DFMT_DXT2:
+    case D3DFMT_DXT3:
+    case D3DFMT_DXT4:
+    case D3DFMT_DXT5: {
+        // The colour block of each 4 x 4 (after the alpha block but in DXT1).
+        const bool dxt1 = t.format == D3DFMT_DXT1;
+        const size_t blockBytes = dxt1 ? 8 : 16;
+        for (UINT by = 0; by < rowCount; ++by)
+            for (UINT bx = 0; bx * blockBytes < rowBytes; ++bx) {
+                const uint8_t *b = d.data() + static_cast<size_t>(by) * rowBytes + bx * blockBytes + (dxt1 ? 0 : 8);
+                const uint32_t c0 = b[0] | b[1] << 8, c1 = b[2] | b[3] << 8;
+                uint32_t p[4][3];
+                for (int k = 0; k < 2; ++k) {
+                    const uint32_t c = k ? c1 : c0;
+                    p[k][0] = (c & 31) * 255 / 31, p[k][1] = (c >> 5 & 63) * 255 / 63, p[k][2] = (c >> 11) * 255 / 31;
+                }
+                for (int ch = 0; ch < 3; ++ch) {
+                    if (!dxt1 || c0 > c1) {
+                        p[2][ch] = (2 * p[0][ch] + p[1][ch]) / 3;
+                        p[3][ch] = (p[0][ch] + 2 * p[1][ch]) / 3;
+                    } else {
+                        p[2][ch] = (p[0][ch] + p[1][ch]) / 2;
+                        p[3][ch] = 0;
+                    }
+                }
+                const uint32_t bits = b[4] | b[5] << 8 | b[6] << 16 | static_cast<uint32_t>(b[7]) << 24;
+                for (UINT py = 0; py < 4; ++py)
+                    for (UINT px = 0; px < 4; ++px) {
+                        const UINT x = bx * 4 + px, y = by * 4 + py;
+                        if (x < w && y < h) {
+                            const uint32_t *c = p[bits >> (2 * (py * 4 + px)) & 3];
+                            put(x, y, c[0], c[1], c[2]);
+                        }
+                    }
+            }
+        break;
+    }
+    case D3DFMT_A8R8G8B8:
+    case D3DFMT_X8R8G8B8:
+        for (UINT y = 0; y < h; ++y)
+            for (UINT x = 0; x < w; ++x) {
+                const uint8_t *px = d.data() + static_cast<size_t>(y) * rowBytes + x * 4;
+                put(x, y, px[0], px[1], px[2]);
+            }
+        break;
+    case D3DFMT_R8G8B8:
+    case D3DFMT_R5G6B5:
+    case D3DFMT_X1R5G5B5:
+    case D3DFMT_A1R5G5B5:
+    case D3DFMT_A4R4G4B4:
+    case D3DFMT_X4R4G4B4:
+    case D3DFMT_L8:
+    case D3DFMT_A8L8:
+    case D3DFMT_A4L4: {
+        std::vector<uint8_t> row(static_cast<size_t>(w) * 4);
+        for (UINT y = 0; y < h; ++y) {
+            ToBgra(t.format, d.data() + static_cast<size_t>(y) * rowBytes, w, row.data());
+            for (UINT x = 0; x < w; ++x)
+                put(x, y, row[x * 4], row[x * 4 + 1], row[x * 4 + 2]);
+        }
+        break;
+    }
+    default:
+        return false;
+    }
+    UINT block = 1;
+    while (w / block > kDriftWidth && (w / block) % 2 == 0 && (h / block) % 2 == 0)
+        block *= 2;
+    out->w = static_cast<int>(w / block), out->h = static_cast<int>(h / block);
+    out->v.assign(static_cast<size_t>(out->w) * out->h, 0.0f);
+    for (UINT y = 0; y < h / block * block; ++y)
+        for (UINT x = 0; x < w / block * block; ++x)
+            out->v[static_cast<size_t>(y / block) * out->w + x / block] += full[static_cast<size_t>(y) * w + x];
+    for (float &f : out->v)
+        f /= static_cast<float>(block * block);
+    return true;
+}
+
+// How far `b`'s picture lies from `a`'s, as one shift of the whole: `d` (texels) with b(p + d) nearest a(p), found
+// from the brightness gradients (Lucas and Kanade) coarse to fine. False (d 0) when no shift matches much better
+// than none: the frames change in place.
+bool PictureShift(const S_luma &a, const S_luma &b, double d[2])
+{
+    d[0] = d[1] = 0;
+    if (a.w != b.w || a.h != b.h || a.w < 4 || a.h < 4)
+        return false;
+    std::vector<std::pair<S_luma, S_luma>> levels{{a, b}};
+    const auto half = [](const S_luma &s) {
+        S_luma r;
+        r.w = s.w / 2, r.h = s.h / 2;
+        r.v.resize(static_cast<size_t>(r.w) * r.h);
+        for (int y = 0; y < r.h; ++y)
+            for (int x = 0; x < r.w; ++x)
+                r.v[static_cast<size_t>(y) * r.w + x] =
+                    (s.At(2 * x, 2 * y) + s.At(2 * x + 1, 2 * y) + s.At(2 * x, 2 * y + 1) + s.At(2 * x + 1, 2 * y + 1)) * 0.25f;
+        return r;
+    };
+    while (levels.back().first.w > 32 && levels.back().first.h > 16 && levels.back().first.w % 2 == 0 && levels.back().first.h % 2 == 0)
+        levels.push_back({half(levels.back().first), half(levels.back().second)});
+    double dx = 0, dy = 0;
+    for (size_t l = levels.size(); l-- > 0;) {
+        const S_luma &la = levels[l].first, &lb = levels[l].second;
+        if (l + 1 < levels.size())
+            dx *= 2, dy *= 2;
+        for (int iteration = 0; iteration < 10; ++iteration) {
+            double sxx = 0, sxy = 0, syy = 0, sxt = 0, syt = 0;
+            for (int y = 0; y < la.h; ++y)
+                for (int x = 0; x < la.w; ++x) {
+                    const double px = x + dx, py = y + dy;
+                    const double gx = (lb.Sample(px + 1, py) - lb.Sample(px - 1, py)) * 0.5;
+                    const double gy = (lb.Sample(px, py + 1) - lb.Sample(px, py - 1)) * 0.5;
+                    const double e = lb.Sample(px, py) - la.At(x, y);
+                    sxx += gx * gx, sxy += gx * gy, syy += gy * gy, sxt += gx * e, syt += gy * e;
+                }
+            const double det = sxx * syy - sxy * sxy;
+            if (!(det > 1e-12 * (sxx + syy) * (sxx + syy)) || !(sxx + syy > 0))
+                break;
+            const double stepX = std::clamp(-(syy * sxt - sxy * syt) / det, -1.0, 1.0);
+            const double stepY = std::clamp(-(sxx * syt - sxy * sxt) / det, -1.0, 1.0);
+            dx += stepX, dy += stepY;
+            if (std::abs(stepX) < 0.005 && std::abs(stepY) < 0.005)
+                break;
+        }
+    }
+    if (!std::isfinite(dx) || !std::isfinite(dy) || std::abs(dx) > a.w / 4.0 || std::abs(dy) > a.h / 4.0)
+        return false;
+    // (It must match clearly better than the opposite shift, which blurs as much between texels.)
+    double shifted = 0, opposite = 0;
+    for (int y = 0; y < a.h; ++y)
+        for (int x = 0; x < a.w; ++x) {
+            shifted += std::abs(b.Sample(x + dx, y + dy) - a.At(x, y));
+            opposite += std::abs(b.Sample(x - dx, y - dy) - a.At(x, y));
+        }
+    if (!(shifted < 0.9 * opposite))
+        return false;
+    d[0] = dx, d[1] = dy;
+    return true;
+}
+
 // The defaults Direct3D 8 starts a device with (render and stage states).
 void DefaultStates(DWORD *rs, DWORD (*tss)[32], bool depth)
 {
@@ -741,7 +913,7 @@ public:
             if (t->gpu)
                 renderer->ReleaseTexture(t->gpu);
             t->gpu = nullptr;
-            t->dirty = true;
+            t->dirty = true, ++t->version;
         }
         renderer->ReleaseDevice();
         made = false;
@@ -987,14 +1159,23 @@ public:
     bool WaterSurfaces() override
     {
         return (Enhancements().waterReflections && renderer->reflection) || (Enhancements().waterShoreline && renderer->sceneDepth) ||
-               Enhancements().waterMotion || Enhancements().waterGlint;
+               Enhancements().waterMotion || Enhancements().waterGlint || Enhancements().waterFrameBlend;
     }
     void MarkWater(bool on) override
     {
         Guard g(m);
         waterMark = on;
-        if (!on)
+        if (!on) {
             stillMark = false;
+            frameCurrent = frameNext = nullptr;
+        }
+    }
+    void MarkWaterFrame(Texture *current, Texture *next, float fraction) override
+    {
+        Guard g(m);
+        frameCurrent = reinterpret_cast<S_texture *>(current);
+        frameNext = reinterpret_cast<S_texture *>(next);
+        frameFraction = fraction;
     }
     void MarkStillWater(const S_stillWater &water) override
     {
@@ -1072,6 +1253,9 @@ public:
                       w.refused[WATER_CAMERA] / n);
             if (w.still)
                 Trace("  still water: %.1f draws a frame, %.1f moving, %.1f glinting", w.still / n, w.moving / n, w.glinting / n);
+            if (w.animated)
+                Trace("  animated water: %.1f draws a frame, %.1f fading between frames, %.1f gliding with their pictures' "
+                      "drift (%u frame pairs measured)", w.animated / n, w.blended / n, w.drifting / n, w.measured);
             // (LS3DF.ini LodFades: the draws of models cross-fading between two levels of detail.)
             if (Enhancements().lodFades)
                 Trace("  level-of-detail fades: %.1f draws a frame cross-fading", ditherDraws / n);
@@ -1400,6 +1584,7 @@ public:
         if (!levels || levels > full)
             levels = full;
         auto *t = new S_texture{1, width, height, levels, usage, format, pool};
+        t->serial = ++textureSerial;
         t->data.resize(levels);
         t->surfaces.resize(levels);
         for (UINT l = 0; l < levels; ++l) {
@@ -1446,7 +1631,7 @@ public:
                 }
             }
         }
-        d->dirty = true;
+        d->dirty = true, ++d->version;
         return D3D_OK;
     }
     HRESULT CopyRects(Surface *source, const RECT *sourceRects, UINT count, Surface *destination,
@@ -1477,7 +1662,7 @@ public:
             from->size() == to->size()) {
             *to = *from;
             if (d->texture)
-                d->texture->dirty = true;
+                d->texture->dirty = true, ++d->texture->version;
             return D3D_OK;
         }
         const RECT all = {0, 0, static_cast<LONG>(s->width), static_cast<LONG>(s->height)};
@@ -1488,7 +1673,7 @@ public:
             CopyRect(*from, fromFormat, s->width, r, to, d->format, d->width, d->height, p);
         }
         if (d->texture)
-            d->texture->dirty = true;
+            d->texture->dirty = true, ++d->texture->version;
         return D3D_OK;
     }
     HRESULT GetRenderTarget(Surface **surface) override
@@ -1593,7 +1778,7 @@ public:
             return D3DERR_INVALIDCALL;
         s->locked = false;
         if (s->texture)
-            s->texture->dirty = true;
+            s->texture->dirty = true, ++s->texture->version;
         return D3D_OK;
     }
 
@@ -1679,14 +1864,15 @@ private:
             Trace("RenderScale, Sharpening: the scene's targets cannot be made, drawn on the back buffer");
         Trace("back buffer %ux%u, %d samples a pixel, alpha to coverage %s, ambient occlusion %s, cubic lightmaps %s, "
               "soft particles %s, water reflections %s, water shoreline %s, water motion %s, water glint %s, "
-              "level-of-detail fades %s",
+              "water frame blending %s, level-of-detail fades %s",
               present.BackBufferWidth, present.BackBufferHeight, renderer->samples,
               renderer->samples > 1 && Enhancements().alphaToCoverage ? "on" : "off", Enhancements().occlusion ? "on" : "off",
               Enhancements().bicubicLightmaps ? "on" : "off",
               !Enhancements().softParticles ? "off" : renderer->sceneDepth ? "on" : "off (no depth buffer)",
               !Enhancements().waterReflections ? "off" : renderer->reflection ? "on" : "off (no target)",
               !Enhancements().waterShoreline ? "off" : renderer->sceneDepth ? "on" : "off (no depth buffer)",
-              Enhancements().waterMotion ? "on" : "off", Enhancements().waterGlint ? "on" : "off", Enhancements().lodFades ? "on" : "off");
+              Enhancements().waterMotion ? "on" : "off", Enhancements().waterGlint ? "on" : "off",
+              Enhancements().waterFrameBlend ? "on" : "off", Enhancements().lodFades ? "on" : "off");
         return true;
     }
 
@@ -2118,10 +2304,12 @@ private:
     // frame's reflection (WaterReflections): its plane in camera space, its normal towards the camera, weighed by its
     // area over its distance squared (as large as it is seen). Its blend must be none or by its alpha, and stage 2
     // free for the reflection.
-    void Water(const S_command &c, D3DPRIMITIVETYPE primitive, const void *vertexData, size_t vertexBytes, UINT stride,
+    void Water(S_command &c, D3DPRIMITIVETYPE primitive, const void *vertexData, size_t vertexBytes, UINT stride,
                const std::vector<uint16_t> *indexList, S_pixelUniforms *u)
     {
         ++waterStats.marked;
+        if (frameCurrent && Enhancements().waterFrameBlend)
+            WaterFrame(c, u);
         if (sceneOver || c.layout->pretransformed || c.layout->programmable || primitive != D3DPT_TRIANGLELIST) {
             ++waterStats.refused[WATER_NOT_SCENE];
             return;
@@ -2256,6 +2444,47 @@ private:
     // one) drifts slowly and sways as a second, larger layer of it drifts across, by the driver's time; the sun
     // glints on the waves its brightness gives. Speeds and heights are in metres: the texture's scale on the mesh
     // from its first triangles (8 m a repeat when they do not tell).
+    // (LS3DF.ini WaterFrameBlend.) An animated water draw (MarkWaterFrame): the stage that draws its frame reads the
+    // next at slot 4 too, and fades into it as far as the animation has gone.
+    void WaterFrame(S_command &c, S_pixelUniforms *u)
+    {
+        ++waterStats.animated;
+        int stage = -1;
+        for (int s = 0; s < kStages; ++s)
+            if (c.textures[s] && c.textures[s] == frameCurrent)
+                stage = s;
+        if (stage < 0 || !frameNext || !frameNext->refs)
+            return;
+        ++frameNext->refs;                  // (held until the frame runs, as the stages' textures)
+        c.nextFrame = frameNext;
+        c.nextSampler = c.samplers[stage];
+        u->waterFrame = {std::min(std::max(frameFraction, 0.0f), 1.0f), static_cast<float>(stage), 1.0f, 0.0f};
+        ++waterStats.blended;
+        // The frames' pictures drift (the surf rolls in): each is read moved along as the fade goes, the next from as
+        // far behind, so the picture glides instead of stepping. On a texture that repeats (wrapped).
+        if (c.nextSampler.addressU != D3DTADDRESS_WRAP || c.nextSampler.addressV != D3DTADDRESS_WRAP)
+            return;
+        S_texture &t = *frameCurrent;
+        if (t.driftNext != frameNext->serial || t.driftVersion != t.version || t.driftNextVersion != frameNext->version) {
+            t.driftNext = frameNext->serial;
+            t.driftVersion = t.version;
+            t.driftNextVersion = frameNext->version;
+            t.drift[0] = t.drift[1] = 0.0f;
+            S_luma a, b;
+            double d[2] = {};
+            const bool read = TextureLuma(t, &a) && TextureLuma(*frameNext, &b);
+            if (read && PictureShift(a, b, d))
+                t.drift[0] = static_cast<float>(d[0] / a.w), t.drift[1] = static_cast<float>(d[1] / a.h);
+            Trace("water: an animation's frame (%ux%u) drifts %.4f, %.4f of its width and height into the next%s", t.width,
+                  t.height, t.drift[0], t.drift[1], read ? "" : " (not read: its format, or not filled yet)");
+            ++waterStats.measured;
+        }
+        if (t.drift[0] != 0.0f || t.drift[1] != 0.0f) {
+            u->waterDrift = {t.drift[0], t.drift[1], 0.0f, 0.0f};
+            ++waterStats.drifting;
+        }
+    }
+
     void StillWater(const S_command &c, const void *vertexData, size_t vertexBytes, UINT stride,
                     const std::vector<uint16_t> *indexList, S_pixelUniforms *u)
     {
@@ -2656,13 +2885,19 @@ private:
         uint32_t uploaded = 0;
         // (The sun shadows' cutouts read textures too: LS3DF.ini DetailedShadows.)
         for (std::vector<S_command> *list : {&frame.commands, &frame.sun.commands})
-            for (S_command &c : *list)
+            for (S_command &c : *list) {
                 for (S_texture *t : c.textures)
                     if (t && (t->dirty || !t->gpu)) {
                         renderer->UploadTexture(t);
                         t->dirty = false;
                         ++uploaded;
                     }
+                if (S_texture *t = c.nextFrame; t && (t->dirty || !t->gpu)) {
+                    renderer->UploadTexture(t);
+                    t->dirty = false;
+                    ++uploaded;
+                }
+            }
         diag::Mark(diag::EV_TEXTURE_UPLOAD_END, job, uploaded);
         if (g_frameObserver)
             g_frameObserver(frame, g_frameObserverContext);
@@ -2675,10 +2910,13 @@ private:
     }
     void DropFrame()
     {
-        for (S_command &c : frame.commands)
+        for (S_command &c : frame.commands) {
             for (S_texture *t : c.textures)
                 if (t)
                     Release(reinterpret_cast<Texture *>(t));
+            if (c.nextFrame)
+                Release(reinterpret_cast<Texture *>(c.nextFrame));
+        }
         for (S_command &c : frame.sun.commands)
             for (S_texture *t : c.textures)
                 if (t)
@@ -2740,10 +2978,15 @@ private:
     // (LS3DF.ini WaterMotion, WaterGlint.) The water drawn is still water (MarkStillWater): its time and sun.
     bool stillMark = false;
     S_stillWater stillWater = {};
+    // (LS3DF.ini WaterFrameBlend.) The water drawn is an animation's frame, and its next (MarkWaterFrame).
+    S_texture *frameCurrent = nullptr, *frameNext = nullptr;
+    float frameFraction = 0.0f;
+    uint64_t textureSerial = 0;         // (the last texture's S_texture::serial)
     // (SDLGPUStats: what became of them, over the stats' 5 seconds.)
     enum E_waterRefusal { WATER_NOT_SCENE, WATER_BLEND, WATER_STAGES, WATER_NO_TRIANGLES, WATER_NOT_FLAT, WATER_CAMERA, WATER_REFUSALS };
     struct S_waterStats {
-        uint32_t marked, shore, candidates, reflections, mirrored, readers, still, moving, glinting, refused[WATER_REFUSALS];
+        uint32_t marked, shore, candidates, reflections, mirrored, readers, still, moving, glinting, animated, blended,
+            drifting, measured, refused[WATER_REFUSALS];
         float unevenSpread, unevenSize;
     } waterStats = {};
     std::vector<uint32_t> waterCommands;

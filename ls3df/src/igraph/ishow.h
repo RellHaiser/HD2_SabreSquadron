@@ -178,6 +178,8 @@ public:
 private:
     void FillBuffer(bool whole);                                // 0x10071020
     void CopyFrameToTiles(bool all);                            // 0x10071330
+    // (Port: LS3DF.ini WaterFrameBlend.) The tile's copy when water asked about it (else false: not done).
+    bool KeepPictures(S_showTile &tile);
     static DWORD WINAPI StreamThread(void *show);               // 0x10071a70
 };
 LS3D_LAYOUT32(sizeof(IShow) == 0x8c, "IShow layout");
@@ -186,4 +188,10 @@ namespace ls3d::ig {
 // Creates the tiles of a width x height picture; returns the first tile's texture format
 // (0x10071440).
 D3DFORMAT CreateShowTiles(int width, int height, IShow *show);
+
+// (Port: LS3DF.ini [Render] WaterFrameBlend.) A movie's tile (a mission's sea: the mesh player's) plays its pictures
+// again at even spacing, about two pictures late: the tile holds the picture the playing goes toward,
+// `previous` the one before it, `progress` how far along (0 .. 1). False until there are two. The first ask starts
+// it (only tiles asked about); the tile's release ends it.
+bool VideoPictures(const ITexture *tile, const ITexture **previous, float *progress);
 }

@@ -121,9 +121,9 @@ public:
     // The draws that follow take the shadows of the casters whose bits are set (bit i of `low`, then of
     // `high`: SetSunShadows' caster i, then 32 + i); none set: they take none, as before.
     virtual void MarkShadowReceiver(uint32_t /*low*/, uint32_t /*high*/) {}
-    // Port enhancement (LS3DF.ini WaterReflections, WaterShoreline, WaterMotion, WaterGlint): true when the
-    // backend draws water surfaces with reflections, a soft shore, motion or the sun's glint (SDL_GPU and OpenGL
-    // with any of the options).
+    // Port enhancement (LS3DF.ini WaterReflections, WaterShoreline, WaterMotion, WaterGlint, WaterFrameBlend): true
+    // when the backend draws water surfaces with reflections, a soft shore, motion, the sun's glint or animations
+    // that fade between their frames (SDL_GPU and OpenGL with any of the options).
     virtual bool WaterSurfaces() { return false; }
     // The draws that follow, until MarkWater(false), are a water surface: an animated material's (a river, a lake,
     // the sea). The device finds its plane from the vertices; a draw that is not flat is drawn as before.
@@ -132,6 +132,10 @@ public:
     // plain mesh on the level's collision water (no animated material), horizontal, which the device moves and on
     // which the sun glints. Until MarkWater(false).
     virtual void MarkStillWater(const S_stillWater &) {}
+    // (LS3DF.ini WaterFrameBlend.) The water surface MarkWater(true) is about to begin is an animated material's
+    // that shows `current`, a frame of its animation: `next` follows it, `fraction` (0 - 1) of the way there. The
+    // device fades between the two. Until MarkWater(false).
+    virtual void MarkWaterFrame(Texture * /*current*/, Texture * /*next*/, float /*fraction*/) {}
     // Port enhancement (LS3DF.ini LodFades): true when the backend can keep a share of a draw's pixels through a
     // screen pattern (SDL_GPU and OpenGL with the option), so two levels of detail can cross-fade.
     virtual bool LodFades() { return false; }

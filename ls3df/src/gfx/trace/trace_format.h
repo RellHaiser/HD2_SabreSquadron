@@ -80,6 +80,10 @@ enum E_op : uint32_t {
     // as OP_SUN_SHADOWS, each caster followed by: u32 cutout count; with some, the vertices' texture coordinates (u,
     // v floats), then each cutout: u32 texture id, index count, the indices (u16; a u16 0 after an odd count)
     OP_SUN_CUTOUTS = 38,
+    // The water surface that begins next shows a frame of its animation, `fraction` of the way to the next
+    // (gfx::Device::MarkWaterFrame; LS3DF.ini WaterFrameBlend): u32 current texture id, u32 next texture id, float
+    // fraction
+    OP_WATER_FRAME = 39,
 };
 
 // The bytes of a row and the number of rows of a `width` x `height` image in `format` (block rows for

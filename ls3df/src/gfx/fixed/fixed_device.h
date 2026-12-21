@@ -95,6 +95,9 @@ struct S_pixelUniforms {
     F4 waterUp;                     // up, in camera space (still water is level)
     F4 dither;                      // LS3DF.ini LodFades: x, y the pattern's range of the pixels kept (MarkDither);
                                     // z: 1, the draw keeps only those
+    F4 waterFrame;                  // LS3DF.ini WaterFrameBlend: x how far its animation is to the next frame (slot 4),
+                                    // y the stage it is drawn on, z: 1, it fades between them
+    F4 waterDrift;                  // x, y: how far the frame's picture moves into the next's (texture coordinates)
 };
 // The frame's sun shadows (LS3DF.ini SunShadows; fixed_function.hlsl's ShadowUniforms): the casters' map
 // and their volumes, for every draw that takes them.
@@ -144,6 +147,13 @@ struct S_texture {
     void *gpu = nullptr;                        // the renderer's texture
     bool dirty = true;                          // the GPU's copy is older than `data`
     bool lightmap = false;                      // a lightmap atlas (MarkLightmap; LS3DF.ini BicubicLightmaps)
+    uint32_t version = 0;                       // counts the changes to `data`
+    uint64_t serial = 0;                        // the device's number for it (a later texture at its address differs)
+    // (LS3DF.ini WaterFrameBlend.) As an animation's frame: how far its picture moves into the next frame's (texture
+    // coordinates), measured for that frame (`driftNext`, its serial; 0: none yet) at these versions of both.
+    uint64_t driftNext = 0;
+    uint32_t driftVersion = 0, driftNextVersion = 0;
+    float drift[2] = {};
 };
 
 // The GPU format of a Direct3D format (GF_NONE: none); `convert`: through BGRA8.
@@ -225,6 +235,8 @@ struct S_command {
     S_samplerKey samplers[kStages] = {};
     bool shadowed = false;          // the draw takes sun shadows: slot 3 is the casters' map (LS3DF.ini SunShadows)
     bool water = false;             // slot 2 is the frame's reflection (LS3DF.ini WaterReflections)
+    S_texture *nextFrame = nullptr;     // slot 4: an animated water texture's next frame (LS3DF.ini WaterFrameBlend)
+    S_samplerKey nextSampler = {};      // (its stage's)
     bool clearsDepth = false;       // a Clear of the whole back buffer's depth (LS3DF.ini RenderScale: the HUD follows
                                     // the frame's last one)
 };

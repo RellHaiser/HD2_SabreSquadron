@@ -2,7 +2,8 @@
 // (gfx/fixed/fixed_device.cpp fills them from the device's states). One source for every API:
 // - compiled to DXIL (Direct3D 12) and SPIR-V (Vulkan) by build.py, with SDL_GPU's bindings: vertex
 //   uniforms b0 space1 (Vulkan set 1), fragment samplers t/s0-2 space2 (set 2) and the scene's depth
-//   t/s3 (soft particles; the sun's shadow map for a draw that takes sun shadows), fragment uniforms b0
+//   t/s3 (soft particles; the sun's shadow map for a draw that takes sun shadows), an animated water
+//   texture's next frame t/s4, fragment uniforms b0
 //   space3 (set 3), the lighting b1 space3 (per-pixel lighting: the vertex block's first part, pushed
 //   again) and the sun shadows' casters b2 space3. build.py compiles each entry point with its
 //   stage alone defined, VERTEX_STAGE or PIXEL_STAGE, as the OpenGL driver does;
@@ -25,7 +26,9 @@
 // WaterReflections a water draw shows the scene mirrored in its plane (drawn before, slot 2), as much as
 // Fresnel's law has water reflect at the angle it is seen, rippled by its own texture. With LS3DF.ini
 // WaterMotion still water's texture drifts and sways (a second, larger layer of it moving across shifts where it
-// is read), and with WaterGlint the sun glints on the waves its brightness gives.
+// is read), and with WaterGlint the sun glints on the waves its brightness gives. With WaterFrameBlend an
+// animated water texture fades from its frame into the next (slot 4) as the animation goes, instead of jumping;
+// where the frames' picture drifts, each is read moved along with it, so the picture glides.
 
 #define MAX_LIGHTS 8
 #define STAGES 3
@@ -340,6 +343,9 @@ BLOCK(PixelUniforms, b0, space3)
     float4 waterSunColor;
     float4 waterUp;             // up (camera space)
     float4 dither;              // LS3DF.ini LodFades: x, y the pattern's range of the pixels kept; z: 1, it applies
+    float4 waterFrame;          // LS3DF.ini WaterFrameBlend: x how far to the next frame (slot 4), y the stage of the
+                                // frame, z: 1, it fades between them
+    float4 waterDrift;          // x, y: how far the frame's picture moves into the next's (texture coordinates)
 };
 
 // LS3DF.ini SunShadows: the frame's casters (S_shadowUniforms). Each has a tile of the shadow map (slot 3), its
@@ -359,6 +365,7 @@ BLOCK(ShadowUniforms, b2, space3)
 #ifdef GLSL
 uniform sampler2D texture0, texture1, texture2;
 uniform sampler2D texture3;     // the scene's depth (soft particles), or the sun's shadow map (sun shadows)
+uniform sampler2D texture4;     // an animated water texture's next frame (LS3DF.ini WaterFrameBlend)
 #else
 VK_SAMPLER(0) Texture2D texture0 : register(t0, space2);
 VK_SAMPLER(0) SamplerState sampler0 : register(s0, space2);
@@ -368,6 +375,8 @@ VK_SAMPLER(2) Texture2D texture2 : register(t2, space2);
 VK_SAMPLER(2) SamplerState sampler2 : register(s2, space2);
 VK_SAMPLER(3) Texture2D texture3 : register(t3, space2);       // the scene's depth (soft particles), or the sun's shadow map
 VK_SAMPLER(3) SamplerState sampler3 : register(s3, space2);
+VK_SAMPLER(4) Texture2D texture4 : register(t4, space2);       // an animated water texture's next frame
+VK_SAMPLER(4) SamplerState sampler4 : register(s4, space2);
 #endif
 
 float4 Argument(int a, float4 diffuse, float4 current, float4 tex, float4 specular, float4 temp)
@@ -509,6 +518,39 @@ float4 Sample(int stage, float4 t, float2 offset)
     return Bilinear(stage, uv);
 }
 
+// (LS3DF.ini WaterFrameBlend.) An animated water texture's next frame.
+float4 NextFrame(float2 uv)
+{
+#ifdef GLSL
+    return texture(texture4, uv);
+#else
+    return texture4.Sample(sampler4, uv);
+#endif
+}
+
+// (LS3DF.ini WaterFrameBlend.) Where an animated water texture's frame is read, as its picture drifts towards the
+// next frame's (none for another stage, or without the option), and where the next frame is read: from as far
+// behind as is left to go.
+float2 FrameShift(int stage)
+{
+    return waterFrame.z != 0.0 && int(waterFrame.y) == stage ? -waterFrame.x * waterDrift.xy : float2(0.0, 0.0);
+}
+
+float2 NextFrameShift()
+{
+    return (1.0 - waterFrame.x) * waterDrift.xy;
+}
+
+// The water texture where it is read, `offset` from the stage's coordinates: between its animation's frames if it
+// fades between them (LS3DF.ini WaterFrameBlend).
+float4 WaterSample(int stage, float4 t, float2 offset)
+{
+    const float4 frame = Sample(stage, t, offset + FrameShift(stage));
+    if (waterFrame.z != 0.0 && int(waterFrame.y) == stage)
+        return lerp(frame, NextFrame(Projected(t) + offset + NextFrameShift()), waterFrame.x);
+    return frame;
+}
+
 // The opaque scene's window z at a pixel (its centre, as the position gives it); for a draw that takes sun shadows,
 // the shadow map's depth at a texel. Depth is Direct3D's window z on every API, and its rows Direct3D's (OpenGL's
 // vertex stage turns y over), so a texel is fetched alike.
@@ -635,6 +677,12 @@ float4 PSMain(VSOut i) SEM(SV_Target)
         const float bv = dot(Bilinear(ws, b + float2(0.0, 2.0 * texel.y)).rgb, luma);
         waterShift = waterMotion.xy + float2(bu - b0, bv - b0) * waterWave.y;
     }
+    // An animated water texture that fades between its frames (LS3DF.ini WaterFrameBlend): the next frame where
+    // its stage reads, as far in as the animation has gone. (A uniform branch: the samples keep their derivatives.)
+    const int fs = int(waterFrame.y);
+    float4 nextFrame = float4(0.0, 0.0, 0.0, 0.0);
+    if (waterFrame.z != 0.0)
+        nextFrame = NextFrame(Projected(tc[fs]) + (fs == ws ? waterShift : float2(0.0, 0.0)) + NextFrameShift());
     // Every stage's texture is sampled outside any branch: a sample in divergent control flow has no
     // reliable derivatives, and Vulkan's drivers then pick the smallest mip level. (An unbound stage
     // samples white.)
@@ -642,7 +690,9 @@ float4 PSMain(VSOut i) SEM(SV_Target)
     UNROLL for (int s = 0; s < STAGES; ++s) {
         const int4 c = colorStage[s];
         const int4 a = alphaStage[s];
-        const float4 tex = Sample(s, tc[s], bump + (s == ws ? waterShift : float2(0.0, 0.0)));
+        float4 tex = Sample(s, tc[s], bump + (s == ws ? waterShift : float2(0.0, 0.0)) + FrameShift(s));
+        if (waterFrame.z != 0.0 && s == fs)
+            tex = lerp(tex, nextFrame, waterFrame.x);
         // DISABLE ends the stages; so does a stage that reads a texture it does not have (Direct3D's
         // drivers treat it as disabled).
         const bool readsTexture = (c.y & 15) == 2 || (c.z & 15) == 2 || (a.x != 1 && ((a.y & 15) == 2 || (a.z & 15) == 2));
@@ -694,9 +744,9 @@ float4 PSMain(VSOut i) SEM(SV_Target)
     float2 waterChange = float2(0.0, 0.0);
     if (water.x > 0.0 || waterFlags.w != 0) {
         const float2 texel = 1.0 / max(TextureSize(ws), float2(1.0, 1.0));
-        const float l0 = dot(Sample(ws, tc[ws], waterShift).rgb, luma);
-        const float lu = dot(Sample(ws, tc[ws], waterShift + float2(2.0 * texel.x, 0.0)).rgb, luma);
-        const float lv = dot(Sample(ws, tc[ws], waterShift + float2(0.0, 2.0 * texel.y)).rgb, luma);
+        const float l0 = dot(WaterSample(ws, tc[ws], waterShift).rgb, luma);
+        const float lu = dot(WaterSample(ws, tc[ws], waterShift + float2(2.0 * texel.x, 0.0)).rgb, luma);
+        const float lv = dot(WaterSample(ws, tc[ws], waterShift + float2(0.0, 2.0 * texel.y)).rgb, luma);
         waterChange = float2(lu - l0, lv - l0);
     }
     // The sun's glint on still water (LS3DF.ini WaterGlint): the waves' slope from the texture's brightness (its

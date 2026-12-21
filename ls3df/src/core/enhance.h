@@ -71,6 +71,8 @@
 //                              ; its reflection (with the port's game, which tells which meshes are water)
 //   WaterGlint=1               ; SDL_GPU and OpenGL: the sun glints on still water's waves (with WaterMotion
 //                              ; they move); none in the shadows the sun casts
+//   WaterFrameBlend=1          ; SDL_GPU and OpenGL: animated water (rivers, Normandy's surf) fades from each
+//                              ; frame of its animation into the next instead of jumping between them
 //   LodFades=1                 ; SDL_GPU and OpenGL: a model switching to another level of detail with the
 //                              ; distance cross-fades through a fine screen pattern instead of popping
 //   LodFadeTime=500            ; how long the cross-fade takes, in milliseconds (default 500)
@@ -135,6 +137,7 @@ struct S_enhancements {
     int waterShorelineDistance;             // [Render] WaterShorelineDistance (centimetres)
     bool waterMotion;                       // [Render] WaterMotion
     bool waterGlint;                        // [Render] WaterGlint
+    bool waterFrameBlend;                   // [Render] WaterFrameBlend
     bool lodFades;                          // [Render] LodFades
     int lodFadeTime;                        // [Render] LodFadeTime (milliseconds)
     int renderScale;                        // [Render] RenderScale (percent, 50 - 200; 100: off)

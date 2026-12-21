@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "core/enhance.h"
 #include "gfx/gfx.h"
 #include "i3d/i3d.h"
 #include "i3d/light.h"
@@ -14,6 +15,8 @@
 #include "i3d/render_helpers.h"
 #include "i3d/sector.h"
 #include "i3d/visual.h"
+#include "igraph/ishow.h"
+#include "igraph/itexture.h"
 
 namespace ls3d::gfx::fixed {
 void Trace(const char *format, ...);        // (LS3DF_render.log, with SDLGPUStats or SDLGPUDebug)
@@ -35,6 +38,8 @@ struct S_answer {
     bool water;
 };
 std::unordered_map<const I3D_visual *, S_answer> g_answers;
+// (LS3DF.ini WaterFrameBlend.) The movie tiles already logged.
+std::unordered_map<const ITexture *, bool> g_loggedMovies;
 
 // How far the mesh may lie from the collision's surface (the two are modelled apart).
 constexpr float kHeightTolerance = 0.5f;
@@ -89,9 +94,48 @@ void Sun(gfx::S_stillWater *water)
     water->sunColor[2] = std::min(std::max(sun->d3dLight.Diffuse.b, 0.0f), 1.0f);
 }
 
+// (LS3DF.ini WaterFrameBlend.) Water's pictures and how far between them the time has gone:
+// - a movie's tile (a mission's sea, the mesh player's): the two pictures its even playing is between (the tile
+//   holds the later);
+// - an animated material's frame (UpdateTexture has picked it for the time) and the next. Not for a material that
+//   picks a random frame each time.
+void WaterFrame(const I3D_material *material, const ITexture *texture)
+{
+    const ITexture *previous = nullptr;
+    float progress = 0;
+    if (texture && texture->deviceTexture && ig::VideoPictures(texture, &previous, &progress)) {
+        if (!previous->deviceTexture)
+            return;
+        if (!g_loggedMovies[texture]) {
+            g_loggedMovies[texture] = true;
+            gfx::fixed::Trace("water: a movie's picture (%dx%d) fades into the next, at even spacing", texture->width, texture->height);
+        }
+        // (The device's frame is the one the draw binds, the later: from the one before, `1 - progress` back.)
+        gfx::g_pGfx->MarkWaterFrame(texture->deviceTexture, previous->deviceTexture, 1.0f - progress);
+        return;
+    }
+    if (!material || !(material->matFlags & MATF_ANIMATED))
+        return;
+    const auto *m = static_cast<const I3D_anim_material *>(material);
+    const I3D_anim_material::Sequence &seq = m->textures;
+    const int n = seq.frames.Size();
+    if (n < 2 || m->interval <= 0 || m->loopStart < 0 || m->loopStart >= n || seq.frame < 0 || seq.frame >= n)
+        return;
+    const ITexture *current = seq.frames[seq.frame];
+    const ITexture *next = seq.frames[seq.frame + 1 < n ? seq.frame + 1 : m->loopStart];
+    if (!current || !next || !current->deviceTexture || !next->deviceTexture || current == next)
+        return;
+    // (Time since the last update too: the frame was picked when the draw was queued, at this time.)
+    int elapsed = seq.elapsed;
+    if (seq.lastTime)
+        elapsed += std::max(g_driverTime - seq.lastTime, 0);
+    const float fraction = std::min(std::max(static_cast<float>(elapsed) / static_cast<float>(m->interval), 0.0f), 1.0f);
+    gfx::g_pGfx->MarkWaterFrame(current->deviceTexture, next->deviceTexture, fraction);
+}
+
 }  // namespace
 
-bool BeginWaterDraw(const I3D_material *material, I3D_visual *visual)
+bool BeginWaterDraw(const I3D_material *material, I3D_visual *visual, const ITexture *texture)
 {
     bool water = IsWaterMaterial(material), still = false;
     if (!water && !g_surfaces.empty() && visual) {
@@ -116,6 +160,9 @@ bool BeginWaterDraw(const I3D_material *material, I3D_visual *visual)
         Sun(&s);
         gfx::g_pGfx->MarkStillWater(s);
     }
+    // (Still water can have pictures too: Normandy 3's sea is a movie.)
+    if (Enhancements().waterFrameBlend)
+        WaterFrame(material, texture);
     gfx::g_pGfx->MarkWater(true);
     return true;
 }
