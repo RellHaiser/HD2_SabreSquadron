@@ -606,6 +606,7 @@ void DrawMeshItem(I3D_object *v, const S_renderItem *item)
     const S_VBAlloc *vb = nullptr;
     int numVertices = 0;
     const S_matrix *matrix = nullptr;
+    int skinLevel = -1;                     // a skinned visual's level drawn (LS3DF.ini GpuSkinning)
     // The level drawn: a mirror's copy draws its original's level (vertices of the original).
     auto levelOf = [](I3D_object *o, int i) { return o->mesh->levels[i]; };
     const bool mirrored = (v->visualFlags & VISF_MIRRORED) != 0;
@@ -623,6 +624,7 @@ void DrawMeshItem(I3D_object *v, const S_renderItem *item)
         const int lvl = fadeItem ? static_cast<int>(item->data08 & 0xFF) : original->textureLevel;
         vb = &static_cast<I3D_singlemesh *>(original)->levels[lvl]->vb;
         numVertices = levelOf(v, lvl)->numVertices;
+        skinLevel = lvl;
         break;
     }
     case FourCC("MRPH"): {
@@ -938,7 +940,15 @@ void DrawMeshItem(I3D_object *v, const S_renderItem *item)
     if (fadeItem)
         g_pGfx->MarkDither(static_cast<float>(item->data08 >> 8 & 0xFF) / 255.0f,
                            static_cast<float>(item->data08 >> 16 & 0xFF) / 255.0f);
+    // (Port enhancement, LS3DF.ini GpuSkinning.) A skinned visual's level in its bind pose, moved by the device.
+    gfx::S_skinDraw skin;
+    const bool skinned = skinLevel >= 0 &&
+                         SkinForDraw(static_cast<I3D_singlemesh *>(original), skinLevel, vb->offset, &skin);
+    if (skinned)
+        g_pGfx->SetSkin(&skin);
     g_pGfx->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, numVertices, fg->faces.offset, fg->numFaces);
+    if (skinned)
+        g_pGfx->SetSkin(nullptr);
     if (fadeItem)
         g_pGfx->MarkDither(0.0f, 1.0f);
     if (water)

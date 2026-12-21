@@ -10,6 +10,7 @@
 #pragma once
 
 #include "core/layout.h"
+#include "gfx/gfx.h"
 #include "i3d/mesh.h"
 #include "i3d/morph.h"
 #include "i3d/object.h"
@@ -91,6 +92,10 @@ public:
     // Prepare's step: the level's skinned buffer made, refilled or skinned again as needed (false: out of memory).
     // (Port: a function of its own, as LS3DF.ini LodFades skins a second level near a switch distance.)
     bool SkinForDrawing(int levelIndex, I3D_mesh_level *level);
+    // (Port enhancement, LS3DF.ini GpuSkinning.) True when the device moves this mesh's vertices (SkinLevel keeps
+    // the bind pose); the joints' skinning matrices into `out` (kMaxSkinJoints), their number returned.
+    bool GpuSkinned() const;
+    int JointMatrices(S_matrix *out);
 
     int numJoints;                          // +0x210
     I3D_joint **joints;                     // +0x214 by I3D_joint::jointIndex
@@ -150,5 +155,9 @@ namespace ls3d::i3d {
 // The skinning matrices of the visual being skinned (0x100bf3e0): a joint's bind pose inverse
 // times where the joint is now.
 extern S_matrix g_jointMatrices[kMaxSkinJoints];
+
+// (Port enhancement, LS3DF.ini GpuSkinning.) A skinned visual's level as the device draws it (gfx::Device::SetSkin):
+// false when the device does not skin it (the engine's buffer is skinned already). Valid until the next call.
+bool SkinForDraw(I3D_singlemesh *visual, int levelIndex, uint32_t firstVertex, gfx::S_skinDraw *out);
 
 }  // namespace ls3d::i3d

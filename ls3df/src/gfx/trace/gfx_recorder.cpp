@@ -172,6 +172,24 @@ public:
             Emit(OP_DITHER, P().F(from).F(to));
         in->MarkDither(from, to);
     }
+    bool GpuSkinning() override { return in->GpuSkinning(); }
+    void SetSkin(const S_skinDraw *skin) override
+    {
+        Guard g(m);
+        if (out) {
+            P p;
+            if (skin && skin->matrices && skin->blend) {
+                const uint32_t n = std::min<uint32_t>(skin->numMatrices, kMaxSkinMatrices);
+                p.U(1).U(n).U(skin->numVertices).U(skin->firstVertex);
+                p.Bytes(skin->matrices, n * sizeof(D3DMATRIX));
+                p.Bytes(skin->blend, static_cast<size_t>(skin->numVertices) * 4);
+            } else {
+                p.U(0);
+            }
+            Emit(OP_SKIN, p);
+        }
+        in->SetSkin(skin);
+    }
     bool SunShadows() override { return in->SunShadows(); }
     bool SetSunShadows(const D3DMATRIX &light, const S_sunCaster *casters, int count) override
     {

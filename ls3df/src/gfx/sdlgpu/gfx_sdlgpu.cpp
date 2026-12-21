@@ -165,7 +165,7 @@ public:
             return api.SDL_CreateGPUShader(gpu, &info);
         };
         vertexShader = shader(kFixedFunctionVSDxil, kFixedFunctionVSDxilSize, kFixedFunctionVSSpirv,
-                              kFixedFunctionVSSpirvSize, "VSMain", SDL_GPU_SHADERSTAGE_VERTEX, 0);
+                              kFixedFunctionVSSpirvSize, "VSMain", SDL_GPU_SHADERSTAGE_VERTEX, 0, 2);
         pixelShader = shader(kFixedFunctionPSDxil, kFixedFunctionPSDxilSize, kFixedFunctionPSSpirv,
                              kFixedFunctionPSSpirvSize, "PSMain", SDL_GPU_SHADERSTAGE_FRAGMENT, kSamplerSlots, 3);
         presentVS = shader(kPresentVSDxil, kPresentVSDxilSize, kPresentVSSpirv, kPresentVSSpirvSize, "VSMain",
@@ -701,7 +701,7 @@ public:
         const bool depthOnly = target == PASS_DEPTH;
         SDL_GPUGraphicsPipeline *boundPipeline = nullptr;
         S_pipelineKey boundKey = {};
-        uint32_t boundVertexUniforms = ~0u, boundPixelUniforms = ~0u;
+        uint32_t boundVertexUniforms = ~0u, boundPixelUniforms = ~0u, boundSkinUniforms = ~0u;
         SDL_GPUTextureSamplerBinding boundSamplers[kSamplerSlots] = {};
         for (uint32_t index = first; index < last; ++index) {
             const S_command &c = commands[index];
@@ -752,6 +752,11 @@ public:
             if (c.pixelUniforms != boundPixelUniforms) {
                 api.SDL_PushGPUFragmentUniformData(cmd, 0, &frame.pixelBlocks[c.pixelUniforms], sizeof(S_pixelUniforms));
                 boundPixelUniforms = c.pixelUniforms;
+            }
+            // (LS3DF.ini GpuSkinning: a skinned draw's joints; other draws never read the block.)
+            if (c.skinUniforms != ~0u && c.skinUniforms != boundSkinUniforms) {
+                api.SDL_PushGPUVertexUniformData(cmd, 1, &frame.skinBlocks[c.skinUniforms], sizeof(S_skinUniforms));
+                boundSkinUniforms = c.skinUniforms;
             }
             if (c.indexed) {
                 SDL_GPUBufferBinding ib = {indexBuffer, c.indexOffset * 2};
@@ -1206,16 +1211,18 @@ private:
         buffers[1].pitch = 64;
         buffers[1].input_rate = SDL_GPU_VERTEXINPUTRATE_INSTANCE;
         // Every location the shader reads: the format's, else the defaults buffer's.
-        SDL_GPUVertexAttribute attributes[6];
-        // (Offsets in the defaults: normal 0, diffuse white at 12, specular at 16, coordinates at 20, 28.)
-        static const SDL_GPUVertexAttribute kDefaults[6] = {
+        SDL_GPUVertexAttribute attributes[7];
+        // (Offsets in the defaults: normal 0, diffuse white at 12, specular at 16, coordinates at 20, 28, a skinned
+        // draw's blend at 40: none.)
+        static const SDL_GPUVertexAttribute kDefaults[7] = {
             {0, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 0},       {1, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, 0},
             {2, 1, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, 12}, {3, 1, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, 16},
-            {4, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 20},      {5, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 28}};
-        for (int i = 0; i < 6; ++i)
+            {4, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 20},      {5, 1, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 28},
+            {6, 1, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, 40}};
+        for (int i = 0; i < 7; ++i)
             attributes[i] = kDefaults[i];
         for (const S_layout::S_attribute &a : layout.attributes) {
-            if (a.location < 6)
+            if (a.location < 7)
                 attributes[a.location] = {a.location, 0, ElementFormat(a.format), a.offset};
         }
         SDL_GPUColorTargetDescription target = {};
@@ -1232,7 +1239,7 @@ private:
         info.vertex_input_state.vertex_buffer_descriptions = buffers;
         info.vertex_input_state.num_vertex_buffers = 2;
         info.vertex_input_state.vertex_attributes = attributes;
-        info.vertex_input_state.num_vertex_attributes = 6;
+        info.vertex_input_state.num_vertex_attributes = 7;
         info.primitive_type = Primitive(key.primitive);
         info.rasterizer_state.fill_mode = key.fill == D3DFILL_WIREFRAME ? SDL_GPU_FILLMODE_LINE : SDL_GPU_FILLMODE_FILL;
         info.rasterizer_state.cull_mode = key.cull == D3DCULL_CCW  ? SDL_GPU_CULLMODE_BACK

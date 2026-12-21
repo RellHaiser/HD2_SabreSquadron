@@ -4,11 +4,15 @@
 #include "i3d/singlemesh.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
+#include <map>
 #include <new>
+#include <vector>
 
 #include "core/debug.h"
+#include "diag/events.h"
 #include "external/rw_data.h"
 #include "i3d/driver.h"
 #include "i3d/i3d_hooks.h"
@@ -28,6 +32,9 @@ S_matrix g_jointMatrices[kMaxSkinJoints];
 }  // namespace ls3d::i3d
 
 namespace {
+
+// (Diagnostics: [Diagnostics] Events.) The time a block takes, added to a tally.
+using diag::S_tallyTime;
 
 // SkinnedVertices' buffer (0x100c0500 / 0x100c0504).
 S_vector4 *s_skinned;
@@ -66,11 +73,45 @@ S_skinData *NewSkinData()
     return s;
 }
 
+// (Port enhancement, LS3DF.ini GpuSkinning.) Each skin data's levels as the device's blend tables (gfx::S_skinDraw):
+// 4 bytes a vertex, its joint, the joint's parent and the parent's weight, made when first drawn.
+std::map<const S_skinData *, std::array<std::vector<uint8_t>, I3D_mesh::kMaxLevels>> s_blendTables;
+
+// (LS3DF.ini GpuSkinning.) Each drawn visual's joint matrices for the device, made once a pose (its jointChanges, as
+// the CPU's skinning is redone): a visual's face groups are drawn apart. Dropped with the visual (Uninit).
+struct S_palette {
+    int stamp = 0;
+    int count = -1;
+    D3DMATRIX matrices[kMaxSkinJoints];
+};
+std::map<const I3D_singlemesh *, S_palette> s_palettes;
+
+// The joints the device has matrices for: what JointMatrix finds (0: none, the vertex stays).
+uint8_t DrawnJoint(int joint) { return joint >= 1 && joint <= kMaxSkinJoints ? static_cast<uint8_t>(joint) : 0; }
+
+const std::vector<uint8_t> &BlendTable(const S_skinData *skin, int levelIndex, int numVertices)
+{
+    std::vector<uint8_t> &t = s_blendTables[skin][levelIndex];
+    if (t.size() == static_cast<size_t>(numVertices) * 4)
+        return t;
+    t.assign(static_cast<size_t>(numVertices) * 4, 0);
+    const int weighted = std::min(skin->numWeighted[levelIndex], numVertices);
+    const uint8_t *vj = skin->vertexJoints[levelIndex];
+    for (int i = 0; vj && i < weighted; ++i, vj += 2) {
+        uint8_t *e = &t[static_cast<size_t>(i) * 4];
+        e[0] = DrawnJoint(vj[0]);
+        e[2] = vj[1];
+        e[1] = vj[1] ? DrawnJoint(ParentJoint(skin, vj[0])) : 0;
+    }
+    return t;
+}
+
 // A skin data reference dropped (the last frees it).
 void ReleaseSkin(S_skinData *s)
 {
     if (--s->refCount < 0 || s->refCount)
         return;
+    s_blendTables.erase(s);
     AlignedFree(s->joints);
     for (uint8_t *vj : s->vertexJoints)
         ::operator delete(vj);
@@ -196,6 +237,7 @@ void I3D_singlemesh::FreeLevels()
 // 0x10051e10
 void I3D_singlemesh::Uninit()
 {
+    s_palettes.erase(this);
     ClearJoints();
     FreeLevels();
     if (skin) {
@@ -443,9 +485,28 @@ void I3D_singlemesh::ComputeJointMatrices()
     }
 }
 
+bool I3D_singlemesh::GpuSkinned() const { return skin && skin->joints && gfx::g_pGfx && gfx::g_pGfx->GpuSkinning(); }
+
+int I3D_singlemesh::JointMatrices(S_matrix *out)
+{
+    if (!joints && !(visualFlags & VISF_MIRRORED))
+        FixJoints();
+    if (!skin || !skin->joints || !joints)
+        return 0;
+    const int n = std::min(numJoints, skin->numJoints);
+    for (int i = 0; i < n; ++i) {
+        if (I3D_joint *joint = joints[i])
+            out[i] = skin->joints[i].bindInverse * joint->GetModelMatrix();
+        else
+            out[i].Identity();
+    }
+    return n;
+}
+
 // 0x10052a10
 const S_vector4 *I3D_singlemesh::SkinnedVertices(int levelIndex)
 {
+    const S_tallyTime timing(diag::g_skinPositions);
     if (!joints && !(visualFlags & VISF_MIRRORED))
         FixJoints();
     // (Fix: the original reads the mesh unchecked.)
@@ -465,6 +526,7 @@ const S_vector4 *I3D_singlemesh::SkinnedVertices(int levelIndex)
         }
     }
     ComputeJointMatrices();
+    diag::g_skinPositions.count += static_cast<uint32_t>(level->numVertices);
     C_VertexBuffer *vb = level->vertices.buffer;
     const float *v = reinterpret_cast<const float *>(vb->Lock(D3DLOCK_READONLY) + vb->stride * level->vertices.offset);
     const int numWeighted = skin->numWeighted[levelIndex];
@@ -523,6 +585,20 @@ void I3D_singlemesh::SkinLevel(int levelIndex)
         level->CreateRenderVB(1, &GetMatrix(), &sl->vb);
     if (!skin)
         return;
+    // (Port enhancement, LS3DF.ini GpuSkinning.) The device moves the vertices: the buffer keeps the bind pose. A
+    // skinned morph's, morphed in the mesh, are copied (positions and normals, as the CPU's skinning writes them).
+    if (GpuSkinned()) {
+        const int n = std::min(skin->numWeighted[levelIndex], level->numVertices);
+        if (GetVisualType() != FourCC("SMMR") || !n || !sl->vb.vb)
+            return;
+        C_VertexBuffer *db = sl->vb.buffer;
+        uint8_t *dst = db->Lock(0) + db->stride * sl->vb.offset;
+        C_VertexBuffer *sb = level->vertices.buffer;
+        const uint8_t *src = sb->Lock(D3DLOCK_READONLY) + sb->stride * level->vertices.offset;
+        for (int i = 0; i < n; ++i, dst += db->stride, src += 0x20)
+            std::memcpy(dst, src, 24);
+        return;
+    }
     ComputeJointMatrices();
     const int n = skin->numWeighted[levelIndex];
     if (!n)
@@ -586,8 +662,12 @@ bool I3D_singlemesh::SkinForDrawing(int levelIndex, I3D_mesh_level *level)
         ++jointChanges;
     }
     // (The original then copies a mirror's copy's joint count from its original: not reached.)
-    if (sl->stamp != jointChanges || !sl->vb.vb)
+    if (sl->stamp != jointChanges || !sl->vb.vb) {
+        const S_tallyTime timing(diag::g_skinDraw);
         SkinLevel(levelIndex);
+        if (skin && !GpuSkinned())
+            diag::g_skinDraw.count += static_cast<uint32_t>(skin->numWeighted[levelIndex]);
+    }
     return true;
 }
 
@@ -844,6 +924,30 @@ const S_vector4 *SkinnedVertices(I3D_frame *visual, int level)
 }
 
 void SkinFixJoints(I3D_frame *visual) { static_cast<I3D_singlemesh *>(visual)->FixJoints(); }
+
+bool SkinForDraw(I3D_singlemesh *visual, int levelIndex, uint32_t firstVertex, gfx::S_skinDraw *out)
+{
+    if (!visual->GpuSkinned() || !visual->mesh || !visual->mesh->levels[levelIndex])
+        return false;
+    const S_tallyTime timing(diag::g_skinDraw);
+    const int numVertices = visual->mesh->levels[levelIndex]->numVertices;
+    const std::vector<uint8_t> &table = BlendTable(visual->skin, levelIndex, numVertices);
+    if (table.empty())
+        return false;
+    S_palette &p = s_palettes[visual];
+    if (p.count < 0 || p.stamp != visual->jointChanges) {
+        static S_matrix made[kMaxSkinJoints];
+        p.count = visual->JointMatrices(made);
+        std::memcpy(p.matrices, made, sizeof(D3DMATRIX) * static_cast<size_t>(p.count));
+        p.stamp = visual->jointChanges;
+    }
+    out->matrices = p.matrices;
+    out->numMatrices = static_cast<uint32_t>(p.count);
+    out->blend = table.data();
+    out->numVertices = static_cast<uint32_t>(numVertices);
+    out->firstVertex = firstVertex;
+    return true;
+}
 
 // 0x10053b90
 void FreeSkinBuffers()

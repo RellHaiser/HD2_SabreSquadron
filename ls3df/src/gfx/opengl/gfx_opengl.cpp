@@ -348,6 +348,7 @@ public:
         gl.glVertexAttrib4f(3, 0, 0, 0, 0);
         gl.glVertexAttrib4f(4, 0, 0, 0, 1);
         gl.glVertexAttrib4f(5, 0, 0, 0, 1);
+        gl.glVertexAttrib4f(6, 0, 0, 0, 0);     // (a skinned draw's blend: none, LS3DF.ini GpuSkinning)
         // A stage without a texture reads white.
         gl.glGenTextures(1, &whiteTexture);
         gl.glBindTexture(GL_TEXTURE_2D, whiteTexture);
@@ -653,12 +654,17 @@ public:
         diag::Mark(diag::EV_GL_UNIFORMS_BEGIN, job);
         const auto align = [&](size_t n) { return (n + uniformAlignment - 1) / uniformAlignment * uniformAlignment; };
         const size_t vertexStride = align(sizeof(S_vertexUniforms)), pixelStride = align(sizeof(S_pixelUniforms));
+        const size_t skinStride = align(sizeof(S_skinUniforms));
         const size_t pixelStart = vertexStride * frame.vertexBlocks.size();
-        uniformBytes.resize(pixelStart + pixelStride * frame.pixelBlocks.size());
+        const size_t skinStart = pixelStart + pixelStride * frame.pixelBlocks.size();
+        uniformBytes.resize(skinStart + skinStride * frame.skinBlocks.size());
         for (size_t i = 0; i < frame.vertexBlocks.size(); ++i)
             std::memcpy(uniformBytes.data() + i * vertexStride, &frame.vertexBlocks[i], sizeof(S_vertexUniforms));
         for (size_t i = 0; i < frame.pixelBlocks.size(); ++i)
             std::memcpy(uniformBytes.data() + pixelStart + i * pixelStride, &frame.pixelBlocks[i], sizeof(S_pixelUniforms));
+        // (LS3DF.ini GpuSkinning: the skinned draws' joints, after the pixel blocks.)
+        for (size_t i = 0; i < frame.skinBlocks.size(); ++i)
+            std::memcpy(uniformBytes.data() + skinStart + i * skinStride, &frame.skinBlocks[i], sizeof(S_skinUniforms));
         if (streaming) {
             uniformBase = StreamWrite(2, GL_UNIFORM_BUFFER, uniformBuffer, uniformBytes.data(), uniformBytes.size());
         } else {
@@ -676,6 +682,8 @@ public:
         frameVertexStride = vertexStride;
         framePixelStride = pixelStride;
         framePixelStart = pixelStart;
+        frameSkinStride = skinStride;
+        frameSkinStart = skinStart;
         const uint32_t count = static_cast<uint32_t>(frame.commands.size());
         frameSunMap = frame.sun.count && sunMap;
         frameSceneDepth = false;            // (the casters' pass reads no scene depth)
@@ -894,7 +902,7 @@ public:
         const S_layout *boundLayout = nullptr;
         S_viewport boundViewport = {-1, -1, -1, -1, -1, -1};
         S_scissor boundScissor = {-1, -1, -1, -1};
-        uint32_t boundVertexUniforms = ~0u, boundPixelUniforms = ~0u;
+        uint32_t boundVertexUniforms = ~0u, boundPixelUniforms = ~0u, boundSkinUniforms = ~0u;
         GLuint boundTextures[kStages] = {~0u, ~0u, ~0u}, boundSamplers[kStages] = {~0u, ~0u, ~0u};
         for (uint32_t index = first; index < last; ++index) {
             const S_command &c = commands[index];
@@ -958,6 +966,13 @@ public:
                                      static_cast<GLintptr>(uniformBase + pixelStart + c.pixelUniforms * pixelStride),
                                      sizeof(S_pixelUniforms));
                 boundPixelUniforms = c.pixelUniforms;
+            }
+            // (LS3DF.ini GpuSkinning: a skinned draw's joints; other draws never read the block.)
+            if (c.skinUniforms != ~0u && c.skinUniforms != boundSkinUniforms) {
+                gl.glBindBufferRange(GL_UNIFORM_BUFFER, 4, uniformBuffer,
+                                     static_cast<GLintptr>(uniformBase + frameSkinStart + c.skinUniforms * frameSkinStride),
+                                     sizeof(S_skinUniforms));
+                boundSkinUniforms = c.skinUniforms;
             }
             SetAttributes(*c.layout, c.key.stride, static_cast<uint32_t>(vertexBase + c.vertexOffset), c.layout != boundLayout);
             boundLayout = c.layout;
@@ -1270,6 +1285,7 @@ private:
         gl.glUniform1i(gl.glGetUniformLocation(program, "texture2"), 2);
         gl.glUniform1i(gl.glGetUniformLocation(program, "texture3"), 3);
         gl.glUniformBlockBinding(program, gl.glGetUniformBlockIndex(program, "ShadowUniforms"), 3);
+        gl.glUniformBlockBinding(program, gl.glGetUniformBlockIndex(program, "SkinUniforms"), 4);
         return true;
     }
 
@@ -1362,7 +1378,7 @@ private:
     void SetAttributes(const S_layout &layout, uint32_t stride, uint32_t start, bool newLayout)
     {
         if (newLayout) {
-            for (GLuint i = 0; i < 6; ++i)
+            for (GLuint i = 0; i < 7; ++i)
                 gl.glDisableVertexAttribArray(i);
             for (const S_layout::S_attribute &a : layout.attributes)
                 gl.glEnableVertexAttribArray(a.location);
@@ -1437,6 +1453,7 @@ private:
     GLuint reflectionFramebuffer = 0, reflectionTexture = 0, reflectionDepth = 0;   // LS3DF.ini WaterReflections
     bool frameReflection = false;       // this frame's reflection is drawn
     size_t frameVertexStride = 0, framePixelStride = 0, framePixelStart = 0;
+    size_t frameSkinStride = 0, frameSkinStart = 0;     // (LS3DF.ini GpuSkinning)
     uint8_t rampTexels[1024] = {};
     bool rampLoaded = false;
     GLint uniformAlignment = 256;

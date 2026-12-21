@@ -47,6 +47,9 @@
 //   --lod-fades: LS3DF.ini's LodFades, for SDL_GPU and OpenGL; with --selftest --live sdlgpu | opengl two quads
 //   given complementary ranges of the screen pattern are checked (LodFadeCheck: each pixel drawn once, the farther
 //   one the pattern's share), and the frame's capture replayed. A capture's own pattern marks are drawn.
+//   --gpu-skinning: LS3DF.ini's GpuSkinning, for SDL_GPU and OpenGL; with --selftest --live sdlgpu | opengl a grid
+//   moved by joints is checked (SkinCheck: the device's skinning draws the engine's CPU skinning's picture), and the
+//   frame's capture replayed. A capture's own skinned draws (the game's, with the option) are drawn.
 //   --render-scale PERCENT, --sharpening PERCENT: LS3DF.ini's RenderScale and Sharpening, for SDL_GPU and OpenGL; the
 //   pictures are named <capture>...scale<P>[.sharp<P>].<backend>.png.
 //   --gamma: with --repeat, those frames are shown through a ramp like the game's own.
@@ -621,6 +624,236 @@ bool LodFadeCheck(Device *d, HWND window, S_lodFadeCheck *out)
     return ok;
 }
 
+// LS3DF.ini GpuSkinning on a backend: a lit grid moved by 8 chained joints (each vertex by its joint, blended with the
+// joint's parent by a weight; some by none, the first joint's with no parent, the last rows past the table), drawn
+// skinned by the engine's formula on the CPU (frame 0), in its bind pose with SetSkin (frame 1, captured), and in its
+// bind pose alone (frame 2). The device's picture must be the CPU's, and far from the bind pose's. `declaration`: the
+// vertices described as the game's meshes are (a vertex declaration, igraph.cpp's kDeclNormalTex1), else by an FVF.
+struct S_skinCheck {
+    int lit = -1;                           // the CPU's picture: pixels drawn
+    int apart = -1, largest = -1;           // the device's against it: pixels over 2 apart in a channel, the most
+    int moved = -1;                         // the bind pose's against it: pixels over 16 apart
+    int pixels = 0;
+    std::string capture;
+};
+bool SkinCheck(Device *d, HWND window, bool declaration, S_skinCheck *out)
+{
+    if (!d->Open())
+        return false;
+    D3DDISPLAYMODE mode = {};
+    d->GetAdapterDisplayMode(0, &mode);
+    D3DPRESENT_PARAMETERS p = {};
+    p.BackBufferWidth = 256;
+    p.BackBufferHeight = 192;
+    p.BackBufferFormat = mode.Format;
+    p.BackBufferCount = 1;
+    p.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    p.hDeviceWindow = window;
+    p.Windowed = TRUE;
+    p.EnableAutoDepthStencil = TRUE;
+    p.AutoDepthStencilFormat = D3DFMT_D16;
+    if (FAILED(d->CreateDevice(0, D3DDEVTYPE_HAL, window, D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_MULTITHREADED, &p))) {
+        d->Close();
+        return false;
+    }
+    // The grid: columns x rows of vertices, after `pad` vertices of something else (the table starts at the draw's base).
+    const int columns = 32, rows = 24, pad = 5, joints = 8;
+    const int count = columns * rows, tabled = count - 2 * columns;     // the last two rows past the table
+    std::vector<S_litVertex> bind(count);
+    std::vector<uint8_t> blend(static_cast<size_t>(tabled) * 4, 0);
+    for (int y = 0; y < rows; ++y)
+        for (int x = 0; x < columns; ++x) {
+            const int i = y * columns + x;
+            bind[i] = {(x / float(columns - 1) - 0.5f) * 3.2f, (y / float(rows - 1) - 0.5f) * 2.4f, 0, 0, 0, -1, 0, 0};
+            if (i >= tabled)
+                continue;
+            uint8_t *e = &blend[static_cast<size_t>(i) * 4];
+            const int joint = 1 + x * joints / columns;
+            e[0] = (y % 7 == 3) ? 0 : static_cast<uint8_t>(joint);       // a row now and then moved by none
+            e[2] = static_cast<uint8_t>((x % (columns / joints)) * 64);   // its parent's share: 0, 1/4, 1/2, 3/4
+            e[1] = e[2] && joint > 1 ? static_cast<uint8_t>(joint - 1) : 0;
+        }
+    // The joints: each turned a little about its own axis and moved.
+    D3DMATRIX palette[kMaxSkinMatrices];
+    for (int j = 0; j < joints; ++j) {
+        const float a = 0.25f * (j - 3.5f), b = 0.15f * (j % 3 - 1);
+        const float ca = std::cos(a), sa = std::sin(a), cb = std::cos(b), sb = std::sin(b);
+        D3DMATRIX &m = palette[j];
+        m = {};
+        // (Row vectors: about y by a, then about x by b.)
+        m.m[0][0] = ca;
+        m.m[0][1] = sa * sb;
+        m.m[0][2] = -sa * cb;
+        m.m[1][1] = cb;
+        m.m[1][2] = sb;
+        m.m[2][0] = sa;
+        m.m[2][1] = -ca * sb;
+        m.m[2][2] = ca * cb;
+        m.m[3][0] = 0.05f * j;
+        m.m[3][1] = 0.1f * std::sin(0.9f * j);
+        m.m[3][2] = 0.2f * (j % 2);
+        m.m[3][3] = 1;
+    }
+    // The engine's skinning (singlemesh.cpp's SkinVertices).
+    std::vector<S_litVertex> skinned = bind;
+    for (int i = 0; i < tabled; ++i) {
+        const uint8_t *e = &blend[static_cast<size_t>(i) * 4];
+        const S_litVertex &v = bind[i];
+        const auto by = [&](int j, float *pos, float *nrm) {
+            pos[0] = v.x, pos[1] = v.y, pos[2] = v.z, nrm[0] = v.nx, nrm[1] = v.ny, nrm[2] = v.nz;
+            if (j < 1 || j > joints)
+                return;
+            const float(*M)[4] = palette[j - 1].m;
+            for (int c = 0; c < 3; ++c) {
+                pos[c] = v.x * M[0][c] + v.y * M[1][c] + v.z * M[2][c] + M[3][c];
+                nrm[c] = v.nx * M[0][c] + v.ny * M[1][c] + v.nz * M[2][c];
+            }
+        };
+        float p1[3], n1[3], p2[3], n2[3];
+        by(e[0], p1, n1);
+        S_litVertex &o = skinned[i];
+        if (!e[2]) {
+            o.x = p1[0], o.y = p1[1], o.z = p1[2], o.nx = n1[0], o.ny = n1[1], o.nz = n1[2];
+            continue;
+        }
+        by(e[1], p2, n2);
+        const float f = e[2] * 0.00390625f, g = 1.0f - f;
+        o.x = p1[0] * g + p2[0] * f, o.y = p1[1] * g + p2[1] * f, o.z = p1[2] * g + p2[2] * f;
+        o.nx = n1[0] * g + n2[0] * f, o.ny = n1[1] * g + n2[1] * f, o.nz = n1[2] * g + n2[2] * f;
+    }
+    VertexBuffer *vb = nullptr;
+    IndexBuffer *ib = nullptr;
+    d->CreateVertexBuffer((pad + count) * sizeof(S_litVertex), D3DUSAGE_WRITEONLY, 0x112, D3DPOOL_DEFAULT, &vb);
+    d->CreateIndexBuffer((columns - 1) * (rows - 1) * 6 * 2, D3DUSAGE_WRITEONLY, D3DFMT_INDEX16, D3DPOOL_DEFAULT, &ib);
+    const auto fill = [&](const std::vector<S_litVertex> &vertices) {
+        BYTE *data = nullptr;
+        d->Lock(vb, 0, 0, &data, 0);
+        auto *v = reinterpret_cast<S_litVertex *>(data);
+        for (int i = 0; i < pad; ++i)
+            v[i] = {100, 100, 100, 0, 0, -1, 0, 0};
+        std::memcpy(v + pad, vertices.data(), vertices.size() * sizeof(S_litVertex));
+        d->Unlock(vb);
+    };
+    BYTE *data = nullptr;
+    d->Lock(ib, 0, 0, &data, 0);
+    auto *index = reinterpret_cast<WORD *>(data);
+    for (int y = 0; y + 1 < rows; ++y)
+        for (int x = 0; x + 1 < columns; ++x) {
+            const WORD a = static_cast<WORD>(y * columns + x), b = static_cast<WORD>(a + 1),
+                       c = static_cast<WORD>(a + columns), e = static_cast<WORD>(c + 1);
+            *index++ = a, *index++ = c, *index++ = b, *index++ = b, *index++ = c, *index++ = e;
+        }
+    d->Unlock(ib);
+    D3DMATRIX world = {}, view = {}, projection = {};
+    world.m[0][0] = world.m[1][1] = world.m[2][2] = world.m[3][3] = 1;
+    world.m[3][2] = 3.2f;
+    view.m[0][0] = view.m[1][1] = view.m[2][2] = view.m[3][3] = 1;
+    projection.m[0][0] = 1.5f;
+    projection.m[1][1] = 2.0f;
+    projection.m[2][2] = 1.01f;
+    projection.m[2][3] = 1;
+    projection.m[3][2] = -0.101f;
+    D3DMATERIAL8 material = {};
+    material.Diffuse = {1, 1, 1, 1};
+    material.Ambient = {0.2f, 0.2f, 0.2f, 1};
+    D3DLIGHT8 light = {};
+    light.Type = D3DLIGHT_DIRECTIONAL;
+    light.Diffuse = {1.0f, 0.9f, 0.7f, 1};
+    light.Direction = {0.6f, -0.5f, 1};
+    S_skinDraw skin = {palette, static_cast<uint32_t>(joints), blend.data(), static_cast<uint32_t>(tabled), static_cast<uint32_t>(pad)};
+    DWORD format = 0x112;
+    if (declaration) {
+        static const DWORD kDecl[] = {D3DVSD_STREAM(0), D3DVSD_REG(0, D3DVSDT_FLOAT3), D3DVSD_REG(3, D3DVSDT_FLOAT3),
+                                      D3DVSD_REG(7, D3DVSDT_FLOAT2), D3DVSD_END()};
+        if (FAILED(d->CreateVertexShader(kDecl, nullptr, &format, 0))) {
+            d->ReleaseDevice();
+            d->Close();
+            return false;
+        }
+    }
+    std::vector<uint8_t> pictures[3];
+    bool ok = true;
+    for (int frame = 0; frame < 3 && ok; ++frame) {
+        fill(frame == 0 ? skinned : bind);
+        d->SetTransform(D3DTS_WORLD, &world);
+        d->SetTransform(D3DTS_VIEW, &view);
+        d->SetTransform(D3DTS_PROJECTION, &projection);
+        d->SetMaterial(&material);
+        d->SetLight(0, &light);
+        d->LightEnable(0, TRUE);
+        d->SetRenderState(D3DRS_LIGHTING, TRUE);
+        d->SetRenderState(D3DRS_AMBIENT, 0xff202020);
+        d->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+        d->SetRenderState(D3DRS_ZENABLE, TRUE);
+        d->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+        d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+        d->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+        d->SetTextureStageState(1, D3DTSS_COLOROP, D3DTOP_DISABLE);
+        d->SetVertexShader(format);
+        d->SetStreamSource(0, vb, sizeof(S_litVertex));
+        d->SetIndices(ib, pad);
+        d->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xff000000, 1.0f, 0);
+        d->BeginScene();
+        if (frame == 1)
+            d->SetSkin(&skin);
+        d->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, count, 0, (columns - 1) * (rows - 1) * 2);
+        if (frame == 1)
+            d->SetSkin(nullptr);
+        d->EndScene();
+        Surface *target = nullptr, *image = nullptr;
+        D3DSURFACE_DESC desc = {};
+        D3DLOCKED_RECT locked = {};
+        ok = SUCCEEDED(d->GetRenderTarget(&target)) && target && SUCCEEDED(d->GetDesc(target, &desc)) &&
+             (desc.Format == D3DFMT_X8R8G8B8 || desc.Format == D3DFMT_A8R8G8B8) &&
+             SUCCEEDED(d->CreateImageSurface(desc.Width, desc.Height, desc.Format, &image)) && image &&
+             SUCCEEDED(d->CopyRects(target, nullptr, 0, image, nullptr)) &&
+             SUCCEEDED(d->LockRect(image, &locked, nullptr, D3DLOCK_READONLY));
+        if (ok) {
+            out->pixels = static_cast<int>(desc.Width * desc.Height);
+            for (UINT y = 0; y < desc.Height; ++y)
+                for (UINT x = 0; x < desc.Width; ++x) {
+                    const uint8_t *px = static_cast<const uint8_t *>(locked.pBits) + y * locked.Pitch + x * 4;
+                    pictures[frame].insert(pictures[frame].end(), px, px + 3);
+                }
+            d->UnlockRect(image);
+        }
+        if (image)
+            d->Release(image);
+        if (target)
+            d->Release(target);
+        if (frame == 0)
+            RequestFrameCapture();
+        d->Present();
+        if (frame == 1)
+            out->capture = LastFrameCapture();
+    }
+    if (ok) {
+        const auto compare = [&](const std::vector<uint8_t> &a, const std::vector<uint8_t> &b, int over, int *largest) {
+            int n = 0;
+            for (size_t i = 0; i < a.size(); i += 3) {
+                int most = 0;
+                for (int c = 0; c < 3; ++c)
+                    most = std::max(most, std::abs(a[i + c] - b[i + c]));
+                if (largest)
+                    *largest = std::max(*largest, most);
+                n += most > over;
+            }
+            return n;
+        };
+        out->lit = 0;
+        for (size_t i = 0; i < pictures[0].size(); i += 3)
+            out->lit += pictures[0][i] | pictures[0][i + 1] | pictures[0][i + 2] ? 1 : 0;
+        out->largest = 0;
+        out->apart = compare(pictures[0], pictures[1], 2, &out->largest);
+        out->moved = compare(pictures[0], pictures[2], 16, nullptr);
+    }
+    d->Release(vb);
+    d->Release(ib);
+    d->ReleaseDevice();
+    d->Close();
+    return ok;
+}
+
 // A scene drawn through `d` on `window` for two frames, the second captured: what the recorder must
 // carry over from before the capture (states, a write-only vertex buffer, a default-pool texture
 // filled by UpdateTexture, lights, fog) and what changes during it (a buffer and a texture written
@@ -939,7 +1172,7 @@ int main(int argc, char **argv)
     bool noVsync = false, fullscreen = false;             // (the SDL_GPU backend: the least it must reach; 0: report only)
     int msaa = 0;
     bool alphaCoverage = false, gamma = false, occlusion = false, bicubic = false, soft = false, perPixel = false, sun = false;
-    bool water = false, lodFades = false;
+    bool water = false, lodFades = false, gpuSkinning = false;
     int renderScale = 0, sharpening = 0;
     int occlusionStrength = 75, occlusionRadius = 60, softDistance = 100, waterStrength = 80, shorelineDistance = 60;
     for (int i = 1; i < argc; ++i) {
@@ -993,6 +1226,8 @@ int main(int argc, char **argv)
             sun = true;
         else if (!std::strcmp(argv[i], "--lod-fades"))
             lodFades = true;
+        else if (!std::strcmp(argv[i], "--gpu-skinning"))
+            gpuSkinning = true;
         else if (!std::strcmp(argv[i], "--render-scale") && i + 1 < argc)
             renderScale = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--sharpening") && i + 1 < argc)
@@ -1014,8 +1249,10 @@ int main(int argc, char **argv)
         else
             captures.push_back(argv[i]);
     }
-    if (msaa || alphaCoverage || occlusion || bicubic || soft || perPixel || sun || water || lodFades || renderScale || sharpening) {
+    if (msaa || alphaCoverage || occlusion || bicubic || soft || perPixel || sun || water || lodFades || gpuSkinning || renderScale ||
+        sharpening) {
         S_enhancements e = Enhancements();
+        e.gpuSkinning = gpuSkinning;
         e.renderScale = renderScale ? renderScale : 100;
         e.sharpening = sharpening;
         e.lodFades = lodFades;
@@ -1141,6 +1378,34 @@ int main(int argc, char **argv)
                                                                              : replay::S_difference{};
                 const bool same = ran && !r.reference.bgr.empty() && d.pixelsOver == 0;
                 std::printf("self-test: level-of-detail fades: the capture replayed: %s, %llu pixels apart (largest %u)%s\n",
+                            ran ? "drawn" : r.error.c_str(), static_cast<unsigned long long>(d.pixelsOver), d.maxChannel,
+                            same ? "" : "  FAIL");
+                ok = same;
+            }
+            if (!ok)
+                return 1;
+        }
+        for (int declaration = 0; declaration < 2 && gpuSkinning && (live == "sdlgpu" || live == "opengl"); ++declaration) {
+            S_skinCheck c;
+            const bool drawn = SkinCheck(g_pGfx, window, declaration != 0, &c);
+            std::printf("self-test: GPU skinning, the vertices described by %s:\n", declaration ? "a declaration (the game's meshes')" : "an FVF");
+            // The CPU's picture lit over a third of the frame; the device's the same but for rounding at a few edges;
+            // the bind pose's clearly elsewhere.
+            bool ok = drawn && c.lit > c.pixels / 3 && c.apart <= c.pixels / 500 && c.moved > c.pixels / 20;
+            std::printf("self-test: GPU skinning: %d of %d pixels drawn; the device's against the CPU's: %d over 2 apart "
+                        "(largest %d); the bind pose's: %d over 16 apart%s\n",
+                        c.lit, c.pixels, c.apart, c.largest, c.moved, ok ? "" : "  FAIL");
+            replay::Capture capture;
+            if (ok && (c.capture.empty() || !capture.Open(c.capture.c_str()))) {
+                std::printf("self-test: GPU skinning: no capture  FAIL\n");
+                ok = false;
+            } else if (ok) {
+                replay::Replayer r(g_pGfx, window);
+                const bool ran = r.Run(capture);
+                const replay::S_difference d = ran && !r.reference.bgr.empty() ? replay::Compare(r.reference, r.picture, 0, nullptr)
+                                                                             : replay::S_difference{};
+                const bool same = ran && !r.reference.bgr.empty() && d.pixelsOver == 0;
+                std::printf("self-test: GPU skinning: the capture replayed: %s, %llu pixels apart (largest %u)%s\n",
                             ran ? "drawn" : r.error.c_str(), static_cast<unsigned long long>(d.pixelsOver), d.maxChannel,
                             same ? "" : "  FAIL");
                 ok = same;

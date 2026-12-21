@@ -59,6 +59,7 @@ S_enhancements ReadIni()
     o.waterShorelineDistance = platform::IniInt("Render", "WaterShorelineDistance", 60, path);
     o.lodFades = platform::IniInt("Render", "LodFades", 0, path) != 0;
     o.lodFadeTime = platform::IniInt("Render", "LodFadeTime", 500, path);
+    o.gpuSkinning = platform::IniInt("Render", "GpuSkinning", 0, path) != 0;
     // (Out of range: the nearest that is in it; 0 or missing: off.)
     o.renderScale = platform::IniInt("Render", "RenderScale", 100, path);
     o.renderScale = o.renderScale <= 0 ? 100 : o.renderScale < 50 ? 50 : o.renderScale > 200 ? 200 : o.renderScale;

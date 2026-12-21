@@ -314,6 +314,10 @@ public:
     bool markParticles = false;
     int particleDraws = 0;
     bool blending = false, lighting = true, clampU = false, clampV = false, particlesMarked = false;
+    // OP_SKIN's: the table and joints the device reads at each draw (LS3DF.ini GpuSkinning).
+    S_skinDraw skin = {};
+    std::vector<D3DMATRIX> skinMatrices;
+    std::vector<uint8_t> skinBlend;
     bool noVsync = false;               // presents not waiting for the display (where the device allows)
     std::string error;                  // the first failure that stopped the replay
     int failedCalls = 0;                // device calls that failed (the replay goes on)
@@ -646,6 +650,25 @@ private:
             const float from = in.F();
             const float to = in.F();
             device->MarkDither(from, to);
+            return true;
+        }
+        case OP_SKIN: {
+            // (Kept until the next: the device reads the table when each draw is made.)
+            if (!in.U()) {
+                device->SetSkin(nullptr);
+                return true;
+            }
+            const uint32_t n = std::min<uint32_t>(in.U(), kMaxSkinMatrices);
+            skin.numVertices = in.U();
+            skin.firstVertex = in.U();
+            skinMatrices.resize(n);
+            in.Bytes(skinMatrices.data(), n * sizeof(D3DMATRIX));
+            skinBlend.resize(static_cast<size_t>(skin.numVertices) * 4);
+            in.Bytes(skinBlend.data(), skinBlend.size());
+            skin.matrices = skinMatrices.data();
+            skin.numMatrices = n;
+            skin.blend = skinBlend.data();
+            device->SetSkin(&skin);
             return true;
         }
         case OP_SUN_SHADOWS: {

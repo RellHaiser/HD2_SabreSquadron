@@ -114,6 +114,8 @@ BLOCK(LightingUniforms, b1, space3)
 #define F_LOCALVIEWER 16
 #define F_SPECULARENABLE 32
 #define F_PERPIXEL 64           // LS3DF.ini PerPixelLighting: the lighting is the pixel stage's
+#define F_SKINNED 128           // LS3DF.ini GpuSkinning: the vertices move with their joints (SkinUniforms)
+#define MAX_SKIN_JOINTS 64
 
 struct VSIn {
     float4 position SEM(TEXCOORD0);
@@ -122,6 +124,8 @@ struct VSIn {
     float4 specular SEM(TEXCOORD3);
     float4 tex0 SEM(TEXCOORD4);
     float4 tex1 SEM(TEXCOORD5);
+    float4 blend SEM(TEXCOORD6);    // a skinned draw's: its joint, the joint's parent, the parent's weight x 256, as
+                                    // bytes read 0 - 1 (none: 0)
 };
 
 struct VSOut {
@@ -206,6 +210,47 @@ void Light(float3 cameraPosition, float3 n, float4 vertexDiffuse, float4 vertexS
 
 #ifdef VERTEX_STAGE
 
+// LS3DF.ini GpuSkinning: a skinned draw's joints, each as the three columns that make x, y, z (dot products with
+// (position, 1)); joint j (1-based) at 3 (j - 1).
+BLOCK(SkinUniforms, b1, space1)
+{
+    float4 skinRows[3 * MAX_SKIN_JOINTS];
+};
+
+// A vertex moved by joint `j` (1-based; none: where it is), as the engine's skinning moves it.
+void SkinBy(int j, float3 position, float3 normal, out float3 p, out float3 n)
+{
+    p = position;
+    n = normal;
+    if (j >= 1 && j <= MAX_SKIN_JOINTS) {
+        const int r = 3 * (j - 1);
+        const float4 h = float4(position, 1);
+        p = float3(dot(h, skinRows[r]), dot(h, skinRows[r + 1]), dot(h, skinRows[r + 2]));
+        n = float3(dot(normal, skinRows[r].xyz), dot(normal, skinRows[r + 1].xyz), dot(normal, skinRows[r + 2].xyz));
+    }
+}
+
+// The engine's skinning (singlemesh.cpp's SkinVertices): by the vertex's joint, blended with the joint's parent by
+// the parent's weight.
+void Skin(float4 blend, inout float4 position, inout float3 normal)
+{
+    const int joint = int(blend.x * 255.0 + 0.5);
+    const int parent = int(blend.y * 255.0 + 0.5);
+    const float f = floor(blend.z * 255.0 + 0.5) * 0.00390625;
+    float3 p1, n1;
+    SkinBy(joint, position.xyz, normal, p1, n1);
+    if (f == 0.0) {
+        position.xyz = p1;
+        normal = n1;
+        return;
+    }
+    float3 p2, n2;
+    SkinBy(parent, position.xyz, normal, p2, n2);
+    const float g = 1.0 - f;
+    position.xyz = p1 * g + p2 * f;
+    normal = n1 * g + n2 * f;
+}
+
 float4 TexCoord(int stage, VSIn v, float3 cameraPosition, float3 cameraNormal)
 {
     const int4 g = texGen[stage];
@@ -245,6 +290,8 @@ VSOut VSMain(VSIn v)
     float fogFactor = 1;
     o.litPosition = float4(0, 0, 0, 0);
     o.litNormal = float4(0, 0, 0, 0);
+    if ((flags & F_SKINNED) != 0)
+        Skin(v.blend, v.position, v.normal);
 
     if (mode.x == 1) {
         // Pre-transformed: screen position and 1 / w.
@@ -709,6 +756,7 @@ layout(location = 2) in vec4 inDiffuse;
 layout(location = 3) in vec4 inSpecular;
 layout(location = 4) in vec4 inTex0;
 layout(location = 5) in vec4 inTex1;
+layout(location = 6) in vec4 inBlend;
 out vec4 vDiffuse, vSpecular, vTex0, vTex1, vTex2, vLitPosition, vLitNormal;
 void main()
 {
@@ -719,6 +767,7 @@ void main()
     v.specular = inSpecular;
     v.tex0 = inTex0;
     v.tex1 = inTex1;
+    v.blend = inBlend;
     VSOut o = VSMain(v);
     // OpenGL's clip depth is -w to w, Direct3D's 0 to w. And y turned over: OpenGL's window y runs up,
     // so this draws the back buffer with its row 0 first, as Direct3D's. An edge exactly on a pixel

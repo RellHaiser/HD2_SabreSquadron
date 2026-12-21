@@ -662,6 +662,8 @@ HRESULT __stdcall IGraph::Flip()
 {
     // (Diagnostics: the flip's begin and end, whichever way it returns.)
     static uint32_t flips;
+    diag::MarkTally(diag::EV_SKIN_DRAW, diag::g_skinDraw);
+    diag::MarkTally(diag::EV_SKIN_POSITIONS, diag::g_skinPositions);
     struct S_marks {
         uint32_t id;
         explicit S_marks(uint32_t flip) : id(flip) { diag::Mark(diag::EV_FLIP_BEGIN, id); }

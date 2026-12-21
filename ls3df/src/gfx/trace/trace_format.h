@@ -73,6 +73,9 @@ enum E_op : uint32_t {
     // float from, to: the draws that follow keep only the pixels in that range of the screen pattern
     // (gfx::Device::MarkDither; LS3DF.ini LodFades); 0, 1: all
     OP_DITHER = 36,
+    // u32 0: the draws that follow are not skinned; 1: they are (gfx::Device::SetSkin; LS3DF.ini GpuSkinning), then
+    // u32 matrix count, vertex count, first vertex, the matrices (D3DMATRIX each), the blend (4 bytes a vertex)
+    OP_SKIN = 37,
 };
 
 // The bytes of a row and the number of rows of a `width` x `height` image in `format` (block rows for

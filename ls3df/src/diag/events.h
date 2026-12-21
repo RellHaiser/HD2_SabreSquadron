@@ -121,6 +121,10 @@ enum E_event : uint16_t {
     EV_GL_STREAM_WAIT_END = 101,    // job writes (its fence not yet signalled: the GPU three jobs behind)
     EV_PRESENT_WAIT_BEGIN = 102,    // [Render] LowLatency: after the present, waiting until the next frame can be shown without
     EV_PRESENT_WAIT_END = 103,      // queueing (SDL_GPU: the next swapchain image acquired; OpenGL: glFinish), before the next input
+    // The CPU's skinning since the last flip, marked at each flip (Flip's start): id: the vertices skinned;
+    // value: the time it took, in counter ticks (the file header's frequency).
+    EV_SKIN_DRAW = 104,             // skinned meshes' levels skinned for drawing (positions and normals)
+    EV_SKIN_POSITIONS = 105,        // their positions alone (SkinnedVertices: shadows, collision rays)
 };
 
 inline const char *EventName(uint16_t type)
@@ -188,6 +192,8 @@ inline const char *EventName(uint16_t type)
     case EV_GL_STREAM_WAIT_END: return "gl_stream_wait_end";
     case EV_PRESENT_WAIT_BEGIN: return "present_wait_begin";
     case EV_PRESENT_WAIT_END: return "present_wait_end";
+    case EV_SKIN_DRAW: return "skin_draw";
+    case EV_SKIN_POSITIONS: return "skin_positions";
     default: return "unknown";
     }
 }
@@ -216,6 +222,14 @@ inline S_stream g_stream;           // (one per module)
 inline uint32_t g_renderJob = 0;    // the fixed renderer's render job being run (its GPU timer's id)
 
 inline bool Enabled() { return g_stream.on; }
+
+// Work counted over a frame and marked once (EV_SKIN_*): ticks spent and items done.
+struct S_tally {
+    int64_t ticks = 0;
+    uint32_t count = 0;
+};
+inline S_tally g_skinDraw;          // EV_SKIN_DRAW
+inline S_tally g_skinPositions;     // EV_SKIN_POSITIONS
 inline void HitchStep(uint16_t type, uint32_t id, int64_t qpc);
 
 // A marker. Off: nothing. From a thread that is not the producer: counted, not recorded.
@@ -238,6 +252,28 @@ inline void Mark(E_event type, uint32_t id = 0, uint64_t value = 0)
     ++s.written;
     if (s.hitches)
         HitchStep(type, id, now);
+}
+
+// The time a block takes, added to a tally; nothing when events are off.
+struct S_tallyTime {
+    S_tally &tally;
+    int64_t start;
+    explicit S_tallyTime(S_tally &t) : tally(t), start(g_stream.on ? platform::Counter() : 0) {}
+    ~S_tallyTime()
+    {
+        if (start)
+            tally.ticks += platform::Counter() - start;
+    }
+    S_tallyTime(const S_tallyTime &) = delete;
+    S_tallyTime &operator=(const S_tallyTime &) = delete;
+};
+
+// A tally marked (when anything was counted) and started again.
+inline void MarkTally(E_event type, S_tally &tally)
+{
+    if (tally.count || tally.ticks)
+        Mark(type, tally.count, static_cast<uint64_t>(tally.ticks));
+    tally = S_tally{};
 }
 
 // The ring made, on the calling thread (its producer). `capacity` 0: stays off. Allocates once.

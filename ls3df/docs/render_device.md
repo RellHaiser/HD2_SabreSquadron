@@ -362,6 +362,31 @@ same, byte for byte (the game's captures, with the option on too, as they hold n
 255): every pixel is drawn once, 19 of each 64 by the farther one, and the frame's capture replays to the same
 picture; Direct3D 12, Vulkan and OpenGL agree.
 
+**GPU skinning** (`[Render] GpuSkinning`: both backends). A skinned visual (`SNGM`, `SMMR`) moves each vertex of a
+level up to its `numWeighted` by its joint's skinning matrix (`bindInverse * joint->GetModelMatrix()`), blended with
+the joint's parent's by the vertex's weight / 256 (`SkinVertices`); the rest stay. Without the option `SkinLevel`
+writes that into the level's render vertices on the CPU each time a joint moved. With it, while the device says it
+can (`GpuSkinning`), the render vertices keep the bind pose (a morph's are copied from its morphed mesh, positions
+and normals, as the CPU's skinning writes them) and `DrawMeshItem` hands the device the joints' matrices and the
+level's blend table for the draw (`SetSkin`: `SkinForDraw` makes the matrices, `JointMatrices` as
+`ComputeJointMatrices`, once a pose: kept by visual and `jointChanges`, as the CPU's skinned copy is; the table, 4 bytes a vertex, joint, parent (0: none), weight, made once a skin and level and
+dropped with the skin; `OP_SKIN` in a capture). The device appends each vertex's table entry after it (a draw's base
+vertex is the table's first; vertices past it get none), adds location 6 to the layout (`EL_COLOR`, read 0 - 1 and
+scaled back by the shader: both APIs read it as floats), flags the draw `F_SKINNED` and puts the matrices, as each
+joint's three columns, in a vertex uniform block of its own (`S_skinUniforms`, 64 joints: SDL_GPU's vertex slot 1,
+OpenGL's binding 4, after the pixel blocks in the frame's uniform buffer). The shader skins the position and the
+normal first, the same way, so lighting, fog and every pass (depth, reflection) see the pose. Pre-transformed and
+programmable draws are not skinned (none of the game's skinned meshes are). The CPU's skinned positions
+(`SkinnedVertices`) are still made for what needs them: the sun's and the projected shadows' casters and the
+collision rays. `[Diagnostics] Events=1` records each frame's CPU skinning, the drawing's (`EV_SKIN_DRAW`) and those
+positions' (`EV_SKIN_POSITIONS`): vertices skinned on the CPU and counter ticks, at the flip. With the option the
+drawing's ticks are what it costs the CPU instead (the palettes, the tables, the device appending the blend), so the
+two settings compare. `test_render_replay --selftest --live
+<backend> --gpu-skinning` draws a grid moved by 8 chained joints (some vertices by none, some with no parent, some
+past the table) skinned on the CPU, then in its bind pose with `SetSkin`, by an FVF and by a declaration as the
+game's meshes have: the two pictures must be the same, and the capture replays to it; Direct3D 12, Vulkan and OpenGL
+agree.
+
 **Render scale and sharpening** (`[Render] RenderScale`, `Sharpening`: both backends). With either option the
 renderer makes the scene's own targets at `SceneSize` (the back buffer's size times the scale, rounded): a colour
 target with as many samples as the back buffer's, resolved into a plain one the resampling reads, and a depth of

@@ -42,6 +42,18 @@ struct S_sunCaster {
 // The most casters a frame (the rest keep the engine's own projected shadows).
 constexpr int kMaxSunCasters = 64;
 
+// A skinned draw (Device::SetSkin; LS3DF.ini GpuSkinning): its vertices are the mesh's bind pose, and each moves
+// with its joint's matrix, blended with the joint's parent's, as the engine's own skinning moves them.
+struct S_skinDraw {
+    const D3DMATRIX *matrices;      // the joints' (1-based numbers; the mesh's space to where the joint is now)
+    uint32_t numMatrices;           // at most kMaxSkinMatrices
+    const uint8_t *blend;           // 4 bytes a vertex: its joint, that joint's parent (0: none, it stays where it
+                                    // is), the parent's weight x 256 (0: the joint alone), 0
+    uint32_t numVertices;           // the table's (vertices past it stay where they are)
+    uint32_t firstVertex;           // the vertex buffer's vertex the table starts at (the draw's base vertex index)
+};
+constexpr int kMaxSkinMatrices = 64;
+
 class Device {
 public:
     virtual ~Device() = default;
@@ -109,6 +121,12 @@ public:
     // least `from` and below `to`: draws given complementary ranges cover each pixel once between them. (0, 1):
     // all of them, as before.
     virtual void MarkDither(float /*from*/, float /*to*/) {}
+    // Port enhancement (LS3DF.ini GpuSkinning): true when the backend moves skinned meshes' vertices itself (SDL_GPU
+    // and OpenGL with the option), so the engine draws them in their bind pose with SetSkin.
+    virtual bool GpuSkinning() { return false; }
+    // The indexed draws that follow, until SetSkin(nullptr), are skinned so (the device reads `skin` when each is
+    // drawn: it must stay valid until then).
+    virtual void SetSkin(const S_skinDraw * /*skin*/) {}
     // Shows the whole back buffer in the device window.
     virtual HRESULT Present() = 0;
     virtual void SetGammaRamp(DWORD flags, const D3DGAMMARAMP *ramp) = 0;

@@ -270,6 +270,7 @@ enum : int32_t {
     F_LOCALVIEWER = 16,
     F_SPECULARENABLE = 32,
     F_PERPIXEL = 64,                // LS3DF.ini PerPixelLighting: the pixel stage lights the draw
+    F_SKINNED = 128,                // LS3DF.ini GpuSkinning: the vertices move with their joints (SkinUniforms)
 };
 
 F4 Color(D3DCOLOR c)
@@ -775,6 +776,22 @@ public:
         ditherFrom = from;
         ditherTo = to;
     }
+    bool GpuSkinning() override { return Enhancements().gpuSkinning; }
+    // (LS3DF.ini GpuSkinning.) The joints as the shader reads them, once for all the draws that follow.
+    void SetSkin(const S_skinDraw *s) override
+    {
+        Guard g(m);
+        skinActive = s && s->matrices && s->blend && s->numVertices;
+        if (!skinActive)
+            return;
+        skin = *s;
+        const uint32_t n = std::min<uint32_t>(s->numMatrices, kMaxSkinMatrices);
+        for (uint32_t i = 0; i < kMaxSkinMatrices; ++i) {
+            const D3DMATRIX j = i < n ? s->matrices[i] : Identity();
+            for (int c = 0; c < 3; ++c)
+                skinBlock.rows[3 * i + c] = {j.m[0][c], j.m[1][c], j.m[2][c], j.m[3][c]};
+        }
+    }
     void MarkLightmap(Texture *texture) override
     {
         Guard g(m);
@@ -995,6 +1012,10 @@ public:
             if (Enhancements().lodFades)
                 Trace("  level-of-detail fades: %.1f draws a frame cross-fading", ditherDraws / n);
             ditherDraws = 0;
+            // (LS3DF.ini GpuSkinning: the skinned meshes' draws the shader moved.)
+            if (Enhancements().gpuSkinning)
+                Trace("  GPU skinning: %.1f draws, %.0f vertices a frame", skinDraws / n, skinVertices / n);
+            skinDraws = skinVertices = 0;
             waterStats = {};
             stats = {};
         }
@@ -1263,7 +1284,33 @@ public:
                 v = reinterpret_cast<const uint16_t *>(indices->data.data())[startIndex + i];
             list.push_back(static_cast<uint16_t>(v - minIndex));
         }
-        return Draw(type, stream0->data.data() + first, bytes, streamStride, &list);
+        const uint8_t *vertices = stream0->data.data() + first;
+        // (A declaration's layout is skinned as an FVF's: the game's meshes have one. Not a shader's own function, nor
+        // vertices already on the screen.)
+        const S_layout *layout = skinActive ? CurrentLayout() : nullptr;
+        if (!layout || layout->programmable || layout->pretransformed)
+            return Draw(type, vertices, bytes, streamStride, &list);
+        // (LS3DF.ini GpuSkinning.) Each vertex with its blend after it: the table's entry for its place in the buffer.
+        // (Timed with the engine's skinning for drawing: what the option costs the CPU instead.)
+        const diag::S_tallyTime timing(diag::g_skinDraw);
+        const uint32_t stride = streamStride + 4;
+        skinScratch.resize(static_cast<size_t>(numVertices) * stride);
+        const uint32_t start = baseVertex + minIndex;
+        for (uint32_t i = 0; i < numVertices; ++i) {
+            uint8_t *to = skinScratch.data() + static_cast<size_t>(i) * stride;
+            std::memcpy(to, vertices + static_cast<size_t>(i) * streamStride, streamStride);
+            const uint32_t t = start + i - skin.firstVertex;
+            if (start + i >= skin.firstVertex && t < skin.numVertices)
+                std::memcpy(to + streamStride, skin.blend + static_cast<size_t>(t) * 4, 4);
+            else
+                std::memset(to + streamStride, 0, 4);
+        }
+        skinning = true;
+        const HRESULT hr = Draw(type, skinScratch.data(), skinScratch.size(), stride, &list);
+        skinning = false;
+        ++skinDraws;
+        skinVertices += numVertices;
+        return hr;
     }
     HRESULT DrawPrimitiveUP(D3DPRIMITIVETYPE type, UINT primitiveCount, const void *vertices, UINT stride) override
     {
@@ -1597,14 +1644,14 @@ private:
         else if (SceneScaleWanted())
             Trace("RenderScale, Sharpening: the scene's targets cannot be made, drawn on the back buffer");
         Trace("back buffer %ux%u, %d samples a pixel, alpha to coverage %s, ambient occlusion %s, cubic lightmaps %s, "
-              "soft particles %s, water reflections %s, water shoreline %s, level-of-detail fades %s",
+              "soft particles %s, water reflections %s, water shoreline %s, level-of-detail fades %s, GPU skinning %s",
               present.BackBufferWidth, present.BackBufferHeight, renderer->samples,
               renderer->samples > 1 && Enhancements().alphaToCoverage ? "on" : "off", Enhancements().occlusion ? "on" : "off",
               Enhancements().bicubicLightmaps ? "on" : "off",
               !Enhancements().softParticles ? "off" : renderer->sceneDepth ? "on" : "off (no depth buffer)",
               !Enhancements().waterReflections ? "off" : renderer->reflection ? "on" : "off (no target)",
               !Enhancements().waterShoreline ? "off" : renderer->sceneDepth ? "on" : "off (no depth buffer)",
-              Enhancements().lodFades ? "on" : "off");
+              Enhancements().lodFades ? "on" : "off", Enhancements().gpuSkinning ? "on" : "off");
         return true;
     }
 
@@ -1627,6 +1674,7 @@ private:
         lights.clear();
         vertexFormat = 0;
         std::memset(constants, 0, sizeof constants);
+        skinActive = false;
     }
 
     void Modes()
@@ -1758,10 +1806,27 @@ private:
         return &l->second;
     }
 
+    // (LS3DF.ini GpuSkinning.) A format's layout with a skinned draw's blend at location 6, after its `stride` bytes.
+    const S_layout *SkinnedLayout(const S_layout *layout, uint32_t stride)
+    {
+        // (By what the layout is and the blend's place, not by its address: a deleted shader's may be reused.)
+        const uint64_t key = static_cast<uint64_t>(layout->Key()) << 32 | stride;
+        auto l = skinnedLayouts.find(key);
+        if (l == skinnedLayouts.end()) {
+            S_layout skinned = *layout;
+            // (As four bytes read 0 - 1, the shader scaling them back: integer inputs differ between the APIs.)
+            skinned.attributes.push_back({6, stride, EL_COLOR});
+            l = skinnedLayouts.emplace(key, skinned).first;
+        }
+        return &l->second;
+    }
+
     HRESULT Draw(D3DPRIMITIVETYPE type, const void *vertexData, size_t bytes, UINT stride,
                  const std::vector<uint16_t> *indexList)
     {
         const S_layout *layout = CurrentLayout();
+        if (layout && skinning)
+            layout = SkinnedLayout(layout, stride - 4);
         if (!layout || !stride || !bytes)
             return D3DERR_INVALIDCALL;
         // Fans become lists (SDL_GPU has none).
@@ -1844,7 +1909,12 @@ private:
                       static_cast<float>(viewport.Height), viewport.MinZ, viewport.MaxZ};
         c.scissor = {static_cast<int>(viewport.X), static_cast<int>(viewport.Y), static_cast<int>(viewport.Width),
                      static_cast<int>(viewport.Height)};
-        c.vertexUniforms = AddUniforms(frame.vertexBlocks, VertexUniforms(*layout));
+        S_vertexUniforms vertex = VertexUniforms(*layout);
+        if (skinning) {
+            vertex.mode.w |= F_SKINNED;
+            c.skinUniforms = AddUniforms(frame.skinBlocks, skinBlock);
+        }
+        c.vertexUniforms = AddUniforms(frame.vertexBlocks, vertex);
         S_pixelUniforms pixel = PixelUniforms(c);
         if (particles) {
             SoftParticle(c, primitive, vertexData, bytes, stride, indexList, &pixel);
@@ -2504,6 +2574,7 @@ private:
         frame.indices.clear();
         frame.vertexBlocks.clear();
         frame.pixelBlocks.clear();
+        frame.skinBlocks.clear();
         frame.occlusion = {};
         frame.scaledEnd = 0;
         frame.sun.count = 0;
@@ -2536,6 +2607,14 @@ private:
     bool particles = false;             // the draws are particles (MarkParticles; LS3DF.ini SoftParticles)
     float ditherFrom = 0.0f, ditherTo = 1.0f;   // the pixels the draws keep (MarkDither; LS3DF.ini LodFades)
     size_t ditherDraws = 0;                     // the draws given part of the pixels, since the last stats
+    // LS3DF.ini GpuSkinning: the indexed draws are skinned (SetSkin): the engine's table, the joints as the shader
+    // reads them; Draw is given a skinned draw's vertices with their blend appended (`skinning`).
+    bool skinActive = false, skinning = false;
+    S_skinDraw skin = {};
+    S_skinUniforms skinBlock = {};
+    std::vector<uint8_t> skinScratch;
+    std::map<uint64_t, S_layout> skinnedLayouts;    // a format's layout (Key) with the blend after a stride
+    size_t skinDraws = 0, skinVertices = 0;                 // since the last stats
     // LS3DF.ini SunShadows: the casters whose shadows the draws take (MarkShadowReceiver), the light's space
     // (SetSunShadows), and the camera's space in it for the view last seen.
     uint32_t receiver[2] = {};

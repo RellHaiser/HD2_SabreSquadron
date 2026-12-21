@@ -96,6 +96,12 @@ struct S_shadowUniforms {
                                     // facing limit (a surface facing away from the light more takes none)
 };
 
+// A skinned draw's joints (LS3DF.ini GpuSkinning; fixed_function.hlsl's SkinUniforms): joint i's matrix as the three
+// columns that make x, y, z (dot products with (position, 1)), rows[3 i] - rows[3 i + 2], for 1-based joint i + 1.
+struct S_skinUniforms {
+    F4 rows[3 * kMaxSkinMatrices];
+};
+
 // ---------------------------------------------------------------- resources
 
 // What a texture is drawn from on the GPU.
@@ -216,6 +222,8 @@ struct S_command {
     bool water = false;             // slot 2 is the frame's reflection (LS3DF.ini WaterReflections)
     bool clearsDepth = false;       // a Clear of the whole back buffer's depth (LS3DF.ini RenderScale: the HUD follows
                                     // the frame's last one)
+    uint32_t skinUniforms = ~0u;    // a skinned draw's joints in the frame's skin blocks (LS3DF.ini GpuSkinning; ~0:
+                                    // not skinned): its layout has the blend at location 6
 };
 
 // Where a frame's opaque scene ends: after it, before what is alpha-tested or blended and what follows the next
@@ -260,6 +268,7 @@ struct S_frame {
     std::vector<uint16_t> indices;
     std::vector<S_vertexUniforms> vertexBlocks;
     std::vector<S_pixelUniforms> pixelBlocks;
+    std::vector<S_skinUniforms> skinBlocks;
 };
 
 // fixed/occlusion.hlsl's block.
