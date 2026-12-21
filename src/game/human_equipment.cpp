@@ -1636,8 +1636,9 @@ void C_HumanEquipment::UpdateModelNames()
     bool visible = false;
     if (shown) {
         const int a44 = movement->GetSeatMode();
-        visible = a44 < 1 || (a44 >= 6 && movement->GetState() != 0x9F) ||
-                  (a44 <= 5 && movement->KeepsSeatedShadow());     // (HD2_Improved.ini SeatedShadows)
+        // (HD2_Improved.ini SeatedShadows: in any seat but a hidden one, also a seat weapon's sat at as a passenger,
+        // ANIM_PASSENGER 0x9F: the SAS jeep's gunner.)
+        visible = a44 < 1 || (a44 >= 6 && movement->GetState() != 0x9F) || movement->KeepsSeatedShadow();
     }
     movement->SetModelVisible(visible);
 }
