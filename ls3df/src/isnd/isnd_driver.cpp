@@ -113,6 +113,12 @@ bool ISND_driver::OpenDevice(HWND hwnd, int frequency, int channels, int bits, u
 {
     flags = initFlags;
     audio::ChooseDevice();      // (Port: the sound backend, LS3DF.ini [Sound] OpenAL)
+    // (Port: where DirectSound is not there to fall back on, x64 and POSIX, no OpenAL Soft means no device. The game
+    // goes on without sound, as the original does when DirectSound cannot be created.)
+    if (!audio::g_pAudio) {
+        dbgPrintf("Sound initialization FAILED !");
+        return false;
+    }
     dbgPrintf("Sound hardware enumeration:");
     if (FAILED(audio::g_pAudio->Enumerate(snd::LogDevice, nullptr)))
         return false;
