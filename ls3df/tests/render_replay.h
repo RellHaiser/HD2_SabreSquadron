@@ -25,6 +25,9 @@ inline bool g_stillWaterForced = false;
 inline ls3d::gfx::S_stillWater g_stillWater = {};
 // The indexed draw (counted from 0 in the frame) replayed marked as still water, if any (--water-draw).
 inline int g_waterDraw = -1;
+// (LS3DF.ini WaterFrameBlend.) Each animated water draw replayed this far between its frames (0 - 1), if not
+// negative (--water-frame).
+inline float g_waterFrameFraction = -1.0f;
 
 using namespace ls3d;
 using namespace ls3d::gfx;
@@ -744,6 +747,13 @@ private:
             for (float &v : water.sunColor)
                 v = in.F();
             device->MarkStillWater(water);
+            return true;
+        }
+        case OP_WATER_FRAME: {
+            const uint32_t current = in.U(), next = in.U();
+            const float fraction = in.F();
+            device->MarkWaterFrame(current ? TextureOf(current) : nullptr, next ? TextureOf(next) : nullptr,
+                                   g_waterFrameFraction >= 0.0f ? g_waterFrameFraction : fraction);
             return true;
         }
         case OP_FRAME_IMAGE: {

@@ -13,13 +13,16 @@
 
 class I3D_material;
 class I3D_visual;
+class ITexture;
 
 namespace ls3d::i3d {
 
 // A draw of `material` by `visual` that is water marks it so (gfx::Device::MarkWater(true), still water's time and
-// sun first: MarkStillWater) and returns true; the caller ends it with MarkWater(false) after the draw. Only asked
-// while the backend draws water (gfx::Device::WaterSurfaces).
-bool BeginWaterDraw(const I3D_material *material, I3D_visual *visual);
+// sun first: MarkStillWater; an animation's frame and the next, LS3DF.ini WaterFrameBlend: MarkWaterFrame) and
+// returns true; the caller ends it with MarkWater(false) after the draw. Only asked while the backend draws water
+// (gfx::Device::WaterSurfaces).
+// `texture`: the texture the draw shows (WaterFrameBlend: a movie's tile, a mission's sea, is known by it).
+bool BeginWaterDraw(const I3D_material *material, I3D_visual *visual, const ITexture *texture);
 
 }  // namespace ls3d::i3d
 

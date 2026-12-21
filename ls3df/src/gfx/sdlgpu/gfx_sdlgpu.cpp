@@ -34,11 +34,13 @@ namespace {
 using namespace fixed;
 using sdl3::api;
 
-// The pixel shader's sampler slots: one more than the stages. SDL 3.4's Direct3D 12 backend checks
+// The pixel shader's sampler slots: the stages, the scene's depth or the sun's shadow map (3), an animated water
+// texture's next frame (4: LS3DF.ini WaterFrameBlend), the rest unused. SDL 3.4's Direct3D 12 backend checks
 // only that a GPU descriptor heap (2048 samplers, 65536 views) is not yet full before it writes a
 // draw's descriptors, not that they all fit: with 3 a draw, a write straddles the heap's end and
-// fails (CopyDescriptorsSimple, an invalid handle). 4 divides both sizes.
-constexpr int kSamplerSlots = 4;
+// fails (CopyDescriptorsSimple, an invalid handle). The count must divide both sizes: 8.
+constexpr int kSamplerSlots = 8;
+constexpr int kNextFrameSlot = 4;
 
 // What a run of commands draws into (each its own pipelines): the frame's targets; a depth texture alone (the sun's
 // shadow map, the scene's depth); the reflection's target, one sample a pixel (LS3DF.ini WaterReflections).
@@ -771,6 +773,8 @@ public:
                 bindings[kStages] = {depthTexture, nearestSampler};
             if (c.water && reflectionBound && !depthOnly)
                 bindings[2] = {reflectionBound, Sampler(kReflectionSampler)};
+            if (c.nextFrame && c.nextFrame->gpu && !depthOnly)
+                bindings[kNextFrameSlot] = {static_cast<SDL_GPUTexture *>(c.nextFrame->gpu), Sampler(c.nextSampler)};
             if (std::memcmp(bindings, boundSamplers, sizeof bindings) != 0) {
                 api.SDL_BindGPUFragmentSamplers(pass, 0, bindings, kSamplerSlots);
                 std::memcpy(boundSamplers, bindings, sizeof bindings);

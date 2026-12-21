@@ -56,6 +56,10 @@ namespace {
 using namespace fixed;
 using sdl3::api;
 
+// The texture unit of an animated water texture's next frame (LS3DF.ini WaterFrameBlend; the stages, then the scene's
+// depth or the sun's shadow map, come first).
+constexpr GLuint kNextFrameUnit = 4;
+
 // OpenGL 1.1's functions (declared by the header, found at run time like the rest).
 #define LS3D_GL_11(X)                                                                                        \
     X(glEnable) X(glDisable) X(glClear) X(glClearColor) X(glClearDepth) X(glViewport) X(glScissor)           \
@@ -916,10 +920,24 @@ public:
         S_scissor boundScissor = {-1, -1, -1, -1};
         uint32_t boundVertexUniforms = ~0u, boundPixelUniforms = ~0u;
         GLuint boundTextures[kStages] = {~0u, ~0u, ~0u}, boundSamplers[kStages] = {~0u, ~0u, ~0u};
+        // Unit 4, an animated water texture's next frame (LS3DF.ini WaterFrameBlend): bound for the draws that read it.
+        GLuint boundUnit4 = ~0u, boundSampler4 = ~0u;
         for (uint32_t index = first; index < last; ++index) {
             const S_command &c = commands[index];
             if (depthOnly && !(c.key.depthTest && c.key.depthWrite))
                 continue;
+            if (c.nextFrame && c.nextFrame->gpu && !depthOnly) {
+                const GLuint texture = Id(c.nextFrame->gpu), sampler = Sampler(c.nextSampler);
+                if (texture != boundUnit4) {
+                    gl.glActiveTexture(GL_TEXTURE0 + kNextFrameUnit);
+                    gl.glBindTexture(GL_TEXTURE_2D, texture);
+                    boundUnit4 = texture;
+                }
+                if (sampler != boundSampler4) {
+                    gl.glBindSampler(kNextFrameUnit, sampler);
+                    boundSampler4 = sampler;
+                }
+            }
             const GLuint unit3 = c.shadowed && frameSunMap && !depthOnly ? sunMapTexture : sceneUnit3;
             if (unit3 != boundUnit3) {
                 gl.glActiveTexture(GL_TEXTURE0 + kStages);
@@ -1293,6 +1311,7 @@ private:
         gl.glUniform1i(gl.glGetUniformLocation(program, "texture1"), 1);
         gl.glUniform1i(gl.glGetUniformLocation(program, "texture2"), 2);
         gl.glUniform1i(gl.glGetUniformLocation(program, "texture3"), 3);
+        gl.glUniform1i(gl.glGetUniformLocation(program, "texture4"), kNextFrameUnit);
         gl.glUniformBlockBinding(program, gl.glGetUniformBlockIndex(program, "ShadowUniforms"), 3);
         return true;
     }

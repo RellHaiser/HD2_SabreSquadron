@@ -243,6 +243,18 @@ public:
                                      .F(water.sunColor[0]).F(water.sunColor[1]).F(water.sunColor[2]));
         in->MarkStillWater(water);
     }
+    void MarkWaterFrame(Texture *current, Texture *next, float fraction) override
+    {
+        Guard g(m);
+        if (out) {
+            if (current)
+                DefineTexture(current);
+            if (next)
+                DefineTexture(next);
+            Emit(OP_WATER_FRAME, P().U(Id(current)).U(Id(next)).F(fraction));
+        }
+        in->MarkWaterFrame(current, next, fraction);
+    }
     HRESULT Present() override
     {
         Guard g(m);

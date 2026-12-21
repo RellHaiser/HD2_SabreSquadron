@@ -86,7 +86,8 @@ const char *OpName(uint32_t op)
                                   "STREAM", "INDICES", "DEF_TEXTURE", "TEXTURE_DATA", "DEF_VERTEX_BUFFER",
                                   "DEF_INDEX_BUFFER", "VERTEX_DATA", "INDEX_DATA", "DROP", "CLEAR", "BEGIN_SCENE",
                                   "END_SCENE", "DRAW_INDEXED", "DRAW_UP", "DRAW_INDEXED_UP", "PRESENT", "GAMMA",
-                                  "FRAME_IMAGE", "LIGHTMAP", "PARTICLES", "SUN_SHADOWS", "SHADOW_RECEIVER"};
+                                  "FRAME_IMAGE", "LIGHTMAP", "PARTICLES", "SUN_SHADOWS", "SHADOW_RECEIVER", "WATER",
+                                  "DITHER", "STILL_WATER", "SUN_CUTOUTS", "WATER_FRAME"};
     return op < sizeof names / sizeof *names ? names[op] : "UNKNOWN";
 }
 
@@ -270,6 +271,10 @@ bool IndexCapture(const char *path, S_index *x)
             break;
         case OP_STILL_WATER:
             need = 28;
+            exact = true;
+            break;
+        case OP_WATER_FRAME:
+            need = 12;
             exact = true;
             break;
         case OP_FRAME_IMAGE: {

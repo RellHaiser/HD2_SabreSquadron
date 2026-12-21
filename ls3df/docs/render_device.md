@@ -166,8 +166,9 @@ stuttered, and taught three things:
   only a fifth batch in flight waits (each holds its 16 MB until the GPU is done).
 - **SDL 3.4's Direct3D 12 backend writes past its descriptor heap** when a draw's descriptors
   straddle the heap's end: it checks only that the heap is not full yet. With 3 samplers a draw
-  that happens; the backend binds 4 (2048 and 65536 are multiples of 4) and re-binds them only when
-  they change.
+  that happens; the backend binds a number that divides 2048 and 65536 and re-binds them only when
+  they change: 8 (the stages, the scene's depth or the sun's shadow map, an animated water texture's
+  next frame, and three unused).
 
 `SDLGPUStats=1` writes what the frames cost every 5 seconds to `LS3DF_render.log` next to the
 DLL: the time between frames, building one, waiting for the swapchain and for uploads, the draws,
@@ -374,6 +375,38 @@ made before still water was marked can be replayed with it: `test_render_replay 
 --still-water <ms> [x,y,z] [--water-draw <n>]` marks every water draw (or the frame's indexed draw `n`) as still
 water at that time, with that sun. With SDLGPUStats the log counts still water's draws, and those moving and
 glinting.
+
+**Animated water's frames** (`[Render] WaterFrameBlend`: both backends). Water's pictures can change in steps:
+- An animated water material (a river, Normandy 3's surf) switches between its frames every few tens of
+  milliseconds (`I3D_anim_material`: the surf, 40 frames of 64 x 32 texels, every 35 ms), and its frames differ a
+  lot, so it jumps rather than flows. Before marking such a draw the engine gives the device the frame it shows and
+  the next one (the loop's start after the last), as far between them as the time has gone (not for a material that
+  picks a random frame).
+- A mission's sea can be a movie copied into a texture as it plays (missions\<name>\meshplayer.bin names it and its
+  meshes: Normandy 3's `voda` plays Normandy3.bik, 256 x 256; the Arctic, Normandy 1, Norway and Africa 3 and 4 seas
+  others, at 15 or 20 frames a second). Normandy3.bik runs at 25 frames a second, but its picture changes only
+  about 10 times a second, held for two frames and three by turns, so the sea steps unevenly. For a movie tile that
+  a water draw has shown, the movie player decodes each frame aside, and each new picture waits in a queue: the
+  player plays the pictures again on a clock of their own, at their average spacing (counted in the movie's frames
+  between changes, averaged slowly), about two pictures behind the newest and a little faster or slower to stay
+  so, writing the tile when the clock reaches a picture and the one before it into a second texture. The engine
+  gives the device those two and how far the clock is between them. (Simulated on Normandy3.bik's changes at 37 to
+  144 frames a second, the playing's speed stays within about 4% of its mean and never waits for a picture; the sea
+  shows about 0.2 s late, which water does not show.)
+
+The device finds the stage that draws the frame, holds the other picture for the draw at slot 4 (OpenGL's unit 4),
+and the shader fades the stage's texel into it (`MarkWaterFrame`; `OP_WATER_FRAME` in a capture); the reflection's
+ripples, read through the same texture, fade alike, and still water's motion (the seas are still water) moves both
+pictures. A fade alone still steps where the picture moves (the surf rolls about half a texel of its 64 x 32 right
+and down each frame; Normandy 3's sea drifts down about a third of a texel of its 256 each picture). On a wrapped
+texture the device measures, once for each pair of pictures (again when either changes), how far the second's
+picture lies from the first's, as one shift of the whole (Lucas-Kanade on their brightness, averaged down to at most
+128 texels across, coarse to fine; DXT and the plain formats), and keeps it only when it matches clearly better than
+the opposite shift. The shader then reads the first moved that far along as the fade goes, and the second from as
+far behind as is left, so the picture glides from one into the next; what changes in place still fades. With the
+option off the pictures are the same as before, byte for byte. `test_render_replay --water-frame-blend
+[--water-frame <f>]` draws a capture's marks (at `f` of the way to the next picture); with SDLGPUStats the log counts
+animated water's draws, those fading and those gliding, and gives each pair of pictures' measured drift.
 
 **Level-of-detail fades** (`[Render] LodFades`, `LodFadeTime`: both backends). A mesh draws one level of detail,
 chosen by its distance (`I3D_object::SelectLevel`): level k up to `sqrt(lodDistance)` of its own, in the units the
