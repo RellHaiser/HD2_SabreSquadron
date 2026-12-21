@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <map>
 #include <string>
@@ -283,6 +284,18 @@ public:
             }
             gl.glGenBuffers(1, &occlusionBuffer);
         }
+        // LS3DF.ini RenderScale, Sharpening: what resamples the scene into the back buffer (its block at binding 2,
+        // the occlusion's, bound as it draws).
+        if (SceneScaleWanted()) {
+            resampleProgram = LinkProgram(kResampleSource);
+            if (resampleProgram) {
+                gl.glUniformBlockBinding(resampleProgram, gl.glGetUniformBlockIndex(resampleProgram, "ResampleUniforms"), 2);
+                gl.glUniform1i(gl.glGetUniformLocation(resampleProgram, "scene"), 0);
+                gl.glGenBuffers(1, &resampleBuffer);
+            } else {
+                EnhancementLog("LS3DF.ini RenderScale, Sharpening: the shaders do not compile, drawing without");
+            }
+        }
         if (Enhancements().occlusion || Enhancements().softParticles || Enhancements().sunShadows || Enhancements().waterShoreline) {
             gl.glGenSamplers(1, &nearestSampler);
             gl.glSamplerParameteri(nearestSampler, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -373,6 +386,10 @@ public:
                     gl.glDeleteProgram(p), p = 0;
             if (occlusionBuffer)
                 gl.glDeleteBuffers(1, &occlusionBuffer), occlusionBuffer = 0;
+            if (resampleProgram)
+                gl.glDeleteProgram(resampleProgram), resampleProgram = 0;
+            if (resampleBuffer)
+                gl.glDeleteBuffers(1, &resampleBuffer), resampleBuffer = 0;
             if (nearestSampler)
                 gl.glDeleteSamplers(1, &nearestSampler), nearestSampler = 0;
             ReleaseSunMap();
@@ -438,7 +455,10 @@ public:
             return false;
         }
         drawFramebuffer = samples > 1 ? multisampledFramebuffer : framebuffer;
-        MakeOcclusionTargets(w, h, p.EnableAutoDepthStencil != FALSE);
+        sceneWidth = p.BackBufferWidth;
+        sceneHeight = p.BackBufferHeight;
+        MakeSceneTargets(p.EnableAutoDepthStencil != FALSE);
+        MakeOcclusionTargets(static_cast<GLsizei>(sceneWidth), static_cast<GLsizei>(sceneHeight), p.EnableAutoDepthStencil != FALSE);
         MakeReflectionTargets(p.EnableAutoDepthStencil != FALSE);
         gl.glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
         gl.glDisable(GL_SCISSOR_TEST);
@@ -466,6 +486,7 @@ public:
         if (depthTarget)
             gl.glDeleteRenderbuffers(1, &depthTarget), depthTarget = 0;
         ReleaseMultisampled();
+        ReleaseSceneTargets();
         ReleaseOcclusionTargets();
         ReleaseReflectionTargets();
         drawFramebuffer = 0;
@@ -681,22 +702,30 @@ public:
             gl.glBindFramebuffer(GL_FRAMEBUFFER, drawFramebuffer);
             frameReflection = true;
         }
+        // LS3DF.ini RenderScale, Sharpening: the scene drawn into its own targets, then resampled into the back buffer.
+        // (A run drawn on the back buffer then has no scene depth or occlusion: those are of the scene's size.)
+        const bool scaledRun = sceneScaled && frame.scaledEnd > 0;
+        const bool sceneSized = scaledRun || !sceneScaled;
+        const float sx = scaledRun ? static_cast<float>(sceneWidth) / present.BackBufferWidth : 1.0f;
+        const float sy = scaledRun ? static_cast<float>(sceneHeight) / present.BackBufferHeight : 1.0f;
         // The scene's depth alone, for the ambient occlusion and the soft particles.
-        frameSceneDepth = frame.occlusion.active && sceneDepth;
+        frameSceneDepth = frame.occlusion.active && sceneDepth && sceneSized;
         if (frameSceneDepth) {
             gl.glBindFramebuffer(GL_FRAMEBUFFER, occlusionFramebuffers[0]);
             gl.glDisable(GL_SCISSOR_TEST);
             gl.glDepthMask(GL_TRUE);
             gl.glClearDepth(1);
             gl.glClear(GL_DEPTH_BUFFER_BIT);
-            DrawCommands(frame, frame.commands, 0, frame.occlusion.split, true);
+            DrawCommands(frame, frame.commands, 0, frame.occlusion.split, true, sx, sy);
             gl.glBindFramebuffer(GL_FRAMEBUFFER, drawFramebuffer);
         }
-        if (frame.occlusion.active && occlusionReady) {
+        if (scaledRun) {
+            RunScaled(frame, frame.occlusion.active && occlusionReady, sx, sy);
+        } else if (frame.occlusion.active && occlusionReady && sceneSized) {
             const uint32_t split = frame.occlusion.split;
             DrawCommands(frame, frame.commands, 0, split, false);
             diag::Mark(diag::EV_GL_OCCLUSION_BEGIN, job);
-            RunOcclusionPasses(frame.occlusion);
+            RunOcclusionPasses(frame.occlusion, drawFramebuffer);
             diag::Mark(diag::EV_GL_OCCLUSION_END, job);
             gl.glBindFramebuffer(GL_FRAMEBUFFER, drawFramebuffer);
             DrawCommands(frame, frame.commands, split, count, false);
@@ -716,6 +745,68 @@ public:
         if (streaming)
             streamFences[streamRegion] = gl.glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         return true;
+    }
+
+    // (LS3DF.ini RenderScale, Sharpening.) A run whose commands up to frame.scaledEnd are the scene's: those into the
+    // scene's framebuffer (its occlusion there too; resolved into its texture), then on the back buffer's framebuffer
+    // the scene resampled over all of it and the rest of the run (the HUD, which follows a depth clear of its own).
+    void RunScaled(const S_frame &frame, bool occlusion, float sx, float sy)
+    {
+        const uint32_t job = diag::g_renderJob;
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, sceneDrawFramebuffer);
+        if (!sceneCleared) {
+            gl.glDisable(GL_SCISSOR_TEST);
+            gl.glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+            gl.glDepthMask(GL_TRUE);
+            gl.glClearColor(0, 0, 0, 0);
+            gl.glClearDepth(1);
+            gl.glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+            sceneCleared = true;
+        }
+        if (occlusion) {
+            const uint32_t split = frame.occlusion.split;
+            DrawCommands(frame, frame.commands, 0, split, false, sx, sy);
+            diag::Mark(diag::EV_GL_OCCLUSION_BEGIN, job);
+            RunOcclusionPasses(frame.occlusion, sceneDrawFramebuffer);
+            diag::Mark(diag::EV_GL_OCCLUSION_END, job);
+            gl.glBindFramebuffer(GL_FRAMEBUFFER, sceneDrawFramebuffer);
+            DrawCommands(frame, frame.commands, split, frame.scaledEnd, false, sx, sy);
+        } else {
+            DrawCommands(frame, frame.commands, 0, frame.scaledEnd, false, sx, sy);
+        }
+        const GLint w = static_cast<GLint>(present.BackBufferWidth), h = static_cast<GLint>(present.BackBufferHeight);
+        const GLint sw = static_cast<GLint>(sceneWidth), sh = static_cast<GLint>(sceneHeight);
+        gl.glDisable(GL_SCISSOR_TEST);
+        gl.glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        if (sceneMultisampledFramebuffer) {
+            gl.glBindFramebuffer(GL_READ_FRAMEBUFFER, sceneMultisampledFramebuffer);
+            gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneFramebuffer);
+            gl.glBlitFramebuffer(0, 0, sw, sh, 0, 0, sw, sh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        }
+        // The back buffer: its depth cleared, the scene resampled over all of it, then the rest of the run.
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, drawFramebuffer);
+        gl.glDepthMask(GL_TRUE);
+        gl.glClearDepth(1);
+        gl.glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+        gl.glDisable(GL_DEPTH_TEST);
+        gl.glDisable(GL_CULL_FACE);
+        gl.glDisable(GL_BLEND);
+        gl.glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+        gl.glDisable(GL_POLYGON_OFFSET_FILL);
+        gl.glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        gl.glViewport(0, 0, w, h);
+        gl.glActiveTexture(GL_TEXTURE0);
+        gl.glBindTexture(GL_TEXTURE_2D, sceneTexture);
+        gl.glBindSampler(0, presentSampler);
+        gl.glUseProgram(resampleProgram);
+        const S_resampleUniforms u = ResampleUniforms(sceneWidth, sceneHeight, present.BackBufferWidth, present.BackBufferHeight);
+        gl.glBindBuffer(GL_UNIFORM_BUFFER, resampleBuffer);
+        gl.glBufferData(GL_UNIFORM_BUFFER, sizeof u, &u, GL_STREAM_DRAW);
+        gl.glBindBufferRange(GL_UNIFORM_BUFFER, 2, resampleBuffer, 0, sizeof u);
+        gl.glBindBuffer(GL_UNIFORM_BUFFER, uniformBuffer);
+        gl.glDrawArrays(GL_TRIANGLES, 0, 3);
+        frameSceneDepth = false;            // (the HUD reads no scene depth)
+        DrawCommands(frame, frame.commands, frame.scaledEnd, static_cast<uint32_t>(frame.commands.size()), false);
     }
 
     // ---- LS3DF.ini OpenGLStreaming: the frame's vertices, indices and uniform blocks written into buffers made
@@ -777,8 +868,11 @@ public:
 
     // Commands [first, last) of a frame's `commands` (its own, or its sun shadows' casters) into the framebuffer bound;
     // `depthOnly`: those that write depth.
-    void DrawCommands(const S_frame &frame, const std::vector<S_command> &commands, uint32_t first, uint32_t last, bool depthOnly)
+    // `sx`, `sy`: the target's pixels for one of the back buffer's (LS3DF.ini RenderScale: the scene's targets).
+    void DrawCommands(const S_frame &frame, const std::vector<S_command> &commands, uint32_t first, uint32_t last, bool depthOnly,
+                      float sx = 1.0f, float sy = 1.0f)
     {
+        const bool scaled = sx != 1.0f || sy != 1.0f;
         // (Diagnostics: the run's begin and end.)
         struct S_marks {
             uint32_t job, commands;
@@ -818,13 +912,22 @@ public:
                 haveKey = true;
             }
             if (std::memcmp(&c.viewport, &boundViewport, sizeof boundViewport) != 0) {
-                gl.glViewport(static_cast<GLint>(c.viewport.x), static_cast<GLint>(c.viewport.y),
-                              static_cast<GLsizei>(c.viewport.w), static_cast<GLsizei>(c.viewport.h));
+                if (scaled) {
+                    // (Its edges rounded to the target's pixels, as the scissor's are.)
+                    const S_viewport v = ScaledViewport(c.viewport, sx, sy);
+                    const GLint x0 = static_cast<GLint>(std::floor(v.x + 0.5f)), y0 = static_cast<GLint>(std::floor(v.y + 0.5f));
+                    gl.glViewport(x0, y0, static_cast<GLsizei>(std::floor(v.x + v.w + 0.5f)) - x0,
+                                  static_cast<GLsizei>(std::floor(v.y + v.h + 0.5f)) - y0);
+                } else {
+                    gl.glViewport(static_cast<GLint>(c.viewport.x), static_cast<GLint>(c.viewport.y),
+                                  static_cast<GLsizei>(c.viewport.w), static_cast<GLsizei>(c.viewport.h));
+                }
                 gl.glDepthRange(c.viewport.minZ, c.viewport.maxZ);
                 boundViewport = c.viewport;
             }
             if (std::memcmp(&c.scissor, &boundScissor, sizeof boundScissor) != 0) {
-                gl.glScissor(c.scissor.x, c.scissor.y, c.scissor.w, c.scissor.h);
+                const S_scissor r = scaled ? ScaledScissor(c.scissor, sx, sy) : c.scissor;
+                gl.glScissor(r.x, r.y, r.w, r.h);
                 boundScissor = c.scissor;
             }
             // (A water draw reads the reflection at unit 2: LS3DF.ini WaterReflections.)
@@ -1004,9 +1107,10 @@ private:
     }
     // The scene's occlusion made and multiplied into the framebuffer that draws the frame. (DrawCommands
     // sets again all the state this changes: its caches start empty.)
-    void RunOcclusionPasses(const S_occlusion &o)
+    // `target`: the framebuffer the scene is drawn into (the back buffer's, or with RenderScale the scene's).
+    void RunOcclusionPasses(const S_occlusion &o, GLuint target)
     {
-        const GLsizei w = static_cast<GLsizei>(present.BackBufferWidth), h = static_cast<GLsizei>(present.BackBufferHeight);
+        const GLsizei w = static_cast<GLsizei>(sceneWidth), h = static_cast<GLsizei>(sceneHeight);
         gl.glDisable(GL_SCISSOR_TEST);
         gl.glDisable(GL_DEPTH_TEST);
         gl.glDisable(GL_CULL_FACE);
@@ -1019,12 +1123,12 @@ private:
         gl.glBindSampler(1, nearestSampler);
         gl.glActiveTexture(GL_TEXTURE0);
         gl.glBindTexture(GL_TEXTURE_2D, occlusionTextures[0]);
-        const auto pass = [&](GLuint target, GLuint program, GLuint source, float stepX, float stepY) {
-            gl.glBindFramebuffer(GL_FRAMEBUFFER, target);
+        const auto pass = [&](GLuint into, GLuint program, GLuint source, float stepX, float stepY) {
+            gl.glBindFramebuffer(GL_FRAMEBUFFER, into);
             gl.glActiveTexture(GL_TEXTURE1);
             gl.glBindTexture(GL_TEXTURE_2D, source);
             gl.glUseProgram(program);
-            const S_occlusionUniforms u = OcclusionUniforms(o, present.BackBufferWidth, present.BackBufferHeight, stepX, stepY);
+            const S_occlusionUniforms u = OcclusionUniforms(o, sceneWidth, sceneHeight, stepX, stepY);
             gl.glBindBuffer(GL_UNIFORM_BUFFER, occlusionBuffer);
             gl.glBufferData(GL_UNIFORM_BUFFER, sizeof u, &u, GL_STREAM_DRAW);
             gl.glBindBufferRange(GL_UNIFORM_BUFFER, 2, occlusionBuffer, 0, sizeof u);
@@ -1035,9 +1139,71 @@ private:
         pass(occlusionFramebuffers[3], occlusionPrograms[1], occlusionTextures[2], 0, 1);
         gl.glEnable(GL_BLEND);
         gl.glBlendFunc(GL_DST_COLOR, GL_ZERO);
-        pass(drawFramebuffer, occlusionPrograms[2], occlusionTextures[3], 0, 0);
+        pass(target, occlusionPrograms[2], occlusionTextures[3], 0, 0);
         gl.glDisable(GL_BLEND);
         gl.glBindBuffer(GL_UNIFORM_BUFFER, uniformBuffer);
+    }
+
+    // ---- the scene's targets (LS3DF.ini RenderScale, Sharpening): its texture, which the resampling reads, and
+    // framebuffer, of SceneSize with a depth if the back buffer has one; with multisampling a framebuffer of as many
+    // samples is drawn into and resolved into it.
+    void MakeSceneTargets(bool withDepth)
+    {
+        if (!SceneScaleWanted() || !resampleProgram)
+            return;
+        UINT width, height;
+        SceneSize(present.BackBufferWidth, present.BackBufferHeight, &width, &height);
+        const GLsizei w = static_cast<GLsizei>(width), h = static_cast<GLsizei>(height);
+        gl.glActiveTexture(GL_TEXTURE0);
+        gl.glGenTextures(1, &sceneTexture);
+        gl.glBindTexture(GL_TEXTURE_2D, sceneTexture);
+        gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_BGRA, GL_UNSIGNED_BYTE, nullptr);
+        gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+        gl.glGenFramebuffers(1, &sceneFramebuffer);
+        gl.glBindFramebuffer(GL_FRAMEBUFFER, sceneFramebuffer);
+        gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sceneTexture, 0);
+        bool ok = true;
+        if (samples > 1) {
+            ok = gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+            gl.glGenFramebuffers(1, &sceneMultisampledFramebuffer);
+            gl.glBindFramebuffer(GL_FRAMEBUFFER, sceneMultisampledFramebuffer);
+            gl.glGenRenderbuffers(1, &sceneColor);
+            gl.glBindRenderbuffer(GL_RENDERBUFFER, sceneColor);
+            gl.glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA8, w, h);
+            gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, sceneColor);
+        }
+        if (withDepth) {
+            gl.glGenRenderbuffers(1, &sceneDepthTarget);
+            gl.glBindRenderbuffer(GL_RENDERBUFFER, sceneDepthTarget);
+            if (samples > 1)
+                gl.glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH24_STENCIL8, w, h);
+            else
+                gl.glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w, h);
+            gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, sceneDepthTarget);
+        }
+        if (!ok || gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            EnhancementLog("LS3DF.ini RenderScale, Sharpening: the scene's targets cannot be made, drawing without");
+            ReleaseSceneTargets();
+            return;
+        }
+        sceneDrawFramebuffer = samples > 1 ? sceneMultisampledFramebuffer : sceneFramebuffer;
+        sceneScaled = true;
+        sceneWidth = width;
+        sceneHeight = height;
+        sceneCleared = false;
+    }
+    void ReleaseSceneTargets()
+    {
+        sceneScaled = false;
+        for (GLuint *f : {&sceneFramebuffer, &sceneMultisampledFramebuffer})
+            if (*f)
+                gl.glDeleteFramebuffers(1, f), *f = 0;
+        for (GLuint *r : {&sceneColor, &sceneDepthTarget})
+            if (*r)
+                gl.glDeleteRenderbuffers(1, r), *r = 0;
+        if (sceneTexture)
+            gl.glDeleteTextures(1, &sceneTexture), sceneTexture = 0;
+        sceneDrawFramebuffer = 0;
     }
 
     bool MakeMultisampled(GLsizei w, GLsizei h, bool withDepth)
@@ -1256,6 +1422,11 @@ private:
     GLuint framebuffer = 0, colorTarget = 0, depthTarget = 0;
     GLuint multisampledFramebuffer = 0, multisampledColor = 0, multisampledDepth = 0;
     GLuint drawFramebuffer = 0;         // what a frame draws into: the multisampled one if there is one
+    // LS3DF.ini RenderScale, Sharpening: the scene's targets (MakeSceneTargets) and what resamples them.
+    GLuint sceneFramebuffer = 0, sceneTexture = 0, sceneMultisampledFramebuffer = 0, sceneColor = 0, sceneDepthTarget = 0;
+    GLuint sceneDrawFramebuffer = 0;    // what the scene draws into: the multisampled one if there is one
+    GLuint resampleProgram = 0, resampleBuffer = 0;
+    bool sceneCleared = false;
     GLuint presentProgram = 0, rampTexture = 0, presentSampler = 0;
     GLuint occlusionPrograms[3] = {}, occlusionBuffer = 0, nearestSampler = 0;
     GLuint occlusionTextures[4] = {}, occlusionFramebuffers[4] = {};    // the depth alone, the raw occlusion, two blurred

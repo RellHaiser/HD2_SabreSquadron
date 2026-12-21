@@ -105,6 +105,42 @@ S_occlusionUniforms OcclusionUniforms(const S_occlusion &o, UINT width, UINT hei
     return u;
 }
 
+bool SceneScaleWanted()
+{
+    const int scale = Enhancements().renderScale;
+    return (scale && scale != 100) || Enhancements().sharpening > 0;
+}
+
+void SceneSize(UINT width, UINT height, UINT *sceneWidth, UINT *sceneHeight)
+{
+    const int scale = Enhancements().renderScale ? Enhancements().renderScale : 100;
+    const auto side = [&](UINT n) { return std::max<UINT>(1, static_cast<UINT>((static_cast<uint64_t>(n) * scale + 50) / 100)); };
+    *sceneWidth = side(width);
+    *sceneHeight = side(height);
+}
+
+S_viewport ScaledViewport(const S_viewport &v, float sx, float sy)
+{
+    return {v.x * sx, v.y * sy, v.w * sx, v.h * sy, v.minZ, v.maxZ};
+}
+
+S_scissor ScaledScissor(const S_scissor &s, float sx, float sy)
+{
+    const auto edge = [](int n, float scale) { return static_cast<int>(std::floor(n * scale + 0.5f)); };
+    const int x0 = edge(s.x, sx), y0 = edge(s.y, sy), x1 = edge(s.x + s.w, sx), y1 = edge(s.y + s.h, sy);
+    return {x0, y0, x1 - x0, y1 - y0};
+}
+
+S_resampleUniforms ResampleUniforms(UINT sceneWidth, UINT sceneHeight, UINT width, UINT height)
+{
+    S_resampleUniforms u = {};
+    const float sw = static_cast<float>(sceneWidth), sh = static_cast<float>(sceneHeight);
+    const float sx = sw / static_cast<float>(width), sy = sh / static_cast<float>(height);
+    u.source = {1.0f / sw, 1.0f / sh, sw, sh};
+    u.shape = {sx, sy, sx > 1.0f || sy > 1.0f ? 1.0f : 0.0f, Enhancements().sharpening * 0.01f};
+    return u;
+}
+
 int SamplesWanted(const D3DPRESENT_PARAMETERS &present)
 {
     const int wanted = std::max(static_cast<int>(present.MultiSampleType), Enhancements().msaa);
@@ -911,6 +947,7 @@ public:
         renderer->Present(rampActive && !present.Windowed ? &gamma : nullptr);
         occlusionDone = false;
         sceneOver = false;
+        backBufferDrawn = false;
         // Every 5 seconds, what a frame cost (LS3DF.ini SDLGPUStats).
         const auto now = Clock::now();
         const auto toMs = [](Clock::duration d) { return std::chrono::duration<float, std::milli>(d).count(); };
@@ -1041,6 +1078,8 @@ public:
             c.key.depthFunc = D3DCMP_ALWAYS;
             c.key.cull = D3DCULL_NONE;
             c.key.fill = D3DFILL_SOLID;
+            c.clearsDepth = depthClear && r.x1 <= 0 && r.y1 <= 0 && r.x2 >= static_cast<LONG>(present.BackBufferWidth) &&
+                            r.y2 >= static_cast<LONG>(present.BackBufferHeight);
             for (int s = 0; s < kStages; ++s)
                 c.samplers[s] = Sampler(s);
             c.viewport = {0, 0, static_cast<float>(present.BackBufferWidth), static_cast<float>(present.BackBufferHeight), 0, 1};
@@ -1541,6 +1580,7 @@ private:
         depth = present.EnableAutoDepthStencil != FALSE;
         occlusionDone = false;
         sceneOver = false;
+        backBufferDrawn = false;
         backSurface.backBuffer = true;
         backSurface.width = present.BackBufferWidth;
         backSurface.height = present.BackBufferHeight;
@@ -1551,6 +1591,11 @@ private:
         depthSurface.format = present.AutoDepthStencilFormat;
         if (!renderer->MakeTargets(present))
             return false;
+        if (renderer->sceneScaled)
+            Trace("scene %ux%u (RenderScale %d%%), sharpening %d%%", renderer->sceneWidth, renderer->sceneHeight,
+                  Enhancements().renderScale, Enhancements().sharpening);
+        else if (SceneScaleWanted())
+            Trace("RenderScale, Sharpening: the scene's targets cannot be made, drawn on the back buffer");
         Trace("back buffer %ux%u, %d samples a pixel, alpha to coverage %s, ambient occlusion %s, cubic lightmaps %s, "
               "soft particles %s, water reflections %s, water shoreline %s, level-of-detail fades %s",
               present.BackBufferWidth, present.BackBufferHeight, renderer->samples,
@@ -2271,7 +2316,10 @@ private:
                 continue;
             S_command &c = frame.commands[w.command];
             S_pixelUniforms u = frame.pixelBlocks[c.pixelUniforms];
-            u.water = {strength, 1.0f / width, 1.0f / height, ripples};
+            // (LS3DF.ini RenderScale: read by the scene's pixel, where it is drawn into the scene's targets.)
+            const bool scaled = w.command < frame.scaledEnd;
+            u.water = {strength, 1.0f / (scaled ? renderer->sceneWidth : width), 1.0f / (scaled ? renderer->sceneHeight : height),
+                       ripples};
             u.waterPlane = {w.normal[0], w.normal[1], w.normal[2], 0};
             u.waterFlags = {w.stage, w.blended ? 1 : 0, 0, 0};
             frame.pixelBlocks.push_back(u);
@@ -2378,6 +2426,43 @@ private:
         o.split = static_cast<uint32_t>(frame.commands.size());
         occlusionDone = true;
     }
+    // (LS3DF.ini RenderScale, Sharpening.) The commands drawn into the scene's targets: up to the frame's last clear
+    // of the whole depth that follows a 3D draw, and at least the scene that ambient occlusion ends. In a mission the
+    // game draws the world, clears the depth, draws the weapon in the hand, clears it again and draws the HUD: its 3D
+    // models (the compass, the order icons, the crosshair) and then its 2D. What follows that clear is drawn on the
+    // back buffer, over a cleared depth as the game's own was. A run without such a clear (the menus, whose 3D desk is
+    // drawn under their 2D text with no clear between them; movies) is drawn on the back buffer whole, and once a
+    // frame has drawn on it (the rest of a frame read back in the middle), the rest of the frame is drawn there. The
+    // scene's depth (soft particles, the shore) is of the scene's size, so a draw that fades with it and is drawn on
+    // the back buffer is drawn as the game drew it.
+    void SplitForScale()
+    {
+        frame.scaledEnd = 0;
+        const uint32_t n = static_cast<uint32_t>(frame.commands.size());
+        if (!renderer->sceneScaled || backBufferDrawn || !n)
+            return;
+        uint32_t first3d = n, end = 0;
+        for (uint32_t i = 0; i < n; ++i) {
+            const S_command &c = frame.commands[i];
+            if (first3d == n && !c.layout->pretransformed)
+                first3d = i;
+            else if (first3d < i && c.clearsDepth)
+                end = i;
+        }
+        if (end && frame.occlusion.active)
+            end = std::max(end, frame.occlusion.split);
+        frame.scaledEnd = end;
+        backBufferDrawn = end < n;
+        for (uint32_t i = end; i < n; ++i) {
+            S_command &c = frame.commands[i];
+            if (frame.pixelBlocks[c.pixelUniforms].coverage.z == 0)
+                continue;
+            S_pixelUniforms u = frame.pixelBlocks[c.pixelUniforms];
+            u.coverage.z = 0;
+            frame.pixelBlocks.push_back(u);
+            c.pixelUniforms = static_cast<uint32_t>(frame.pixelBlocks.size() - 1);
+        }
+    }
     // `readBack`: run for a back-buffer read, not a present (only the diagnostic markers tell them apart).
     bool RunFrame(bool readBack = false)
     {
@@ -2386,6 +2471,7 @@ private:
         const uint32_t commands = static_cast<uint32_t>(frame.commands.size());
         diag::Mark(diag::EV_RUN_FRAME_BEGIN, job, readBack ? 1 : 0);
         SplitForOcclusion();            // (a frame read back before its first blended draw)
+        SplitForScale();
         Reflect();
         DropDeadTextures();
         diag::Mark(diag::EV_TEXTURE_UPLOAD_BEGIN, job);
@@ -2419,6 +2505,7 @@ private:
         frame.vertexBlocks.clear();
         frame.pixelBlocks.clear();
         frame.occlusion = {};
+        frame.scaledEnd = 0;
         frame.sun.count = 0;
         frame.sun.commands.clear();
         frame.reflection.active = false;
@@ -2444,6 +2531,7 @@ private:
     D3DGAMMARAMP gamma = IdentityRamp();
     bool rampActive = false;
     bool occlusionDone = false;         // ambient occlusion has been done in this frame
+    bool backBufferDrawn = false;       // this frame has drawn on the back buffer after its scene (LS3DF.ini RenderScale)
     bool sceneOver = false;             // a depth clear has come since the frame's scene (LS3DF.ini SoftParticles)
     bool particles = false;             // the draws are particles (MarkParticles; LS3DF.ini SoftParticles)
     float ditherFrom = 0.0f, ditherTo = 1.0f;   // the pixels the draws keep (MarkDither; LS3DF.ini LodFades)

@@ -184,6 +184,14 @@ public:
             if (!occlusionVS || !occlusionPS[0] || !occlusionPS[1] || !occlusionPS[2])
                 EnhancementLog("LS3DF.ini AmbientOcclusion: the shaders do not load (%s), drawing without", api.SDL_GetError());
         }
+        if (SceneScaleWanted()) {
+            resampleVS = shader(kResampleVSDxil, kResampleVSDxilSize, kResampleVSSpirv, kResampleVSSpirvSize, "VSMain",
+                                SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
+            resamplePS = shader(kResamplePSDxil, kResamplePSDxilSize, kResamplePSSpirv, kResamplePSSpirvSize, "PSMain",
+                                SDL_GPU_SHADERSTAGE_FRAGMENT, kSamplerSlots, 1);
+            if (!resampleVS || !resamplePS)
+                EnhancementLog("LS3DF.ini RenderScale, Sharpening: the shaders do not load (%s), drawing without", api.SDL_GetError());
+        }
         if (!vertexShader || !pixelShader || !presentVS || !presentPS) {
             EnhancementLog("LS3DF.ini SDLGPU: the shaders do not load (%s)", api.SDL_GetError());
             ReleaseDevice();
@@ -299,10 +307,12 @@ public:
         if (whiteTexture)
             api.SDL_ReleaseGPUTexture(gpu, whiteTexture);
         whiteTexture = nullptr;
-        for (SDL_GPUShader *s : {vertexShader, pixelShader, presentVS, presentPS, occlusionVS, occlusionPS[0], occlusionPS[1], occlusionPS[2]})
+        for (SDL_GPUShader *s : {vertexShader, pixelShader, presentVS, presentPS, occlusionVS, occlusionPS[0], occlusionPS[1], occlusionPS[2],
+                                 resampleVS, resamplePS})
             if (s)
                 api.SDL_ReleaseGPUShader(gpu, s);
         vertexShader = pixelShader = presentVS = presentPS = occlusionVS = occlusionPS[0] = occlusionPS[1] = occlusionPS[2] = nullptr;
+        resampleVS = resamplePS = nullptr;
         if (window)
             api.SDL_ReleaseWindowFromGPUDevice(gpu, window);
         api.SDL_DestroyGPUDevice(gpu);
@@ -371,6 +381,9 @@ public:
             pipelines.clear();
         }
         samples = settled;
+        sceneWidth = present.BackBufferWidth;
+        sceneHeight = present.BackBufferHeight;
+        MakeSceneTargets(count);
         MakeOcclusionTargets();
         MakeReflectionTargets();
         cleared = false;
@@ -399,6 +412,7 @@ public:
         if (multisampled)
             api.SDL_ReleaseGPUTexture(gpu, multisampled);
         backBuffer = depth = multisampled = nullptr;
+        ReleaseSceneTargets();
         ReleaseOcclusionTargets();
         ReleaseReflectionTargets();
     }
@@ -531,9 +545,15 @@ public:
             api.SDL_EndGPURenderPass(pass);
         }
         reflectionBound = reflecting ? reflectionColor : nullptr;
+        // LS3DF.ini RenderScale, Sharpening: the scene drawn into its own targets, then resampled into the back buffer.
+        // (A run drawn on the back buffer then has no scene depth or occlusion: those are of the scene's size.)
+        const bool scaledRun = sceneScaled && frame.scaledEnd > 0;
+        const bool sceneSized = scaledRun || !sceneScaled;
+        const float sx = scaledRun ? static_cast<float>(sceneWidth) / present.BackBufferWidth : 1.0f;
+        const float sy = scaledRun ? static_cast<float>(sceneHeight) / present.BackBufferHeight : 1.0f;
         // The scene's depth alone, for the ambient occlusion and the soft particles.
-        const bool sceneDepthPass = frame.occlusion.active && occlusionDepth;
-        const bool occlusion = frame.occlusion.active && OcclusionReady();
+        const bool sceneDepthPass = frame.occlusion.active && occlusionDepth && sceneSized;
+        const bool occlusion = frame.occlusion.active && OcclusionReady() && sceneSized;
         const uint32_t split = occlusion ? frame.occlusion.split : static_cast<uint32_t>(frame.commands.size());
         SDL_GPUTexture *const depthTexture = sceneDepthPass ? occlusionDepth : nullptr;
         if (sceneDepthPass) {
@@ -543,8 +563,12 @@ public:
             only.clear_depth = 1;
             only.store_op = SDL_GPU_STOREOP_STORE;
             SDL_GPURenderPass *pass = api.SDL_BeginGPURenderPass(cmd, nullptr, 0, &only);
-            DrawCommands(pass, frame, frame.commands, 0, frame.occlusion.split, PASS_DEPTH, nullptr);
+            DrawCommands(pass, frame, frame.commands, 0, frame.occlusion.split, PASS_DEPTH, nullptr, sx, sy);
             api.SDL_EndGPURenderPass(pass);
+        }
+        if (scaledRun) {
+            RunScaled(frame, occlusion, depthTexture, sx, sy);
+            return true;
         }
         // The draws.
         SDL_GPUColorTargetInfo color = {};
@@ -590,13 +614,90 @@ public:
         return true;
     }
 
+    // (LS3DF.ini RenderScale, Sharpening.) A run whose commands up to frame.scaledEnd are the scene's: those into the
+    // scene's targets (its occlusion there too), then one pass on the back buffer's targets that resamples the scene
+    // over the whole of it and draws the rest (the HUD, which follows a depth clear of its own).
+    void RunScaled(const S_frame &frame, bool occlusion, SDL_GPUTexture *depthTexture, float sx, float sy)
+    {
+        SDL_GPUColorTargetInfo color = {};
+        color.texture = sceneMultisampled ? sceneMultisampled : sceneResolved;
+        color.load_op = sceneCleared ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_CLEAR;
+        color.store_op = SDL_GPU_STOREOP_STORE;
+        if (sceneMultisampled) {
+            color.store_op = SDL_GPU_STOREOP_RESOLVE_AND_STORE;
+            color.resolve_texture = sceneResolved;
+        }
+        SDL_GPUDepthStencilTargetInfo depthTarget = {};
+        depthTarget.texture = sceneDepthTarget;
+        depthTarget.load_op = depthTarget.stencil_load_op = sceneCleared ? SDL_GPU_LOADOP_LOAD : SDL_GPU_LOADOP_CLEAR;
+        depthTarget.clear_depth = 1;
+        depthTarget.store_op = depthTarget.stencil_store_op = SDL_GPU_STOREOP_STORE;
+        sceneCleared = true;
+        const uint32_t split = occlusion ? frame.occlusion.split : frame.scaledEnd;
+        SDL_GPUColorTargetInfo first = color;
+        if (occlusion)                  // (the pass that ends the scene resolves)
+            first.store_op = SDL_GPU_STOREOP_STORE, first.resolve_texture = nullptr;
+        SDL_GPURenderPass *pass = api.SDL_BeginGPURenderPass(cmd, &first, 1, sceneDepthTarget ? &depthTarget : nullptr);
+        DrawCommands(pass, frame, frame.commands, 0, split, PASS_FRAME, depthTexture, sx, sy);
+        if (occlusion) {
+            api.SDL_EndGPURenderPass(pass);
+            RunOcclusionPasses(frame.occlusion);
+            color.load_op = SDL_GPU_LOADOP_LOAD;
+            depthTarget.load_op = depthTarget.stencil_load_op = SDL_GPU_LOADOP_LOAD;
+            pass = api.SDL_BeginGPURenderPass(cmd, &color, 1, sceneDepthTarget ? &depthTarget : nullptr);
+            const SDL_GPUViewport whole = {0, 0, static_cast<float>(sceneWidth), static_cast<float>(sceneHeight), 0, 1};
+            const SDL_Rect wholeRect = {0, 0, static_cast<int>(sceneWidth), static_cast<int>(sceneHeight)};
+            api.SDL_SetGPUViewport(pass, &whole);
+            api.SDL_SetGPUScissor(pass, &wholeRect);
+            api.SDL_BindGPUGraphicsPipeline(pass, occlusionApply);
+            const S_occlusionUniforms u = OcclusionUniforms(frame.occlusion, sceneWidth, sceneHeight, 0, 0);
+            api.SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof u);
+            BindOcclusionSamplers(pass, occlusionBlurred[1]);
+            api.SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+            DrawCommands(pass, frame, frame.commands, split, frame.scaledEnd, PASS_FRAME, depthTexture, sx, sy);
+        }
+        api.SDL_EndGPURenderPass(pass);
+        // The back buffer: the scene resampled over all of it, then the rest of the run.
+        SDL_GPUColorTargetInfo back = {};
+        back.texture = multisampled ? multisampled : backBuffer;
+        back.load_op = SDL_GPU_LOADOP_DONT_CARE;
+        back.store_op = SDL_GPU_STOREOP_STORE;
+        if (multisampled) {
+            back.store_op = SDL_GPU_STOREOP_RESOLVE_AND_STORE;
+            back.resolve_texture = backBuffer;
+        }
+        SDL_GPUDepthStencilTargetInfo backDepth = {};
+        backDepth.texture = depth;
+        backDepth.load_op = backDepth.stencil_load_op = SDL_GPU_LOADOP_CLEAR;
+        backDepth.clear_depth = 1;
+        backDepth.store_op = backDepth.stencil_store_op = SDL_GPU_STOREOP_STORE;
+        cleared = true;
+        pass = api.SDL_BeginGPURenderPass(cmd, &back, 1, depth ? &backDepth : nullptr);
+        const SDL_GPUViewport whole = {0, 0, static_cast<float>(present.BackBufferWidth), static_cast<float>(present.BackBufferHeight), 0, 1};
+        const SDL_Rect wholeRect = {0, 0, static_cast<int>(present.BackBufferWidth), static_cast<int>(present.BackBufferHeight)};
+        api.SDL_SetGPUViewport(pass, &whole);
+        api.SDL_SetGPUScissor(pass, &wholeRect);
+        api.SDL_BindGPUGraphicsPipeline(pass, resamplePipeline);
+        const S_resampleUniforms u = ResampleUniforms(sceneWidth, sceneHeight, present.BackBufferWidth, present.BackBufferHeight);
+        api.SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof u);
+        SDL_GPUTextureSamplerBinding bindings[kSamplerSlots];
+        for (SDL_GPUTextureSamplerBinding &b : bindings)
+            b = {sceneResolved, presentSampler};
+        api.SDL_BindGPUFragmentSamplers(pass, 0, bindings, kSamplerSlots);
+        api.SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+        DrawCommands(pass, frame, frame.commands, frame.scaledEnd, static_cast<uint32_t>(frame.commands.size()), PASS_FRAME, nullptr);
+        api.SDL_EndGPURenderPass(pass);
+    }
+
     // Commands [first, last) of a frame's `commands` (its own, its sun shadows' casters, its reflection's) into
     // `target`'s kind of pass; into a depth texture (PASS_DEPTH), those that write depth. `depthTexture`: the scene's,
     // which a soft particle reads (slot 3; none: white, as far as can be); a draw that takes sun shadows reads the
     // shadow map there instead. A water draw reads the reflection at slot 2.
+    // `sx`, `sy`: the target's pixels for one of the back buffer's (LS3DF.ini RenderScale: the scene's targets).
     void DrawCommands(SDL_GPURenderPass *pass, const S_frame &frame, const std::vector<S_command> &commands, uint32_t first,
-                      uint32_t last, E_pass target, SDL_GPUTexture *depthTexture)
+                      uint32_t last, E_pass target, SDL_GPUTexture *depthTexture, float sx = 1.0f, float sy = 1.0f)
     {
+        const bool scaled = sx != 1.0f || sy != 1.0f;
         const bool depthOnly = target == PASS_DEPTH;
         SDL_GPUGraphicsPipeline *boundPipeline = nullptr;
         S_pipelineKey boundKey = {};
@@ -614,8 +715,10 @@ public:
                 boundPipeline = pipeline;
                 boundKey = c.key;
             }
-            const SDL_GPUViewport viewport = {c.viewport.x, c.viewport.y, c.viewport.w, c.viewport.h, c.viewport.minZ, c.viewport.maxZ};
-            const SDL_Rect scissor = {c.scissor.x, c.scissor.y, c.scissor.w, c.scissor.h};
+            const S_viewport v = scaled ? ScaledViewport(c.viewport, sx, sy) : c.viewport;
+            const S_scissor r = scaled ? ScaledScissor(c.scissor, sx, sy) : c.scissor;
+            const SDL_GPUViewport viewport = {v.x, v.y, v.w, v.h, v.minZ, v.maxZ};
+            const SDL_Rect scissor = {r.x, r.y, r.w, r.h};
             api.SDL_SetGPUViewport(pass, &viewport);
             api.SDL_SetGPUScissor(pass, &scissor);
             SDL_GPUBufferBinding streams[2] = {{vertexBuffer, c.vertexOffset}, {defaultsBuffer, 0}};
@@ -806,8 +909,8 @@ private:
         };
         SDL_GPUTextureCreateInfo info = {};
         info.type = SDL_GPU_TEXTURETYPE_2D;
-        info.width = present.BackBufferWidth;
-        info.height = present.BackBufferHeight;
+        info.width = sceneWidth;            // (the back buffer's, or with RenderScale the scene's)
+        info.height = sceneHeight;
         info.layer_count_or_depth = info.num_levels = 1;
         info.format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
         info.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
@@ -909,6 +1012,81 @@ private:
             *t = nullptr;
         }
     }
+    // ---- the scene's targets (LS3DF.ini RenderScale, Sharpening): its colour (with multisampling, resolved into a
+    // plain one, which the resampling reads) and depth, of SceneSize, as many samples as the back buffer's; the
+    // pipeline that resamples it into the back buffer's targets.
+    void MakeSceneTargets(SDL_GPUSampleCount count)
+    {
+        if (!SceneScaleWanted() || !resampleVS || !resamplePS)
+            return;
+        UINT width, height;
+        SceneSize(present.BackBufferWidth, present.BackBufferHeight, &width, &height);
+        const auto fail = [&](const char *what) {
+            EnhancementLog("LS3DF.ini RenderScale, Sharpening: %s cannot be made (%s), drawing without", what, api.SDL_GetError());
+            ReleaseSceneTargets();
+        };
+        SDL_GPUTextureCreateInfo info = {};
+        info.type = SDL_GPU_TEXTURETYPE_2D;
+        info.format = SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
+        info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER;
+        info.width = width;
+        info.height = height;
+        info.layer_count_or_depth = info.num_levels = 1;
+        sceneResolved = api.SDL_CreateGPUTexture(gpu, &info);
+        if (!sceneResolved)
+            return fail("the scene's target");
+        if (count != SDL_GPU_SAMPLECOUNT_1) {
+            info.usage = SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+            info.sample_count = count;
+            sceneMultisampled = api.SDL_CreateGPUTexture(gpu, &info);
+            if (!sceneMultisampled)
+                return fail("the scene's multisampled target");
+        }
+        if (depth) {
+            info.format = depthFormat;
+            info.usage = SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET;
+            info.sample_count = count;
+            sceneDepthTarget = api.SDL_CreateGPUTexture(gpu, &info);
+            if (!sceneDepthTarget)
+                return fail("the scene's depth");
+        }
+        SDL_GPUColorTargetDescription target = {};
+        target.format = SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
+        SDL_GPUGraphicsPipelineCreateInfo p = {};
+        p.vertex_shader = resampleVS;
+        p.fragment_shader = resamplePS;
+        p.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+        p.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+        p.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+        p.multisample_state.sample_count = count;
+        p.target_info.color_target_descriptions = &target;
+        p.target_info.num_color_targets = 1;
+        // (Drawn in the back buffer's pass, which has the depth target: tested against nothing.)
+        if (depth) {
+            p.target_info.has_depth_stencil_target = true;
+            p.target_info.depth_stencil_format = depthFormat;
+        }
+        resamplePipeline = api.SDL_CreateGPUGraphicsPipeline(gpu, &p);
+        if (!resamplePipeline)
+            return fail("its pipeline");
+        sceneScaled = true;
+        sceneWidth = width;
+        sceneHeight = height;
+        sceneCleared = false;
+    }
+    void ReleaseSceneTargets()
+    {
+        sceneScaled = false;
+        if (resamplePipeline)
+            api.SDL_ReleaseGPUGraphicsPipeline(gpu, resamplePipeline);
+        resamplePipeline = nullptr;
+        for (SDL_GPUTexture **t : {&sceneResolved, &sceneMultisampled, &sceneDepthTarget}) {
+            if (*t)
+                api.SDL_ReleaseGPUTexture(gpu, *t);
+            *t = nullptr;
+        }
+    }
+
     // Slot 0 the plain depth, slot 1 `occlusion`. (All the slots: kSamplerSlots.)
     void BindOcclusionSamplers(SDL_GPURenderPass *pass, SDL_GPUTexture *occlusion)
     {
@@ -926,7 +1104,7 @@ private:
             info.store_op = SDL_GPU_STOREOP_STORE;
             SDL_GPURenderPass *pass = api.SDL_BeginGPURenderPass(cmd, &info, 1, nullptr);
             api.SDL_BindGPUGraphicsPipeline(pass, pipeline);
-            const S_occlusionUniforms u = OcclusionUniforms(o, present.BackBufferWidth, present.BackBufferHeight, stepX, stepY);
+            const S_occlusionUniforms u = OcclusionUniforms(o, sceneWidth, sceneHeight, stepX, stepY);
             api.SDL_PushGPUFragmentUniformData(cmd, 0, &u, sizeof u);
             BindOcclusionSamplers(pass, source);
             api.SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
@@ -1270,6 +1448,11 @@ private:
     SDL_GPUTexture *reflectionColor = nullptr, *reflectionDepth = nullptr, *reflectionBound = nullptr;
     std::map<S_pipelineKey, SDL_GPUGraphicsPipeline *> reflectionPipelines;
     SDL_GPUShader *presentVS = nullptr, *presentPS = nullptr;
+    // LS3DF.ini RenderScale, Sharpening: the scene's targets (MakeSceneTargets) and what resamples them.
+    SDL_GPUShader *resampleVS = nullptr, *resamplePS = nullptr;
+    SDL_GPUTexture *sceneResolved = nullptr, *sceneMultisampled = nullptr, *sceneDepthTarget = nullptr;
+    SDL_GPUGraphicsPipeline *resamplePipeline = nullptr;
+    bool sceneCleared = false;
     SDL_GPUGraphicsPipeline *presentPipeline = nullptr;
     uint8_t rampTexels[1024] = {};
     bool rampLoaded = false;

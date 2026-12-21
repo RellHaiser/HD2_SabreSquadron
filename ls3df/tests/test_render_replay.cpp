@@ -47,6 +47,8 @@
 //   --lod-fades: LS3DF.ini's LodFades, for SDL_GPU and OpenGL; with --selftest --live sdlgpu | opengl two quads
 //   given complementary ranges of the screen pattern are checked (LodFadeCheck: each pixel drawn once, the farther
 //   one the pattern's share), and the frame's capture replayed. A capture's own pattern marks are drawn.
+//   --render-scale PERCENT, --sharpening PERCENT: LS3DF.ini's RenderScale and Sharpening, for SDL_GPU and OpenGL; the
+//   pictures are named <capture>...scale<P>[.sharp<P>].<backend>.png.
 //   --gamma: with --repeat, those frames are shown through a ramp like the game's own.
 //   --anisotropy N: anisotropic filtering as IGraph sets it for LS3DF.ini's AnisotropicFiltering. With
 //   --selftest the scene is drawn so, with point and no mip filters; a capture's linear minification
@@ -178,6 +180,9 @@ bool SoftParticleCheck(Device *d, HWND window, S_softCheck *out)
         d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, quad, sizeof(V));
         if (marked)
             d->MarkParticles(false);
+        // (The depth cleared before the HUD, as the game's frames have it: with --render-scale the scene is drawn
+        // scaled, up to this clear.)
+        d->Clear(0, nullptr, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
         d->EndScene();
         // The picture's green at the quad's middle column, one row above the floor's line and well above it.
         Surface *target = nullptr, *image = nullptr;
@@ -449,6 +454,7 @@ bool WaterCheck(Device *d, HWND window, S_waterCheck *out)
         d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, shore ? seeThrough : water, sizeof(V));
         if (marked)
             d->MarkWater(false);
+        d->Clear(0, nullptr, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);      // (as SoftParticleCheck's)
         d->EndScene();
         if (frame >= 1) {
             Surface *target = nullptr, *image = nullptr;
@@ -928,6 +934,7 @@ int main(int argc, char **argv)
     int msaa = 0;
     bool alphaCoverage = false, gamma = false, occlusion = false, bicubic = false, soft = false, perPixel = false, sun = false;
     bool water = false, lodFades = false;
+    int renderScale = 0, sharpening = 0;
     int occlusionStrength = 75, occlusionRadius = 60, softDistance = 100, waterStrength = 80, shorelineDistance = 60;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--selftest"))
@@ -980,6 +987,10 @@ int main(int argc, char **argv)
             sun = true;
         else if (!std::strcmp(argv[i], "--lod-fades"))
             lodFades = true;
+        else if (!std::strcmp(argv[i], "--render-scale") && i + 1 < argc)
+            renderScale = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--sharpening") && i + 1 < argc)
+            sharpening = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--water"))
             water = true;
         else if (!std::strcmp(argv[i], "--water-strength") && i + 1 < argc)
@@ -997,8 +1008,10 @@ int main(int argc, char **argv)
         else
             captures.push_back(argv[i]);
     }
-    if (msaa || alphaCoverage || occlusion || bicubic || soft || perPixel || sun || water || lodFades) {
+    if (msaa || alphaCoverage || occlusion || bicubic || soft || perPixel || sun || water || lodFades || renderScale || sharpening) {
         S_enhancements e = Enhancements();
+        e.renderScale = renderScale ? renderScale : 100;
+        e.sharpening = sharpening;
         e.lodFades = lodFades;
         e.waterReflections = e.waterShoreline = water;
         e.waterReflectionStrength = waterStrength;
@@ -1015,7 +1028,8 @@ int main(int argc, char **argv)
         e.occlusionRadius = occlusionRadius;
         SetEnhancements(e);
     }
-    const std::string tag = (msaa ? ".msaa" + std::to_string(msaa) + (alphaCoverage ? ".a2c" : "") : "") + (g_anisotropy ? ".aniso" : "") + (occlusion ? ".ao" : "") + (bicubic ? ".cubic" : "") + (soft ? ".soft" : "") + (perPixel ? ".ppl" : "") + (sun ? ".sun" : "") + (water ? ".water" : "");
+    const std::string tag = (msaa ? ".msaa" + std::to_string(msaa) + (alphaCoverage ? ".a2c" : "") : "") + (g_anisotropy ? ".aniso" : "") + (occlusion ? ".ao" : "") + (bicubic ? ".cubic" : "") + (soft ? ".soft" : "") + (perPixel ? ".ppl" : "") + (sun ? ".sun" : "") + (water ? ".water" : "") +
+                            (renderScale ? ".scale" + std::to_string(renderScale) : "") + (sharpening ? ".sharp" + std::to_string(sharpening) : "");
     WNDCLASSA wc = {};
     wc.lpfnWndProc = DefWindowProcA;
     wc.hInstance = GetModuleHandleA(nullptr);
