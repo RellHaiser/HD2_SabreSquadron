@@ -616,7 +616,8 @@ void C_PlayerController::HandleInput(float *held, float *pressed)
             // (1.12-improved, HD2_Improved.ini [Mouse] ZoomMatched) Slowed by the view's zoom instead: across the
             // screen as fast as without.
             if (improved::MouseZoomMatched()) {
-                const float aimed = m_viewMode == VIEW_BINOCULARS ? FOV_BINOCULARS : ScopeFovOf(m_handsItem);
+                const float aimed = improved::SightsFov(m_viewMode == VIEW_BINOCULARS ? FOV_BINOCULARS
+                                                                                      : ScopeFovOf(m_handsItem));
                 float normal = GetGame()->GetCutsceneFOV();
                 if (!(normal > 0.0f && normal < PI))
                     normal = FOV_NORMAL_FALLBACK;
@@ -1225,7 +1226,7 @@ void C_PlayerController::SetViewMode(int mode)
         // Dropped: a copy protection check: in single player, a failed check kept the view as
         // it was (no sights, no scope).
         game->ShowFirstPersonView(true);
-        game->GetFirstPersonView()->SetAimView(true, ScopeFovOf(m_handsItem));
+        game->GetFirstPersonView()->SetAimView(true, improved::SightsFov(ScopeFovOf(m_handsItem)));
         return;
     default:
         return;

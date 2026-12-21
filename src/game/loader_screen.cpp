@@ -2,6 +2,7 @@
 
 #include "game/campaign.h"
 #include "game/geffects.h"
+#include "game/improved_options.h"
 #include "game/pending.h"
 #include "game/profile.h"
 #include "game/text_box.h"
@@ -108,12 +109,14 @@ void C_LoaderScreen::Start(const char *name, bool show, bool waitForKey, bool tw
         m_scene = reinterpret_cast<I3D_scene *>(driver->CreateFrame(FRAME_SCENE));
         if (m_scene) {
             IGraph *graph = GetIGraph();
+            // (1.12-improved, HD2_Improved.ini [Graphics] MenuBars) The menus' band; the texts take it from the scene.
+            const int width = improved::MenuBandWidth(graph->ScrnX(), graph->ScrnY());
+            const int left = improved::BandLeft(width, graph->ScrnX());
             const int *viewport = m_scene->GetViewportRect();
-            if (viewport[0] != 0 || viewport[1] != 0 || viewport[2] != graph->ScrnX() ||
+            if (viewport[0] != left || viewport[1] != 0 || viewport[2] != left + width ||
                 viewport[3] != GetIGraph()->ScrnY()) {
                 const int bottom = GetIGraph()->ScrnY();
-                const int right = GetIGraph()->ScrnX();
-                m_scene->SetViewport(0, 0, right, bottom);
+                m_scene->SetViewport(left, 0, left + width, bottom);
             }
         }
         const bool state15 = driver->GetState(DRIVER_STATE_15) != 0;

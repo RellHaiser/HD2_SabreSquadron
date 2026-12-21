@@ -146,6 +146,7 @@ public:
     }
     HRESULT TestCooperativeLevel() override { return in->TestCooperativeLevel(); }
     bool BorderlessFullScreen() override { return in->BorderlessFullScreen(); }
+    bool DesktopFullScreen() override { return in->DesktopFullScreen(); }
     bool CubicLightmaps() override { return in->CubicLightmaps(); }
     void MarkLightmap(Texture *texture) override
     {

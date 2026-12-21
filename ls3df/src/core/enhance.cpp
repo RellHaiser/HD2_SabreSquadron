@@ -44,6 +44,7 @@ S_enhancements ReadIni()
     platform::IniString("Render", "PresentMode", "", o.presentMode, sizeof o.presentMode, path);
     o.lowLatency = platform::IniInt("Render", "LowLatency", 0, path) != 0;
     o.minimizeOnFocusLoss = platform::IniInt("Render", "MinimizeOnFocusLoss", 1, path) != 0;
+    o.stretch = platform::IniInt("Render", "Stretch", 0, path) != 0;
     o.msaa = platform::IniInt("Render", "MSAA", 0, path);
     o.alphaToCoverage = platform::IniInt("Render", "AlphaToCoverage", 0, path) != 0;
     o.occlusion = platform::IniInt("Render", "AmbientOcclusion", 0, path) != 0;

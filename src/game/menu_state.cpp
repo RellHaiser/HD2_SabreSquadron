@@ -5,6 +5,7 @@
 #include "game/app.h"
 #include "game/campaign.h"
 #include "game/cursor.h"
+#include "game/improved_options.h"
 #include "game/items_module.h"
 #include "game/pending.h"
 #include "game/profile.h"
@@ -397,15 +398,19 @@ bool C_MenuState::Start(void *arg)
     else
         m_mode = static_cast<C_CampaignScreen *>(arg)->GetKind();
 
+    // (1.12-improved, HD2_Improved.ini [Graphics] MenuBars: the menus' part of the screen, a 4:3 band on a wider
+    // one. Their cursor, texts and pictures take it from here until Stop.)
+    improved::SetMenuScreen(true, GetIGraph()->ScrnX(), GetIGraph()->ScrnY());
     m_scene = reinterpret_cast<I3D_scene *>(I3DGetDriver()->CreateFrame(FRAME_SCENE));
     m_scene->SetRenderCallback(reinterpret_cast<void *>(&MenuRenderCallback), MENU_RENDER_PHASES);
-    // The whole screen.
+    // The whole screen (MenuBars: the band).
     const int *viewport = m_scene->GetViewportRect();
-    if (viewport[0] != 0 || viewport[1] != 0 || viewport[2] != GetIGraph()->ScrnX() ||
+    const int menuLeft = improved::MenuLeft();
+    const int menuRight = menuLeft + improved::MenuWidth(GetIGraph()->ScrnX());
+    if (viewport[0] != menuLeft || viewport[1] != 0 || viewport[2] != menuRight ||
         viewport[3] != GetIGraph()->ScrnY()) {
         const int bottom = GetIGraph()->ScrnY();
-        const int right = GetIGraph()->ScrnX();
-        m_scene->SetViewport(0, 0, right, bottom);
+        m_scene->SetViewport(menuLeft, 0, menuRight, bottom);
     }
 
     auto *camera = static_cast<I3D_camera *>(I3DGetDriver()->CreateFrame(FRAME_CAMERA));
@@ -498,6 +503,7 @@ bool C_MenuState::Stop()
     }
     m_light = nullptr;
     g_controlMessages.clear();
+    improved::SetMenuScreen(false);
     return true;
 }
 
