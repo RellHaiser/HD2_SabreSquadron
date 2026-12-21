@@ -412,6 +412,17 @@ leaves shimmering, as those have no mip levels: `ColorKeyMipmaps=1` does ([ls3df
 - the stencil buffer (the engine does not use it);
 - the w-buffer (drawn as the z-buffer).
 
+**Tried and set aside: GPU skinning** (December 2026). Skinned visuals (`SNGM`, `SMMR`) drawn in their bind pose
+and moved in the vertex shader by their joints' matrices (a vertex uniform block of 64 joints, each vertex's joint,
+parent and weight appended to it), as `SkinVertices` moves them. It drew the CPU's picture exactly on Direct3D 12,
+Vulkan and OpenGL, but in the game there was next to nothing to save. The CPU re-skins a level only when one of its
+joints moved since it was last drawn, so in a mission with many soldiers in view it skinned about 3,000 vertices a
+frame, about 66 µs of a 16.7 ms frame (at most 0.24 ms), while the GPU path cost the CPU its own work (the palettes,
+3 KB of joints a draw, the blend appended to every skinned vertex, which the frame copies anyway) and added a vertex
+input, a uniform block and a capture operation that every later change would carry. The CPU's skinned positions
+would still be needed for the shadows and collision. It is kept, unmerged, on the branch `claude/gpu-skinning`; worth
+another look only if the skinned models become much heavier.
+
 ## The OpenGL 3.3 backend
 
 For GPUs and drivers without Direct3D 12, Vulkan or Metal. Chosen with `[Render] OpenGL=1`
