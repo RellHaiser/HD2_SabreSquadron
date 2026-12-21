@@ -34,18 +34,32 @@ struct S_stillWater {
     float sunColor[3];                      // its colour (its Direct3D light's diffuse)
 };
 
+// Triangles of a sun shadow's caster cut out by a texture's alpha, as the alpha test cuts the surface out when it is
+// drawn (LS3DF.ini DetailedShadows: a grille, a wheel's spokes): a texel of alpha below one half casts no shadow.
+struct S_sunCutout {
+    Texture *texture;
+    const uint16_t *indices;        // a triangle list of the caster's vertices
+    uint32_t numIndices;
+};
+
 // A shadow that the sun casts (LS3DF.ini SunShadows; Device::SetSunShadows): the engine's projected
-// shadow (i3d/shadow.h), its casters' simplified mesh in world space, and its volume along the light.
+// shadow (i3d/shadow.h), its casters' mesh in world space (simplified, the shadow file's; LS3DF.ini
+// DetailedShadows: the model's own), and its volume along the light.
 struct S_sunCaster {
     const float *vertices;          // x, y, z of each, 4 floats apart (the engine's S_vector4)
     uint32_t numVertices;
-    const uint16_t *indices;        // a triangle list
+    const uint16_t *indices;        // a triangle list (of what casts whatever its texture)
     uint32_t numIndices;
     float start;                    // where the volume starts, as light-space z (along the light)
     float depth;                    // its length (the shadow fades to nothing over it)
     float intensity;                // how dark the shadow is at the start (0 - 1)
     float opacity;                  // the engine's opacity: a surface facing away from the light this
                                     // much (its cosine squared above it) takes no shadow
+    // (LS3DF.ini DetailedShadows.) The triangles cut out by a texture, and the vertices' texture coordinates
+    // (u, v of each, 2 floats apart) they need; none: null, 0.
+    const S_sunCutout *cutouts;
+    uint32_t numCutouts;
+    const float *uvs;
 };
 // The most casters a frame (the rest keep the engine's own projected shadows).
 constexpr int kMaxSunCasters = 64;

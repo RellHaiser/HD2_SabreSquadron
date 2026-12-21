@@ -76,6 +76,10 @@ enum E_op : uint32_t {
     // The water surface that begins next is still water (gfx::Device::MarkStillWater; LS3DF.ini WaterMotion,
     // WaterGlint): i32 time (ms), float sun x, y, z, its colour r, g, b
     OP_STILL_WATER = 37,
+    // The frame's sun shadows with cutouts (LS3DF.ini DetailedShadows; when a caster has some, else OP_SUN_SHADOWS):
+    // as OP_SUN_SHADOWS, each caster followed by: u32 cutout count; with some, the vertices' texture coordinates (u,
+    // v floats), then each cutout: u32 texture id, index count, the indices (u16; a u16 0 after an odd count)
+    OP_SUN_CUTOUTS = 38,
 };
 
 // The bytes of a row and the number of rows of a `width` x `height` image in `format` (block rows for

@@ -3,6 +3,7 @@
 #include "i3d/shadow.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <cstring>
 #include <new>
@@ -10,11 +11,13 @@
 #include <vector>
 
 #include "core/debug.h"
+#include "core/enhance.h"
 #include "core/fpu.h"
 #include "i3d/camera.h"
 #include "i3d/driver.h"
 #include "i3d/i3d_hooks.h"
 #include "i3d/light.h"
+#include "i3d/material.h"
 #include "i3d/mesh.h"
 #include "i3d/object.h"
 #include "i3d/proj_geometry.h"
@@ -879,6 +882,181 @@ struct S_sunReceiving {
 std::vector<S_sunReceiving> s_sunCasters;
 std::vector<gfx::S_sunCaster> s_sunDevice;
 
+// (Port: LS3DF.ini DetailedShadows.) A sun shadow's casters from its model's own meshes instead of the shadow file's
+// parts: each visual of the model that is on (and of the models linked into it: a soldier's weapons and gear) at
+// the level of detail it is drawn with, skinned as drawn, in world space. What the alpha test cuts out of a surface
+// is cut out of the shadow (the triangles of a material whose texture has alpha go with it, its alpha tested in the
+// map); additive and translucent surfaces (lights, glass) cast none. A model linked in with a skinned mesh of its
+// own (a soldier in a vehicle's seat) is left out: the game decides its shadow (SeatedShadows).
+struct S_detailed {
+    std::vector<S_vector4> vertices;
+    std::vector<float> uvs;                         // u, v of each vertex
+    std::vector<uint16_t> indices;                  // what casts whatever its texture
+    std::vector<gfx::Texture *> cutTextures;        // the cutouts' textures, and their triangles
+    std::vector<std::vector<uint16_t>> cutIndices;  // (kept: their capacity is reused)
+    size_t numCuts = 0;
+    std::vector<gfx::S_sunCutout> cutouts;
+
+    void Clear()
+    {
+        vertices.clear();
+        uvs.clear();
+        indices.clear();
+        cutTextures.clear();
+        for (size_t i = 0; i < numCuts; ++i)
+            cutIndices[i].clear();
+        numCuts = 0;
+        cutouts.clear();
+    }
+    std::vector<uint16_t> &Cut(gfx::Texture *t)
+    {
+        for (size_t i = 0; i < numCuts; ++i)
+            if (cutTextures[i] == t)
+                return cutIndices[i];
+        cutTextures.push_back(t);
+        if (cutIndices.size() <= numCuts)
+            cutIndices.emplace_back();
+        return cutIndices[numCuts++];
+    }
+};
+S_detailed s_detailed[gfx::kMaxSunCasters];
+
+// A visual's mesh, as drawn, into `d`; `skinned`: it is a skinned mesh.
+void AddDetailedVisual(I3D_visual *v, S_detailed &d, bool &skinned)
+{
+    if (v->visualFlags & VISF_MIRRORED)
+        return;
+    const uint32_t kind = v->GetVisualType();
+    const bool skin = kind == FourCC("SNGM") || kind == FourCC("SMMR");
+    if (!skin && kind != FourCC("OBJ_") && kind != FourCC("LMAP") && kind != FourCC("MRPH"))
+        return;
+    if (skin)
+        skinned = true;
+    auto *o = static_cast<I3D_object *>(v);
+    I3D_mesh *mesh = o->mesh;
+    if (!mesh || !(o->alpha >= 0.5f))
+        return;
+    // (The level drawn; texture LODs share level 0's geometry.)
+    const int index = (o->visualFlags & VISF_TEXTURE_LOD) ? 0 : o->textureLevel;
+    if (index < 0 || index >= static_cast<int>(mesh->numLevels) || index >= I3D_mesh::kMaxLevels)
+        return;
+    I3D_mesh_level *level = mesh->levels[index];
+    if (!level || level->numVertices <= 0)
+        return;
+    const size_t base = d.vertices.size();
+    const int n = level->numVertices;
+    if (base + static_cast<size_t>(n) > 65536)
+        return;
+    const auto *raw = static_cast<const uint8_t *>(level->LockVertices(1));
+    if (!raw)
+        return;
+    const S_vector4 *positions = skin ? SkinnedVertices(v, index) : nullptr;
+    if (skin && !positions)
+        return;
+    const S_matrix &m = (o->visualFlags & VISF_WORLD_SPACE) ? IdentityMatrix() : o->GetMatrix();
+    for (int i = 0; i < n; ++i) {
+        // (0x20-byte vertices: position, normal, texture coordinates.)
+        const float *src = reinterpret_cast<const float *>(raw + static_cast<size_t>(i) * 0x20);
+        const S_vector p = (skin ? S_vector(positions[i].x, positions[i].y, positions[i].z) : S_vector(src[0], src[1], src[2])) * m;
+        d.vertices.push_back({p.x, p.y, p.z, 0.0f});
+        d.uvs.push_back(src[6]);
+        d.uvs.push_back(src[7]);
+    }
+    for (I3D_face_group *g = level->faceGroups; g; g = g->next) {
+        if (g->numFaces <= 0)
+            continue;
+        gfx::Texture *cut = nullptr;
+        if (const I3D_material *mt = g->material) {
+            if ((mt->matFlags & (MATF_ADDITIVE | MATF_ADDITIVE_LOW)) || mt->opacity < 0.5f)
+                continue;
+            if (mt->matFlags & (MATF_ALPHA | MATF_COLORKEY)) {
+                cut = mt->texture ? mt->texture->deviceTexture : nullptr;
+                if (!cut)
+                    continue;
+            }
+        }
+        const auto *faces = reinterpret_cast<const uint16_t *>(g->Lock(1));
+        if (!faces)
+            continue;
+        std::vector<uint16_t> &out = cut ? d.Cut(cut) : d.indices;
+        for (int f = 0; f < g->numFaces; ++f, faces += 3) {
+            if (faces[0] >= n || faces[1] >= n || faces[2] >= n)
+                continue;
+            for (int k = 0; k < 3; ++k)
+                out.push_back(static_cast<uint16_t>(base + faces[k]));
+        }
+    }
+}
+
+// A frame that is on and what is under it into `d` (a model linked in: unless it has a skinned mesh of its own).
+void AddDetailedFrame(I3D_frame *f, S_detailed &d, bool &skinned)
+{
+    if (!(f->frameFlags & FRMFLAGS_ON))
+        return;
+    if (f->type == FRAME_VISUAL)
+        AddDetailedVisual(static_cast<I3D_visual *>(f), d, skinned);
+    for (I3D_frame *c = f->firstChild; c; c = c->nextSibling) {
+        if (c->type != FRAME_MODEL) {
+            AddDetailedFrame(c, d, skinned);
+            continue;
+        }
+        const size_t vertices = d.vertices.size(), indices = d.indices.size(), cuts = d.numCuts;
+        std::vector<size_t> cutSizes(cuts);
+        for (size_t i = 0; i < cuts; ++i)
+            cutSizes[i] = d.cutIndices[i].size();
+        bool character = false;
+        AddDetailedFrame(c, d, character);
+        if (character) {
+            d.vertices.resize(vertices);
+            d.uvs.resize(vertices * 2);
+            d.indices.resize(indices);
+            for (size_t i = 0; i < d.numCuts; ++i)
+                d.cutIndices[i].resize(i < cuts ? cutSizes[i] : 0);
+            d.numCuts = cuts;
+            d.cutTextures.resize(cuts);
+        }
+    }
+}
+
+// The shadow's casters from its model's meshes into `c` (false: none, the shadow file's stay).
+bool DetailedCaster(I3D_shadow *s, S_detailed &d, gfx::S_sunCaster &c)
+{
+    d.Clear();
+    I3D_frame *model = s->parent;
+    while (model && model->type != FRAME_MODEL)
+        model = model->parent;
+    if (!model)
+        model = s->parent;
+    bool skinned = false;
+    AddDetailedFrame(model, d, skinned);
+    for (size_t i = 0; i < d.numCuts; ++i) {
+        if (d.cutIndices[i].size() >= 3)
+            d.cutouts.push_back({d.cutTextures[i], d.cutIndices[i].data(), static_cast<uint32_t>(d.cutIndices[i].size())});
+    }
+    if (d.vertices.empty() || (d.indices.size() < 3 && d.cutouts.empty()))
+        return false;
+    // Where the volume starts: as UpdateLight finds it for the shadow file's casters (the nearest to the light, at
+    // most maxHeight from the frame's own depth).
+    const S_matrix &lm = s->lightMatrix;
+    float start = FLT_MAX;
+    for (const S_vector4 &v : d.vertices)
+        start = std::min(start, (lm.m[2][2] * v.z + lm.m[1][2] * v.y) + lm.m[0][2] * v.x);
+    const S_vector pos = s->GetMatrix()(3);
+    const float base = (lm.m[2][2] * pos.z + lm.m[1][2] * pos.y) + lm.m[0][2] * pos.x;
+    const float below = start - base;
+    if (std::fabs(below) > s->maxHeight)
+        start = (below > 0.0f ? s->maxHeight : -s->maxHeight) + base;
+    c.vertices = &d.vertices[0].x;
+    c.numVertices = static_cast<uint32_t>(d.vertices.size());
+    c.indices = d.indices.empty() ? nullptr : d.indices.data();
+    c.numIndices = static_cast<uint32_t>(d.indices.size());
+    c.cutouts = d.cutouts.empty() ? nullptr : d.cutouts.data();
+    c.numCutouts = static_cast<uint32_t>(d.cutouts.size());
+    c.uvs = d.cutouts.empty() ? nullptr : d.uvs.data();
+    c.start = start;
+    return true;
+}
+
 // The visual linked for the projected shadow, its map drawn first (PrepareShadow's end).
 void ProjectShadow(I3D_shadow *s)
 {
@@ -980,6 +1158,7 @@ void SubmitSunShadows()
                      [&](I3D_shadow *a, I3D_shadow *b) { return distance(a) < distance(b); });
     const I3D_shadow *first = s_sunCandidates[0];
     std::vector<I3D_shadow *> taken;
+    const bool detailed = Enhancements().detailedShadows;
     for (I3D_shadow *s : s_sunCandidates) {
         const float along = s->lightDir.x * first->lightDir.x + s->lightDir.y * first->lightDir.y + s->lightDir.z * first->lightDir.z;
         if (static_cast<int>(taken.size()) < gfx::kMaxSunCasters && along > 0.9999f) {
@@ -993,6 +1172,8 @@ void SubmitSunShadows()
             c.depth = s->depth;
             c.intensity = s->intensity;
             c.opacity = s->opacity;
+            if (detailed)
+                DetailedCaster(s, s_detailed[s_sunDevice.size()], c);
             s_sunDevice.push_back(c);
         } else {
             ProjectShadow(s);

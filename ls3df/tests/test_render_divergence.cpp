@@ -32,7 +32,7 @@
 // Exit: 0 none found, 3 localized, 4 found but not localized, 2 bad input; --selftest 0 pass, 1 fail.
 //
 // test-sources: src/gfx/d3d8/gfx_d3d8.cpp src/gfx/trace/*.cpp src/gfx/sdlgpu/*.cpp src/gfx/fixed/*.cpp src/gfx/opengl/*.cpp
-// test-sources: src/core/enhance.cpp src/core/debug.cpp
+// test-sources: src/core/enhance.cpp src/core/debug.cpp src/gfx/gpu_report.cpp
 // test-sources: src/platform/*.cpp src/platform/win32/*.cpp src/platform/std/*.cpp src/platform/sdl3/*.cpp
 #include <windows.h>
 
@@ -234,7 +234,8 @@ bool IndexCapture(const char *path, S_index *x)
             need = 4;
             exact = true;
             break;
-        case OP_SUN_SHADOWS: {
+        case OP_SUN_SHADOWS:
+        case OP_SUN_CUTOUTS: {
             // (Each caster's size from its counts, in turn.)
             need = 68;
             if (size >= 68) {
@@ -243,6 +244,18 @@ bool IndexCapture(const char *path, S_index *x)
                 for (; i < count && need + 24 <= size; ++i) {
                     const uint32_t vertices = U32(p, static_cast<size_t>(need)), indices = U32(p, static_cast<size_t>(need) + 4);
                     need += 24 + 12ull * vertices + 2ull * indices + (indices & 1) * 2ull;
+                    if (op != OP_SUN_CUTOUTS)
+                        continue;
+                    if (need + 4 > size) {
+                        need += 4;
+                        break;
+                    }
+                    const uint32_t cutouts = U32(p, static_cast<size_t>(need));
+                    need += 4 + (cutouts ? 8ull * vertices : 0);
+                    for (uint32_t k = 0; k < cutouts && need + 8 <= size; ++k) {
+                        const uint32_t cutIndices = U32(p, static_cast<size_t>(need) + 4);
+                        need += 8 + 2ull * cutIndices + (cutIndices & 1) * 2ull;
+                    }
                 }
                 if (i < count)
                     need += 24;             // (a caster missing: short)

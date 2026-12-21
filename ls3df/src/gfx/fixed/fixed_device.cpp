@@ -783,6 +783,49 @@ public:
             reinterpret_cast<S_texture *>(texture)->lightmap = true;
     }
     bool SunShadows() override { return Enhancements().sunShadows && renderer->sunMap; }
+    // A caster with its vertices, a volume, and some triangles (each list's indices in range; cutouts with a texture
+    // and texture coordinates).
+    static bool SunCasterValid(const S_sunCaster &c)
+    {
+        if (!c.vertices || !c.numVertices || c.numVertices > 65536 || !(c.depth > 0.0f))
+            return false;
+        const auto inRange = [&c](const uint16_t *indices, uint32_t n) {
+            for (uint32_t k = 0; k < n; ++k)
+                if (indices[k] >= c.numVertices)
+                    return false;
+            return true;
+        };
+        bool any = false;
+        if (c.indices) {
+            if (!inRange(c.indices, c.numIndices))
+                return false;
+            any = c.numIndices >= 3;
+        }
+        if (c.numCutouts) {
+            if (!c.cutouts || !c.uvs)
+                return false;
+            for (uint32_t k = 0; k < c.numCutouts; ++k) {
+                const S_sunCutout &t = c.cutouts[k];
+                if (!t.texture || (t.numIndices && !t.indices) || !inRange(t.indices, t.numIndices))
+                    return false;
+                any = any || t.numIndices >= 3;
+            }
+        }
+        return any;
+    }
+    // A cutout's draw into the map: its texture's alpha tested as the scene's alpha-tested draws are (above one half
+    // passes).
+    static S_pixelUniforms CutoutUniforms()
+    {
+        S_pixelUniforms pu = {};
+        pu.colorStage[0] = {D3DTOP_SELECTARG1, D3DTA_TEXTURE, 0, 1};
+        pu.alphaStage[0] = {D3DTOP_SELECTARG1, D3DTA_TEXTURE, 0, 0};
+        pu.colorStage[1] = {D3DTOP_DISABLE, 0, 0, 0};
+        pu.pixelFlags = {0, 0, D3DCMP_GREATEREQUAL, 128};
+        return pu;
+    }
+    static constexpr S_samplerKey kCutoutSampler = {D3DTEXF_LINEAR, D3DTEXF_LINEAR, D3DTEXF_LINEAR, D3DTADDRESS_WRAP,
+                                                    D3DTADDRESS_WRAP, 0, 0};
     // (LS3DF.ini SunShadows.) Each caster into a tile of the map: in the light's space, its x and y fitted to the
     // tile, its z as the frame's depth range along the light (every caster and volume in it); for the draws that
     // take the shadows, where each tile is and each volume (the engine's projected shadow's).
@@ -806,11 +849,7 @@ public:
             const S_sunCaster &c = casters[i];
             S_box &b = boxes[i];
             b = {FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX, lightVertices.size(), false};
-            bool valid = c.vertices && c.indices && c.numVertices && c.numVertices <= 65536 && c.numIndices >= 3 &&
-                         c.depth > 0.0f;
-            for (uint32_t k = 0; valid && k < c.numIndices; ++k)
-                valid = c.indices[k] < c.numVertices;
-            if (!valid)
+            if (!SunCasterValid(c))
                 continue;
             float casterMin = FLT_MAX;
             for (uint32_t v = 0; v < c.numVertices; ++v) {
@@ -844,6 +883,8 @@ public:
         // (The tile's edge texels stay clear: the filter's footprint reaches 2 past a point.)
         constexpr float kSpan = kSunTile - 6.0f;
         static const S_layout kCasterLayout = LayoutOfFvf(D3DFVF_XYZRHW);
+        static const S_layout kCutoutLayout = LayoutOfFvf(D3DFVF_XYZRHW | D3DFVF_TEX1);
+        uint32_t cutoutUniforms = ~0u;
         S_vertexUniforms vu = {};
         vu.mode = {1, 0, 0, 0};
         vu.viewport = {0, 0, 2.0f / kSunMapSize, -2.0f / kSunMapSize};
@@ -868,41 +909,69 @@ public:
             u.casterTile[i] = {tx + 1, ty + 1, tx + kSunTile - 3, ty + kSunTile - 3};
             u.casterFade[i] = {c.start, 1.0f / c.depth, std::min(std::max(c.intensity, 0.0f), 1.0f),
                                c.opacity > 0.9999f ? 2.0f : std::sqrt(std::max(c.opacity, 0.0f))};
-            // The caster pre-transformed into its tile (x, y in the map's pixels, z its depth, rhw 1).
-            tileVertices.resize(static_cast<size_t>(c.numVertices) * 4);
+            // The caster pre-transformed into its tile (x, y in the map's pixels, z its depth, rhw 1; with cutouts,
+            // then u, v).
+            const bool cut = c.numCutouts != 0;
+            const size_t stride = cut ? 6 : 4;
+            tileVertices.resize(static_cast<size_t>(c.numVertices) * stride);
             for (uint32_t v = 0; v < c.numVertices; ++v) {
                 const float *p = &lightVertices[b.first + static_cast<size_t>(v) * 3];
-                float *t = &tileVertices[static_cast<size_t>(v) * 4];
+                float *t = &tileVertices[static_cast<size_t>(v) * stride];
                 t[0] = p[0] * map.x + map.z;
                 t[1] = p[1] * map.y + map.w;
                 t[2] = (p[2] - zMin) * zScale;
                 t[3] = 1;
+                if (cut) {
+                    t[4] = c.uvs[static_cast<size_t>(v) * 2];
+                    t[5] = c.uvs[static_cast<size_t>(v) * 2 + 1];
+                }
             }
-            S_command cmd;
-            cmd.vertexOffset = AddVertices(tileVertices.data(), tileVertices.size() * 4, 16);
-            cmd.indexed = true;
-            cmd.indexOffset = static_cast<uint32_t>(frame.indices.size());
-            frame.indices.insert(frame.indices.end(), c.indices, c.indices + c.numIndices);
-            if (frame.indices.size() & 1)
-                frame.indices.push_back(0);
-            cmd.count = c.numIndices - c.numIndices % 3;
-            cmd.layout = &kCasterLayout;
-            cmd.key.layout = kCasterLayout.Key();
-            cmd.key.stride = 16;
-            cmd.key.primitive = D3DPT_TRIANGLELIST;
-            cmd.key.writeMask = 0;
-            cmd.key.depthTest = 1;
-            cmd.key.depthWrite = 1;
-            cmd.key.depthFunc = D3DCMP_LESSEQUAL;
-            cmd.key.cull = D3DCULL_NONE;
-            cmd.key.fill = D3DFILL_SOLID;
-            for (int s = 0; s < kStages; ++s)
-                cmd.samplers[s] = Sampler(s);
-            cmd.viewport = {0, 0, static_cast<float>(kSunMapSize), static_cast<float>(kSunMapSize), 0, 1};
-            cmd.scissor = {static_cast<int>(tx), static_cast<int>(ty), kSunTile, kSunTile};
-            cmd.vertexUniforms = vertexUniforms;
-            cmd.pixelUniforms = pixelUniforms;
-            sun.commands.push_back(cmd);
+            const uint32_t vertexOffset = AddVertices(tileVertices.data(), tileVertices.size() * 4, static_cast<uint32_t>(stride * 4));
+            const auto draw = [&](const uint16_t *indices, uint32_t numIndices, S_texture *texture) {
+                if (numIndices < 3)
+                    return;
+                S_command cmd;
+                cmd.vertexOffset = vertexOffset;
+                cmd.indexed = true;
+                cmd.indexOffset = static_cast<uint32_t>(frame.indices.size());
+                frame.indices.insert(frame.indices.end(), indices, indices + numIndices);
+                if (frame.indices.size() & 1)
+                    frame.indices.push_back(0);
+                cmd.count = numIndices - numIndices % 3;
+                cmd.layout = cut ? &kCutoutLayout : &kCasterLayout;
+                cmd.key.layout = cmd.layout->Key();
+                cmd.key.stride = static_cast<uint32_t>(stride * 4);
+                cmd.key.primitive = D3DPT_TRIANGLELIST;
+                cmd.key.writeMask = 0;
+                cmd.key.depthTest = 1;
+                cmd.key.depthWrite = 1;
+                cmd.key.depthFunc = D3DCMP_LESSEQUAL;
+                cmd.key.cull = D3DCULL_NONE;
+                cmd.key.fill = D3DFILL_SOLID;
+                for (int s = 0; s < kStages; ++s)
+                    cmd.samplers[s] = Sampler(s);
+                cmd.viewport = {0, 0, static_cast<float>(kSunMapSize), static_cast<float>(kSunMapSize), 0, 1};
+                cmd.scissor = {static_cast<int>(tx), static_cast<int>(ty), kSunTile, kSunTile};
+                cmd.vertexUniforms = vertexUniforms;
+                cmd.pixelUniforms = pixelUniforms;
+                if (texture) {
+                    // (Held until the frame runs, as a draw's.)
+                    ++texture->refs;
+                    cmd.textures[0] = texture;
+                    cmd.samplers[0] = kCutoutSampler;
+                    if (cutoutUniforms == ~0u)
+                        cutoutUniforms = AddUniforms(frame.pixelBlocks, CutoutUniforms());
+                    cmd.pixelUniforms = cutoutUniforms;
+                }
+                sun.commands.push_back(cmd);
+            };
+            if (c.indices)
+                draw(c.indices, c.numIndices, nullptr);
+            for (uint32_t k = 0; k < c.numCutouts; ++k) {
+                S_texture *t = reinterpret_cast<S_texture *>(c.cutouts[k].texture);
+                if (t->refs)
+                    draw(c.cutouts[k].indices, c.cutouts[k].numIndices, t);
+            }
         }
         sun.count = static_cast<uint32_t>(count);
         sunLight = light;
@@ -2585,13 +2654,15 @@ private:
         DropDeadTextures();
         diag::Mark(diag::EV_TEXTURE_UPLOAD_BEGIN, job);
         uint32_t uploaded = 0;
-        for (S_command &c : frame.commands)
-            for (S_texture *t : c.textures)
-                if (t && (t->dirty || !t->gpu)) {
-                    renderer->UploadTexture(t);
-                    t->dirty = false;
-                    ++uploaded;
-                }
+        // (The sun shadows' cutouts read textures too: LS3DF.ini DetailedShadows.)
+        for (std::vector<S_command> *list : {&frame.commands, &frame.sun.commands})
+            for (S_command &c : *list)
+                for (S_texture *t : c.textures)
+                    if (t && (t->dirty || !t->gpu)) {
+                        renderer->UploadTexture(t);
+                        t->dirty = false;
+                        ++uploaded;
+                    }
         diag::Mark(diag::EV_TEXTURE_UPLOAD_END, job, uploaded);
         if (g_frameObserver)
             g_frameObserver(frame, g_frameObserverContext);
@@ -2605,6 +2676,10 @@ private:
     void DropFrame()
     {
         for (S_command &c : frame.commands)
+            for (S_texture *t : c.textures)
+                if (t)
+                    Release(reinterpret_cast<Texture *>(t));
+        for (S_command &c : frame.sun.commands)
             for (S_texture *t : c.textures)
                 if (t)
                     Release(reinterpret_cast<Texture *>(t));
