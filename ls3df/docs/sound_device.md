@@ -77,7 +77,10 @@ Everything in `audio::Device`:
 before it opens the device. With `[Sound] OpenAL=1` in LS3DF.ini ([ls3df_ini.md](ls3df_ini.md#sound)),
 the backend loads OpenAL Soft at run time: `soft_oal.dll`, else `OpenAL32.dll`, through
 `platform::OpenLibrary`. If neither is there, DirectSound is used; `log.txt` says which. Nothing is
-linked against OpenAL, so the DLL runs without it.
+linked against OpenAL, so the DLL runs without it. The x64 and POSIX builds have no DirectSound: there OpenAL
+Soft is the only backend, and without it the driver's `Init` fails (`log.txt`: "OpenAL Soft not found: no
+sound", then "Sound initialization FAILED !") and the game goes on without sound, as the original does when
+DirectSound cannot be created.
 
 **DirectSound's model on OpenAL:**
 

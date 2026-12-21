@@ -203,6 +203,10 @@ public:
     void Refresh(HWND window) override { UpdateWindow(window); }
     void Focus(HWND window) override { SetFocus(window); }
     void Minimize(HWND window) override { ShowWindow(window, SW_MINIMIZE); }
+    void SetOnTop(HWND window, bool onTop) override
+    {
+        SetWindowPos(window, onTop ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    }
     bool SetTitle(HWND window, const char *title) override { return SetWindowTextA(window, title) != FALSE; }
 
     bool ForegroundIsOwn(HWND window) override

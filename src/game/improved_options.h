@@ -20,6 +20,18 @@
 //                     ; posed seat weapon do; those in hidden seats, inside a tank, never have one), while
 //                     ; the engine draws the sun's shadows from its map (LS3DF.ini SunShadows): the projected
 //                     ; shadows darken twice where a soldier's lies on the vehicle's
+//   HorPlus=1         ; on a screen wider than 4:3 the view keeps 4:3's height and widens at the sides (default
+//                     ; 0: the original keeps the width, so a wide screen loses the top and bottom)
+//
+// The mouse options change only how this machine's view turns:
+//
+//   [Mouse]
+//   FullTurns=1          ; a fast turn is applied whole (default 0: the original cuts the view's turn at 54 degrees a
+//                        ; frame, which a hitch or a low frame rate reaches)
+//   SensitivityPercent=N ; the view turns N % as far per count as the menu's slider sets (default 100; 1 - 1000):
+//                        ; below the slider's slowest, and finer than its steps
+//   ZoomMatched=1        ; through the iron sights, a scope and the binoculars the view moves across the screen as fast
+//                        ; as without (default 0: the original's fixed thirds and sixths, whatever the zoom)
 #pragma once
 
 namespace improved {
@@ -31,5 +43,14 @@ bool SimulationFixes();
 bool VehicleLighting();
 bool SoldierLighting();
 bool SeatedShadows();   // (and only while the engine draws the sun's shadows: asked each time)
+bool HorPlus();
+// With HorPlus, the angle to give a camera of `aspect` (width / height) for the view a 4:3 one has with `fov`.
+// Without it, or at 4:3 and narrower, `fov` itself.
+float ViewFov(float fov, float aspect);
+
+// The [Mouse] options (read once, on first use).
+bool MouseFullTurns();
+float MouseSensitivity();   // SensitivityPercent / 100, within 0.01 - 10
+bool MouseZoomMatched();
 
 }  // namespace improved

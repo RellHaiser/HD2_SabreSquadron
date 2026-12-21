@@ -15,6 +15,7 @@
 #include "game/game.h"
 #include "game/human.h"
 #include "game/human_movement.h"
+#include "game/improved_options.h"
 #include "game/interface.h"
 #include "game/item_defs.h"
 #include "game/particles.h"
@@ -466,7 +467,7 @@ void C_GEffectsModule::Update(int timeDelta)
                 const float c = static_cast<float>(
                     std::cos(static_cast<double>(static_cast<float>(time * static_cast<double>(0.002f)))) *
                     static_cast<double>(0.01f));
-                camera->SetFOV(s + c + m_waterCamera.fov * 0.017453292f);
+                camera->SetFOV(improved::ViewFov(s + c + m_waterCamera.fov * 0.017453292f, camera->GetAspectRatio()));
                 camera->Update();
             }
         }
@@ -484,7 +485,7 @@ void C_GEffectsModule::Update(int timeDelta)
                 TakeCamera(camera);
                 GetCameraModule()->SetSpecialMode(CAMERA_MODE_UNDERWATER, true, g_waterLevel);
                 m_waterCamera.underwaterNow = true;
-                camera->SetFOV(m_waterCamera.fov * 0.017453292f);
+                camera->SetFOV(improved::ViewFov(m_waterCamera.fov * 0.017453292f, camera->GetAspectRatio()));
                 camera->SetRange(m_waterCamera.nearRange, m_waterCamera.farRange);
                 camera->Update();
                 ShowAboveWater(false);

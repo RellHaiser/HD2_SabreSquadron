@@ -38,6 +38,8 @@
 //   LowLatency=1               ; SDL_GPU and OpenGL: one frame in flight, and after each present a wait until the next
 //                              ; frame can be shown without queueing, so the game reads its input as late as it can;
 //                              ; HD2_Port.exe also draws each frame after the update that used its input
+//   MinimizeOnFocusLoss=0      ; SDL_GPU and OpenGL full screen: the window stays on the display when another program
+//                              ; takes the focus (it only stops being on top); 1 or missing: minimised, as Direct3D 8 is
 //   MSAA=4                     ; SDL_GPU and OpenGL: that many samples a pixel (2, 4 or 8), at least
 //   AlphaToCoverage=1          ; SDL_GPU and OpenGL with MSAA: alpha-tested 3D edges smoothed too
 //   AmbientOcclusion=1         ; SDL_GPU and OpenGL: darkening where the 3D scene's surfaces meet
@@ -104,6 +106,7 @@ struct S_enhancements {
     bool sdlGpuStats;                       // [Render] SDLGPUStats
     char presentMode[16];                   // [Render] PresentMode ("": what the game asks for)
     bool lowLatency;                        // [Render] LowLatency
+    bool minimizeOnFocusLoss;               // [Render] MinimizeOnFocusLoss (missing: true)
     int msaa;                               // [Render] MSAA (0: what the game asks for)
     bool alphaToCoverage;                   // [Render] AlphaToCoverage
     bool occlusion;                         // [Render] AmbientOcclusion

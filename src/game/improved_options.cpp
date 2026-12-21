@@ -7,6 +7,8 @@
 #include <dlfcn.h>
 #endif
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace improved {
@@ -55,6 +57,54 @@ bool SoldierLighting()
 {
     static const bool on = ReadOption("Graphics", "SoldierLighting", 0) != 0;
     return on;
+}
+
+bool MouseFullTurns()
+{
+    static const bool on = ReadOption("Mouse", "FullTurns", 0) != 0;
+    return on;
+}
+
+float MouseSensitivity()
+{
+    static const float scale = [] {
+        int percent = ReadOption("Mouse", "SensitivityPercent", 100);
+        percent = percent < 1 ? 1 : percent > 1000 ? 1000 : percent;
+        return static_cast<float>(percent) / 100.0f;
+    }();
+    return scale;
+}
+
+bool MouseZoomMatched()
+{
+    static const bool on = ReadOption("Mouse", "ZoomMatched", 0) != 0;
+    return on;
+}
+
+bool HorPlus()
+{
+#ifdef HD2_DEDICATED
+    return false;   // (no view on the server)
+#else
+    static const bool on = ReadOption("Graphics", "HorPlus", 0) != 0;
+    return on;
+#endif
+}
+
+namespace {
+constexpr float ASPECT_4_3 = 4.0f / 3.0f;
+// The engine's cameras take their angle across the screen; beyond 2.5:1 they take it whole as the half angle, at
+// most 1.5 (LS3DF's camera.cpp, Cotangent).
+constexpr float ASPECT_WHOLE_ANGLE = 2.5f;
+constexpr float HALF_ANGLE_MAX = 1.5f;
+}  // namespace
+
+float ViewFov(float fov, float aspect)
+{
+    if (!HorPlus() || !(aspect > ASPECT_4_3))
+        return fov;
+    const float half = std::atan(std::tan(fov * 0.5f) * (aspect / ASPECT_4_3));
+    return aspect > ASPECT_WHOLE_ANGLE ? std::min(half, HALF_ANGLE_MAX) : half + half;
 }
 
 bool SeatedShadows()

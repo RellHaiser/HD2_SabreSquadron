@@ -205,6 +205,13 @@ public:
         else
             DefaultWindowing()->Minimize(window);
     }
+    void SetOnTop(HWND window, bool onTop) override
+    {
+        if (window == main && main)
+            api.SDL_SetWindowAlwaysOnTop(sdl3::g_window, onTop);
+        else
+            DefaultWindowing()->SetOnTop(window, onTop);
+    }
     bool SetTitle(HWND window, const char *title) override
     {
         if (window != main || !main)
