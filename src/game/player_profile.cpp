@@ -702,7 +702,7 @@ void C_PlayerProfile::SetDefaultOptions()               // 0x006b34e0
     C_PlayerOptions defaults = {};
     defaults.SetDefaults();
     m_options = defaults;
-    m_keyBindings.SetDefaults(0);
+    m_keyBindings.SetDefaults(C_KeyBindings::DefaultLayout());
 }
 
 void C_PlayerProfile::SetKeyLayout(int layout)          // 0x006b3520

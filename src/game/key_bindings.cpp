@@ -450,7 +450,7 @@ bool C_KeyBindings::Load(C_chunk &chunk)            // 0x006a8bb0
         chunk.Read(version);
         chunk.Ascend();
         if (version != BINDINGS_VERSION) {
-            SetDefaults(0);
+            SetDefaults(DefaultLayout());
             return false;
         }
         entered = chunk.Descend(id);
@@ -469,7 +469,7 @@ bool C_KeyBindings::Load(C_chunk &chunk)            // 0x006a8bb0
             return true;
         }
     }
-    SetDefaults(0);
+    SetDefaults(DefaultLayout());
     // Fix: the original also ascended when no chunk had been entered (leaving its parent).
     if (entered)
         chunk.Ascend();
@@ -482,6 +482,15 @@ void C_KeyBindings::SetDefaults(int layout)         // 0x006a8e90
         SetDefaultsWasd();
     else
         SetDefaultsArrows();
+}
+
+int C_KeyBindings::DefaultLayout()
+{
+#if LS3D_PORTABLE
+    return 1;
+#else
+    return 0;
+#endif
 }
 
 void C_KeyBindings::AddBindings(const S_KeyBinding *bindings, int count)
