@@ -383,11 +383,12 @@ public:
         return false;
     }
 
-    // Sets the value (and makes its section) and rewrites the file; false when the file could not be written.
+    // Sets the value (and makes its section) and rewrites the file; false when the file could not be written. The file
+    // is read again first: what the player changed in it since (by hand, while the game runs) stays.
     bool Set(const std::string &section, const std::string &name, uint32_t type, const std::string &data)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        Load();
+        ReadAgain();
         S_Section *found = Find(section);
         if (!found) {
             m_sections.push_back({section, {}});
@@ -406,11 +407,12 @@ public:
         return Save();
     }
 
-    // Adds the values of `sections` the file does not have yet and rewrites it once; false when it could not be written.
+    // Adds the values of `sections` the file does not have yet and rewrites it once (read again first, as Set); false
+    // when it could not be written.
     bool AddMissing(const std::vector<S_Section> &sections)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        Load();
+        ReadAgain();
         for (const S_Section &add : sections) {
             S_Section *found = Find(add.name);
             if (!found) {
@@ -428,21 +430,31 @@ public:
         return Save();
     }
 
-    // Reads the file again (the next call does).
+    // Reads the file again (the next call does): the Options menu, when it opens.
     void Reload()
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_loaded = false;
-        m_sections.clear();
-        m_text.clear();
     }
 
 private:
+    // The file as it is now; the values read before when it cannot be read (a value a failed write kept, too).
+    void ReadAgain()
+    {
+        if (FILE *file = std::fopen(m_path.c_str(), "rb")) {
+            std::fclose(file);
+            m_loaded = false;
+        }
+        Load();
+    }
+
     void Load()
     {
         if (m_loaded)
             return;
         m_loaded = true;
+        m_sections.clear();
+        m_text.clear();
         if (FILE *file = std::fopen(m_path.c_str(), "rb")) {
             std::string text;
             char buffer[4096];

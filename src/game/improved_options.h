@@ -51,8 +51,11 @@ namespace improved {
 
 // Whether the simulation fixes are on (read once, on first use).
 bool SimulationFixes();
+// (Port) The options below are read again on their next use (the in-game Options menu calls it after writing them);
+// SimulationFixes keeps the value it was first read with.
+void Reload();
 
-// The [Graphics] options (read once, on first use).
+// The [Graphics] options (read on first use, and again after Reload).
 bool VehicleLighting();
 bool SoldierLighting();
 bool SeatedShadows();   // (and only while the engine draws the sun's shadows: asked each time)
@@ -93,7 +96,7 @@ inline int MenuWidth(int screenWidth)
     return menu_screen::g_width ? menu_screen::g_width : screenWidth;
 }
 
-// The [Mouse] options (read once, on first use).
+// The [Mouse] options (read on first use, and again after Reload).
 bool MouseFullTurns();
 float MouseSensitivity();   // SensitivityPercent / 100, within 0.01 - 10
 bool MouseZoomMatched();

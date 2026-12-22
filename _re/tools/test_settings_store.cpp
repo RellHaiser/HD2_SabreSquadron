@@ -7,6 +7,7 @@
 #include "common/win_shim.h"
 #include "../../ls3df/src/platform/module.h"
 #include "game/setup_settings.h"
+#include "game/settings_keys.h"
 
 #include <cstdio>
 #include <cstring>
@@ -330,6 +331,12 @@ void TestStore(const std::string &dir)
         CheckEqual(Value(store, kGame, "key"), "WXYZ", "Store: read once");
         store.Reload();
         CheckEqual(Value(store, kGame, "key"), "HAND", "Store: Reload reads it again");
+        // A write while the player has changed the file by hand: their change stays.
+        WriteFile(path, "; mine\n[" + std::string(kGame) + "]\nkey=HAND\n[Render]\nMSAA=8\n");
+        Check(store.Set("Graphics", "HorPlus", settings::TYPE_TEXT, "1"), "Store: Set after a hand edit");
+        CheckEqual(ReadFile(path), "; mine\n[" + std::string(kGame) + "]\nkey=HAND\n[Render]\nMSAA=8\n\n[Graphics]\nHorPlus=1\n",
+                   "Store: a write keeps what the player changed since");
+        CheckEqual(Value(store, "Render", "MSAA"), "8", "Store: and reads it");
     }
     {
         settings::C_Store store(dir + "no such folder" + user_data::kSeparator + "store.ini");
@@ -468,6 +475,57 @@ void TestNoRegistry(const std::string &dir)
 }
 #endif
 
+// ---------------------------------------------------------------- the key table (game/settings_keys.h)
+
+void TestKeyTable()
+{
+    using namespace settings_keys;
+    size_t setupKeys = 0;
+    bool fields[sizeof(S_LS3DSetup)] = {};
+    for (size_t i = 0; i < std::size(kKeys); ++i) {
+        const S_SettingKey &key = kKeys[i];
+        const std::string name = std::string(key.section) + "/" + key.name;
+        for (size_t j = 0; j < i; ++j)
+            Check(!(settings::SameName(kKeys[j].section, key.section) && settings::SameName(kKeys[j].name, key.name)),
+                  "Keys: named once", name);
+        Check(Find(key.section, key.name) == &key, "Keys: Find", name);
+        if (key.kind != KIND_TEXT_CHOICE) {
+            Check(key.min <= key.defaultValue && key.defaultValue <= key.max && key.step >= 1, "Keys: the default in range", name);
+            Check(Clamped(key, key.defaultValue) == key.defaultValue, "Keys: the default on a step, one of the choices", name);
+        }
+        if (key.kind == KIND_BOOL)
+            Check(key.min == 0 && key.max == 1, "Keys: a check is 0 or 1", name);
+        Check((key.kind == KIND_CHOICE) == (key.choices != nullptr && key.kind != KIND_TEXT_CHOICE),
+              "Keys: choices exactly for a choice row", name);
+        if (key.parent) {
+            const char *slash = std::strchr(key.parent, '/');
+            Check(slash && Find(std::string(key.parent, slash).c_str(), slash + 1), "Keys: the parent is a row", name);
+        }
+        Check(key.backends != 0 && (key.backends & ~BACKEND_ANY) == 0, "Keys: renderers", name);
+        if (key.setupOffset != kNoField) {
+            ++setupKeys;
+            Check((key.setupSize == 1 || key.setupSize == 4) && key.setupOffset + key.setupSize <= sizeof(S_LS3DSetup),
+                  "Keys: the set-up field", name);
+            for (size_t b = key.setupOffset; b < key.setupOffset + key.setupSize && b < sizeof fields; ++b) {
+                Check(!fields[b], "Keys: one key a field", name);
+                fields[b] = true;
+            }
+            // The default is g_setup's (game/app.cpp): the same table of values, kept here.
+            S_LS3DSetup defaults = {0x0C, 0, 1024, 768, 32, 0, 0, 0, 0, 0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 1, 4, 0};
+            CheckEqual(std::to_string(setup_settings::FieldOf(defaults, key)), std::to_string(key.defaultValue),
+                       ("Keys: the set-up default is g_setup's: " + name).c_str());
+        }
+    }
+    Check(setupKeys == 18, "Keys: 18 set-up keys");
+    Check(std::size(kKeys) == 68, "Keys: 68 rows", std::to_string(std::size(kKeys)));
+    const S_SettingKey *sharp = Find("render", "sharpening");
+    Check(sharp && Clamped(*sharp, 7) == 5 && Clamped(*sharp, 8) == 10 && Clamped(*sharp, 250) == 100 && Clamped(*sharp, -3) == 0,
+          "Keys: Clamped, a number on its steps");
+    const S_SettingKey *msaa = Find("Render", "MSAA");
+    Check(msaa && Clamped(*msaa, 4) == 4 && Clamped(*msaa, 3) == 0, "Keys: Clamped, a choice not listed: the default");
+    Check(Find("Diagnostics", "Events") == nullptr, "Keys: no developer keys");
+}
+
 // ---------------------------------------------------------------- the set-up and the language (game/setup_settings.h)
 
 std::string SetupBytes(const S_LS3DSetup &setup)
@@ -601,6 +659,7 @@ int main(int argc, char **argv)
     TestNoRegistry(dir);
 #endif
     TestSetup(dir);
+    TestKeyTable();
     TestRegistryCalls();
 
     std::remove(user_data::Path(settings::kFileName).c_str());

@@ -20,7 +20,8 @@
 //   CompressedTextures=0   ; DXT compressed textures
 //
 // A key missing, or not a number in its range, keeps the value of the LS3D_setup value a former build copied into the
-// file from the registry (a valid one), else the game's default. A file with that value and without the keys gets them
+// file from the registry (a valid one), else the game's default. The keys, their ranges and their fields: the rows of
+// game/settings_keys.h with a field of S_LS3DSetup. A file with that value and without the keys gets them
 // once, written from it (the value stays, unread from then on: an older build still reads it). No key is written
 // without it: a missing key is how a later default (the screen's own size) knows the player has chosen nothing.
 //
@@ -35,6 +36,7 @@
 
 #include "common/win_shim.h"
 #include "game/app.h"
+#include "game/settings_keys.h"
 
 namespace setup_settings {
 
@@ -44,38 +46,6 @@ constexpr const char kSetupValue[] = "LS3D_setup";
 constexpr const char kLanguageValue[] = "language";
 constexpr const char kGameSection[] = "Game";
 constexpr const char kLanguageKey[] = "Language";
-
-// A key of the set-up: its field of S_LS3DSetup and the values taken.
-struct S_Key {
-    const char *section;
-    const char *name;
-    size_t offset;
-    size_t size;   // 1 or 4 bytes
-    bool isSigned;
-    long min;
-    long max;
-};
-
-constexpr S_Key kKeys[] = {
-    {"Display", "Adapter", offsetof(S_LS3DSetup, adapter), 1, true, 0, 15},
-    {"Display", "Width", offsetof(S_LS3DSetup, width), 4, false, 320, 16384},
-    {"Display", "Height", offsetof(S_LS3DSetup, height), 4, false, 200, 16384},
-    {"Display", "BitsPerPixel", offsetof(S_LS3DSetup, bitsPerPixel), 4, false, 16, 32},
-    {"Display", "RefreshRate", offsetof(S_LS3DSetup, refreshRate), 4, false, 0, 255},   // (the engine takes a byte)
-    {"Display", "Fullscreen", offsetof(S_LS3DSetup, fullscreen), 1, false, 0, 1},
-    {"Display", "Antialiasing", offsetof(S_LS3DSetup, antialiasing), 1, false, 0, 4},
-    {"Display", "HardwareTnL", offsetof(S_LS3DSetup, hardwareTnl), 1, false, 0, 1},
-    {"Display", "VSync", offsetof(S_LS3DSetup, vsync), 1, false, 0, 1},
-    {"Display", "TripleBuffer", offsetof(S_LS3DSetup, tripleBuffer), 1, false, 0, 1},
-    {"Display", "WaitInactive", offsetof(S_LS3DSetup, waitInactive), 1, false, 0, 1},
-    {"Display", "TrueColorTextures", offsetof(S_LS3DSetup, renderState11), 1, false, 0, 1},   // I3D state 0x11
-    {"Display", "HalfSizeTextures", offsetof(S_LS3DSetup, renderState15), 1, false, 0, 1},    // I3D state 0x15
-    {"Display", "CompressedTextures", offsetof(S_LS3DSetup, renderState19), 1, false, 0, 1},  // I3D state 0x19
-    {"Sound", "Disabled", offsetof(S_LS3DSetup, soundDisabled), 1, false, 0, 1},
-    {"Sound", "NoEAX", offsetof(S_LS3DSetup, soundFlag10), 1, false, 0, 1},      // ISND_INIT_NO_EAX
-    {"Sound", "Software", offsetof(S_LS3DSetup, soundFlag20), 1, false, 0, 1},   // ISND_INIT_SOFTWARE
-    {"Sound", "Speakers", offsetof(S_LS3DSetup, soundQuality), 1, false, 0, 4},
-};
 
 // A number as Windows' GetPrivateProfileInt reads one: blanks, a sign, the digits up to the first other character;
 // false without a digit.
@@ -95,20 +65,20 @@ inline bool ParseNumber(const std::string &text, long &out)
     return digits > 0;
 }
 
-inline long FieldOf(const S_LS3DSetup &setup, const S_Key &key)
+inline long FieldOf(const S_LS3DSetup &setup, const settings_keys::S_SettingKey &key)
 {
-    const unsigned char *p = reinterpret_cast<const unsigned char *>(&setup) + key.offset;
-    if (key.size == 1)
-        return key.isSigned ? static_cast<long>(static_cast<int8_t>(*p)) : static_cast<long>(*p);
+    const unsigned char *p = reinterpret_cast<const unsigned char *>(&setup) + key.setupOffset;
+    if (key.setupSize == 1)
+        return key.setupSigned ? static_cast<long>(static_cast<int8_t>(*p)) : static_cast<long>(*p);
     uint32_t value;
     std::memcpy(&value, p, sizeof value);
     return static_cast<long>(value);
 }
 
-inline void SetField(S_LS3DSetup &setup, const S_Key &key, long value)
+inline void SetField(S_LS3DSetup &setup, const settings_keys::S_SettingKey &key, long value)
 {
-    unsigned char *p = reinterpret_cast<unsigned char *>(&setup) + key.offset;
-    if (key.size == 1) {
+    unsigned char *p = reinterpret_cast<unsigned char *>(&setup) + key.setupOffset;
+    if (key.setupSize == 1) {
         *p = static_cast<unsigned char>(value);
         return;
     }
@@ -138,7 +108,9 @@ inline std::string ReadSetup(settings::C_Store &store, S_LS3DSetup defaults, boo
     out = defaults;
     out.version = 0x0C;
     std::vector<settings::S_Section> missing;
-    for (const S_Key &key : kKeys) {
+    for (const settings_keys::S_SettingKey &key : settings_keys::kKeys) {
+        if (key.setupOffset == settings_keys::kNoField)
+            continue;
         settings::S_Value value;
         long number = 0;
         const bool has = store.Get(key.section, key.name, value);
