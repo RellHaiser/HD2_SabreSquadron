@@ -25,6 +25,7 @@
 #include "game/game_texts.h"
 #include "game/improved_options.h"
 #include "game/settings_keys.h"
+#include "game/port_texts.h"
 #include "game/setup_settings.h"
 #if LS3D_POSIX && !defined(_WIN32)
 #include <dlfcn.h>
@@ -880,7 +881,31 @@ void ScaleUp(I3D_frame *frame, float factor)
 
 C_str PortText(int id, const char *english)
 {
-    return g_texts.Has(id) ? g_texts.Get(id) : C_str(english);
+    // The language's text files first (a translation of one's own), then the port's translations, then English.
+    if (g_texts.Has(id))
+        return g_texts.Get(id);
+    if (const char *translated = port_texts::Find(id, g_gameProfile.GetLanguage().c_str()))
+        return C_str(translated);
+    return C_str(english);
+}
+
+// A game text in capitals, as the menus' rows: the letters of Windows-1252 and 1250 too (the game's texts' code pages;
+// both put a capital 0x20 below its small letter from 0xE0, and 0x10 below at 0x9A, 0x9C - 0x9E); none with the unicode
+// font (Japanese, Russian: other encodings).
+std::string UpperText(std::string text)
+{
+    if (g_gameProfile.UsesUnicodeFont())
+        return text;
+    for (char &c : text) {
+        const auto b = static_cast<unsigned char>(c);
+        if (b >= 'a' && b <= 'z')
+            c = static_cast<char>(b - 0x20);
+        else if (b >= 0xE0 && b != 0xF7 && b != 0xFF)
+            c = static_cast<char>(b - 0x20);
+        else if (b == 0x9A || b == 0x9C || b == 0x9D || b == 0x9E)
+            c = static_cast<char>(b - 0x10);
+    }
+    return text;
 }
 
 // A key's label (none in the table: its name in capitals).
@@ -1443,8 +1468,7 @@ void C_OptionsHandler::AddSliderBoxes(S_ScreenDesc *desc, const S_PortTemplates 
         std::string label = PortText(static_cast<int>(entry.textId), entry.english).c_str();
         while (!label.empty() && (label.back() == ':' || label.back() == ' '))
             label.pop_back();
-        for (char &c : label)
-            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        label = UpperText(label);
         S_ControlDesc *edit = pageDesc->AddChild(CONTROL_TITLED_EDIT, entry.boxName);
         AddDescMessage(edit, 0, CONTROL_MSG_SET_TEXT, VALUE_STYLE, C_str(label.c_str()));
         AddDescMessage(edit, 0, CONTROL_MSG_SET_DIGITS_ONLY, 1);
