@@ -684,7 +684,7 @@ constexpr int TEXT_DISPLAY_BUTTON = 24000, TEXT_DISPLAY_TITLE = 24001, TEXT_GRAP
 // The display page's choices.
 constexpr int TEXT_WINDOWED = 24060, TEXT_FULL_SCREEN = 24061, TEXT_TRUE_WIDESCREEN = 24062, TEXT_WIDE_VIEW = 24063,
               TEXT_NARROW_MENUS = 24064, TEXT_ORIGINAL = 24065, TEXT_ON = 24066, TEXT_MAILBOX = 24067;
-constexpr uint32_t TEXT_GAMMA = 0x96C, TEXT_DETAIL_LEVELS = 0x96E, TEXT_DETAIL_SWITCHES = 0x972;
+constexpr uint32_t TEXT_DETAIL_LEVELS = 0x96E, TEXT_DETAIL_SWITCHES = 0x972;
 // The rows' labels by key (a number's: its box's title), in capitals as the original's check boxes.
 struct S_PortLabel {
     const char *section;
@@ -702,6 +702,7 @@ const S_PortLabel PORT_LABELS[] = {
     {"Render", "LowLatency", 24056, "LOW LATENCY"},
     {"Render", "MinimizeOnFocusLoss", 24057, "MINIMIZE ON ALT-TAB"},
     {"Display", "WaitInactive", 24058, "PAUSE IN THE BACKGROUND"},
+    {"Profile", "Gamma", 24059, "GAMMA CORRECTION"},
     {"Graphics", "FieldOfView", 24002, "FIELD OF VIEW"},
     {"Graphics", "WeaponFieldOfView", 24003, "WEAPON FOV"},
     {"Graphics", "OriginalSightsFov", 24004, "ORIGINAL SIGHTS ZOOM"},
@@ -807,16 +808,6 @@ void ScaleUp(I3D_frame *frame, float factor)
     frame->SetScale(scale);
     frame->Update();
 }
-
-// The original's label without its colon ("Gamma correction:").
-C_str OriginalLabel(uint32_t textId, const char *english)
-{
-    std::string text = g_texts.Has(static_cast<int>(textId)) ? g_texts.Get(static_cast<int>(textId)).c_str() : english;
-    while (!text.empty() && (text.back() == ':' || text.back() == ' '))
-        text.pop_back();
-    return C_str(text.c_str());
-}
-
 
 C_str PortText(int id, const char *english)
 {
@@ -1368,7 +1359,7 @@ bool C_OptionsHandler::BuildDisplayPage(S_ScreenDesc *desc, S_ControlDesc *butto
     }
     S_ControlDesc *page = AddPage(desc, "port display", DISPLAY_PAGE);
     AddDescMessage(page->AddChild(CONTROL_TEXT, "PD_title"), 0, CONTROL_MSG_SET_TEXT, TITLE_STYLE,
-                   PortText(TEXT_DISPLAY_TITLE, "Display options:  (R): when the game starts again"));
+                   PortText(TEXT_DISPLAY_TITLE, "Display options:  (R) = requires restart"));
     S_PortList list;
     if (!AddList(desc, page, frames, "PD", t, list)) {
         dbgPrintf("Options: no display page (its list not made)");
@@ -1390,7 +1381,7 @@ bool C_OptionsHandler::BuildDisplayPage(S_ScreenDesc *desc, S_ControlDesc *butto
     // The profile's gamma, then the view's keys.
     S_PortRow gamma;
     gamma.profile = PROFILE_GAMMA;
-    AddKeyRow(list, GAMMA_KEY, t, gamma, OriginalLabel(TEXT_GAMMA, "Gamma correction"));
+    AddKeyRow(list, GAMMA_KEY, t, gamma);
     for (const char *name : VIEW_KEYS) {
         if (const settings_keys::S_SettingKey *key = settings_keys::Find(VIEW_SECTION, name))
             AddKeyRow(list, *key, t, S_PortRow());
@@ -1412,7 +1403,7 @@ bool C_OptionsHandler::BuildGraphicsPage(S_ScreenDesc *desc, S_ControlDesc *butt
     }
     S_ControlDesc *page = AddPage(desc, "port graphics", GRAPHICS_PAGE);
     AddDescMessage(page->AddChild(CONTROL_TEXT, "PG_title"), 0, CONTROL_MSG_SET_TEXT, TITLE_STYLE,
-                   PortText(TEXT_GRAPHICS_TITLE, "Graphics options:  (R): when the game starts again"));
+                   PortText(TEXT_GRAPHICS_TITLE, "Graphics options:  (R) = requires restart"));
     S_PortList list;
     if (!AddList(desc, page, frames, "PG", t, list)) {
         dbgPrintf("Options: no graphics page (its list not made)");
