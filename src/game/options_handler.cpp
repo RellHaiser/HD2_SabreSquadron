@@ -783,7 +783,6 @@ const S_PortLabel PORT_LABELS[] = {
     {"Render", "ToneCurve", 24046, "TONE CURVE"},
     {"Render", "ToneCurveStrength", 24047, "TONE CURVE %"},
     {"Sound", "Disabled", 24069, "SOUND OFF"},
-    {"Sound", "OpenAL", 24070, "OPENAL SOUND (EAX)"},
     {"Mouse", "SensitivityPercent", 24071, "SENSITIVITY SCALE %"},
     {"Mouse", "FullTurns", 24072, "FULL FAST TURNS"},
     {"Mouse", "ZoomMatched", 24073, "MOUSE SPEED FOLLOWS ZOOM"},
@@ -1332,14 +1331,9 @@ void C_OptionsHandler::BuildPortPages(S_ScreenDesc *desc, I3D_frame *model, S_Co
 
 void C_OptionsHandler::BuildPageRows(S_ScreenDesc *desc, const S_PortTemplates &t)
 {
-    // (OpenAL: the Windows builds' choice; the others always play through it.)
-#if LS3D_POSIX
+    // ([Sound] OpenAL not offered: the portable builds always play through OpenAL Soft.)
     AddPageRows(desc, 0x700000, "sound setup", SOUND_ROWS, "PS", {"scrollbar02", "text_min norm max01"}, {"Sound/Disabled"},
                 t, false);
-#else
-    AddPageRows(desc, 0x700000, "sound setup", SOUND_ROWS, "PS", {"scrollbar02", "text_min norm max01"},
-                {"Sound/Disabled", "Sound/OpenAL"}, t, false);
-#endif
     AddPageRows(desc, 0x800000, "keysscreen", CONTROLS_ROWS, "PC", {"scrollbar", "text_minimal normal maximal"},
                 {"Mouse/SensitivityPercent", "Mouse/FullTurns", "Mouse/ZoomMatched"}, t, false);
     AddPageRows(desc, 0xA00000, "gameoptions", GAME_ROWS, "PO", {"subtitles", "parental lock"}, {"Fixes/Simulation"}, t,
@@ -1355,11 +1349,15 @@ void C_OptionsHandler::AddSliderBoxes(S_ScreenDesc *desc, const S_PortTemplates 
     const struct {
         uint32_t page, slider;
         const char *pageName, *sliderName, *titleName, *boxName;
+        uint32_t textId;
+        const char *english;
     } sliders[] = {
-        {0x700000, SOUND_VOLUME, "sound setup", "scrollbar01", "text_sound volume", "PS_box_sound"},
-        {0x700000, MUSIC_VOLUME, "sound setup", "scrollbar02", "text_music volume", "PS_box_music"},
-        {0x800000, MOUSE_SENSITIVITY, "keysscreen", "scrollbar", "text_mouse sensitivity", "PC_box_mouse"},
-        {0xB00000, VOICE_VALUE, "network settings", "scrollbar04", "text_voice-chat volume", "PM_box_voice"},
+        {0x700000, SOUND_VOLUME, "sound setup", "scrollbar01", "text_sound volume", "PS_box_sound", 0x97A, "Sound level"},
+        {0x700000, MUSIC_VOLUME, "sound setup", "scrollbar02", "text_music volume", "PS_box_music", 0x97C, "Music level"},
+        {0x800000, MOUSE_SENSITIVITY, "keysscreen", "scrollbar", "text_mouse sensitivity", "PC_box_mouse", 0x98D,
+         "Mouse sensitivity"},
+        {0xB00000, VOICE_VALUE, "network settings", "scrollbar04", "text_voice-chat volume", "PM_box_voice", 0x980,
+         "Voice-chat volume"},
     };
     for (const auto &entry : sliders) {
         I3D_frame *pageFrames = t.model->FindChildFrame(entry.pageName, FRAME_MASK_DUMMY);
@@ -1371,14 +1369,23 @@ void C_OptionsHandler::AddSliderBoxes(S_ScreenDesc *desc, const S_PortTemplates 
         I3D_frame *part = copy ? PlacingPart(copy) : nullptr;
         if (!part)
             continue;
-        // On the title's line, at the slider's right (its right arrow's edge).
-        const I3D_bbox titleBound = Bound(title);
-        const I3D_bbox partBound = Bound(part);
+        // As the port's number rows: a line above the slider (a list's step), at its right arrow's edge, the title's text
+        // (in capitals, as theirs) the box's, the original title hidden.
         I3D_frame *rightArrow = Part(slider, "normaldown*");
         const float right = rightArrow ? Bound(rightArrow).max.x : Bound(slider).max.x;
-        Align(copy, part, (titleBound.min.y + titleBound.max.y + partBound.max.y - partBound.min.y) * 0.5f, &right);
-        S_ControlDesc *edit = desc->controls[(entry.page >> 20) - 1]->AddChild(CONTROL_TITLED_EDIT, entry.boxName);
-        AddDescMessage(edit, 0, CONTROL_MSG_SET_TEXT, VALUE_STYLE, C_str(""));
+        Align(copy, part, Bound(slider).max.y + LINE_STEP, &right);
+        S_ControlDesc *pageDesc = desc->controls[(entry.page >> 20) - 1];
+        for (S_ControlDesc *child : pageDesc->children) {
+            if (std::strcmp(child->name.c_str(), entry.titleName) == 0)
+                AddDescMessage(child, 0, CONTROL_MSG_HIDE, 0);
+        }
+        std::string label = PortText(static_cast<int>(entry.textId), entry.english).c_str();
+        while (!label.empty() && (label.back() == ':' || label.back() == ' '))
+            label.pop_back();
+        for (char &c : label)
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        S_ControlDesc *edit = pageDesc->AddChild(CONTROL_TITLED_EDIT, entry.boxName);
+        AddDescMessage(edit, 0, CONTROL_MSG_SET_TEXT, VALUE_STYLE, C_str(label.c_str()));
         AddDescMessage(edit, 0, CONTROL_MSG_SET_DIGITS_ONLY, 1);
         AddDescMessage(edit, 0, CONTROL_MSG_SET_MAX_LENGTH, static_cast<uint32_t>(C_fstr("%u", SLIDER_POSITIONS - 1).Size()));
         AddDescMessage(edit, 0, CONTROL_MSG_ADD_CALLBACK, CONTROL_NOTIFY_0B, reinterpret_cast<uintptr_t>(this),

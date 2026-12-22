@@ -1011,7 +1011,8 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*prevInstance*/, LPSTR cmdLine
             g_instanceMutex = nullptr;
         char exePath[MAX_PATH + 4];
         GetModuleFileNameA(instance, exePath, MAX_PATH);
-        const C_fstr command("%s %s", exePath, cmdLine);
+        // Fix: the path quoted (a folder with spaces split it into arguments).
+        const C_fstr command("\"%s\" %s", exePath, cmdLine);
         _spawnl(_P_NOWAIT, exePath, static_cast<const char *>(command), nullptr);
     }
     if (g_instanceMutex && !CloseHandle(g_instanceMutex))
