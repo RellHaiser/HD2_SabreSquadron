@@ -147,6 +147,9 @@ public:
     HRESULT TestCooperativeLevel() override { return in->TestCooperativeLevel(); }
     bool BorderlessFullScreen() override { return in->BorderlessFullScreen(); }
     bool DesktopFullScreen() override { return in->DesktopFullScreen(); }
+    int DisplayCount() override { return in->DisplayCount(); }
+    bool DisplayName(UINT adapter, char *name, size_t size) override { return in->DisplayName(adapter, name, size); }
+    bool DisplayOrigin(UINT adapter, int *x, int *y) override { return in->DisplayOrigin(adapter, x, y); }
     bool CubicLightmaps() override { return in->CubicLightmaps(); }
     void MarkLightmap(Texture *texture) override
     {

@@ -76,6 +76,9 @@ namespace ls3d::sdl3 {
     X(SDL_DestroyWindow)                                                                                 \
     X(SDL_GetWindowFromID)                                                                               \
     X(SDL_GetPrimaryDisplay)                                                                             \
+    X(SDL_GetDisplays)                                                                                   \
+    X(SDL_GetDisplayName)                                                                                \
+    X(SDL_GetDisplayBounds)                                                                              \
     X(SDL_GetDesktopDisplayMode)                                                                         \
     X(SDL_GetFullscreenDisplayModes)                                                                     \
     X(SDL_CreateGPUDevice)                                                                               \

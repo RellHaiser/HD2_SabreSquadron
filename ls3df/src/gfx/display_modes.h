@@ -11,3 +11,9 @@
 
 // Up to `count` sizes into `sizes` as width, height pairs (2 * `count` ints). Returns the pairs written.
 extern "C" LS3D_EXPORT int LS3DF_DisplayModes(int *sizes, int count);
+// The same for the display of adapter number `adapter` (LS3DF.ini / settings.ini [Display] Adapter; a missing one: the
+// primary display). LS3DF_DisplayModes = adapter 0.
+extern "C" LS3D_EXPORT int LS3DF_DisplayModesOf(int adapter, int *sizes, int count);
+// The displays (the adapter numbers' order): their count, and up to `count` names into `names`, `nameSize` chars each
+// (empty: not known). 0 if the device cannot be opened.
+extern "C" LS3D_EXPORT int LS3DF_Displays(char *names, int nameSize, int count);

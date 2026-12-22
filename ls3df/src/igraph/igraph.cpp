@@ -1128,8 +1128,21 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
         g_init.menu = nullptr;
     }
 #endif
+#if LS3D_PORTABLE
+    // (Port: the Options menu's monitor choice, [Display] Adapter.) The window on the adapter's display: the position
+    // asked for from that display's corner, full screen there. A missing display: the primary one (the device's).
+    int originX = 0, originY = 0;
+    gfx::ChooseDevice();
+    if (gfx::g_pGfx && gfx::g_pGfx->Open() && g_init.adapter > 0 &&
+        gfx::g_pGfx->DisplayOrigin(static_cast<UINT>(g_init.adapter), &originX, &originY) && (originX || originY))
+        EnhancementLog("Adapter %i: the window on the display at %i, %i", g_init.adapter, originX, originY);
+#else
+    const int originX = 0, originY = 0;
+#endif
     if (!(g_init.flags & IG_FULLSCREEN)) {
         const bool withMenu = (g_init.flags & IG_MENU) != 0;
+        g_init.x += originX;
+        g_init.y += originY;
 #if !LS3D_POSIX
         if (withMenu && !g_init.menu)
             g_init.menu = platform::LoadDefaultMenu();
@@ -1156,8 +1169,8 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
         g_init.flags &= ~IG_CHILD_WINDOW;
         SetRect(reinterpret_cast<RECT *>(&g_init.childX), 0, 0, 0, 0);
         g_init.flags &= ~IG_MENU;
-        g_init.x = 0;
-        g_init.y = 0;
+        g_init.x = originX;
+        g_init.y = originY;
         g_init.menu = nullptr;
         g_mainWnd = platform::CreateMainWindow(g_init.instance, true, g_init.x, g_init.y, g_init.width, g_init.height,
                                                false, g_init.menu);

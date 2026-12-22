@@ -99,6 +99,23 @@ public:
     // True when full screen keeps the desktop's display mode and scales the back buffer into it, so any
     // back buffer size can be shown (known before the device is made).
     virtual bool DesktopFullScreen() { return false; }
+    // Port enhancement (the Options menu's monitor choice): the displays the adapter numbers name (SDL_GPU and OpenGL:
+    // SDL's displays in its order, a missing one the primary display), one's name, and its top-left corner on the
+    // desktop (false: not known). Others: one display, unnamed, at 0, 0.
+    virtual int DisplayCount() { return 1; }
+    virtual bool DisplayName(UINT adapter, char *name, size_t size)
+    {
+        (void)adapter;
+        if (size)
+            *name = 0;
+        return false;
+    }
+    virtual bool DisplayOrigin(UINT adapter, int *x, int *y)
+    {
+        (void)adapter;
+        *x = *y = 0;
+        return false;
+    }
     // Port enhancement (LS3DF.ini BicubicLightmaps): true when the backend draws the textures marked
     // with MarkLightmap through a cubic filter (SDL_GPU and OpenGL with the option). The lightmap atlas
     // then gives each patch a border of its edge texels, which that filter reads past the patch.

@@ -66,3 +66,5 @@ EXPORTS
     LS3DF_SunShadows
     LS3DF_GpuReport
     LS3DF_DisplayModes
+    LS3DF_DisplayModesOf
+    LS3DF_Displays
