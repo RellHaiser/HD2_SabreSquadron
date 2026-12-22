@@ -682,8 +682,8 @@ constexpr uint32_t CHILD_PART_MASK = 0xF;
 constexpr int TEXT_DISPLAY_BUTTON = 24000, TEXT_DISPLAY_TITLE = 24001, TEXT_GRAPHICS_BUTTON = 24006,
               TEXT_GRAPHICS_TITLE = 24007, TEXT_RESTART_NOTE = 24008, TEXT_CHOICE_OFF = 24009;
 // The display page's choices.
-constexpr int TEXT_WINDOWED = 24060, TEXT_FULL_SCREEN = 24061, TEXT_TRUE_WIDESCREEN = 24062, TEXT_WIDE_VIEW = 24063,
-              TEXT_NARROW_MENUS = 24064, TEXT_ORIGINAL = 24065, TEXT_ON = 24066, TEXT_MAILBOX = 24067;
+constexpr int TEXT_WINDOWED = 24060, TEXT_FULL_SCREEN = 24061, TEXT_MENU_BARS = 24062, TEXT_STRETCHED_MENUS = 24063,
+              TEXT_ON = 24066, TEXT_MAILBOX = 24067;
 constexpr uint32_t TEXT_DETAIL_LEVELS = 0x96E, TEXT_DETAIL_SWITCHES = 0x972;
 // The rows' labels by key (a number's: its box's title), in capitals as the original's check boxes.
 struct S_PortLabel {
@@ -1040,7 +1040,8 @@ std::vector<C_OptionsHandler::S_PortChoice> WindowChoices()
             {PortText(TEXT_FULL_SCREEN, "FULL SCREEN").c_str(), {{full, "1", true}}}};
 }
 
-// The view widened for the screen (HorPlus) and the menus kept 4:3 (MenuBars), both, either or neither.
+// Widescreen: the view widened for the screen (HorPlus) with the menus kept 4:3 (MenuBars) or stretched across it, or
+// the original (neither). (The original's view with 4:3 menus is not offered: a hand-made one shows the nearest.)
 std::vector<C_OptionsHandler::S_PortChoice> WidescreenChoices()
 {
     const settings_keys::S_SettingKey *view = settings_keys::Find("Graphics", "HorPlus");
@@ -1050,8 +1051,8 @@ std::vector<C_OptionsHandler::S_PortChoice> WidescreenChoices()
     const auto choice = [&](int text, const char *english, const char *v, const char *m) {
         return C_OptionsHandler::S_PortChoice{PortText(text, english).c_str(), {{view, v, true}, {menus, m, true}}};
     };
-    return {choice(TEXT_TRUE_WIDESCREEN, "TRUE WIDESCREEN", "1", "1"), choice(TEXT_WIDE_VIEW, "WIDE VIEW ONLY", "1", "0"),
-            choice(TEXT_NARROW_MENUS, "4:3 MENUS ONLY", "0", "1"), choice(TEXT_ORIGINAL, "ORIGINAL", "0", "0")};
+    return {choice(TEXT_MENU_BARS, "4:3 MENUS", "1", "1"), choice(TEXT_STRETCHED_MENUS, "STRETCH MENUS", "1", "0"),
+            choice(TEXT_CHOICE_OFF, "OFF", "0", "0")};
 }
 
 // The presents: waiting for the display (vsync), the newest frame each refresh (mailbox), or at once.
