@@ -42,6 +42,9 @@
 //                              ; takes the focus (it only stops being on top); 1 or missing: minimised, as Direct3D 8 is
 //   Stretch=1                  ; SDL_GPU and OpenGL full screen: the picture stretched over the whole display; missing:
 //                              ; kept at its shape, with bars at the sides or at the top and bottom
+//   Pillarbox=1                ; SDL_GPU and OpenGL: the game draws at 4:3, as tall as the size it asks for, and the
+//                              ; picture is shown at its shape with bars at the sides, in a window or full screen
+//                              ; (Stretch ignored); a size no wider than 4:3 is kept
 //   MSAA=4                     ; SDL_GPU and OpenGL: that many samples a pixel (2, 4 or 8), at least
 //   AlphaToCoverage=1          ; SDL_GPU and OpenGL with MSAA: alpha-tested 3D edges smoothed too
 //   AmbientOcclusion=1         ; SDL_GPU and OpenGL: darkening where the 3D scene's surfaces meet
@@ -126,6 +129,7 @@ struct S_enhancements {
     bool lowLatency;                        // [Render] LowLatency
     bool minimizeOnFocusLoss;               // [Render] MinimizeOnFocusLoss (missing: true)
     bool stretch;                           // [Render] Stretch
+    bool pillarbox;                         // [Render] Pillarbox
     int msaa;                               // [Render] MSAA (0: what the game asks for)
     bool alphaToCoverage;                   // [Render] AlphaToCoverage
     bool occlusion;                         // [Render] AmbientOcclusion

@@ -250,7 +250,8 @@ E_presentMode ChoosePresentMode(const D3DPRESENT_PARAMETERS &present)
 
 S_rectangle PictureRectangle(int windowWidth, int windowHeight, UINT backWidth, UINT backHeight)
 {
-    if (windowWidth <= 0 || windowHeight <= 0 || !backWidth || !backHeight || Enhancements().stretch)
+    if (windowWidth <= 0 || windowHeight <= 0 || !backWidth || !backHeight ||
+        (Enhancements().stretch && !Enhancements().pillarbox))
         return {0, 0, windowWidth, windowHeight};
     // (In whole pixels: the side that fills the window exactly, the other rounded.)
     const int64_t a = static_cast<int64_t>(windowWidth) * backHeight, b = static_cast<int64_t>(windowHeight) * backWidth;

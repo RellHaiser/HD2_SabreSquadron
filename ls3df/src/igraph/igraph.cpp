@@ -1172,6 +1172,19 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
         dbgPrintf("IGraph::Init() - Error create D3D8 object !!");
         return I3DERR_GENERIC;
     }
+    // (Port: LS3DF.ini [Render] Pillarbox: SDL_GPU and OpenGL draw at 4:3, as tall as asked, and show the picture at its
+    // shape in the window or on the display; the windows, made above, keep the size asked for. Direct3D 8 would need a
+    // display mode.)
+    if (Enhancements().pillarbox && gfx::g_pGfx->DesktopFullScreen()) {
+        const auto narrow = [](int &width, int height) {
+            const int four3 = (height * 4 / 3 + 1) & ~1;
+            if (four3 < width)
+                width = four3;
+        };
+        narrow(g_init.width, g_init.height);
+        narrow(g_init.childWidth, g_init.childHeight);
+        EnhancementLog("LS3DF.ini Pillarbox: drawn at %ix%i, bars at the sides", g_init.width, g_init.height);
+    }
 
     // Display modes without refresh rates, newest enumeration index first; and their formats.
     for (UINT i = gfx::g_pGfx->GetAdapterModeCount(g_init.adapter); i--;) {
@@ -1333,6 +1346,12 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
         g_presentParams.BackBufferFormat = desktop.Format;
         SetBitDepthFromFormat(desktop.Format);
         g_presentParams.hDeviceWindow = (g_init.flags & IG_CHILD_WINDOW) ? g_childWnd : g_mainWnd;
+        // (Port: Pillarbox's 4:3 size, not the window's, shown at its shape in the window.)
+        if (Enhancements().pillarbox && gfx::g_pGfx->DesktopFullScreen()) {
+            const bool child = (g_init.flags & IG_CHILD_WINDOW) != 0;
+            g_presentParams.BackBufferWidth = static_cast<UINT>(child ? g_init.childWidth : g_init.width);
+            g_presentParams.BackBufferHeight = static_cast<UINT>(child ? g_init.childHeight : g_init.height);
+        }
     } else {
         g_bitDepth = g_init.bitDepth;
         g_presentParams.FullScreen_RefreshRateInHz = g_init.refreshRate;
