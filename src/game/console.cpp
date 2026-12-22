@@ -189,6 +189,12 @@ void C_Console::Create()
     windowClass.hbrBackground = static_cast<HBRUSH>(GetStockObject(LTGRAY_BRUSH));
     windowClass.lpszClassName = "WndConsole";
     windowClass.hIconSm = LoadIconA(nullptr, IDI_APPLICATION);
+#ifdef HD2_DEDICATED   // the port's icon, when the exe has it (without hIconSm Windows takes the small one from it)
+    if (HICON icon = LoadIconA(GetModuleHandleA(nullptr), MAKEINTRESOURCEA(1))) {
+        windowClass.hIcon = icon;
+        windowClass.hIconSm = nullptr;
+    }
+#endif
     RegisterClassExA(&windowClass);
 
     m_window = CreateWindowExA(0, "WndConsole", "Hidden & Dangerous II Console", 0x10EE000D,

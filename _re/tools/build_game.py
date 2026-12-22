@@ -76,61 +76,18 @@ def is_large_address_aware(exe):
     return bool(struct.unpack_from("<H", data, pe + 4 + 18)[0] & 0x20)
 
 
-# The exe's title (string 3, SetWindowTitle) and icon. The icon is the game's: taken from the installed copy at build time, never kept in the repository.
-ICON_SOURCE = r"H:\HD2_Unmodified\HD2_SabreSquadron.exe"
+# The exe's title (string 3, SetWindowTitle) and icon. The icon is the port's own, not the original game's.
+ICON = os.path.join(SRC, "resources", "hd2.ico")
 TITLE = "HIDDEN & DANGEROUS II"
 
 
-def extract_icon(exe, out):
-    """Icon 1 of the (packed) original, whose .rsrc still holds the icon and its group, as an .ico. False if there is none to read."""
-    if not os.path.exists(exe):
-        return False
-    d = open(exe, "rb").read()
-    pe = struct.unpack_from("<I", d, 0x3c)[0]
-    count = struct.unpack_from("<H", d, pe + 6)[0]
-    size = struct.unpack_from("<H", d, pe + 20)[0]
-    va = raw = None
-    for i in range(count):
-        sec = pe + 24 + size + 40 * i
-        if d[sec:sec + 8].rstrip(b"\0") == b".rsrc":
-            va, _, raw = struct.unpack_from("<III", d, sec + 12)
-    if va is None:
-        return False
-
-    def entries(off):
-        named, ids = struct.unpack_from("<HH", d, raw + off + 12)
-        return [struct.unpack_from("<II", d, raw + off + 16 + 8 * i) for i in range(named + ids)]
-
-    def leaf(kind):
-        for typ, t in entries(0):
-            if typ == kind:
-                for _, b in entries(t & 0x7fffffff):
-                    for _, l in entries(b & 0x7fffffff):
-                        rva, n = struct.unpack_from("<II", d, raw + l)
-                        return d[raw + rva - va:raw + rva - va + n]
-        return None
-
-    image, group = leaf(3), leaf(14)
-    if not image or not group or len(group) != 20:
-        return False
-    # (One image: the group's 14-byte entry ends with its id; the file's ends with its offset.)
-    with open(out, "wb") as fh:
-        fh.write(group[:6] + group[6:18] + struct.pack("<I", 22) + image)
-    return True
-
-
-def build_resources(out):
-    """The .res: the title, and the game's icon when there is an installed copy to take it from (the CI has none:
-    its exe has the title only). None if rc failed (the exe then has neither, and still works)."""
-    ico = os.path.join(out, "hd2.ico")
-    icon = extract_icon(ICON_SOURCE, ico)
-    if not icon:
-        print("no icon from", ICON_SOURCE, ": the exe has the title only")
+def build_resources(out, title=True):
+    """The .res: the title (not the server's) and the icon. None if rc failed (the exe then has neither, and still works)."""
     rc = os.path.join(out, "hd2.rc")
     with open(rc, "w") as fh:
-        if icon:
-            fh.write('1 ICON "%s"\n' % ico.replace("\\", "\\\\"))
-        fh.write('STRINGTABLE\nBEGIN\n    3 "%s"\nEND\n' % TITLE)
+        fh.write('1 ICON "%s"\n' % ICON.replace("\\", "\\\\"))
+        if title:
+            fh.write('STRINGTABLE\nBEGIN\n    3 "%s"\nEND\n' % TITLE)
     res = os.path.join(out, "hd2.res")
     r = run_bat(os.path.join(out, "rc.bat"), ['rc /nologo /fo "%s" "%s"' % (res, rc)])
     if r.returncode:
