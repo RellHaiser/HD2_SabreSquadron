@@ -8,11 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#if defined(_WIN32)
 #include <direct.h>
-#else
-#include <unistd.h>
-#endif
 #include <string>
 #include <vector>
 
@@ -24,11 +20,7 @@
 #include "common/chunk.h"
 #include "common/config_file.h"
 #include "common/os_files.h"
-#if defined(_WIN32)
 #include <windows.h>
-#else
-#include "common/win_shim.h"
-#endif
 #include "game/campaign.h"
 #include "game/game_app.h"
 #include "game/item_defs.h"
@@ -39,34 +31,6 @@
 #include "ls3d/igraph.h"
 #include "ls3d/rw_data.h"
 #include "script/script_module.h"
-#if !defined(_WIN32)
-#include <sys/stat.h>
-#include "common/ci_path.h"
-// POSIX: the CRT's and Win32's file calls the tests make, through the game's own wrappers (common/os_files.h: '\\'
-// between the parts, names in any case).
-static int _mkdir(const char *path) { return MakeDirectory(path); }
-static int _chdir(const char *path) { return ChangeDirectory(path); }
-static char *_getcwd(char *buffer, int size) { return GetCurrentDir(buffer, size); }
-static bool SetFileAttributesA(const char *path, uint32_t attributes) { return SetAttributes(path, attributes); }
-#define INVALID_FILE_ATTRIBUTES 0xFFFFFFFFu
-static uint32_t GetFileAttributesA(const char *path)
-{
-    struct stat st;
-    if (stat(ci_path::Resolve(path).c_str(), &st) != 0)
-        return INVALID_FILE_ATTRIBUTES;
-    return S_ISDIR(st.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
-}
-#endif
-// A name the Windows way ('\\' between the parts, any case) as the file system has it.
-static std::string DiskName(const char *name)
-{
-#if defined(_WIN32)
-    return name;
-#else
-    return ci_path::Resolve(name);
-#endif
-}
-static int Rename(const char *from, const char *to) { return std::rename(DiskName(from).c_str(), DiskName(to).c_str()); }
 
 // --- stubs ------------------------------------------------------------------------------------
 bool g_harnessLocalGame = true;
@@ -173,8 +137,8 @@ static int AddFile(FILE *f)
     s_files.push_back(f);
     return static_cast<int>(s_files.size()) - 1;
 }
-int __stdcall dtaOpen(const char *fileName, bool) { return AddFile(std::fopen(DiskName(fileName).c_str(), "rb")); }
-int __stdcall dtaOpenWrite(const char *fileName, int) { return AddFile(std::fopen(DiskName(fileName).c_str(), "w+b")); }
+int __stdcall dtaOpen(const char *fileName, bool) { return AddFile(std::fopen(fileName, "rb")); }
+int __stdcall dtaOpenWrite(const char *fileName, int) { return AddFile(std::fopen(fileName, "w+b")); }
 int __stdcall dtaRead(int h, void *buffer, int size) { return static_cast<int>(std::fread(buffer, 1, size, s_files[h])); }
 int __stdcall dtaWrite(int h, const void *buffer, int size) { return static_cast<int>(std::fwrite(buffer, 1, size, s_files[h])); }
 int __stdcall dtaSeek(int h, int position, int origin)
@@ -194,7 +158,7 @@ bool __stdcall dtaClose(int h)
 static std::vector<unsigned char> ReadFile(const char *name)
 {
     std::vector<unsigned char> data;
-    FILE *f = std::fopen(DiskName(name).c_str(), "rb");
+    FILE *f = std::fopen(name, "rb");
     if (!f)
         return data;
     int c;
@@ -430,7 +394,7 @@ static void TestMisc()
 // forgotten; the others and the working directory kept.
 static void MakeFile(const char *name, bool readOnly = false)
 {
-    if (FILE *f = std::fopen(DiskName(name).c_str(), "wb")) {
+    if (FILE *f = std::fopen(name, "wb")) {
         std::fputs("x", f);
         std::fclose(f);
     }
@@ -459,20 +423,12 @@ static void TestDelete()
     MakeFile("PlayersProfiles\\Doomed\\sub\\deeper\\c.txt");
     // (Read-only directories: the profile's own and one inside.)
     _mkdir("PlayersProfiles\\Doomed\\locked");
-#if defined(_WIN32)
     SetFileAttributesA("PlayersProfiles\\Doomed\\locked", FILE_ATTRIBUTE_READONLY);
-#else
-    // (POSIX: a directory without write permission keeps its entries, which Windows' read-only attribute does not; the
-    // game's SetAttributes takes the permission away. Those directories are Windows-only here.)
-    std::printf("delete: (read-only directories: Windows-only, a POSIX directory without write permission keeps its files)\n");
-#endif
     _mkdir("PlayersProfiles\\Keep");
     MakeFile("PlayersProfiles\\Keep\\k.txt");
     char before[512], after[512];
     _getcwd(before, sizeof before);
-#if defined(_WIN32)
     SetFileAttributesA("PlayersProfiles\\Doomed", FILE_ATTRIBUTE_READONLY);
-#endif
     g_gameProfile.m_unicodeFont = false;
     CHECK(DeleteProfile("Doomed"));
     _getcwd(after, sizeof after);
@@ -491,14 +447,10 @@ static void TestDelete()
     MakeFile("PlayersProfiles\\Busy\\held\\open.txt");
     g_profileDirectories.clear();
     g_profileDirectories.insert({"Busy", "Busy"});
-#if defined(_WIN32)
     HANDLE held = CreateFileA("PlayersProfiles\\Busy\\held\\open.txt", GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
     CHECK(held != INVALID_HANDLE_VALUE);
     CHECK(!DeleteProfile("Busy") && Exists("PlayersProfiles\\Busy\\held") && g_profileDirectories.count("Busy") == 1);
     CloseHandle(held);
-#else
-    std::printf("delete: (a file held open does not keep its directory on POSIX: that check is Windows-only)\n");
-#endif
     _chdir(before);
     CHECK(DeleteProfile("Busy") && !Exists("PlayersProfiles\\Busy") && g_profileDirectories.empty());
     // The unicode font: the name's own directory; the name forgotten; an unknown name: false.
@@ -516,15 +468,8 @@ static void TestDelete()
     g_gameProfile.m_unicodeFont = false;
     // The file helpers.
     MakeFile("ro.txt", true);
-#if defined(_WIN32)
     CHECK(!DeleteFileAt("ro.txt") && SetAttributes("ro.txt", FILE_ATTRIBUTE_NORMAL) && DeleteFileAt("ro.txt") &&
           !Exists("ro.txt") && !SetAttributes("ro.txt", FILE_ATTRIBUTE_NORMAL) && !RemoveDir("ro.txt"));
-#else
-    // (POSIX: a read-only file is deleted as any other, its directory's permission is what counts.)
-    std::printf("delete: (a read-only file not deleted: Windows-only)\n");
-    CHECK(SetAttributes("ro.txt", FILE_ATTRIBUTE_NORMAL) && DeleteFileAt("ro.txt") && !Exists("ro.txt") &&
-          !SetAttributes("ro.txt", FILE_ATTRIBUTE_NORMAL) && !RemoveDir("ro.txt"));
-#endif
     char cwd[8];
     CHECK(GetCurrentDir(cwd, sizeof cwd) == nullptr);
     DeleteFileAt("PlayersProfiles\\Keep\\k.txt");
@@ -551,26 +496,26 @@ static void TestPlayer()
     std::printf("  mode '%s' mission '%s' date '%s'\n", mode.c_str(), mission.c_str(), date.c_str());
     player.GetMovies().SetSeen("Outro1.bik", true);
     CHECK(player.Save());
-    Rename("PlayersProfiles\\Tester\\profile.sav", "profile1.sav");
-    Rename("profile1.sav", "PlayersProfiles\\Tester\\profile.sav");
+    std::rename("PlayersProfiles\\Tester\\profile.sav", "profile1.sav");
+    std::rename("profile1.sav", "PlayersProfiles\\Tester\\profile.sav");
     C_PlayerProfile other;
     other.m_name = "Tester";
     CHECK(other.Load());
     std::printf("loaded: difficulty %d progress %d %d best %d, last '%s'\n", other.GetDifficulty(), other.m_progress[1][2],
                 other.GetProgress(1), other.GetBestProgress(1), other.GetLastSave()->c_str());
-    Rename("PlayersProfiles\\Tester\\profile.sav", "profile1.sav");
+    std::rename("PlayersProfiles\\Tester\\profile.sav", "profile1.sav");
     CHECK(other.Save());
     CHECK(SameFiles("profile1.sav", "PlayersProfiles\\Tester\\profile.sav"));
 
     player.m_options.soundVolume = 80.0f;
     player.m_options.level = 1;
     CHECK(player.SaveOptions());
-    Rename("PlayersProfiles\\Tester\\Options.bin", "options1.bin");
-    Rename("options1.bin", "PlayersProfiles\\Tester\\Options.bin");
+    std::rename("PlayersProfiles\\Tester\\Options.bin", "options1.bin");
+    std::rename("options1.bin", "PlayersProfiles\\Tester\\Options.bin");
     CHECK(other.LoadOptions());
     std::printf("options: volume %.0f level %d decals %d\n", other.m_options.soundVolume, other.m_options.level,
                 other.m_options.IsEnabled(DETAIL_DECALS));
-    Rename("PlayersProfiles\\Tester\\Options.bin", "options1.bin");
+    std::rename("PlayersProfiles\\Tester\\Options.bin", "options1.bin");
     CHECK(other.SaveOptions());
     CHECK(SameFiles("options1.bin", "PlayersProfiles\\Tester\\Options.bin"));
 

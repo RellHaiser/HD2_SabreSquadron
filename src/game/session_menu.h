@@ -51,15 +51,15 @@ public:
     // The console's screen tick (its own screen shown only, else false): a wait counted down by the
     // tick's time, else the step (the texts added to the console's; true).
     static bool OnConsoleTick(void *menu, void *argument, C_Control *control, uint32_t notification,
-                              uintptr_t value);          // 0x0068b1c0
+                              uint32_t value);          // 0x0068b1c0
     // The console hidden: true.
     static bool OnConsoleHidden(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                uintptr_t value);        // 0x0068b1b0 (DS 0x006c8740)
+                                uint32_t value);        // 0x0068b1b0 (DS 0x006c8740)
     // The password screen's controls: the input's Return or the OK button: a password entered kept
     // (the console's first step again, the screen closed; none: nothing); the input's Escape, the
     // Cancel button: the screen closed. Another control, none: false.
     static bool OnPasswordNotify(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                 uintptr_t value);       // 0x0068bce0
+                                 uint32_t value);       // 0x0068bce0
 
 private:
     // The console's box at (0.5, -0.375, -0.5): its ticks, the text, the buttons (the yes and no

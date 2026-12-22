@@ -169,47 +169,26 @@ std::string WriteSynth(const S_Synth &s, const std::string &path)
         u32(r.first);
         put(r.second.c_str(), r.second.size() + 1);
     }
-    // (The records as the original's 32-bit structures lay them out, field by field: a pointer is a 32-bit value,
-    // 0 or a frame reference index. A 32-bit build's S_CollisionMesh and primitives are these bytes.)
-    const auto matrix = [&](const S_matrix &m) { put(&m, sizeof m); };
-    const auto vec = [&](const S_vector &v) {
-        f32(v.x);
-        f32(v.y);
-        f32(v.z);
-    };
-    const auto frameRef = [&](const I3D_frame *frame) { u32(static_cast<uint32_t>(reinterpret_cast<uintptr_t>(frame))); };
-    // The mesh header (S_CollisionMesh, 0xA4 bytes).
-    f32(s.originX);                                     // minX
-    f32(s.originZ);                                     // minZ
-    f32(s.originX + s.cellX * s.cellsX);                // maxX
-    f32(s.originZ + s.cellZ * s.cellsZ);                // maxZ
-    f32(s.cellX);                                       // cellSizeX
-    f32(s.cellZ);                                       // cellSizeZ
-    u32(static_cast<uint32_t>(s.cellsX));
-    u32(static_cast<uint32_t>(s.cellsZ));
-    f32(s.volumeCell);                                  // volumeCellSize
-    f32(0.0f);                                          // minY
-    f32(0.0f);                                          // unknown28
-    f32(SYN_CELL);                                      // cellSizeY
-    u32(SYN_LAYERS);                                    // cellsY
-    for (int i = 0; i < 5; ++i)
-        u32(0);                                         // gridLinesY, unknown38, gridLinesX, gridLinesZ, cells
-    const uint32_t counts[] = {static_cast<uint32_t>(s.tris.size()),          // triangles
-                               0,                                             // boxes
-                               0,                                             // aabbs
-                               0,                                             // spheres
-                               s.withRect ? 1u : 0u,                          // rects
-                               0,                                             // poles
-                               static_cast<uint32_t>(s.tris.size() * 3),      // vertices
-                               static_cast<uint32_t>(s.convexes.size()),      // convexes
-                               0,                                             // prims86
-                               static_cast<uint32_t>(s.capsules.size())};     // capsules
-    for (uint32_t n : counts) {
-        u32(n);
-        u32(0);                                         // (the table's pointer)
-    }
-    for (int i = 0; i < 3; ++i)
-        u32(0);                                         // unknown98
+    S_CollisionMesh head;
+    std::memset(&head, 0, sizeof head);
+    head.minX = s.originX;
+    head.minZ = s.originZ;
+    head.maxX = s.originX + s.cellX * s.cellsX;
+    head.maxZ = s.originZ + s.cellZ * s.cellsZ;
+    head.cellSizeX = s.cellX;
+    head.cellSizeZ = s.cellZ;
+    head.cellsX = s.cellsX;
+    head.cellsZ = s.cellsZ;
+    head.volumeCellSize = s.volumeCell;
+    head.minY = 0.0f;
+    head.cellSizeY = SYN_CELL;
+    head.cellsY = SYN_LAYERS;
+    head.numTriangles = static_cast<int>(s.tris.size());
+    head.numRects = s.withRect ? 1 : 0;
+    head.numCapsules = static_cast<int>(s.capsules.size());
+    head.numConvexes = static_cast<int>(s.convexes.size());
+    head.numVertices = static_cast<int>(s.tris.size() * 3);
+    put(&head, sizeof head);
     for (int i = 0; i <= s.cellsX; ++i)
         f32(s.originX + i * s.cellX);
     for (int i = 0; i <= SYN_LAYERS; ++i)
@@ -230,33 +209,19 @@ std::string WriteSynth(const S_Synth &s, const std::string &path)
         f32(-t.normal.Dot(t.v[0]));
     }
     if (s.withRect) {
-        // S_CollisionRect, 0xA0 bytes.
-        u32(s.rectFlags);
-        u32(0);                                         // frame
-        vec(s.rectMin);
-        vec(s.rectMax);
-        matrix(s.rectMatrix);
-        matrix(InverseRigid(s.rectMatrix));
+        S_CollisionRect r;
+        std::memset(&r, 0, sizeof r);
+        r.flags = s.rectFlags;
+        r.min = s.rectMin;
+        r.max = s.rectMax;
+        r.matrix = s.rectMatrix;
+        r.invMatrix = InverseRigid(s.rectMatrix);
+        put(&r, sizeof r);
     }
-    for (const S_CollisionConvexPrim &c : s.convexes) {
-        // S_CollisionConvexPrim, 0x220 bytes.
-        u32(c.flags);
-        frameRef(c.frame);
-        u32(c.numPlanes);
-        u32(c.unknown0C);
-        vec(c.center);
-        u32(c.unknown1C);
-        put(c.planes, sizeof c.planes);
-    }
-    for (const S_CollisionCapsule &c : s.capsules) {
-        // S_CollisionCapsule, 0x90 bytes.
-        u32(c.flags);
-        frameRef(c.frame);
-        f32(c.halfHeight);
-        f32(c.radius);
-        matrix(c.matrix);
-        matrix(c.invMatrix);
-    }
+    for (const S_CollisionConvexPrim &c : s.convexes)
+        put(&c, sizeof c);
+    for (const S_CollisionCapsule &c : s.capsules)
+        put(&c, sizeof c);
     for (const S_SynthTri &t : s.tris)
         for (const S_vector &v : t.v) {
             f32(v.x);
@@ -307,9 +272,9 @@ std::string WriteSynth(const S_Synth &s, const std::string &path)
                     u32(static_cast<uint32_t>(COLLISION_PRIM_RECT) << 24);
                 {
                     for (size_t k = 0; k < s.convexes.size(); ++k)
-                        u32((static_cast<uint32_t>(COLLISION_PRIM_CONVEX) << 24) | static_cast<uint32_t>(k * 0x220));   // (the file's record size)
+                        u32((static_cast<uint32_t>(COLLISION_PRIM_CONVEX) << 24) | static_cast<uint32_t>(k * sizeof(S_CollisionConvexPrim)));
                     for (size_t k = 0; k < s.capsules.size(); ++k)
-                        u32((static_cast<uint32_t>(COLLISION_PRIM_CAPSULE) << 24) | static_cast<uint32_t>(k * 0x90));
+                        u32((static_cast<uint32_t>(COLLISION_PRIM_CAPSULE) << 24) | static_cast<uint32_t>(k * sizeof(S_CollisionCapsule)));
                 }
                 for (int i : in)
                     u32(static_cast<uint32_t>(i) * 0x20);

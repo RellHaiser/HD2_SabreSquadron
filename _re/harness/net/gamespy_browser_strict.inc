@@ -150,8 +150,7 @@ void TestBrowserByteByByte()
     FeedLast(master, b, LIST_END);
     CHECK(b->list.parseState == 5 && b->list.state == 1 && b->list.inBufferSize == 0 && b->list.inBuffer == nullptr);
     {
-        int type = 0;
-        socklen_t typeSize = sizeof type;
+        int type = 0, typeSize = sizeof type;
         CHECK(getsockopt(socketBefore, SOL_SOCKET, SO_TYPE, reinterpret_cast<char *>(&type), &typeSize) != 0);
     }
     CHECK(SharedRefs("strictpop1") == 0 && SharedRefs("strictname") == 4 && SharedRefs("strictpop0") == 3);
@@ -278,8 +277,7 @@ void TestBrowserEngineLists()
     ServerBrowserClear(b);
     CHECK(b->list.socket == INVALID_SOCKET && b->list.state == 1 && b->engine.querying.count == 0 && b->engine.querying.first == nullptr && b->engine.pending.count == 0);
     {
-        int type = 0;
-        socklen_t typeSize = sizeof type;
+        int type = 0, typeSize = sizeof type;
         CHECK(getsockopt(open, SOL_SOCKET, SO_TYPE, reinterpret_cast<char *>(&type), &typeSize) != 0);
     }
     master.Close();

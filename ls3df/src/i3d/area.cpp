@@ -48,18 +48,18 @@ void I3D_area::Init()
 void I3D_area::Uninit()
 {
     for (int n = sounds.Size(); n; --n)
-        DeleteSound(sounds[0]);
+        RemoveSound(sounds[0]);
     sounds.Clear();
     // (The pointers stay until Init.)
     AlignedFree(vertices);
     AlignedFree(worldVertices);
     ::operator delete(faces);
     AlignedFree(planes);
-    AddToRemoveFromSceneRing(nullptr);
+    SetScene(nullptr);
     I3D_frame::Uninit();
 }
 
-void I3D_area::AddToRemoveFromSceneRing(I3D_scene *newScene)
+void I3D_area::SetScene(I3D_scene *newScene)
 {
     if (scene && prevInScene) {
         if (scene->firstArea == this)
@@ -96,7 +96,7 @@ I3D_RESULT I3D_area::LinkTo(I3D_frame *newParent, uint32_t flags)
 {
     if (newParent == parent)
         return I3D_OK;
-    AddToRemoveFromSceneRing(nullptr);
+    SetScene(nullptr);
     if (newParent) {
         I3D_frame *const owner = newParent->ownerModel;
         I3D_scene *newScene = nullptr;
@@ -112,7 +112,7 @@ I3D_RESULT I3D_area::LinkTo(I3D_frame *newParent, uint32_t flags)
                 }
             }
         }
-        AddToRemoveFromSceneRing(newScene);
+        SetScene(newScene);
     }
     I3D_frame::LinkTo(newParent, flags);
     return I3D_OK;
@@ -199,7 +199,7 @@ void I3D_area::AddSound(I3D_sound *sound)
         sound->areas.PushBack(this);
 }
 
-I3D_RESULT I3D_area::DeleteSound(I3D_sound *sound)
+I3D_RESULT I3D_area::RemoveSound(I3D_sound *sound)
 {
     testedChangeCount = -1;
     if (!Contains(sounds, sound))

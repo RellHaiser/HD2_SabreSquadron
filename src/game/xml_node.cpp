@@ -159,8 +159,7 @@ bool C_XmlNode::ParseAttributes(const char **text)
         }
         // name="value" (the name up to its '=', the value between the next two quotes).
         const char *const equals = std::strchr(*text, '=');
-        // (1.12-improved: room for an empty value, ="", too.)
-        if (!equals || equals - *text < 1 || !end || end - equals < 3)
+        if (!equals || equals - *text < 1 || !end || end - equals < 4)
             return false;
         const C_str name = Copy(*text, equals - *text);
         *text = equals;
@@ -168,11 +167,10 @@ bool C_XmlNode::ParseAttributes(const char **text)
         if (!quote || quote == *text || end - quote < 2)
             return false;
         *text = quote + 1;
-        // Fix (1.12-improved, B20): the closing quote is looked for from the value's first character, so an empty
-        // value ("") parses. The original looked past the first character and failed on it (the multiplayer maps'
-        // XML has some).
-        const char *const endQuote = std::strchr(quote + 1, '"');
-        if (!endQuote || endQuote - *text < 0 || endQuote == end || end - endQuote < 0)
+        // (Quirk kept: the closing quote is looked for past the first character, an empty value's
+        // quote is not found.)
+        const char *const endQuote = std::strchr(quote + 2, '"');
+        if (!endQuote || endQuote - *text < 1 || endQuote == end || end - endQuote < 0)
             return false;
         const C_str value = Copy(*text, endQuote - *text);
         *text = endQuote + 1;

@@ -1,9 +1,5 @@
 // The humans keeping out of each other's way (part 12a: game/human_crowd.cpp). MinGW; build_crowd.bat; run crowd_test.exe ("crowd: N checks, 0 failures").
-#if defined(_WIN32)
 #include <windows.h>
-#else
-#include "common/win_shim.h"
-#endif
 
 #include <cmath>
 #include <cstdio>
@@ -181,16 +177,14 @@ std::map<const C_HumanEvents *, S_Fake *> g_eventOwners;
 std::vector<C_Actor *> g_active;
 alignas(16) unsigned char g_eventsPool[64][0x100];
 int g_eventsUsed;
-static_assert(sizeof(C_HumanEvents) <= sizeof(g_eventsPool[0]) && sizeof(C_Human) <= sizeof(S_Fake::humanBytes) && sizeof(I3D_frame) <= sizeof(S_Fake::frameBytes),
-              "the fakes' room");
 
 void SetFramePos(unsigned char *frameBytes, float x, float y, float z)
 {
-    float *matrix = reinterpret_cast<float *>(frameBytes + offsetof(I3D_frame, m_worldMatrix));
+    float *matrix = reinterpret_cast<float *>(frameBytes + 0x40);
     for (int i = 0; i < 16; ++i) matrix[i] = 0;
     for (int i = 0; i < 4; ++i) matrix[i * 5] = 1.0f;
     matrix[12] = x; matrix[13] = y; matrix[14] = z;
-    float *local = reinterpret_cast<float *>(frameBytes + offsetof(I3D_frame, m_localMatrix));
+    float *local = reinterpret_cast<float *>(frameBytes + 0x80);
     for (int i = 0; i < 4; ++i) local[i * 5] = 1.0f;
     reinterpret_cast<I3D_frame *>(frameBytes)->m_frameFlags = 0x20 | 0x10;
 }
@@ -253,9 +247,6 @@ struct S_FakeCar {
     alignas(16) unsigned char carBytes[0x3000];
     C_Car *car() { return reinterpret_cast<C_Car *>(carBytes); }
 };
-// The body's box (C_Car +0x210, +0x220: the vehicle's m_bodyMin, then m_bodyMax), as floats.
-static_assert(offsetof(C_Vehicle, m_bodyMax) == offsetof(C_Vehicle, m_bodyMin) + 4 * sizeof(float), "min, then max");
-float *CarBox(S_FakeCar *fake) { return &fake->car()->m_vehicle.m_bodyMin.x; }
 S_FakeCar *MakeCar(float x, float z, float halfX = 1.0f, float halfZ = 2.0f, float speed = 0.0f)
 {
     S_FakeCar *fake = new S_FakeCar();
@@ -265,7 +256,7 @@ S_FakeCar *MakeCar(float x, float z, float halfX = 1.0f, float halfZ = 2.0f, flo
     C_Car *car = fake->car();
     car->m_type = ACTOR_CAR;
     car->m_frame = reinterpret_cast<I3D_frame *>(fake->frameBytes);
-    float *box = CarBox(fake);
+    float *box = reinterpret_cast<float *>(fake->carBytes + 0x210);
     const float kx = halfX / 0.55f, kz = halfZ / 0.55f;
     box[0] = -kx / 2; box[1] = -1.0f; box[2] = -kz / 2;
     box[4] = kx / 2; box[5] = 1.0f; box[6] = kz / 2;
@@ -302,7 +293,6 @@ int FakeNearbyCount(const C_HumanEvents *events) { return static_cast<int>(g_eve
 
 alignas(16) unsigned char g_gameBytes[0x400];
 C_game *GetGame() { return reinterpret_cast<C_game *>(g_gameBytes); }
-static_assert(sizeof(C_game) <= sizeof(g_gameBytes) && sizeof(C_Checkpoints) <= sizeof(g_checkpointBytes), "the fakes' room");
 
 namespace {
 void SyncNearbyCounts()
@@ -1360,7 +1350,7 @@ void TestWholeTick()
     AddPoint(0, 0, 15.0f);
     S_Fake *f = MakeHuman(0, 0, 2), *g = MakeHuman(1, 0);
     Meet(f, g);
-    float *local = reinterpret_cast<float *>(f->frameBytes + offsetof(I3D_frame, m_localMatrix));
+    float *local = reinterpret_cast<float *>(f->frameBytes + 0x80);
     local[8] = 3.0f; local[9] = 0; local[10] = 4.0f;
     Tick(100);
     CHECK(!f->memory->walking);
@@ -1398,7 +1388,7 @@ void TestStepAloneDirect()
     S_Fake *fake = MakeHuman(0, 0);
     C_HumanAIMemory &m = *fake->memory;
     SyncNearbyCounts();
-    reinterpret_cast<float *>(fake->frameBytes + offsetof(I3D_frame, m_worldMatrix))[15] = 2.5f;
+    reinterpret_cast<float *>(fake->frameBytes + 0x40)[15] = 2.5f;
     // No route: nothing to do, standing, its marks here.
     fake->human()->m_velocity = {1, 2, 3, 0};
     m.step[0] = m.step[1] = m.step[2] = 9.0f;
@@ -1486,7 +1476,7 @@ void TestStepAloneDirect()
     SyncNearbyCounts();
     // A car within 7 m, on this floor.
     S_FakeCar *close = MakeCar(6.9f, 0), *distantCar = MakeCar(8.0f, 0), *above = MakeCar(1, 0);
-    reinterpret_cast<float *>(above->frameBytes + offsetof(I3D_frame, m_worldMatrix))[13] = 3.0f;
+    reinterpret_cast<float *>(above->frameBytes + 0x40)[13] = 3.0f;
     SetCars({distantCar});
     CHECK(crowd.StepAlone(fake->human(), 0.5f));
     SetCars({above});
@@ -1511,7 +1501,7 @@ void TestPrepareDirect()
     C_HumanAIMemory &m = *fake->memory;
     SyncNearbyCounts();
     C_HumanController *controller = reinterpret_cast<C_HumanController *>(&fake->controller);
-    reinterpret_cast<float *>(fake->frameBytes + offsetof(I3D_frame, m_worldMatrix))[15] = 2.5f;
+    reinterpret_cast<float *>(fake->frameBytes + 0x40)[15] = 2.5f;
     // The player: target ahead by its velocity; stands in the solver.
     controller->m_type = static_cast<E_HumanController>(1);
     fake->human()->m_velocity = {2, 4, 6, 0};
@@ -1640,7 +1630,7 @@ void TestPrepareDirect()
 
     // Lying: the box by where it faces, flat.
     fake->stance = 2;
-    float *local = reinterpret_cast<float *>(fake->frameBytes + offsetof(I3D_frame, m_localMatrix));
+    float *local = reinterpret_cast<float *>(fake->frameBytes + 0x80);
     const auto setDir = [&](float x, float y, float z) { local[8] = x; local[9] = y; local[10] = z; };
     m.boxCenter = {};
     setDir(3, 9, 4);
@@ -1811,7 +1801,7 @@ void TestAddPushDirect()
 
     // The box of a car.
     S_FakeCar *car = MakeCar(0, 0, 1.0f, 2.0f);
-    float *box = CarBox(car);
+    float *box = reinterpret_cast<float *>(car->carBytes + 0x210);
     box[0] = -1; box[1] = -2; box[2] = -3; box[4] = 1; box[5] = 2; box[6] = 3;
     const S_vector half = crowd::CarHalfSize(car->car());
     CHECK(Near(half.x, 1.1f) && Near(half.y, 2.2f) && Near(half.z, 3.3f));
@@ -2137,10 +2127,10 @@ void TestFindBlockerDirect()
     to.avoidedCar = car->car();
     FindIt(b, m, 0, 0, 10, 0, pt, &to);
     CHECK(b.car == nullptr);
-    reinterpret_cast<float *>(car->frameBytes + offsetof(I3D_frame, m_worldMatrix))[13] = 2.5f;
+    reinterpret_cast<float *>(car->frameBytes + 0x40)[13] = 2.5f;
     FindIt(b, m, 0, 0, 10, 0, pt);
     CHECK(b.car == nullptr);
-    reinterpret_cast<float *>(car->frameBytes + offsetof(I3D_frame, m_worldMatrix))[13] = 0.0f;
+    reinterpret_cast<float *>(car->frameBytes + 0x40)[13] = 0.0f;
     // Too far off at both ends.
     S_FakeCar *distant = MakeCar(-20, 0, 1.0f, 2.0f);
     SetCars({distant});
@@ -2298,7 +2288,7 @@ void TestExpandDirect()
     crowd.ExpandNode(m, &root, 0);
     CHECK(root.children[0] == (reinterpret_cast<uintptr_t>(&goal) | 1));
     CHECK(root.childCount == 3 && crowd.m_nodeCount == 4);
-    S_PlanNode *left = reinterpret_cast<S_PlanNode *>(root.children[1] & ~uintptr_t(1)), *right = reinterpret_cast<S_PlanNode *>(root.children[2] & ~uintptr_t(1));
+    S_PlanNode *left = reinterpret_cast<S_PlanNode *>(root.children[1] & ~1u), *right = reinterpret_cast<S_PlanNode *>(root.children[2] & ~1u);
     CHECK(left->pos.z < 0.0f && right->pos.z > 0.0f);
     CHECK(left->point == &g_net.points[from] || left->point == &g_net.points[to]);
     CHECK(right->point != nullptr);

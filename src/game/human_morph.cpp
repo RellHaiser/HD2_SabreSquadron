@@ -16,7 +16,6 @@
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"
 #include "ls3d/rw_data.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -206,7 +205,7 @@ void C_HumanMorph::SetBlinking(bool on)
     if (!on) {
         m_blinkTimer = -1;
     } else if (m_blinkTimer == -1) {
-        m_blinkTimer = MsRand() % BLINK_RANDOM + BLINK_INTERVAL;
+        m_blinkTimer = std::rand() % BLINK_RANDOM + BLINK_INTERVAL;
     }
 }
 
@@ -261,7 +260,7 @@ void C_HumanMorph::ShowDeathFace()
     // Fix: a model without a morph visual is read at 0x120 in the original.
     if (!m_morphVisual)
         return;
-    const int state = MsRand() % 4 + MORPH_STATE_DEAD + m_group * MORPH_STATES;
+    const int state = std::rand() % 4 + MORPH_STATE_DEAD + m_group * MORPH_STATES;
     const S_MorphWeights &weights = g_morphWeights[state];
     const S_MorphFlags &flags = g_morphFlags[state];
     if (weights.valid != 1)
@@ -414,7 +413,7 @@ void C_HumanMorph::Update(int time)
     if (m_blinkTimer != -1 && (m_blinkTimer -= time) < 1) {
         if (m_blinkDuration == 0 && m_expressionDuration == 0) {
             m_blinkTime = 0;
-            m_blinkTimer = MsRand() % BLINK_RANDOM + BLINK_INTERVAL;
+            m_blinkTimer = std::rand() % BLINK_RANDOM + BLINK_INTERVAL;
             m_blinkDuration = BLINK_DURATION;
             m_blinkPrevious = m_blinkState;
             m_blinkState = 0;

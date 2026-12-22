@@ -48,11 +48,11 @@ struct S_MenuSoldierResults {
 
 // The children frames found by name (per parent).
 std::map<std::pair<const void *, std::string>, S_MrObj *> g_msChildren;
-uintptr_t __stdcall MsFind(void *self, const char *name, uint32_t mask)
+uint32_t __stdcall MsFind(void *self, const char *name, uint32_t mask)
 {
     GfLog("%s 48 %s %x", MrName(self).c_str(), name, mask);
     const auto it = g_msChildren.find({self, name});
-    return it == g_msChildren.end() ? 0 : reinterpret_cast<uintptr_t>(it->second);
+    return it == g_msChildren.end() ? 0 : static_cast<uint32_t>(reinterpret_cast<uintptr_t>(it->second));
 }
 // The animations (logging objects by name; one may fail).
 std::map<std::string, S_MrObj *> g_msAnims;
@@ -87,29 +87,29 @@ void MsInitVtables()
         vt[0x1C / 4] = reinterpret_cast<void *>(&MrFake<0x1C, const S_vector *, float>);
     }
     g_msSceneVt[0x20 / 4] = reinterpret_cast<void *>(&MrFake<0x20, int>);
-    g_msSceneVt[I3D_SLOT_INDEX(0x78, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x78, uint32_t>);
-    g_msSceneVt[I3D_SLOT_INDEX(0x80, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x80, void *>);
-    g_msSceneVt[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x84, void *>);
-    g_msSceneVt[I3D_SLOT_INDEX(0x90, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x90, void *>);
-    g_msSceneVt[I3D_SLOT_INDEX(0xEC, 0x5C)] = reinterpret_cast<void *>(&MrFake<0xEC, void *, const S_vector *>);
-    g_msSceneVt[I3D_SLOT_INDEX(0x148, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x148, int, int, int, int>);
-    g_msSectorVt[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x74, void *>);
-    g_msLightVt[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x74, int>);
-    g_msLightVt[I3D_SLOT_INDEX(0x78, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x78, float, float, float>);
-    g_msLightVt[I3D_SLOT_INDEX(0x88, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x88, float>);
-    g_msLightVt[I3D_SLOT_INDEX(0x98, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x98, float>);
-    g_msLightVt[I3D_SLOT_INDEX(0xA4, 0x5C)] = reinterpret_cast<void *>(&MrFake<0xA4, float, float>);
-    g_msCameraVt[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x74, float>);
-    g_msCameraVt[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x7C, float, float>);
-    g_msCameraVt[I3D_SLOT_INDEX(0x88, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x88, bool>);
-    g_msCameraVt[I3D_SLOT_INDEX(0x8C, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x8C, float>);
+    g_msSceneVt[0x78 / 4] = reinterpret_cast<void *>(&MrFake<0x78, uint32_t>);
+    g_msSceneVt[0x80 / 4] = reinterpret_cast<void *>(&MrFake<0x80, void *>);
+    g_msSceneVt[0x84 / 4] = reinterpret_cast<void *>(&MrFake<0x84, void *>);
+    g_msSceneVt[0x90 / 4] = reinterpret_cast<void *>(&MrFake<0x90, void *>);
+    g_msSceneVt[0xEC / 4] = reinterpret_cast<void *>(&MrFake<0xEC, void *, const S_vector *>);
+    g_msSceneVt[0x148 / 4] = reinterpret_cast<void *>(&MrFake<0x148, int, int, int, int>);
+    g_msSectorVt[0x74 / 4] = reinterpret_cast<void *>(&MrFake<0x74, void *>);
+    g_msLightVt[0x74 / 4] = reinterpret_cast<void *>(&MrFake<0x74, int>);
+    g_msLightVt[0x78 / 4] = reinterpret_cast<void *>(&MrFake<0x78, float, float, float>);
+    g_msLightVt[0x88 / 4] = reinterpret_cast<void *>(&MrFake<0x88, float>);
+    g_msLightVt[0x98 / 4] = reinterpret_cast<void *>(&MrFake<0x98, float>);
+    g_msLightVt[0xA4 / 4] = reinterpret_cast<void *>(&MrFake<0xA4, float, float>);
+    g_msCameraVt[0x74 / 4] = reinterpret_cast<void *>(&MrFake<0x74, float>);
+    g_msCameraVt[0x7C / 4] = reinterpret_cast<void *>(&MrFake<0x7C, float, float>);
+    g_msCameraVt[0x88 / 4] = reinterpret_cast<void *>(&MrFake<0x88, bool>);
+    g_msCameraVt[0x8C / 4] = reinterpret_cast<void *>(&MrFake<0x8C, float>);
     g_msFrameVt[0x0C / 4] = reinterpret_cast<void *>(&MrFake<0x0C, const S_vector *, float>);
     g_msFrameVt[0x20 / 4] = reinterpret_cast<void *>(&MrFake<0x20, int>);
     g_msFrameVt[0x38 / 4] = reinterpret_cast<void *>(&MrFake<0x38, void *, uint32_t>);
     g_msFrameVt[0x48 / 4] = reinterpret_cast<void *>(&MsFind);
-    g_msFrameVt[I3D_SLOT_INDEX(0x80, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x80, void *>);
-    g_msFrameVt[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x84, void *, int, float, int>);
-    g_msFrameVt[I3D_SLOT_INDEX(0x94, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x94, int, float>);
+    g_msFrameVt[0x80 / 4] = reinterpret_cast<void *>(&MrFake<0x80, void *>);
+    g_msFrameVt[0x84 / 4] = reinterpret_cast<void *>(&MrFake<0x84, void *, int, float, int>);
+    g_msFrameVt[0x94 / 4] = reinterpret_cast<void *>(&MrFake<0x94, int, float>);
 }
 // A frame: its matrices valid (the local one the identity).
 S_MrObj *MsFrame(const char *name)
@@ -132,7 +132,7 @@ S_MsModel MsModel(const char *name, const char *file)
     S_MsModel m;
     const std::string n = name;
     m.model = MsFrame(name);
-    *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(m.model) + LS3D_OFFSET(0x134, 0x178)) = file;
+    *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(m.model) + 0x134) = file;
     const char *joints[] = {"HW1", "d", "f", "u", "q", "c", "o"};
     S_MrObj **slots[] = {&m.hw1, &m.jd, &m.jf, &m.ju, &m.jq, &m.jc, &m.jo};
     for (int i = 0; i < 7; ++i) {
@@ -182,7 +182,7 @@ S_MsWorld MsWorld(C_MenuSoldier &s, const char *file = "MODELS\\mp_Na01.i3d")
     S_MsWorld w;
     w.scene = MrObj("ss", g_msSceneVt);
     w.sector = MrObj("ssec", g_msSectorVt);
-    *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(w.scene) + LS3D_OFFSET(0x1F8, 0x258)) = w.sector;
+    *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(w.scene) + 0x1F8) = w.sector;
     w.m = MsModel("m1", file);
     s.m_scene = As<I3D_scene>(w.scene);
     s.m_model = As<I3D_model>(w.m.model);
@@ -260,7 +260,7 @@ void MenuSoldierTest(I3D_scene *)
     As<I3D_frame>(gameCamera)->m_worldMatrix.m[3][0] = 1.0f;
     As<I3D_frame>(gameCamera)->m_worldMatrix.m[3][1] = 2.0f;
     As<I3D_frame>(gameCamera)->m_worldMatrix.m[3][2] = 3.0f;
-    *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(gameScene) + LS3D_OFFSET(0x15C, 0x1B8)) = gameCamera;
+    *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(gameScene) + 0x15C) = gameCamera;
     I3D_scene *const oldGameScene = GetGame()->m_scene;
     GetGame()->m_scene = As<I3D_scene>(gameScene);
     // The items: 5, 6 head gear; 7 a rifle (carry 1); 8 carry 6; 9 carry 2; 10 a backpack; 11 the
@@ -278,9 +278,9 @@ void MenuSoldierTest(I3D_scene *)
         bool ok = true;
         C_MenuSoldier s;
         S_MrObj *scene = MrObj("ss", g_msSceneVt), *sector = MrObj("ssec", g_msSectorVt);
-        *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(scene) + LS3D_OFFSET(0x1F8, 0x258)) = sector;
+        *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(scene) + 0x1F8) = sector;
         S_MrObj *l1 = MsFrame("l1"), *l2 = MsFrame("l2"), *cam = MsFrame("cam");
-        float *unknown210 = reinterpret_cast<float *>(reinterpret_cast<uint8_t *>(scene) + LS3D_OFFSET(0x210, 0x280));
+        float *unknown210 = reinterpret_cast<float *>(reinterpret_cast<uint8_t *>(scene) + 0x210);
         unknown210[0] = unknown210[1] = unknown210[2] = 9.0f;
         l1->vtable = l2->vtable = g_msLightVt;
         cam->vtable = g_msCameraVt;
@@ -342,7 +342,7 @@ void MenuSoldierTest(I3D_scene *)
         bool ok = true;
         C_MenuSoldier s;
         S_MrObj *scene = MrObj("ss", g_msSceneVt), *sector = MrObj("ssec", g_msSectorVt);
-        *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(scene) + LS3D_OFFSET(0x1F8, 0x258)) = sector;
+        *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(scene) + 0x1F8) = sector;
         S_MrObj *l1 = MsFrame("l1");
         l1->vtable = g_msLightVt;
         g_mrMade.clear();
@@ -363,12 +363,12 @@ void MenuSoldierTest(I3D_scene *)
         ok &= GfLogIs({"create 13"}) && s2.m_scene == nullptr;
         // A camera without a scene.
         GetGame()->m_scene = As<I3D_scene>(gameScene);
-        *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(gameScene) + LS3D_OFFSET(0x15C, 0x1B8)) = nullptr;
+        *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(gameScene) + 0x15C) = nullptr;
         C_MenuSoldier s3;
         s3.m_pos = S_vector(7.0f, 8.0f, 9.0f);
         s3.Setup(0.0f, 0.0f, 2.0f, 2.0f);
         ok &= s3.m_pos.x == 7.0f;
-        *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(gameScene) + LS3D_OFFSET(0x15C, 0x1B8)) = gameCamera;
+        *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(gameScene) + 0x15C) = gameCamera;
         WM(r.msFailed, ok);
     }
 
@@ -465,14 +465,14 @@ void MenuSoldierTest(I3D_scene *)
         // (A seed whose first draw tells three idles from four.)
         unsigned seed = 77;
         for (;; ++seed) {
-            MsSrand(seed);
-            const int first = MsRand();
+            std::srand(seed);
+            const int first = std::rand();
             if (first % 3 != first % 4)
                 break;
         }
-        MsSrand(seed);
-        const int a = MsRand(), b = MsRand();
-        MsSrand(seed);
+        std::srand(seed);
+        const int a = std::rand(), b = std::rand();
+        std::srand(seed);
         g_gfLog.clear();
         s.UpdateAnims(30);
         ok &= MsLogIs({"m1 20 21", CmText("m1 84 anim%d 1 0 2", a % 3)}, g_gfLog) && s.m_idleTime == b % 2000 + 11000;

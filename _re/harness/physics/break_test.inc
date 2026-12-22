@@ -58,7 +58,7 @@ void DefineBreakModel(const std::string &file, int volumes, bool withPiece = tru
                 I3D_bbox box;
                 box.min = S_vector(-0.2f, -0.4f - 0.1f * i, -0.05f);
                 box.max = S_vector(0.3f, 0.5f, 0.05f + 0.01f * i);
-                reinterpret_cast<I3D_dummy *>(v)->Field<I3D_bbox>(LS3D_OFFSET(0x120, 0x158)) = box;   // (GetBBox)
+                reinterpret_cast<I3D_dummy *>(v)->Field<I3D_bbox>(0x120) = box;
             } else {
                 v = NewFrame(FRAME_VISUAL, name, at, YawQuat(-0.1f * i), Box(S_vector(0.25f, 0.45f, 0.06f)), "", model);
             }
@@ -281,7 +281,7 @@ S_Tree Tree(const char *file, const S_vector &pos, int ownerType = FRAME_MODEL)
     t.owner = NewFrame(static_cast<E_I3D_FRAME_TYPE>(ownerType), "oak01", pos, YawQuat(0.7f), Box(S_vector(2, 4, 2)), "", g_sector);
     static std::string fileName;
     fileName = file;
-    reinterpret_cast<I3D_model *>(t.owner)->Field<const char *>(LS3D_OFFSET(0x134, 0x178)) = fileName.c_str();
+    reinterpret_cast<I3D_model *>(t.owner)->Field<const char *>(0x134) = fileName.c_str();
     t.owner->SetScale(S_vector(1.2f, 1.2f, 1.2f));
     t.owner->m_frameFlags |= FRMFLAGS_ROT_DIRTY;
     t.part = NewFrame(FRAME_DUMMY, "trunk", S_vector(0, 0, 0), Identity(), Box(S_vector(0.5f, 3, 0.5f)), "", t.owner);

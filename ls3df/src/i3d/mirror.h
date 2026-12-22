@@ -7,7 +7,6 @@
 #pragma once
 
 #include "core/c_vector.h"
-#include "core/layout.h"
 #include "i3d/vb_manager.h"
 #include "i3d/visual.h"
 
@@ -73,13 +72,13 @@ public:
     ls3d::S_VBAlloc colorVertices;          // +0x2F8 position and color (0x18 bytes)
     ls3d::S_IBAlloc faces;                  // +0x304
 };
-LS3D_LAYOUT32(sizeof(I3D_mirror) == 0x310, "I3D_mirror layout");
-LS3D_LAYOUT32(offsetof(I3D_mirror, numVertices) == 0x234, "I3D_mirror layout");
-LS3D_LAYOUT32(offsetof(I3D_mirror, planeCenter) == 0x250, "I3D_mirror layout");
-LS3D_LAYOUT32(offsetof(I3D_mirror, reflection) == 0x2A0, "I3D_mirror layout");
-LS3D_LAYOUT32(offsetof(I3D_mirror, copies) == 0x2E4, "I3D_mirror layout");
-LS3D_LAYOUT32(offsetof(I3D_mirror, stamp) == 0x2F4, "I3D_mirror layout");
-LS3D_LAYOUT32(offsetof(I3D_mirror, faces) == 0x304, "I3D_mirror layout");
+static_assert(sizeof(I3D_mirror) == 0x310, "I3D_mirror layout");
+static_assert(offsetof(I3D_mirror, numVertices) == 0x234, "I3D_mirror layout");
+static_assert(offsetof(I3D_mirror, planeCenter) == 0x250, "I3D_mirror layout");
+static_assert(offsetof(I3D_mirror, reflection) == 0x2A0, "I3D_mirror layout");
+static_assert(offsetof(I3D_mirror, copies) == 0x2E4, "I3D_mirror layout");
+static_assert(offsetof(I3D_mirror, stamp) == 0x2F4, "I3D_mirror layout");
+static_assert(offsetof(I3D_mirror, faces) == 0x304, "I3D_mirror layout");
 
 namespace ls3d::i3d {
 

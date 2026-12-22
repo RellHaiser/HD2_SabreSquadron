@@ -4,7 +4,6 @@
 #pragma once
 
 #include "core/c_vector.h"
-#include "core/layout.h"
 #include "i3d/frame.h"
 
 // I3D_target::mode.
@@ -40,14 +39,14 @@ public:
     uint32_t mode;                          // +0x130 TARGETF_*
     uint32_t unknown134[3];                 // +0x134
 };
-LS3D_LAYOUT32(sizeof(I3D_target) == 0x140, "I3D_target layout");
-LS3D_LAYOUT32(offsetof(I3D_target, mode) == 0x130, "I3D_target layout");
+static_assert(sizeof(I3D_target) == 0x140, "I3D_target layout");
+static_assert(offsetof(I3D_target, mode) == 0x130, "I3D_target layout");
 
 namespace ls3d::i3d {
 
 // Every target (0x100c0570).
 extern C_vector<I3D_target *> g_targets;
 // The target `frame` follows, null if none (0x100565a0).
-I3D_target *GetTarget(const I3D_frame *frame);
+I3D_target *FindTargetOf(const I3D_frame *frame);
 
 }  // namespace ls3d::i3d

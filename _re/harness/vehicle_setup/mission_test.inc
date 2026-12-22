@@ -185,9 +185,9 @@ template <int TAG> void __stdcall F_MoFloat2(I3D_frame *self, float a, float b)
 void __stdcall F_MoAtten(I3D_frame *self, float a0, float a1, float a2)
 {
     MO_LOG("latten %s %.8f %.8f %.8f", GfName(self), a0, a1, a2);
-    WmField<float>(self, LS3D_OFFSET(0x17C, 0x1BC)) = a0;
-    WmField<float>(self, LS3D_OFFSET(0x180, 0x1C0)) = a1;
-    WmField<float>(self, LS3D_OFFSET(0x184, 0x1C4)) = a2;
+    WmField<float>(self, 0x17C) = a0;
+    WmField<float>(self, 0x180) = a1;
+    WmField<float>(self, 0x184) = a2;
 }
 // The sound: Open fails for names with "missing".
 HRESULT __stdcall F_MoSoundOpen(I3D_frame *self, const char *file, uint32_t flags)
@@ -204,8 +204,8 @@ void __stdcall F_MoLoop(I3D_frame *self, bool loop) { MO_LOG("sloop %s %d", GfNa
 void MoSyncSectors(I3D_frame *light)
 {
     std::vector<I3D_sector *> &v = g_moLightSectors[light];
-    WmField<I3D_sector **>(light, LS3D_OFFSET(0x120, 0x158)) = v.data();
-    WmField<int>(light, LS3D_OFFSET(0x128, 0x164)) = static_cast<int>(v.size());
+    WmField<I3D_sector **>(light, 0x120) = v.data();
+    WmField<int>(light, 0x128) = static_cast<int>(v.size());
 }
 void __stdcall F_MoAddLight(I3D_frame *self, I3D_frame *light)
 {
@@ -330,42 +330,42 @@ void MoInitVtables()
     for (void **vt : {g_moLightVt, g_moSoundVt, g_moSectorVt, g_moModelVt, g_moMeshVt, g_moAreaVt, g_moLmapVt, g_moProjVt})
         for (int i = 0; i < SLOTS; ++i)
             vt[i] = g_moFrameVt[i];
-    g_moLightVt[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&F_MoInt<0>);
-    g_moLightVt[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_MoVec<0>);
-    g_moLightVt[I3D_SLOT_INDEX(0x80, 0x5C)] = reinterpret_cast<void *>(&F_MoVec<1>);
-    g_moLightVt[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(&F_MoVec<2>);
-    g_moLightVt[I3D_SLOT_INDEX(0x88, 0x5C)] = reinterpret_cast<void *>(&F_MoFloat<0>);
-    g_moLightVt[I3D_SLOT_INDEX(0x8C, 0x5C)] = reinterpret_cast<void *>(&F_MoFloat<1>);
-    g_moLightVt[I3D_SLOT_INDEX(0x90, 0x5C)] = reinterpret_cast<void *>(&F_MoFloat<2>);
-    g_moLightVt[I3D_SLOT_INDEX(0x94, 0x5C)] = reinterpret_cast<void *>(&F_MoInt<1>);
-    g_moLightVt[I3D_SLOT_INDEX(0x98, 0x5C)] = reinterpret_cast<void *>(&F_MoFloat<3>);
-    g_moLightVt[I3D_SLOT_INDEX(0x9C, 0x5C)] = reinterpret_cast<void *>(&F_MoAtten);
-    g_moLightVt[I3D_SLOT_INDEX(0xA4, 0x5C)] = reinterpret_cast<void *>(&F_MoFloat2<0>);
-    g_moSoundVt[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&F_MoSoundOpen);
-    g_moSoundVt[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_MoInt<2>);
-    g_moSoundVt[I3D_SLOT_INDEX(0x80, 0x5C)] = reinterpret_cast<void *>(&F_MoSoundRange);
-    g_moSoundVt[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(&F_MoFloat2<1>);
-    g_moSoundVt[I3D_SLOT_INDEX(0x88, 0x5C)] = reinterpret_cast<void *>(&F_MoFloat<4>);
-    g_moSoundVt[I3D_SLOT_INDEX(0x8C, 0x5C)] = reinterpret_cast<void *>(&F_MoFloat<5>);
-    g_moSoundVt[I3D_SLOT_INDEX(0x90, 0x5C)] = reinterpret_cast<void *>(&F_MoLoop);
-    g_moSoundVt[I3D_SLOT_INDEX(0x98, 0x5C)] = reinterpret_cast<void *>(&F_MoFloat<6>);
-    g_moSectorVt[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&F_MoAddLight);
-    g_moSectorVt[I3D_SLOT_INDEX(0x78, 0x5C)] = reinterpret_cast<void *>(&F_MoRemoveLight);
-    g_moSectorVt[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_MoAddSound);
-    g_moSectorVt[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(&F_MoEnv);
-    g_moModelVt[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_MoAddModelFrame);
-    g_moModelVt[I3D_SLOT_INDEX(0x80, 0x5C)] = reinterpret_cast<void *>(&F_MoRemoveModelFrame);
-    g_moModelVt[I3D_SLOT_INDEX(0x88, 0x5C)] = reinterpret_cast<void *>(&F_GfGetAnimation);
-    g_moMeshVt[I3D_SLOT_INDEX(0x74, 0x5C)] = g_moAreaVt[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&F_MoBuild);
-    g_moAreaVt[I3D_SLOT_INDEX(0x78, 0x5C)] = reinterpret_cast<void *>(&F_MoAddSound);
-    g_moLmapVt[I3D_SLOT_INDEX(0xBC, 0x5C)] = reinterpret_cast<void *>(&F_MoInt<6>);
-    g_moProjVt[I3D_SLOT_INDEX(0x9C, 0x5C)] = reinterpret_cast<void *>(&F_MoTexture);
-    g_moProjVt[I3D_SLOT_INDEX(0xA4, 0x5C)] = reinterpret_cast<void *>(&F_MoInt<3>);
-    g_moProjVt[I3D_SLOT_INDEX(0xA8, 0x5C)] = reinterpret_cast<void *>(&F_MoFloat<7>);
-    g_moProjVt[I3D_SLOT_INDEX(0xB0, 0x5C)] = reinterpret_cast<void *>(&F_MoVec<3>);
-    g_moProjVt[I3D_SLOT_INDEX(0xB4, 0x5C)] = reinterpret_cast<void *>(&F_MoInt<4>);
-    g_moProjVt[I3D_SLOT_INDEX(0xB8, 0x5C)] = reinterpret_cast<void *>(&F_MoInt<5>);
-    g_moProjVt[I3D_SLOT_INDEX(0xBC, 0x5C)] = reinterpret_cast<void *>(&F_MoReproject);
+    g_moLightVt[0x74 / 4] = reinterpret_cast<void *>(&F_MoInt<0>);
+    g_moLightVt[0x7C / 4] = reinterpret_cast<void *>(&F_MoVec<0>);
+    g_moLightVt[0x80 / 4] = reinterpret_cast<void *>(&F_MoVec<1>);
+    g_moLightVt[0x84 / 4] = reinterpret_cast<void *>(&F_MoVec<2>);
+    g_moLightVt[0x88 / 4] = reinterpret_cast<void *>(&F_MoFloat<0>);
+    g_moLightVt[0x8C / 4] = reinterpret_cast<void *>(&F_MoFloat<1>);
+    g_moLightVt[0x90 / 4] = reinterpret_cast<void *>(&F_MoFloat<2>);
+    g_moLightVt[0x94 / 4] = reinterpret_cast<void *>(&F_MoInt<1>);
+    g_moLightVt[0x98 / 4] = reinterpret_cast<void *>(&F_MoFloat<3>);
+    g_moLightVt[0x9C / 4] = reinterpret_cast<void *>(&F_MoAtten);
+    g_moLightVt[0xA4 / 4] = reinterpret_cast<void *>(&F_MoFloat2<0>);
+    g_moSoundVt[0x74 / 4] = reinterpret_cast<void *>(&F_MoSoundOpen);
+    g_moSoundVt[0x7C / 4] = reinterpret_cast<void *>(&F_MoInt<2>);
+    g_moSoundVt[0x80 / 4] = reinterpret_cast<void *>(&F_MoSoundRange);
+    g_moSoundVt[0x84 / 4] = reinterpret_cast<void *>(&F_MoFloat2<1>);
+    g_moSoundVt[0x88 / 4] = reinterpret_cast<void *>(&F_MoFloat<4>);
+    g_moSoundVt[0x8C / 4] = reinterpret_cast<void *>(&F_MoFloat<5>);
+    g_moSoundVt[0x90 / 4] = reinterpret_cast<void *>(&F_MoLoop);
+    g_moSoundVt[0x98 / 4] = reinterpret_cast<void *>(&F_MoFloat<6>);
+    g_moSectorVt[0x74 / 4] = reinterpret_cast<void *>(&F_MoAddLight);
+    g_moSectorVt[0x78 / 4] = reinterpret_cast<void *>(&F_MoRemoveLight);
+    g_moSectorVt[0x7C / 4] = reinterpret_cast<void *>(&F_MoAddSound);
+    g_moSectorVt[0x84 / 4] = reinterpret_cast<void *>(&F_MoEnv);
+    g_moModelVt[0x7C / 4] = reinterpret_cast<void *>(&F_MoAddModelFrame);
+    g_moModelVt[0x80 / 4] = reinterpret_cast<void *>(&F_MoRemoveModelFrame);
+    g_moModelVt[0x88 / 4] = reinterpret_cast<void *>(&F_GfGetAnimation);
+    g_moMeshVt[0x74 / 4] = g_moAreaVt[0x74 / 4] = reinterpret_cast<void *>(&F_MoBuild);
+    g_moAreaVt[0x78 / 4] = reinterpret_cast<void *>(&F_MoAddSound);
+    g_moLmapVt[0xBC / 4] = reinterpret_cast<void *>(&F_MoInt<6>);
+    g_moProjVt[0x9C / 4] = reinterpret_cast<void *>(&F_MoTexture);
+    g_moProjVt[0xA4 / 4] = reinterpret_cast<void *>(&F_MoInt<3>);
+    g_moProjVt[0xA8 / 4] = reinterpret_cast<void *>(&F_MoFloat<7>);
+    g_moProjVt[0xB0 / 4] = reinterpret_cast<void *>(&F_MoVec<3>);
+    g_moProjVt[0xB4 / 4] = reinterpret_cast<void *>(&F_MoInt<4>);
+    g_moProjVt[0xB8 / 4] = reinterpret_cast<void *>(&F_MoInt<5>);
+    g_moProjVt[0xBC / 4] = reinterpret_cast<void *>(&F_MoReproject);
 }
 
 // The scene's EnumFrames (its frames: g_msNamed), slots 0xE4 / 0x128, AddFrame; the driver's
@@ -442,24 +442,24 @@ void MissionLoaderTest()
     C_game *game = GetGame();
     C_Checkpoints *const oldCheckpoints = game->m_checkpoints;
     game->m_checkpoints = MsCheckpoints();
-    void *const oldOpen = g_sceneVtable[I3D_SLOT_INDEX(0xF4, 0x5C)], *const oldF0 = g_sceneVtable[I3D_SLOT_INDEX(0xF0, 0x5C)];
-    g_sceneVtable[I3D_SLOT_INDEX(0xF4, 0x5C)] = reinterpret_cast<void *>(&F_MsOpen);
-    g_sceneVtable[I3D_SLOT_INDEX(0xF0, 0x5C)] = reinterpret_cast<void *>(&F_MsF0);
+    void *const oldOpen = g_sceneVtable[0xF4 / 4], *const oldF0 = g_sceneVtable[0xF0 / 4];
+    g_sceneVtable[0xF4 / 4] = reinterpret_cast<void *>(&F_MsOpen);
+    g_sceneVtable[0xF0 / 4] = reinterpret_cast<void *>(&F_MsF0);
     const uint32_t oldRole = g_gameRole;
     I3D_scene *const oldCarScene = g_carScene;
     I3D_frame *const oldActive = CmActive();
     I3D_frame *oldSectors[3];
     for (int i = 0; i < 3; ++i) {
-        oldSectors[i] = WmField<I3D_frame *>(game->GetScene(), LS3D_OFFSET(0x1F8, 0x258) + sizeof(void *) * i);
-        WmField<I3D_frame *>(game->GetScene(), LS3D_OFFSET(0x1F8, 0x258) + sizeof(void *) * i) = GfFrame(FRAME_SECTOR, CmText("sector%d", i));
+        oldSectors[i] = WmField<I3D_frame *>(game->GetScene(), 0x1F8 + 4 * i);
+        WmField<I3D_frame *>(game->GetScene(), 0x1F8 + 4 * i) = GfFrame(FRAME_SECTOR, CmText("sector%d", i));
     }
     CmActive() = CmCamera("mscam", S_vector(0.0f, 0.0f, 0.0f));
-    void *const oldSlots[] = {g_sceneVtable[0x44 / 4], g_sceneVtable[I3D_SLOT_INDEX(0xE4, 0x5C)], g_sceneVtable[I3D_SLOT_INDEX(0x128, 0x5C)],
-                              g_sceneVtable[I3D_SLOT_INDEX(0x80, 0x5C)], g_driverVtable[0x88 / 4]};
+    void *const oldSlots[] = {g_sceneVtable[0x44 / 4], g_sceneVtable[0xE4 / 4], g_sceneVtable[0x128 / 4],
+                              g_sceneVtable[0x80 / 4], g_driverVtable[0x88 / 4]};
     g_sceneVtable[0x44 / 4] = reinterpret_cast<void *>(&F_MsEnum);
-    g_sceneVtable[I3D_SLOT_INDEX(0xE4, 0x5C)] = reinterpret_cast<void *>(&F_MsE4);
-    g_sceneVtable[I3D_SLOT_INDEX(0x128, 0x5C)] = reinterpret_cast<void *>(&F_Ms128);
-    g_sceneVtable[I3D_SLOT_INDEX(0x80, 0x5C)] = reinterpret_cast<void *>(&F_MsAddFrame);
+    g_sceneVtable[0xE4 / 4] = reinterpret_cast<void *>(&F_MsE4);
+    g_sceneVtable[0x128 / 4] = reinterpret_cast<void *>(&F_Ms128);
+    g_sceneVtable[0x80 / 4] = reinterpret_cast<void *>(&F_MsAddFrame);
     g_driverVtable[0x88 / 4] = reinterpret_cast<void *>(&F_MsDriverFind);
     // The objects' engine (part 8f-iv; a camera: the camera tests' CreateFrame).
     MoInitVtables();
@@ -635,16 +635,16 @@ void MissionLoaderTest()
     g_carScene = oldCarScene;
     CmActive() = oldActive;
     for (int i = 0; i < 3; ++i)
-        WmField<I3D_frame *>(game->GetScene(), LS3D_OFFSET(0x1F8, 0x258) + sizeof(void *) * i) = oldSectors[i];
+        WmField<I3D_frame *>(game->GetScene(), 0x1F8 + 4 * i) = oldSectors[i];
     g_sceneVtable[0x44 / 4] = oldSlots[0];
-    g_sceneVtable[I3D_SLOT_INDEX(0xE4, 0x5C)] = oldSlots[1];
-    g_sceneVtable[I3D_SLOT_INDEX(0x128, 0x5C)] = oldSlots[2];
-    g_sceneVtable[I3D_SLOT_INDEX(0x80, 0x5C)] = oldSlots[3];
+    g_sceneVtable[0xE4 / 4] = oldSlots[1];
+    g_sceneVtable[0x128 / 4] = oldSlots[2];
+    g_sceneVtable[0x80 / 4] = oldSlots[3];
     g_driverVtable[0x88 / 4] = oldSlots[4];
     game->m_missionLoaded = oldLoaded;
     game->m_checkpoints = oldCheckpoints;
-    g_sceneVtable[I3D_SLOT_INDEX(0xF4, 0x5C)] = oldOpen;
-    g_sceneVtable[I3D_SLOT_INDEX(0xF0, 0x5C)] = oldF0;
+    g_sceneVtable[0xF4 / 4] = oldOpen;
+    g_sceneVtable[0xF0 / 4] = oldF0;
     std::printf("mission: msBegin %d msScene %d msObjects %d msCheckpoints %d msLoad %d msFail %d msModules %d\n",
                 r.msBegin, r.msScene, r.msObjects, r.msCheckpoints, r.msLoad, r.msFail, r.msModules);
 }
@@ -729,11 +729,11 @@ void MsScene2Test()
     // --- the object chunk's entries ---
     {
         I3D_frame *lm = GfVisual("lm1", I3DVISUAL_LMAP);
-        WmField<I3D_mesh *>(lm, LS3D_OFFSET(0x1E0, 0x220)) = reinterpret_cast<I3D_mesh *>(0x1234);
+        WmField<I3D_mesh *>(lm, 0x1E0) = reinterpret_cast<I3D_mesh *>(0x1234);
         I3D_frame *obj = GfVisual("obj1", I3DVISUAL_OBJECT);
-        WmField<I3D_mesh *>(obj, LS3D_OFFSET(0x1E0, 0x220)) = nullptr;
+        WmField<I3D_mesh *>(obj, 0x1E0) = nullptr;
         I3D_frame *plain = GfFrame(FRAME_DUMMY, "plain");
-        WmField<I3D_mesh *>(plain, LS3D_OFFSET(0x1E0, 0x220)) = reinterpret_cast<I3D_mesh *>(0x5678);
+        WmField<I3D_mesh *>(plain, 0x1E0) = reinterpret_cast<I3D_mesh *>(0x5678);
         g_msNamed = {lm, obj, plain};
         g_plScene.clear();
         g_plScene["scenefound"] = GfFrame(FRAME_DUMMY, "scenefound");
@@ -777,8 +777,8 @@ void MsScene2Test()
         WM(r.s2List, result == 0 && GfVecIs(log, want));
         WM(r.s2Settings, game->m_unknown66 == 0x1234 && game->m_unknown68 == 0x5678 && game->m_fov == 300.0f &&
                              game->m_nearClip == 0.1f && game->m_farClip == 300.0f &&
-                             WmField<float>(game->GetScene(), LS3D_OFFSET(0x210, 0x280)) == 1.0f && WmField<float>(game->GetScene(), LS3D_OFFSET(0x214, 0x284)) == 2.0f &&
-                             WmField<float>(game->GetScene(), LS3D_OFFSET(0x218, 0x288)) == 3.0f);
+                             WmField<float>(game->GetScene(), 0x210) == 1.0f && WmField<float>(game->GetScene(), 0x214) == 2.0f &&
+                             WmField<float>(game->GetScene(), 0x218) == 3.0f);
         const std::vector<S_TShiftEntry> &shifts = g_tshiftModule.m_entries;
         WM(r.s2TShift, shifts.size() == 1 && shifts[0].mesh == reinterpret_cast<I3D_mesh *>(0x1234) && shifts[0].frame == lm &&
                            shifts[0].on && !shifts[0].reverse && shifts[0].unknown0C == 5 && shifts[0].unknown10 == 6 &&
@@ -812,13 +812,13 @@ void MsScene2Test()
         // Short entries: their values as they start (the first of their kind).
         game->m_fov = 9.0f;
         game->m_unknownD8 = 9;
-        WmField<float>(game->GetScene(), LS3D_OFFSET(0x210, 0x280)) = 9.0f;
+        WmField<float>(game->GetScene(), 0x210) = 9.0f;
         g_lsStates[1] = 1;
         I3D_frame *empty = GfVisual("", I3DVISUAL_LMAP);
-        WmField<I3D_mesh *>(empty, LS3D_OFFSET(0x1E0, 0x220)) = reinterpret_cast<I3D_mesh *>(0x999);
+        WmField<I3D_mesh *>(empty, 0x1E0) = reinterpret_cast<I3D_mesh *>(0x999);
         const std::string a255(255, 'a');
         I3D_frame *longName = GfVisual(a255, I3DVISUAL_LMAP);
-        WmField<I3D_mesh *>(longName, LS3D_OFFSET(0x1E0, 0x220)) = reinterpret_cast<I3D_mesh *>(0x888);
+        WmField<I3D_mesh *>(longName, 0x1E0) = reinterpret_cast<I3D_mesh *>(0x888);
         g_msNamed = {lm, empty, longName};
         g_tshiftModule.m_entries.clear();
         const int len256 = 256, len300 = 300;
@@ -836,7 +836,7 @@ void MsScene2Test()
         loader.LoadScene2();
         const std::vector<std::string> shortLog = MsLog();
         const std::vector<S_TShiftEntry> &entries = g_tshiftModule.m_entries;
-        WM(r.s2Settings, game->m_fov == 0.0f && WmField<float>(game->GetScene(), LS3D_OFFSET(0x210, 0x280)) == 0.0f && game->m_unknownD8 == 0);
+        WM(r.s2Settings, game->m_fov == 0.0f && WmField<float>(game->GetScene(), 0x210) == 0.0f && game->m_unknownD8 == 0);
         WM(r.s2States, std::find(shortLog.begin(), shortLog.end(), "setstate 1 0") != shortLog.end() &&
                            std::find(shortLog.begin(), shortLog.end(), "rstate 12 0") != shortLog.end());
         WM(r.s2TShift, entries.size() == 4 && entries[0].frame == empty && entries[0].unknown0C == 0 && entries[0].unknown10 == 0 &&
@@ -952,9 +952,9 @@ void MsObjectTest()
     C_game *game = GetGame();
     g_moQuiet = false;
     C_MissionLoader loader;
-    void *const oldSlots[] = {g_sceneVtable[I3D_SLOT_INDEX(0x84, 0x5C)], g_sceneVtable[I3D_SLOT_INDEX(0xEC, 0x5C)], g_igraphVtable[0x3C / 4]};
-    g_sceneVtable[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(&F_MoRemoveFrame);
-    g_sceneVtable[I3D_SLOT_INDEX(0xEC, 0x5C)] = reinterpret_cast<void *>(&F_MoFrameSector);
+    void *const oldSlots[] = {g_sceneVtable[0x84 / 4], g_sceneVtable[0xEC / 4], g_igraphVtable[0x3C / 4]};
+    g_sceneVtable[0x84 / 4] = reinterpret_cast<void *>(&F_MoRemoveFrame);
+    g_sceneVtable[0xEC / 4] = reinterpret_cast<void *>(&F_MoFrameSector);
     g_igraphVtable[0x3C / 4] = reinterpret_cast<void *>(&F_MoLoadTexture);
     const uint32_t oldRole = g_gameRole;
     g_gameRole = GAME_ROLE_SERVER;
@@ -1167,8 +1167,8 @@ void MsObjectTest()
         // Version 6: the power and the colour alone, the range's second value, the default
         // attenuation unless linear-free and quadratic; the modes' bits below 5 and 6.
         game->m_unknown66 = 6;
-        WmField<float>(light, LS3D_OFFSET(0x180, 0x1C0)) = 0.0f;
-        WmField<float>(light, LS3D_OFFSET(0x184, 0x1C4)) = 0.5f;
+        WmField<float>(light, 0x180) = 0.0f;
+        WmField<float>(light, 0x184) = 0.5f;
         WM(r.moLightOld, MoLoad(loader, MoName("l1") + MsChunk(0x4040, MsChunk(0x4042, MoFloats(1.5f, 2.5f)) +
                                                                           MsChunk(0x0026, MoFloats(0.1f, 0.2f, 0.3f, 0.4f)) +
                                                                           MsChunk(0x4044, MoFloats(5, 6)) +
@@ -1176,19 +1176,19 @@ void MsObjectTest()
                              GfLogIs({"removelight s2 l1", "lpower l1 1.5000", "lcolor l1 0.10 0.20 0.30", "lrange l1 6.0000",
                                       "lmode l1 1", "update l1", "update l1", "update l1"}));
         for (const float a1 : {1.0f, -1.0f}) {
-            WmField<float>(light, LS3D_OFFSET(0x180, 0x1C0)) = a1;
-            WmField<float>(light, LS3D_OFFSET(0x184, 0x1C4)) = 0.5f;
+            WmField<float>(light, 0x180) = a1;
+            WmField<float>(light, 0x184) = 0.5f;
             WM(r.moLightOld, MoLoad(loader, MoName("l1") + MsChunk(0x4040, MsChunk(0x4044, MoFloats(5, 6)))) &&
                                  MoHas("latten l1 0.99009901 0.00000000 0.00990099"));
         }
         for (const float a2 : {0.0f, -0.5f, std::nanf("")}) {
-            WmField<float>(light, LS3D_OFFSET(0x180, 0x1C0)) = 0.0f;
-            WmField<float>(light, LS3D_OFFSET(0x184, 0x1C4)) = a2;
+            WmField<float>(light, 0x180) = 0.0f;
+            WmField<float>(light, 0x184) = a2;
             WM(r.moLightOld, MoLoad(loader, MoName("l1") + MsChunk(0x4040, MsChunk(0x4044, MoFloats(5, 6)))) &&
                                  MoHas("latten l1 0.99009901 0.00000000 0.00990099"));
         }
-        WmField<float>(light, LS3D_OFFSET(0x180, 0x1C0)) = std::nanf("");
-        WmField<float>(light, LS3D_OFFSET(0x184, 0x1C4)) = 0.5f;
+        WmField<float>(light, 0x180) = std::nanf("");
+        WmField<float>(light, 0x184) = 0.5f;
         WM(r.moLightOld, MoLoad(loader, MoName("l1") + MsChunk(0x4040, MsChunk(0x4044, MoFloats(5, 6)))) &&
                              MoHas("latten l1 0.99009901 0.00000000 0.00990099"));
         game->m_unknown66 = 5;
@@ -1224,9 +1224,9 @@ void MsObjectTest()
         WM(r.moBox, MoLoad(loader, MoName("box") + MsChunk(0x4050, MoFloats(1))) && b.min.x == 0.0f && b.max.z == 0.0f);
         I3D_frame *user = MoFrame(FRAME_USER, "user1");
         loader.m_frames[C_str("user1")] = user;
-        WmField<float>(user, LS3D_OFFSET(0x120, 0x158)) = 5.0f;
+        WmField<float>(user, 0x120) = 5.0f;
         WM(r.moBox, MoLoad(loader, MoName("user1") + MsChunk(0x4050, MoFloats(1, 2, 3, 4, 5, 6)) + MoName("box")) &&
-                        WmField<float>(user, LS3D_OFFSET(0x120, 0x158)) == 5.0f && b.min.x == 0.0f);
+                        WmField<float>(user, 0x120) == 5.0f && b.min.x == 0.0f);
     }
 
     // --- a sound: off and not looping first, its parts, its file, its sector and area ---
@@ -1376,7 +1376,7 @@ void MsObjectTest()
                                        "portho proj 1", "texture hole.bmp 0 0", "ptex proj 1", "update proj", "preproj proj 0 0",
                                        "update proj", "texture missing.bmp 0 0", "texture null.bmp 0 0", "update proj",
                                        "update proj"}) &&
-                              WmField<float>(proj, LS3D_OFFSET(0x1E4, 0x224)) == 22.0f && g_images.back()->name == "hole.bmp" &&
+                              WmField<float>(proj, 0x1E4) == 22.0f && g_images.back()->name == "hole.bmp" &&
                               g_images.back()->refs == 0);
         // Short parts: the last values (0 first).
         WM(r.moProjector, MoLoad(loader, MoName("proj") + MsChunk(0x40F0, MsChunk(0x40F2, MoFloats(0.25f)) + MsChunk(0x40F1, {1}) +
@@ -1384,7 +1384,7 @@ void MsObjectTest()
                                                                               MsChunk(0x40F5, {1}) + MsChunk(0x40F6, {}))) &&
                               GfLogIs({"pint proj 0.2500", "pcolor proj 0.00 0.00 0.00", "pmode proj 5", "pbuf proj 5",
                                        "portho proj 0", "update proj", "update proj"}) &&
-                              WmField<float>(proj, LS3D_OFFSET(0x1E4, 0x224)) == 0.25f);
+                              WmField<float>(proj, 0x1E4) == 0.25f);
         WM(r.moProjector, MoLoad(loader, MoName("lmv") + MsChunk(0x40F0, MsChunk(0x40F2, MoFloats(0.5f)))) &&
                               GfLogIs({"update lmv", "update lmv"}));
         WM(r.moProjector, MoLoad(loader, MsChunk(0x40F0, MsChunk(0x40F2, MoFloats(0.5f))) + MoName("lmv")) &&
@@ -1399,24 +1399,24 @@ void MsObjectTest()
         const std::vector<uint8_t> parts = MsChunk(0xB112, MoFloats(1)) + MsChunk(0xB113, MoFloats(2)) +
                                            MsChunk(0xB114, MoFloats(3.75f)) + MsChunk(0xB115, MoFloats(4)) +
                                            MsChunk(0xB116, MoFloats(5)) + MsChunk(0xB117, MoFloats(6));
-        WM(r.moB110, MoLoad(loader, MoName("flare") + MsChunk(0xB110, parts)) && WmField<float>(flare, LS3D_OFFSET(0x1E4, 0x224)) == 1.0f &&
-                         WmField<float>(flare, LS3D_OFFSET(0x1E0, 0x220)) == 2.0f && WmField<int>(flare, LS3D_OFFSET(0x1EC, 0x22C)) == 3 &&
-                         WmField<float>(flare, LS3D_OFFSET(0x220, 0x260)) == 4.0f && WmField<float>(flare, LS3D_OFFSET(0x224, 0x264)) == 5.0f &&
-                         WmField<float>(flare, LS3D_OFFSET(0x240, 0x288)) == 6.0f && GfLogIs({"update flare", "update flare"}));
+        WM(r.moB110, MoLoad(loader, MoName("flare") + MsChunk(0xB110, parts)) && WmField<float>(flare, 0x1E4) == 1.0f &&
+                         WmField<float>(flare, 0x1E0) == 2.0f && WmField<int>(flare, 0x1EC) == 3 &&
+                         WmField<float>(flare, 0x220) == 4.0f && WmField<float>(flare, 0x224) == 5.0f &&
+                         WmField<float>(flare, 0x240) == 6.0f && GfLogIs({"update flare", "update flare"}));
         WM(r.moB110, MoLoad(loader, MoName("flare") + MsChunk(0xB110, MsChunk(0xB114, MoFloats(-2.75f)))) &&
-                         WmField<int>(flare, LS3D_OFFSET(0x1EC, 0x22C)) == -2);
+                         WmField<int>(flare, 0x1EC) == -2);
         // Another entry: not left (the next read inside it; the rest the object's); short: the last
         // value.
         WM(r.moB110, MoLoad(loader, MoName("flare") + MsChunk(0xB110, MsChunk(0xB118, MsChunk(0xB112, MoFloats(7))) +
                                                                           MsChunk(0xB113, MoFloats(8)))) &&
-                         WmField<float>(flare, LS3D_OFFSET(0x1E4, 0x224)) == 7.0f && WmField<float>(flare, LS3D_OFFSET(0x1E0, 0x220)) == 2.0f);
+                         WmField<float>(flare, 0x1E4) == 7.0f && WmField<float>(flare, 0x1E0) == 2.0f);
         WM(r.moB110, MoLoad(loader, MoName("flare") + MsChunk(0xB110, MsChunk(0xB112, MoFloats(9)) + MsChunk(0xB113, {1}))) &&
-                         WmField<float>(flare, LS3D_OFFSET(0x1E4, 0x224)) == 9.0f && WmField<float>(flare, LS3D_OFFSET(0x1E0, 0x220)) == 9.0f);
+                         WmField<float>(flare, 0x1E4) == 9.0f && WmField<float>(flare, 0x1E0) == 9.0f);
         // A header that does not read: the last entry's id again (its value read again: none).
         WM(r.moB110, MoLoad(loader, MoName("flare") + MsChunk(0xB110, MsChunk(0xB116, MoFloats(8)) + std::vector<uint8_t>{9, 0, 0, 65})) &&
-                         WmField<float>(flare, LS3D_OFFSET(0x224, 0x264)) == 8.0f);
+                         WmField<float>(flare, 0x224) == 8.0f);
         WM(r.moB110, MoLoad(loader, MsChunk(0xB110, MsChunk(0xB112, MoFloats(10))) + MoName("flare")) &&
-                         WmField<float>(flare, LS3D_OFFSET(0x1E4, 0x224)) == 9.0f);
+                         WmField<float>(flare, 0x1E4) == 9.0f);
     }
 
     // --- a sector's sound environment ---
@@ -1452,8 +1452,8 @@ void MsObjectTest()
         WM(r.moFail, MoLoad(loader, {}) && g_gfLog.empty());
     }
 
-    g_sceneVtable[I3D_SLOT_INDEX(0x84, 0x5C)] = oldSlots[0];
-    g_sceneVtable[I3D_SLOT_INDEX(0xEC, 0x5C)] = oldSlots[1];
+    g_sceneVtable[0x84 / 4] = oldSlots[0];
+    g_sceneVtable[0xEC / 4] = oldSlots[1];
     g_igraphVtable[0x3C / 4] = oldSlots[2];
     g_gameRole = oldRole;
     game->m_unknown66 = 0;

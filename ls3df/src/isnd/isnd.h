@@ -11,12 +11,11 @@
 
 #include <cstdint>
 
-#include "platform/win_types.h"
+#include <windows.h>
 
 #include "audio/audio.h"
 #include "core/c_str.h"
 #include "core/c_vector.h"
-#include "core/layout.h"
 #include "math/ls3d_math.h"
 
 class ISND_source;
@@ -158,11 +157,6 @@ public:
     uint32_t flags;                             // +0x10 ISNDF_*
     float frequency;                            // +0x14 ratio set by SetFrequency
     float volume;                               // +0x18 last SetVolume / SetVolumeLinear value
-#if !LS3D_ABI32
-    // (64-bit: the 4 bytes MSVC leaves after the last member, named. The Itanium C++ ABI, GCC's and Clang's,
-    // would put a subclass's first member in them, not where the game reads it: _re/tools/engine_layout.py.)
-    uint32_t paddingTail;
-#endif
 };
 
 // A sound with a 3D buffer (vtable 0x1009dd40, 0x24 bytes).
@@ -301,11 +295,11 @@ public:
     uint32_t unknown54;                         // +0x54
 };
 
-LS3D_LAYOUT32(sizeof(ISND_source) == 0x4C, "ISND_source layout");
-LS3D_LAYOUT32(sizeof(ISND_sound) == 0x1C, "ISND_sound layout");
-LS3D_LAYOUT32(sizeof(ISND_3Dsound) == 0x24, "ISND_3Dsound layout");
-LS3D_LAYOUT32(sizeof(ISND_3Dlistener) == 0x48, "ISND_3Dlistener layout");
-LS3D_LAYOUT32(sizeof(ISND_driver) == 0x58, "ISND_driver layout");
+static_assert(sizeof(ISND_source) == 0x4C, "ISND_source layout");
+static_assert(sizeof(ISND_sound) == 0x1C, "ISND_sound layout");
+static_assert(sizeof(ISND_3Dsound) == 0x24, "ISND_3Dsound layout");
+static_assert(sizeof(ISND_3Dlistener) == 0x48, "ISND_3Dlistener layout");
+static_assert(sizeof(ISND_driver) == 0x58, "ISND_driver layout");
 
 // The driver (0x100d16fc), created and destroyed with the engine globals.
 extern ISND_driver *g_sndDriver;

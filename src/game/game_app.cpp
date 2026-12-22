@@ -24,16 +24,7 @@
 #include "game/team.h"
 #include "game/world.h"
 #include "ls3d/igraph.h"
-#ifdef HD2_DEDICATED
-#include "net/rpc_game.h"
-#endif
 #include "script/script_module.h"
-
-// The engine's diagnostic event schema (header only: this module keeps its own stream; nothing
-// crosses the DLL boundary). Off unless LS3DF.ini [Diagnostics] Events=1.
-#include "../../ls3df/src/diag/events.h"
-#include "common/ms_rand.h"
-namespace diag = ls3d::diag;
 
 namespace {
 
@@ -149,8 +140,8 @@ bool C_GameApp::Init(bool resume)                       // 0x006c0b40
     } else {
         m_state->Start(nullptr);
     }
-    const int high = MsRand();
-    m_randomId = static_cast<uint32_t>(high << 16 | MsRand());
+    const int high = std::rand();
+    m_randomId = static_cast<uint32_t>(high << 16 | std::rand());
     return true;
 }
 
@@ -158,13 +149,7 @@ bool C_GameApp::StartFromCommandLine()                  // 0x006c0e10 (DS 0x0070
 {
     static const char CMD_SWITCH[] = " -cmd ";
     static const char SCRIPT_SWITCH[] = " -c";
-#ifdef HD2_DEDICATED
-    // (Without the management switches and their values: the console is not to read them as commands, `exec` not
-    // as part of its file's name, and no value is to be taken for "-cmd" or "-c". rpc_game.h.)
-    const char *commandLine = rpc::CommandLine();
-#else
     const char *commandLine = GetCommandLineA();
-#endif
     m_state = nullptr;
     if (const char *command = std::strstr(commandLine, CMD_SWITCH)) {
         // (The console state copies at most 0x204 chars; nothing limits the command here.)
@@ -384,7 +369,6 @@ void C_GameApp::HandleInput()                           // 0x006c34f0
     float *pressed = nullptr;
     const int heldCount = g_controls.GetValues(&held, false);
     const int pressedCount = g_controls.GetValues(&pressed, true);
-    diag::Mark(diag::EV_INPUT_CONSUMED, 0, pressedCount >= 0 && heldCount >= 0 ? 1 : 0);
     if (pressedCount >= 0 && heldCount >= 0)
         m_state->HandleInput(held, pressed);
 #endif
@@ -617,9 +601,6 @@ void C_GameApp::StartNextMap()
         return;
     }
     m_gamePaused = game->IsPaused();
-#ifdef HD2_DEDICATED
-    rpc::OnMapStarted();                // (the management protocol's `map_changed`)
-#endif
     if (!g_mpSettings->dedicated) {
         GetCameraModule()->SetSpecialMode(2, true, 1);
         m_state = game->OpenGameMenu(-2);

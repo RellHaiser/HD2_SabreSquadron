@@ -2,7 +2,6 @@
 
 #include <cctype>
 
-#include "game/improved_options.h"
 #include "game/profile.h"
 #include "ls3d/igraph.h"
 
@@ -113,7 +112,7 @@ bool C_PagedTextBox::ClipArea(S_IGraphViewport *viewport, const S_TextArea &area
     else if (top < 0.0f)
         top = 0.0f;
     const float width = right - left;
-    viewport->x = static_cast<int>(left) + improved::BandLeft(m_screenWidth, GetIGraph()->ScrnX());   // (MenuBars: in its band)
+    viewport->x = static_cast<int>(left);
     viewport->y = static_cast<int>(bottom);
     viewport->height = static_cast<int>(top - bottom);
     viewport->width = static_cast<int>(width);

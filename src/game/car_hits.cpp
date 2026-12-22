@@ -23,7 +23,6 @@
 #include "ls3d/i3d.h"
 #include "net/bitstream.h"
 #include "script/script.h"
-#include "common/ms_rand.h"
 
 std::vector<C_Actor *> g_blastActors;                   // 0x0089b4cc
 
@@ -61,7 +60,7 @@ void NormalizeBy(S_vector &v, float square)
 }
 
 // The actors' OnCollision arguments: vectors as pointers in ints.
-const S_vector &VectorArg(T_ActorArg arg) { return *reinterpret_cast<const S_vector *>(arg); }
+const S_vector &VectorArg(int arg) { return *reinterpret_cast<const S_vector *>(static_cast<intptr_t>(arg)); }
 
 }  // namespace
 
@@ -156,7 +155,7 @@ bool C_Car::IsSimulatedHere()                           // 0x004de800
     return !driver && (g_gameRole & GAME_ROLE_SERVER);
 }
 
-void C_Car::OnCollision(C_Actor *other, const S_vector *pos, T_ActorArg a3, T_ActorArg a4, T_ActorArg a5, T_ActorArg /*a6*/)   // 0x004d3ef0
+void C_Car::OnCollision(C_Actor *other, const S_vector *pos, int a3, int a4, int a5, int /*a6*/)   // 0x004d3ef0
 {
     const S_vector4 &point = *reinterpret_cast<const S_vector4 *>(pos);
     if (!IsSimulatedHere()) {
@@ -185,11 +184,11 @@ void C_Car::OnCollision(C_Actor *other, const S_vector *pos, T_ActorArg a3, T_Ac
         if (m_vehicle.m_unknown550 && static_cast<C_Car *>(other)->m_vehicle.m_unknown550 && IsDestroyed()) {
             const float mass = m_vehicle.m_currentMass;
             m_vehicle.m_currentMass = m_vehicle.m_currentMass * 0.5f;
-            m_vehicle.ApplyCarHit(other, 1.2f, point, push * 1.4f, normal, static_cast<int>(a5));
+            m_vehicle.ApplyCarHit(other, 1.2f, point, push * 1.4f, normal, a5);
             m_vehicle.m_currentMass = mass;
             return;
         }
-        m_vehicle.ApplyCarHit(other, 1.2f, point, push, normal, static_cast<int>(a5));
+        m_vehicle.ApplyCarHit(other, 1.2f, point, push, normal, a5);
         return;
     }
     default:
@@ -251,7 +250,7 @@ bool C_Car::IsTyreHit(int wheel, const S_vector &pos, bool axle) const   // 0x00
 }
 
 void C_Car::Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker,
-                T_ActorArg /*flags*/)                          // 0x004dba10
+                int /*flags*/)                          // 0x004dba10
 {
     if (attacker && static_cast<C_Human *>(attacker)->GetRole() == HUMAN_ROLE_ENEMY &&
         !HasEnemyAboard(static_cast<C_Human *>(attacker)))
@@ -360,7 +359,7 @@ void C_Car::Wreck(bool told)                            // 0x004dbf00
     for (int i = 0; i < m_vehicle.m_wheelCount && i < 6; ++i) {
         S_VehicleWheel *wheel = m_vehicle.m_wheels[i];
         // Fix: a missing wheel is skipped (the original reads through it).
-        if (!wheel || (wheel->flags & WHEEL_DETACHED) || !(MsRand() & 1) || m_vehicle.m_unknown550)
+        if (!wheel || (wheel->flags & WHEEL_DETACHED) || !(std::rand() & 1) || m_vehicle.m_unknown550)
             continue;
         ThrowWheel(i);
     }

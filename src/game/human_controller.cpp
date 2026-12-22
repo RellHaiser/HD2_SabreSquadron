@@ -269,7 +269,7 @@ bool C_HumanController::IsSpectating()
     return m_spectating;
 }
 
-bool C_HumanController::OnCollisionEx(C_Actor * /*other*/, const S_vector * /*pos*/, T_ActorArg, T_ActorArg, T_ActorArg, T_ActorArg, T_ActorArg)
+bool C_HumanController::OnCollisionEx(C_Actor * /*other*/, const S_vector * /*pos*/, int, int, int, int, int)
 {
     return true;
 }
@@ -761,27 +761,9 @@ void ShowAction(C_Human *human, int time, int text)
     human->SetActionProgress(time, text);
 }
 
-S_BodyCommand Interact(uint32_t interaction, C_Actor *target, intptr_t arg = 0)
+S_BodyCommand Interact(uint32_t interaction, C_Actor *target, int arg = 0)
 {
     return MakeBodyCommand(BODY_COMMAND_INTERACT, static_cast<int>(interaction), arg, target);
-}
-
-// (1.12-improved) Whether `actor` is still one of the actors module's (compared by address only: it may be gone).
-bool IsLiveActor(const C_Actor *actor)
-{
-    for (int i = 0; i < g_actorsModule.GetActorCount(); ++i) {
-        if (g_actorsModule.GetActor(i) == actor)
-            return true;
-    }
-    return false;
-}
-
-// (1.12-improved) The actor of `id` if it has `type`, else null. The original cast whatever actor a client's command
-// named (a door, a car, a document place...), so a client could have the server call through the wrong class.
-C_Actor *ActorOfType(int id, E_ActorType type)
-{
-    C_Actor *actor = g_actorsModule.GetActorById(id);
-    return actor && actor->GetType() == type ? actor : nullptr;
 }
 
 }  // namespace
@@ -802,7 +784,7 @@ void C_HumanController::EndInteraction(bool completed)
             static_cast<C_PhotoPlace *>(target)->TakePhoto(m_human);
         break;
     case HUMAN_COMMAND_PLANT_EXPLOSIVE:
-        if (completed && IsServer() && target)   // (1.12-improved: not on a place that went away)
+        if (completed && IsServer())
             static_cast<C_ExplosivePlace *>(target)->Place(m_human);
         m_human->ExecuteBodyCommand(Interact(INTERACT_MANIPULATE_LONG_2_END, target));
         break;
@@ -815,9 +797,7 @@ void C_HumanController::EndInteraction(bool completed)
         break;
     case HUMAN_COMMAND_HEAL:
         m_human->ExecuteBodyCommand(Interact(INTERACT_HEAL_END, target));
-        // (1.12-improved: a patient that went away (a player who left) is not told; the original called through it.)
-        if (target)
-            static_cast<C_Human *>(target)->ExecuteBodyCommand(Interact(INTERACT_HEAL_HERE_END, m_human));
+        static_cast<C_Human *>(target)->ExecuteBodyCommand(Interact(INTERACT_HEAL_HERE_END, m_human));
         if (completed && IsServer() && target)
             UseMedkit(target->GetNetId(), -1);
         break;
@@ -848,7 +828,7 @@ void C_HumanController::EndInteraction(bool completed)
         m_human->ExecuteBodyCommand(Interact(INTERACT_TIE_UP_END, target));
         if (target)
             static_cast<C_Human *>(target)->ExecuteBodyCommand(Interact(INTERACT_BE_TIED_UP_END, m_human));
-        if (completed && target) {   // (1.12-improved: not on a human that went away)
+        if (completed) {
             if (IsServer())
                 static_cast<C_Human *>(target)->KnockOut(m_human);
             else
@@ -888,25 +868,6 @@ void C_HumanController::UpdateInteraction(int timeDelta)
         return;
     // The interaction breaks off when its actor goes away.
     C_Actor *target = m_interactionTarget;
-    // Fix (1.12-improved, P2): an actor of the actors module that was deleted during the interaction (a patient or
-    // victim whose player left) breaks it off before it is read. The original kept the pointer and read freed memory:
-    // a candidate for the crash seen healing a teammate in co-op.
-    switch (m_interaction) {
-    case HUMAN_COMMAND_PLANT_EXPLOSIVE:
-    case HUMAN_COMMAND_PICK_LOCK:
-    case HUMAN_COMMAND_HEAL:
-    case HUMAN_COMMAND_TIE_UP:
-    case HUMAN_COMMAND_BACKSTAB:
-    case HUMAN_COMMAND_DISARM_EXPLOSIVE:
-        if (target && !IsLiveActor(target)) {
-            m_interactionTarget = nullptr;
-            EndInteraction(false);
-            return;
-        }
-        break;
-    default:
-        break;
-    }
     switch (m_interaction) {
     case HUMAN_COMMAND_DEFUSE_MINE: {
         const std::vector<C_Actor *> &actors = g_temporaryActors.GetActors();
@@ -1052,8 +1013,7 @@ bool C_HumanController::ExecuteCommand(const S_HumanCommand &command)
     case HUMAN_COMMAND_LOCK_DOOR:
     case HUMAN_COMMAND_UNLOCK_DOOR: {
         if (IsServer()) {
-            // (1.12-improved, N6: a door only.)
-            C_Door *door = static_cast<C_Door *>(ActorOfType(command.param1, ACTOR_DOOR));
+            C_Door *door = static_cast<C_Door *>(g_actorsModule.GetActorById(command.param1));
             if (door) {                                 // (Fix: the original reads a missing door's key)
                 // With the door's key if the human carries it.
                 const int key = m_human->FindItem(door->GetLockKey()) ? door->GetLockKey() : -1;
@@ -1069,9 +1029,6 @@ bool C_HumanController::ExecuteCommand(const S_HumanCommand &command)
     }
     case HUMAN_COMMAND_DEFUSE_MINE:
         m_interactionTarget = g_temporaryActors.FindActor(command.param1);
-        // (1.12-improved, N6: a mine only; the temporary actors are items too.)
-        if (m_interactionTarget && m_interactionTarget->GetType() != ACTOR_MINE)
-            m_interactionTarget = nullptr;
         if (m_interactionTarget) {
             m_interaction = command.type;
             m_interactionTime = 4000;
@@ -1083,7 +1040,7 @@ bool C_HumanController::ExecuteCommand(const S_HumanCommand &command)
     case HUMAN_COMMAND_ENTER_VEHICLE:
         return UseActor(command);
     case HUMAN_COMMAND_PLANT_EXPLOSIVE:
-        m_interactionTarget = ActorOfType(command.param1, ACTOR_EXPLOSIVE_PLACE);   // (1.12-improved, N6)
+        m_interactionTarget = g_actorsModule.GetActorById(command.param1);
         if (m_interactionTarget) {
             m_human->SetDisguise(DISGUISE_LOSS_ACTION);
             m_interaction = command.type;
@@ -1107,7 +1064,7 @@ bool C_HumanController::ExecuteCommand(const S_HumanCommand &command)
         return true;
     }
     case HUMAN_COMMAND_PICK_LOCK:
-        m_interactionTarget = ActorOfType(command.param1, ACTOR_DOOR);   // (1.12-improved, N6)
+        m_interactionTarget = g_actorsModule.GetActorById(command.param1);
         if (m_interactionTarget) {
             m_human->SetDisguise(DISGUISE_LOSS_ACTION);
             m_interaction = command.type;
@@ -1119,7 +1076,7 @@ bool C_HumanController::ExecuteCommand(const S_HumanCommand &command)
         }
         return false;
     case HUMAN_COMMAND_HEAL:
-        m_interactionTarget = ActorOfType(command.param1, ACTOR_HUMAN);   // (1.12-improved, N6)
+        m_interactionTarget = g_actorsModule.GetActorById(command.param1);
         if (m_interactionTarget) {
             C_Human *patient = static_cast<C_Human *>(m_interactionTarget);
             m_interaction = command.type;
@@ -1136,9 +1093,6 @@ bool C_HumanController::ExecuteCommand(const S_HumanCommand &command)
         if (!cutter)
             return false;
         m_interactionTarget = g_temporaryActors.FindActor(command.param1);
-        // (1.12-improved, N6: a wire only.)
-        if (m_interactionTarget && m_interactionTarget->GetType() != ACTOR_WIRE_CUT)
-            m_interactionTarget = nullptr;
         if (m_interactionTarget) {
             m_interaction = command.type;
             m_interactionTime = 3900;
@@ -1175,7 +1129,7 @@ bool C_HumanController::ExecuteCommand(const S_HumanCommand &command)
     }
     case HUMAN_COMMAND_PLACE_CAR_CHARGE: {
         UpdateHandsItem();
-        C_Car *car = static_cast<C_Car *>(ActorOfType(command.param1, ACTOR_CAR));   // (1.12-improved, N6)
+        C_Car *car = static_cast<C_Car *>(g_actorsModule.GetActorById(command.param1));
         if (!car || !m_handsItem || BehaviourOf(m_handsItem) != ITEM_BEHAVIOUR_STICKY_CHARGE)
             return false;
         const S_matrix &body = m_human->GetBodyFrame()->GetMatrix();
@@ -1197,7 +1151,7 @@ bool C_HumanController::ExecuteCommand(const S_HumanCommand &command)
         C_Actor *door = g_actorsModule.GetActorById(command.param1);
         if ((m_moveFlags & MOVE_LYING) && IsServer()) {
             // Lying: the door moves without the body's animation.
-            if (door && door->GetType() == ACTOR_DOOR)   // (1.12-improved, N6)
+            if (door)
                 static_cast<C_Door *>(door)->SetState(open ? 1 : 0, true, false, 0);
             return true;
         }
@@ -1222,8 +1176,7 @@ bool C_HumanController::ExecuteCommand(const S_HumanCommand &command)
     case HUMAN_COMMAND_DELIVER_DOCUMENTS:
         if (!IsServer())
             return true;
-        // (Fix: the original calls it on a missing actor; 1.12-improved, N6: on a document place only.)
-        if (C_Actor *place = ActorOfType(command.param1, ACTOR_DOCUMENT_PLACE))
+        if (C_Actor *place = g_actorsModule.GetActorById(command.param1))   // (Fix: the original calls it on a missing actor)
             return static_cast<C_DocumentPlace *>(place)->Deliver(m_human);
         return false;
     case HUMAN_COMMAND_HEAL_SELF:
@@ -1240,7 +1193,7 @@ bool C_HumanController::ExecuteCommand(const S_HumanCommand &command)
         }
         return false;
     case HUMAN_COMMAND_BACKSTAB:
-        m_interactionTarget = ActorOfType(command.param1, ACTOR_HUMAN);   // (1.12-improved, N6)
+        m_interactionTarget = g_actorsModule.GetActorById(command.param1);
         if (m_interactionTarget) {
             m_interaction = command.type;
             m_interactionTime = 1000;
@@ -1251,7 +1204,7 @@ bool C_HumanController::ExecuteCommand(const S_HumanCommand &command)
         }
         return false;
     case HUMAN_COMMAND_DISARM_EXPLOSIVE:
-        m_interactionTarget = ActorOfType(command.param1, ACTOR_EXPLOSIVE_PLACE);   // (1.12-improved, N6)
+        m_interactionTarget = g_actorsModule.GetActorById(command.param1);
         if (m_interactionTarget) {
             m_interaction = command.type;
             m_interactionTime = 4000;

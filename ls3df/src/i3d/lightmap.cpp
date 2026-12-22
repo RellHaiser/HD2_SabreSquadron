@@ -5,7 +5,7 @@
 // 0x1005d170 the MSVC 6 vector code of that list and of the placements (std::vector here).
 #include "i3d/lightmap.h"
 
-#include "platform/win_types.h"
+#include <windows.h>
 
 #include <cmath>
 #include <cstring>
@@ -15,7 +15,6 @@
 
 #include "core/debug.h"
 #include "core/fpu.h"
-#include "gfx/gfx.h"
 #include "i3d/driver.h"
 #include "i3d/frame.h"
 #include "i3d/i3d.h"
@@ -52,20 +51,6 @@ struct S_lmTexture {
 
 // The atlas textures, the least free area first (0x100c0630).
 std::vector<S_lmTexture> s_textures;
-
-// (Port enhancement, LS3DF.ini BicubicLightmaps.) The texels of border each patch gets in the atlas
-// when the backend filters lightmaps cubically: the filter reads a texel past the patch's edge texels,
-// which would otherwise belong to the neighbouring patch. The border repeats the edge texels. 0 without
-// the option, as the original.
-int Border()
-{
-    static const int border = gfx::g_pGfx && gfx::g_pGfx->CubicLightmaps() ? 1 : 0;
-    return border;
-}
-// A patch's rectangle in the atlas (with its border) and its area.
-int PlacedWidth(const S_lightmapPart &p) { return p.width + 2 * Border(); }
-int PlacedHeight(const S_lightmapPart &p) { return p.height + 2 * Border(); }
-int PlacedArea(const S_lightmapPart &p) { return PlacedWidth(p) * PlacedHeight(p); }
 
 // The texture's rectangles freed (their area taken off the free area).
 void FreeRects(S_lmTexture &t)
@@ -237,8 +222,8 @@ bool PlaceTurned(S_lmTexture &t, S_freeRect *n, int w, int h)
 // fits (or turned it fills a side); false when none has room.
 bool Place(S_lmTexture &t, const S_lightmapPart &p)
 {
-    const int w = PlacedWidth(p);
-    const int h = PlacedHeight(p);
+    const int w = p.width;
+    const int h = p.height;
     if (!t.head)
         AddFreeRect(t, 0, 0, static_cast<int16_t>(t.width), static_cast<int16_t>(t.height));
     S_freeRect *n = t.head;
@@ -472,47 +457,13 @@ void WritePart(ITexture *texture, uint8_t *bits, int pitch, const S_lmTexture &a
 
 namespace ls3d::i3d {
 
-void WriteLightmapBorder(ITexture *texture, uint8_t *bits, int pitch, int x, int y, bool turned,
-                         const S_lightmapPart &p)
-{
-    const int b = Border();
-    if (!b)
-        return;
-    int bytes;
-    switch (texture->format) {
-    case D3DFMT_A8R8G8B8:
-    case D3DFMT_X8R8G8B8: bytes = 4; break;
-    case D3DFMT_R5G6B5:
-    case D3DFMT_X1R5G5B5:
-    case D3DFMT_A1R5G5B5: bytes = 2; break;
-    default: return;
-    }
-    // The rectangle with its border (turned: the patch's height along x).
-    const int w = (turned && !p.IsUniform() ? p.height : p.width) + 2 * b;
-    const int h = (turned && !p.IsUniform() ? p.width : p.height) + 2 * b;
-    uint8_t *origin = bits + (y - b) * pitch + (x - b) * bytes;
-    // The patch's rows: their left and right borders.
-    for (int r = b; r < h - b; ++r) {
-        uint8_t *row = origin + r * pitch;
-        for (int i = 0; i < b; ++i) {
-            std::memcpy(row + i * bytes, row + b * bytes, static_cast<size_t>(bytes));
-            std::memcpy(row + (w - 1 - i) * bytes, row + (w - 1 - b) * bytes, static_cast<size_t>(bytes));
-        }
-    }
-    // The top and bottom borders: copies of the first and last rows, their borders included.
-    for (int r = 0; r < b; ++r) {
-        std::memcpy(origin + r * pitch, origin + b * pitch, static_cast<size_t>(w * bytes));
-        std::memcpy(origin + (h - 1 - r) * pitch, origin + (h - 1 - b) * pitch, static_cast<size_t>(w * bytes));
-    }
-}
-
 // 0x10059eb0
 bool ConvertTexels(uint16_t width, uint16_t height, const uint8_t *bgr, void **out)
 {
     if (width == 3 && height == 3)
         return true;
     D3DFORMAT format = ig::g_fmt1BitAlpha;
-    if (LightmapsTrueColor() && ig::g_fmtTrueColor)
+    if (g_driverStates[DRVSTATE_LM_TRUECOLOR] && ig::g_fmtTrueColor)
         format = ig::g_fmtTrueColor;
     // Floyd-Steinberg errors (b, g, r of each texel; a column each side and a row below).
     const bool dither = (format == D3DFMT_X1R5G5B5 || format == D3DFMT_A1R5G5B5) && g_driverStates[DRVSTATE_LM_DITHER];
@@ -624,8 +575,8 @@ C_lightmap::~C_lightmap()
                 for (int i = 0; i < order.Size(); ++i) {
                     const S_lmPlacement &pl = placements[i];
                     const S_lightmapPart &p = parts[order[i]];
-                    int w = PlacedWidth(p);
-                    int h = PlacedHeight(p);
+                    int w = p.width;
+                    int h = p.height;
                     if (pl.rotated)
                         std::swap(w, h);
                     AddFreeRect(rec, pl.x, pl.y, w, h);
@@ -663,7 +614,7 @@ bool C_lightmap::Create(const uint16_t *indices, S_lightmapPart *partArray, int 
         order.PushBack(bestIndex);
     }
     for (int i = 0; i < order.Size(); ++i)
-        totalArea += PlacedArea(parts[order[i]]);
+        totalArea += parts[order[i]].area;
     for (int i = 0; i < order.Size(); ++i) {
         S_lightmapPart &p = parts[order[i]];
         ConvertTexels(static_cast<uint16_t>(p.width), static_cast<uint16_t>(p.height), p.pixels, &p.texels);
@@ -686,7 +637,7 @@ bool C_lightmap::Create(const uint16_t *indices, S_lightmapPart *partArray, int 
         bool fits = true;
         for (int k = 0; k < order.Size(); ++k) {
             const S_lightmapPart &p = parts[order[k]];
-            if (found.freeArea < PlacedArea(p) || !Place(found, p)) {
+            if (found.freeArea < p.area || !Place(found, p)) {
                 Discard(found);
                 fits = false;
                 break;
@@ -749,7 +700,7 @@ bool C_lightmap::Create(const uint16_t *indices, S_lightmapPart *partArray, int 
             S_lightmapPart &p = parts[order[k]];
             if (p.width < 4 || p.height < 4)
                 continue;
-            totalArea -= PlacedArea(p);
+            totalArea -= p.area;
             const int16_t w = (p.width & ~1) < 8 ? 4 : static_cast<int16_t>(p.width >> 1);
             const int16_t h = (p.height & ~1) < 8 ? 4 : static_cast<int16_t>(p.height >> 1);
             uint8_t *resized = nullptr;
@@ -758,7 +709,7 @@ bool C_lightmap::Create(const uint16_t *indices, S_lightmapPart *partArray, int 
             p.area = h * w;
             p.width = w;
             p.height = h;
-            totalArea += PlacedArea(p);
+            totalArea += p.area;
             ::operator delete(p.texels);
             p.texels = nullptr;
             ConvertTexels(static_cast<uint16_t>(w), static_cast<uint16_t>(h), resized, &p.texels);
@@ -777,7 +728,7 @@ bool C_lightmap::Create(const uint16_t *indices, S_lightmapPart *partArray, int 
             Discard(*best);
             return false;
         }
-        const uint32_t flags = (LightmapsTrueColor() && ig::g_fmtTrueColor)
+        const uint32_t flags = (g_driverStates[DRVSTATE_LM_TRUECOLOR] && ig::g_fmtTrueColor)
                                    ? (ITC_EMPTY | ITC_TRUECOLOR | 0x80000)
                                    : (ITC_EMPTY | ITC_ALPHA_1BIT | 0x80000);
         if (FAILED(texture->Create(nullptr, nullptr, flags, best->width, best->height, 0))) {
@@ -816,17 +767,8 @@ bool C_lightmap::Create(const uint16_t *indices, S_lightmapPart *partArray, int 
         Discard(*best);
         return false;
     }
-    for (int i = 0; i < order.Size(); ++i) {
-        const S_lmPlacement &pl = best->placements[i];
-        if (Border()) {
-            // (The patch inside its border, then the border.)
-            const S_lmPlacement inner = {pl.x + Border(), pl.y + Border(), pl.rotated, {}};
-            WritePart(texture, bits, pitch, *best, inner, parts[order[i]]);
-            WriteLightmapBorder(texture, bits, pitch, inner.x, inner.y, pl.rotated != 0, parts[order[i]]);
-        } else {
-            WritePart(texture, bits, pitch, *best, pl, parts[order[i]]);
-        }
-    }
+    for (int i = 0; i < order.Size(); ++i)
+        WritePart(texture, bits, pitch, *best, best->placements[i], parts[order[i]]);
     texture->Unlock();
     if (newTexture) {
         g_driver->lightmapTextures.PushBack(texture);

@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-#include "platform/win_types.h"
+#include <windows.h>
 
 namespace ls3d::tex {
 

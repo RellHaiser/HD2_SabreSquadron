@@ -267,7 +267,7 @@ bool C_MessageBox::Build(const S_ScreenDesc *desc)
     return C_Screen::Build(desc);
 }
 
-bool C_MessageBox::OnButton(void *object, void *, C_Control *control, uint32_t, uintptr_t)
+bool C_MessageBox::OnButton(void *object, void *, C_Control *control, uint32_t, uint32_t)
 {
     auto *box = static_cast<C_MessageBox *>(object);
     if (!control)

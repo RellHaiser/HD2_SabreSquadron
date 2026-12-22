@@ -1,7 +1,6 @@
 // See original_exe.h.
 #include "original_exe.h"
 
-#if defined(_WIN32) && !defined(_WIN64)
 #include <windows.h>
 
 #include <algorithm>
@@ -308,26 +307,3 @@ bool RestoreOriginal(uint32_t at)
         }
     return false;
 }
-
-#else  // !(_WIN32 && !_WIN64)
-
-// The original is a 32-bit Windows executable: it can only be mapped into a 32-bit Windows process. Elsewhere (a
-// 64-bit or POSIX build) it is never available, and the tests skip their comparisons with it as they do on Windows
-// without HD2_ORIGINAL_EXE.
-#include <cstdio>
-
-bool OriginalExeLoaded() { return false; }
-bool RunReservingOriginalBase(int &) { return false; }
-bool LoadOriginalExe()
-{
-    static bool said;
-    if (!said) {
-        said = true;
-        std::printf("  (the original executable: not available in a 64-bit or non-Windows build)\n");
-    }
-    return false;
-}
-void RedirectOriginal(uint32_t, const void *) {}
-bool RestoreOriginal(uint32_t) { return false; }
-
-#endif  // _WIN32 && !_WIN64

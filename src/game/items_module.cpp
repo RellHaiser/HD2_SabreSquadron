@@ -3,11 +3,11 @@
 #include "game/interface.h"
 #include "game/items_module.h"
 
-#include "common/win_shim.h"
+#include <windows.h>
 
 #include <cstdio>
 #include <cstring>
-#include "common/crt.h"
+#include <malloc.h>
 #include <string>
 
 #include "common/chunk.h"

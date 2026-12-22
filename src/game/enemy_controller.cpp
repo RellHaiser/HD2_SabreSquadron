@@ -26,7 +26,6 @@
 #include "game/soldier.h"
 #include "ls3d/i3d.h"
 #include "script/script.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -43,6 +42,8 @@ enum : uint16_t {
 };
 // Positions are saved without w.
 constexpr int SAVED_VECTOR_SIZE = 12;
+// The item type of a single-shot launcher, thrown away when empty (inferred).
+constexpr int ITEM_TYPE_SINGLE_LAUNCHER = 0x26;
 // The bursts and pauses by the weapon's behaviour (0x0083c578..0x0083c5f8): the burst far /
 // near, the squared distances of near and far, the pause near / far, their squared distances.
 struct S_BurstTable {
@@ -96,7 +97,7 @@ void C_EnemyController::Attach(C_Human *human, C_HumanController *previous)
     m_target = nullptr;
     m_unknown154 = false;
     m_alertTime = 0;
-    m_grenadeTime = static_cast<int>(static_cast<float>(MsRand()) * (1.0f / 32767.0f) * 8000.0f);
+    m_grenadeTime = static_cast<int>(static_cast<float>(std::rand()) * (1.0f / 32767.0f) * 8000.0f);
     m_gunCheckTime = 0;
     m_moraleCheckTime = 5000;
     m_unarmedTime = 0;
@@ -150,7 +151,7 @@ bool C_EnemyController::SetupAggressive()
 bool C_EnemyController::SetupDefensive()
 {
     // A post of 20..30 m; alert within half the sight range (at least 50 m).
-    m_homeRadius = static_cast<float>(MsRand()) * (1.0f / 32767.0f) * 10.0f + 20.0f;
+    m_homeRadius = static_cast<float>(std::rand()) * (1.0f / 32767.0f) * 10.0f + 20.0f;
     const float range = static_cast<float>(m_human->GetStat(STAT_SIGHT_RANGE)) * 0.5f;
     m_alertRange = static_cast<int>(range > 50.0f ? range : 50.0f);
     m_alertTime = 0;
@@ -165,7 +166,7 @@ bool C_EnemyController::SetupDefensive()
 bool C_EnemyController::SetupZombie()
 {
     // A post of 7..12 m; alert within a third of the sight range (at least 25 m).
-    m_homeRadius = static_cast<float>(MsRand()) * (1.0f / 32767.0f) * 5.0f + 7.0f;
+    m_homeRadius = static_cast<float>(std::rand()) * (1.0f / 32767.0f) * 5.0f + 7.0f;
     const float range = static_cast<float>(m_human->GetStat(STAT_SIGHT_RANGE)) * 0.33333334f;
     m_alertRange = static_cast<int>(range > 25.0f ? range : 25.0f);
     m_alertTime = 0;
@@ -390,9 +391,9 @@ void C_EnemyController::CheckThreat()
             return;
     }
     if (m_moveFlags & MOVE_AI_DEFENSIVE)
-        m_alertTime = static_cast<int>(static_cast<float>(MsRand()) * (1.0f / 32767.0f) * 5000.0f + 7000.0f);
+        m_alertTime = static_cast<int>(static_cast<float>(std::rand()) * (1.0f / 32767.0f) * 5000.0f + 7000.0f);
     if (m_moveFlags & MOVE_AI_ZOMBIE)
-        m_alertTime = static_cast<int>(static_cast<float>(MsRand()) * (1.0f / 32767.0f) * 4000.0f + 5000.0f);
+        m_alertTime = static_cast<int>(static_cast<float>(std::rand()) * (1.0f / 32767.0f) * 4000.0f + 5000.0f);
 }
 
 // ------------------------------------------------------------------------- events
@@ -453,7 +454,7 @@ S_HumanEvent *C_EnemyController::HandleCommonEvent(S_HumanEvent *event)
             Say(0x7A, 5000, 1, false);
         return nullptr;
     case AI_EVENT_HIT_5:
-        ExtendBurst(static_cast<uint32_t>(static_cast<int>(static_cast<float>(MsRand()) * (1.0f / 32767.0f) * 300.0f + 100.0f)));
+        ExtendBurst(static_cast<uint32_t>(static_cast<int>(static_cast<float>(std::rand()) * (1.0f / 32767.0f) * 300.0f + 100.0f)));
         ChangeMorale(-15);
         m_events->AddStimulus(10000, event, false);
         return nullptr;
@@ -904,7 +905,7 @@ void C_EnemyController::UpdateFiring(int timeDelta)
     if (!(before & MOVE_FIRING) || (m_moveFlags & MOVE_FIRING))
         return;
     // A burst ended: an empty single-shot launcher is thrown away; the next burst waits.
-    if (m_handsItem && m_handsItem->GetDef()->IsSingleUseLauncher() && m_handsItem->GetAmount() == 0.0f) {
+    if (m_handsItem && m_handsItem->GetTypeId() == ITEM_TYPE_SINGLE_LAUNCHER && m_handsItem->GetAmount() == 0.0f) {
         DropHandsItem();
         return;
     }
@@ -922,14 +923,14 @@ int C_EnemyController::GetFireWait()
     if (!m_target)
         return 0;
     const float distance = GetDistanceTo(m_target);
-    if (!(static_cast<float>(MsRand()) * (1.0f / 32767.0f) * 4.0f + 6.0f <= distance))
+    if (!(static_cast<float>(std::rand()) * (1.0f / 32767.0f) * 4.0f + 6.0f <= distance))
         return 0;
-    if (!(static_cast<float>(MsRand()) * (1.0f / 32767.0f) * 5.0f + 15.0f <= distance))
-        return static_cast<int>(static_cast<float>(MsRand()) * (1.0f / 32767.0f) * 500.0f + 300.0f);
+    if (!(static_cast<float>(std::rand()) * (1.0f / 32767.0f) * 5.0f + 15.0f <= distance))
+        return static_cast<int>(static_cast<float>(std::rand()) * (1.0f / 32767.0f) * 500.0f + 300.0f);
     if (m_move->flags & S_AIMoveOrder::FLAG_ROUTE)
-        return static_cast<int>(static_cast<float>(MsRand()) * (1.0f / 32767.0f) * 1100.0f + 700.0f);
+        return static_cast<int>(static_cast<float>(std::rand()) * (1.0f / 32767.0f) * 1100.0f + 700.0f);
     const float low = distance * 20.0f;
-    const float r = static_cast<float>(MsRand()) * (1.0f / 32767.0f);
+    const float r = static_cast<float>(std::rand()) * (1.0f / 32767.0f);
     return static_cast<int>(r * (distance * 60.0f - low) + low);
 }
 

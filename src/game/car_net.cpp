@@ -9,14 +9,12 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
-#include <map>
 #include <vector>
 
 #include "game/actors_module.h"                         // g_actorsModule
 #include "game/car_internal.h"
 #include "game/human.h"
 #include "game/human_movement.h"                        // C_HumanLighting
-#include "game/improved_options.h"
 #include "game/items.h"
 #include "game/items_module.h"                          // g_itemsModule
 #include "game/pending.h"                               // g_netReplication, g_localPlayerSlot
@@ -24,7 +22,6 @@
 #include "game/team.h"                                  // g_teamManager
 #include "ls3d/i3d.h"
 #include "net/bitstream.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -372,7 +369,7 @@ void C_Car::WriteStore(C_BitStream *msg)                // 0x004de150
 
 void C_Car::ReadStore(C_BitStream *msg, bool add)       // 0x004de1f0
 {
-    for (uint32_t uid = msg->ReadBits(16); uid != 0xFFFF && msg->IsValid(); uid = msg->ReadBits(16)) {
+    for (uint32_t uid = msg->ReadBits(16); uid != 0xFFFF; uid = msg->ReadBits(16)) {
         const int typeId = static_cast<int>(msg->ReadBits(8));
         if (!add)
             continue;
@@ -509,9 +506,8 @@ void C_Car::UpdateNetwork(int time)                     // 0x004d3380
     m_vehicle.ReadModelState();
     const S_vector4 down = {-m_vehicle.m_modelAxisY.x, -m_vehicle.m_modelAxisY.y, -m_vehicle.m_modelAxisY.z, 0.0f};
     S_vector4 heading = {};
-    // (Quirk kept: the frame's ms, where the vehicle's own solver passes seconds. 1.12-improved, B3: seconds with the
-    // simulation fixes on.)
-    m_vehicle.UpdateWheelContacts(&heading, improved::SimulationFixes() ? seconds : ms, &down, false);
+    // (Quirk kept: the frame's ms, where the vehicle's own solver passes seconds.)
+    m_vehicle.UpdateWheelContacts(&heading, ms, &down, false);
     // The rear axle's wheels (the middle two of the list): their centres' velocities.
     const float inverse = 1.0f / seconds;
     for (int i = m_vehicle.m_wheelCount / 2; i < m_vehicle.m_wheelCount / 2 + 2; ++i) {
@@ -543,7 +539,7 @@ void __fastcall CarNetReadState(void *context, C_BitStream *stream)   // 0x004d0
     }
     const int bits = CountBits(static_cast<float>(vehicle.m_wheelCount));
     for (const uint32_t flag : {static_cast<uint32_t>(WHEEL_SLIDING), static_cast<uint32_t>(WHEEL_LOCKED)}) {
-        for (uint32_t i = stream->ReadBits(bits); i != static_cast<uint32_t>(vehicle.m_wheelCount) && stream->IsValid(); i = stream->ReadBits(bits)) {
+        for (uint32_t i = stream->ReadBits(bits); i != static_cast<uint32_t>(vehicle.m_wheelCount); i = stream->ReadBits(bits)) {
             // Fix: an index past the wheels is passed over (the original indexes by the sender's number).
             S_VehicleWheel *wheel = i < static_cast<uint32_t>(vehicle.m_wheelCount) ? vehicle.m_wheels[i] : nullptr;
             if (apply && wheel)
@@ -571,11 +567,7 @@ void __fastcall CarNetWriteState(void *context, C_BitStream *stream)  // 0x004d0
 {
     auto *car = static_cast<C_Car *>(context);
     C_Vehicle &vehicle = *car->GetVehicle();
-    // Fix (1.12-improved, B2): a 300 ms timer for each car. The original's one static timer (0x0089bd24) was shared by
-    // every car, so with several only the first after each tick sent its wheels, gear, steering and revs. (The message
-    // is the same; a car's comes every 300 ms.)
-    static std::map<const C_Car *, S_PerfTimer> s_timers;
-    S_PerfTimer &s_timer = s_timers.emplace(car, S_PerfTimer(300)).first->second;
+    static S_PerfTimer s_timer(300);                    // 0x0089bd24 (Quirk kept: one for every car)
     s_timer.running = true;
     if (!s_timer.Fire()) {
         stream->WriteBits(0, 1);
@@ -645,7 +637,7 @@ void C_Car::ShowDestroyed()                             // 0x004dc780
         if (part.type == VEHICLE_PART_GLASS) {
             part.health = 0.0f;
             m_vehicle.CrackGlass(static_cast<uint32_t>(i), S_vector(dir.x * 0.1f, dir.y * 0.1f, dir.z * 0.1f));
-        } else if (MsRand() & 1) {
+        } else if (std::rand() & 1) {
             part.health = 0.0f;
             const S_vector velocity(0.0f, 0.0f, 0.0f);
             CarOnPartOff(this, static_cast<int>(i), &velocity, &dir);

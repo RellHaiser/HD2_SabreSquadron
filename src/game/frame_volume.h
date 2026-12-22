@@ -3,7 +3,6 @@
 // 0xA0-byte blocks (_aligned_malloc'd).
 #pragma once
 
-#include "common/crt.h"
 #include <cmath>
 #include <cstdint>
 

@@ -137,11 +137,9 @@ bool ReadBlock(const S_ReadContext &ctx, uint8_t *raw, uint32_t &blockSize, uint
 int DecodeBlock(const S_ReadContext &ctx, uint8_t *raw, uint32_t blockSize, uint32_t block,
                 uint8_t *dst, uint32_t capacity)
 {
-    if (raw[0] == DTA_BLOCK_LZSS)
+    if (raw[0] == 1)
         return static_cast<int>(std::min(LzssDecompressRetail(raw, blockSize, dst, 0, capacity), capacity));
-    if (raw[0] == DTA_BLOCK_LZ4)
-        return static_cast<int>(Lz4Decompress(raw + 1, blockSize - 1, dst, capacity));
-    if (raw[0] < DTA_BLOCK_WAV) {
+    if (raw[0] < 8) {
         if (blockSize - 1 > capacity)
             return -1;
         std::memcpy(dst, raw + 1, blockSize - 1);
@@ -308,14 +306,10 @@ int ReadArchived(const S_ReadContext &ctx, S_DtaCursor &c, uint8_t *dst, uint32_
         return -1;
     }
     c.bufferSize = static_cast<uint32_t>(decoded);
-    // `tail` assumes every whole block decoded to 32 KB. A damaged one can decode to more (up to
-    // the room left in `dst`); the original then copied the tail past the caller's buffer and
-    // returned more than `count`. Only the room that is left is filled here.
-    const uint32_t copied = std::min(tail, count - done);
-    std::memcpy(dst + done, ctx.decoded + c.blockPosition, copied);
-    c.position += copied;
-    c.blockPosition += copied;
-    return static_cast<int>(done + copied);
+    std::memcpy(dst + done, ctx.decoded + c.blockPosition, tail);
+    c.position += tail;
+    c.blockPosition += tail;
+    return static_cast<int>(done + tail);
 }
 
 // A file on disk, read through its 32 KB buffer. Returns the bytes read or -1.

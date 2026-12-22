@@ -13,7 +13,6 @@
 #include <cstdint>
 
 #include "core/c_vector.h"
-#include "core/layout.h"
 
 class I3D_frame;
 class ITexture;
@@ -38,7 +37,7 @@ struct S_lightmapPart {
 
     bool IsUniform() const { return width == 3 && height == 3; }
 };
-LS3D_LAYOUT32(sizeof(S_lightmapPart) == 0x1C, "S_lightmapPart layout");
+static_assert(sizeof(S_lightmapPart) == 0x1C, "S_lightmapPart layout");
 
 // A patch's place in an atlas texture (12 bytes).
 struct S_lmPlacement {
@@ -69,19 +68,11 @@ public:
     C_vector<uint16_t> order;               // +0x18 (grow 0x40) the placed parts, largest first
     int totalArea;                          // +0x28 their area
 };
-LS3D_LAYOUT32(sizeof(C_lightmap) == 0x2C, "C_lightmap layout");
+static_assert(sizeof(C_lightmap) == 0x2C, "C_lightmap layout");
 
 // The atlas texture format's texels of a patch (0x10059eb0): BGR copied (24 / 32-bit and L8
 // textures), or 1-5-5-5 (16-bit; dithered with driver state DRVSTATE_LM_DITHER); `out` a new
 // block. False for other formats; a uniform patch (3 x 3) has none and gives true.
 bool ConvertTexels(uint16_t width, uint16_t height, const uint8_t *bgr, void **out);
-
-// (Port enhancement, LS3DF.ini BicubicLightmaps.) When the backend filters lightmaps cubically, each
-// patch in the atlas has a border of 1 texel around it (a copy of its edge texels: the filter reads a
-// texel past them, which would otherwise be the next patch's). This writes the border of the patch
-// `p` whose texels are in the locked atlas `texture` at `x`, `y` (`turned`: its rows as columns).
-// 32- and 16-bit atlases; nothing without the option.
-void WriteLightmapBorder(ITexture *texture, uint8_t *bits, int pitch, int x, int y, bool turned,
-                         const S_lightmapPart &p);
 
 }  // namespace ls3d::i3d

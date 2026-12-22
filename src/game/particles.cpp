@@ -643,8 +643,7 @@ void C_ParticleEmitter::SetupMaterial()
         m_visual->SetSrcBlend(m_def->m_srcBlend);
         m_visual->SetDstBlend(m_def->m_dstBlend);
     } else {
-        const uint32_t blend = 1u << (m_def->m_blendMode & 0x1F);   // (a 32-bit mask)
-        m_visual->SetRenderState(VISUAL_STATE_BLEND, blend);
+        m_visual->SetRenderState(VISUAL_STATE_BLEND, 1u << (m_def->m_blendMode & 0x1F));
     }
 }
 

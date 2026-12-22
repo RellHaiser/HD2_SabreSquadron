@@ -53,13 +53,13 @@ bool C_NetGame::HostDedicated(bool unknown)
 }
 // (Part 9h-iv: the screens' callbacks of later sub-parts, faked; the network game's close and the last save,
 // logged.)
-#define MM_CALLBACK(F)                                                                                                bool C_MainMenu::F(void *, void *, C_Control *, uint32_t, uintptr_t)                                              {                                                                                                                     GfLog(#F);                                                                                                        return true;                                                                                                  }
+#define MM_CALLBACK(F)                                                                                                bool C_MainMenu::F(void *, void *, C_Control *, uint32_t, uint32_t)                                               {                                                                                                                     GfLog(#F);                                                                                                        return true;                                                                                                  }
 void C_NetGame::Close(bool now) { GfLog("net close %d", now); }
 bool g_mmHasSave = true;
 // (Part 9h-v: the profiles found, the deletes, the difficulty, the save.)
 std::vector<std::string> g_mmProfiles;
 bool g_mmDeletes = true;
-void ScanProfiles(void (*callback)(const char *name, intptr_t context), intptr_t context)
+void ScanProfiles(void (*callback)(const char *name, int context), int context)
 {
     GfLog("scan");
     for (const std::string &name : g_mmProfiles)
@@ -1047,12 +1047,12 @@ void MainMenuTest(I3D_scene *scene)
             bool ok = true;
             S_MrObj *model = MsFrame("mpmodel"), *video = MsFrame("mpvideo"), *opT = MsFrame("mpdop"), *misT = MsFrame("mpdmis");
             S_MrObj *shot = MrObj("mpshot", g_mrModelVt);
-            void *const oldDuplicate = g_mrModelVt[I3D_SLOT_INDEX(0xA0, 0x5C)], *const oldSetPos = g_msFrameVt[0x08 / 4];
-            g_mrModelVt[I3D_SLOT_INDEX(0xA0, 0x5C)] = reinterpret_cast<void *>(&MrFake<0xA0>);
+            void *const oldDuplicate = g_mrModelVt[0xA0 / 4], *const oldSetPos = g_msFrameVt[0x08 / 4];
+            g_mrModelVt[0xA0 / 4] = reinterpret_cast<void *>(&MrFake<0xA0>);
             g_msFrameVt[0x08 / 4] = reinterpret_cast<void *>(&MrFake<0x08, const S_vector *>);
             S_MrObj *mesh = MrObj("mpshotmesh", g_mrModelVt);
             mesh->vtable[0x18 / 4] = reinterpret_cast<void *>(&MrFake<0x18>);
-            *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(shot) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
+            *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(shot) + 0x1E0) = mesh;
             g_msChildren[{model, "video"}] = video;
             g_msChildren[{model, "screen_shot"}] = shot;
             g_msChildren[{model, "blong"}] = opT;
@@ -1090,7 +1090,7 @@ void MainMenuTest(I3D_scene *scene)
             S_ScreenDesc d2("SINGLE MISSION 2", "single mission 2", 5u << 26);
             ok &= !m.DescribeMissionsScreen(&d2, As<I3D_frame>(model)) && d2.controls.empty();
             g_mrMade.erase(FRAME_DUMMY);
-            g_mrModelVt[I3D_SLOT_INDEX(0xA0, 0x5C)] = oldDuplicate;
+            g_mrModelVt[0xA0 / 4] = oldDuplicate;
             g_msFrameVt[0x08 / 4] = oldSetPos;
             m.m_frames.clear();
             m.m_models.clear();
@@ -1428,12 +1428,12 @@ void MainMenuTest(I3D_scene *scene)
                     *lineT = MsFrame("ciline"), *shortT = MsFrame("cishort");
             As<I3D_frame>(lineT)->m_localMatrix(3) = S_vector(0.25f, -0.5f, 0.75f);
             S_MrObj *shot = MrObj("cishot", g_mrModelVt);
-            void *const oldDuplicate = g_mrModelVt[I3D_SLOT_INDEX(0xA0, 0x5C)], *const oldSetPos = g_msFrameVt[0x08 / 4];
-            g_mrModelVt[I3D_SLOT_INDEX(0xA0, 0x5C)] = reinterpret_cast<void *>(&MrFake<0xA0>);
+            void *const oldDuplicate = g_mrModelVt[0xA0 / 4], *const oldSetPos = g_msFrameVt[0x08 / 4];
+            g_mrModelVt[0xA0 / 4] = reinterpret_cast<void *>(&MrFake<0xA0>);
             g_msFrameVt[0x08 / 4] = reinterpret_cast<void *>(&MrFake<0x08, const S_vector *>);
             S_MrObj *mesh = MrObj("cishotmesh", g_mrModelVt);
             mesh->vtable[0x18 / 4] = reinterpret_cast<void *>(&MrFake<0x18>);
-            *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(shot) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
+            *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(shot) + 0x1E0) = mesh;
             g_msChildren[{model, "video"}] = video;
             g_msChildren[{model, "text00"}] = text;
             g_msChildren[{model, "screen_shot"}] = shot;
@@ -1502,7 +1502,7 @@ void MainMenuTest(I3D_scene *scene)
             S_ScreenDesc d3("SINGLE MISSION 2", "single mission 2", 7u << 26);
             ok &= !m.DescribeCinematicsScreen(&d3, As<I3D_frame>(model)) && d3.controls.empty();
             g_mrMade.erase(FRAME_DUMMY);
-            g_mrModelVt[I3D_SLOT_INDEX(0xA0, 0x5C)] = oldDuplicate;
+            g_mrModelVt[0xA0 / 4] = oldDuplicate;
             g_msFrameVt[0x08 / 4] = oldSetPos;
             m.m_frames.clear();
             m.m_models.clear();
@@ -2846,7 +2846,7 @@ void MainMenuTest(I3D_scene *scene)
         m.m_cursor = C_Cursor::Acquire(nullptr);
         const auto cursor = [&](float x, float y, uint32_t hovered) {
             g_csCursor.position = S_vector(x, y, 0.0f);
-            std::memcpy(g_csCursor.room + CS_HOVERED_AT, &hovered, sizeof hovered);
+            std::memcpy(g_csCursor.room + 8, &hovered, sizeof hovered);
         };
         void **const copyVt = new void *[MR_SLOTS];
         std::copy(g_msFrameVt, g_msFrameVt + MR_SLOTS, copyVt);

@@ -11,7 +11,6 @@
 #include "game/game.h"                                  // GetGame
 #include "game/pending.h"                               // g_carScene, g_carSurfaces
 #include "ls3d/i3d.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -194,9 +193,9 @@ int C_Vehicle::Update(uint32_t ms)                                              
                 bump1 = w->unknown254;
                 height = w->unknown258;
             }
-            w->unknown25C[0] = (smooth1 - smooth0) * (static_cast<float>(MsRand() % 100) * 0.01f) + smooth0;
-            w->unknown25C[1] = (bump1 - bump0) * (static_cast<float>(MsRand() % 100) * 0.01f) + bump0;
-            w->unknown268 = static_cast<float>(MsRand() % 200 - 100) * 0.01f * height;
+            w->unknown25C[0] = (smooth1 - smooth0) * (static_cast<float>(std::rand() % 100) * 0.01f) + smooth0;
+            w->unknown25C[1] = (bump1 - bump0) * (static_cast<float>(std::rand() % 100) * 0.01f) + bump0;
+            w->unknown268 = static_cast<float>(std::rand() % 200 - 100) * 0.01f * height;
             const float least = height * 0.5f;
             if (least > std::fabs(w->unknown268))
                 w->unknown268 = w->unknown268 > 0.0f ? least : -least;

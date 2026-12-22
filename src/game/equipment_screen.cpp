@@ -64,7 +64,7 @@ constexpr uint32_t TEXT_BACK_QUESTION = 0x7D4, TEXT_OVERLOADED = 0x7E7, TEXT_UNA
 constexpr int TEXT_ITEM_MISSING = 0x804;
 // The required items' kinds counted once per soldier at most: the uniforms, the diving gear; the
 // items of one carrier: the axis' (their team).
-constexpr int BEHAVIOUR_UNIFORM = ITEM_BEHAVIOUR_UNIFORM, ITEM_TEAM_AXIS = 1;
+constexpr int BEHAVIOUR_UNIFORM = ITEM_BEHAVIOUR_UNIFORM, DIVING_GEAR = 231, ITEM_TEAM_AXIS = 1;
 // The screens' descriptions: the items screen (index 1); the controls' kinds; the texts' styles (the
 // buttons', the lists' headers, the soldier types' lines, the screen's title, the version's) and texts
 // (the version, the soldier types, the skills' names 0xA6E + the skill, "Soldier stats :").
@@ -81,9 +81,10 @@ constexpr uint32_t CAMPAIGN_PRESETS = LOADOUT_USER | 1;
 // selection screen's.
 constexpr int DEFAULT_SQUAD = 4, SQUAD_LIST_ROWS = 4, SELECTION_PICTURES = 4;
 constexpr float SQUAD_ACROSS_STEP = 0.106f;
-// The substitutes' scoring (the in-game menu's; the silenced weapons pair up): the behaviour never
+// The substitutes' scoring (the in-game menu's): the items whose ids pair up, the behaviour never
 // matched, the scope's reticles' aim modes, the small behaviours; a preset's belt's and backpack's
 // item types as matched (13 and 31); "Item is not in the list of available items".
+constexpr int PAIRED_ITEMS[] = {0x16, 7, 0x104};
 constexpr int UNMATCHED_BEHAVIOUR = 0x13, RETICLE_MODES = 4, SMALL_BEHAVIOURS = 7, BEHAVIOUR_12 = 12;
 constexpr int PRESET_BELT_TYPES = 13, PRESET_BACKPACK_TYPES = 31;
 constexpr uint32_t TEXT_NOT_AVAILABLE = 0x2532;
@@ -438,7 +439,7 @@ bool C_EquipmentMenu::OnSelectionPicked(void *, C_Control *control, uint32_t, ui
     return true;
 }
 
-bool C_EquipmentMenu::OnSoldierPicked(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
+bool C_EquipmentMenu::OnSoldierPicked(void *menu, void *, C_Control *control, uint32_t, uint32_t)
 {
     auto *self = static_cast<C_EquipmentMenu *>(menu);
     const S_vector &at = control->GetFrame()->GetWorldPos();
@@ -454,15 +455,15 @@ bool C_EquipmentMenu::OnSoldierPicked(void *menu, void *, C_Control *control, ui
 }
 
 bool C_EquipmentMenu::CallStatsToggle(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                      uintptr_t value)
+                                      uint32_t value)
 {
-    return static_cast<C_EquipmentMenu *>(menu)->OnStatsToggle(argument, control, notification, static_cast<uint32_t>(value));
+    return static_cast<C_EquipmentMenu *>(menu)->OnStatsToggle(argument, control, notification, value);
 }
 
 bool C_EquipmentMenu::CallSelectionPicked(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                          uintptr_t value)
+                                          uint32_t value)
 {
-    return static_cast<C_EquipmentMenu *>(menu)->OnSelectionPicked(argument, control, notification, static_cast<uint32_t>(value));
+    return static_cast<C_EquipmentMenu *>(menu)->OnSelectionPicked(argument, control, notification, value);
 }
 
 // ---- the messages
@@ -628,7 +629,7 @@ bool C_EquipmentMenu::HasRequiredItems()
         // (Quirk kept: the item's definition read unchecked.) A uniform or the diving gear: one per
         // soldier at most (the record changed).
         C_ItemDef *def = GetItemDef(item.first);
-        if ((def->GetBehaviour() == BEHAVIOUR_UNIFORM || def->IsAqualung()) && squadSize < item.second)
+        if ((def->GetBehaviour() == BEHAVIOUR_UNIFORM || item.first == DIVING_GEAR) && squadSize < item.second)
             item.second = squadSize;
         if (CountCarried(item, -1) == 0) {
             const C_str name = g_texts.Get(def->GetTextId());
@@ -964,9 +965,9 @@ bool C_EquipmentMenu::BuildSelectionScreen(S_ScreenDesc *desc, I3D_frame *model)
 }
 
 bool C_EquipmentMenu::CallAutoEquip(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                    uintptr_t value)
+                                    uint32_t value)
 {
-    return static_cast<C_EquipmentMenu *>(menu)->AutoEquip(argument, control, notification, static_cast<uint32_t>(value));
+    return static_cast<C_EquipmentMenu *>(menu)->AutoEquip(argument, control, notification, value);
 }
 
 // ---- the soldier type picked
@@ -997,12 +998,12 @@ bool C_EquipmentMenu::OnItemNotify60(void *, C_Control *control, uint32_t, uint3
         S_LoadoutPreset *match = MatchPreset(*preset, false);
         if (match->head != -1)
             PutStoreItem(ITEM_FITS_HEAD, match->head, 1, false);
-        // A hands' weapon unlike the preset's (in its kind, being silenced, a scope's reticle): not
+        // A hands' weapon unlike the preset's (in its kind, the paired ids, a scope's reticle): not
         // taken, nor its ammunition; the message.
         int skippedAmmo = -1;
         if (match->hands != -1) {
             const auto paired = [](const C_ItemDef *d) {
-                return d->IsSilenced();
+                return std::find(std::begin(PAIRED_ITEMS), std::end(PAIRED_ITEMS), d->GetId()) != std::end(PAIRED_ITEMS);
             };
             const auto reticle = [](C_ItemDef *d) {
                 const C_ItemComponent *scope = d->GetSecondaryComponent();
@@ -1133,7 +1134,7 @@ bool C_EquipmentMenu::FindSubstitute(int &type, int ammo, bool axisOnly)
     if (def->GetRecordType() == ITEM_AMMO)
         return false;
     const auto paired = [](const C_ItemDef *d) {
-        return d->IsSilenced();
+        return std::find(std::begin(PAIRED_ITEMS), std::end(PAIRED_ITEMS), d->GetId()) != std::end(PAIRED_ITEMS);
     };
     const auto reticle = [](C_ItemDef *d) {
         const C_ItemComponent *scope = d->GetSecondaryComponent();
@@ -1374,7 +1375,7 @@ void C_EquipmentMenu::DistributeRequired()
         std::pair<int, int> &item = record->required[k];
         // (Quirk kept: the item's definition read unchecked.)
         C_ItemDef *def = GetItemDef(item.first);
-        if ((def->GetBehaviour() == BEHAVIOUR_UNIFORM || def->IsAqualung()) && squadSize < item.second)
+        if ((def->GetBehaviour() == BEHAVIOUR_UNIFORM || item.first == DIVING_GEAR) && squadSize < item.second)
             item.second = squadSize;
         Post(ESSENTIALS_TEXT, CONTROL_MSG_ADD_TEXT, ESSENTIALS_STYLE, 0, C_fstr("%ix ", item.second));
         Post(ESSENTIALS_TEXT, CONTROL_MSG_ADD_TEXT_ID, ESSENTIALS_STYLE, static_cast<uintptr_t>(def->GetTextId()));

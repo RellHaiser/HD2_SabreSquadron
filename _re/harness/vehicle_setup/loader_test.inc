@@ -86,7 +86,7 @@ struct S_LoaderResults {
 };
 
 // The scene the driver makes (its own vtable slots logged), the primary sector, the states.
-alignas(16) uint8_t g_lsSceneMem[LS3D_OFFSET(0x300, 0x400)];
+alignas(16) uint8_t g_lsSceneMem[0x300];
 I3D_scene *LsScene() { return reinterpret_cast<I3D_scene *>(g_lsSceneMem); }
 HRESULT g_lsOpenResult;
 std::map<int, uint32_t> g_lsStates;
@@ -236,9 +236,7 @@ std::vector<std::string> LsSetupLog(const char *name, bool viewport)
         l.push_back(s);
     l.push_back(CmText("open missions\\%s\\loader 0 0 0", name));
     for (const char *s : {"setstate 15 1", "setstate 19 0", "setstate 11 1", "create 3", "active lscam",
-                          "worlddir lscam 0.00000 0.00000 1.00000 0.000000", "range lscam 0.2 500.0",
-                          "aspect lscam 1.3333",                    // (4:3, before the projection: ed723220's)
-                          "ortho lscam 1",
+                          "worlddir lscam 0.00000 0.00000 1.00000 0.000000", "range lscam 0.2 500.0", "ortho lscam 1",
                           "orthoscale lscam 2.00", "update lscam", "create 2", "name light C_LoaderScreen", "lighttype light 4",
                           "u84 light 1.00 1.00 1.00", "u90 light 1.00", "mode light 11", "addlight primary light"})
         l.push_back(s);
@@ -267,43 +265,42 @@ void LoaderTest(S_CameraResults &)
     effectsVt[0x14 / 4] = reinterpret_cast<void *>(&F_LsGfUpdate);   // (Update: g++ has two destructor slots)
     *reinterpret_cast<void ***>(effects) = effectsVt;
     std::vector<std::pair<void **, int>> saved;
-    // (A slot by its table index: I3D_SLOT_INDEX for the frames' slots past the destructor.)
-    const auto set = [&saved](void **vt, int index, void *f) {
-        saved.push_back({vt, index});
-        saved.push_back({reinterpret_cast<void **>(vt[index]), -1});
-        vt[index] = f;
+    const auto set = [&saved](void **vt, int offset, void *f) {
+        saved.push_back({vt, offset});
+        saved.push_back({reinterpret_cast<void **>(vt[offset / 4]), -1});
+        vt[offset / 4] = f;
     };
-    set(g_sceneVtable, 0x00 / 4, reinterpret_cast<void *>(&F_LsSceneRelease));
-    set(g_sceneVtable, I3D_SLOT_INDEX(0xF4, 0x5C), reinterpret_cast<void *>(&F_LsOpen));
-    set(g_sceneVtable, I3D_SLOT_INDEX(0x148, 0x5C), reinterpret_cast<void *>(&F_LsViewport));
-    set(g_sceneVtable, I3D_SLOT_INDEX(0x78, 0x5C), reinterpret_cast<void *>(&F_LsRender));
-    set(g_sceneVtable, I3D_SLOT_INDEX(0x7C, 0x5C), reinterpret_cast<void *>(&F_LsFind));
-    set(g_driverVtable, 0x18 / 4, reinterpret_cast<void *>(&F_LsSetState));
-    set(g_driverVtable, 0x1C / 4, reinterpret_cast<void *>(&F_LsGetState));
-    set(g_igraphVtable, 0x14 / 4, reinterpret_cast<void *>(&F_LsWinMessages));
-    set(g_igraphVtable, 0x18 / 4, reinterpret_cast<void *>(&F_LsScrnX));
-    set(g_igraphVtable, 0x1C / 4, reinterpret_cast<void *>(&F_LsScrnY));
-    set(g_igraphVtable, 0x64 / 4, reinterpret_cast<void *>(&F_LsClear));
-    set(g_igraphVtable, 0x68 / 4, reinterpret_cast<void *>(&F_LsBegin));
-    set(g_igraphVtable, 0x6C / 4, reinterpret_cast<void *>(&F_LsEnd));
-    set(g_igraphVtable, 0x70 / 4, reinterpret_cast<void *>(&F_LsFlip));
-    set(g_igraphVtable, 0x74 / 4, reinterpret_cast<void *>(&F_LsSetRenderState));
-    set(g_igraphVtable, 0x78 / 4, reinterpret_cast<void *>(&F_LsGetRenderState));
-    set(g_igraphVtable, 0x9C / 4, reinterpret_cast<void *>(&F_LsReadKeyboard));
-    set(g_igraphVtable, 0xA0 / 4, reinterpret_cast<void *>(&F_LsAsciiKey));
-    set(g_gfCameraVt, 0x1C / 4, reinterpret_cast<void *>(&F_UpWorldDir));
-    set(g_gfCameraVt, I3D_SLOT_INDEX(0x7C, 0x5C), reinterpret_cast<void *>(&F_GfRange));
-    set(g_gfCameraVt, I3D_SLOT_INDEX(0x84, 0x5C), reinterpret_cast<void *>(&F_LsOrthoScale));
-    set(g_gfCameraVt, I3D_SLOT_INDEX(0x88, 0x5C), reinterpret_cast<void *>(&F_LsOrtho));
-    set(g_gfLightVt, 0x34 / 4, reinterpret_cast<void *>(&F_CmSetName));
-    set(g_gfLightVt, I3D_SLOT_INDEX(0x74, 0x5C), reinterpret_cast<void *>(&F_LsLightType));
-    set(g_gfLightVt, I3D_SLOT_INDEX(0x84, 0x5C), reinterpret_cast<void *>(&F_LsU84));
-    set(g_gfLightVt, I3D_SLOT_INDEX(0x90, 0x5C), reinterpret_cast<void *>(&F_LsU90));
-    set(g_gfLightVt, I3D_SLOT_INDEX(0x94, 0x5C), reinterpret_cast<void *>(&F_GfMode));
-    set(g_gfSectorVt, I3D_SLOT_INDEX(0x74, 0x5C), reinterpret_cast<void *>(&F_LsAddLight));
+    set(g_sceneVtable, 0x00, reinterpret_cast<void *>(&F_LsSceneRelease));
+    set(g_sceneVtable, 0xF4, reinterpret_cast<void *>(&F_LsOpen));
+    set(g_sceneVtable, 0x148, reinterpret_cast<void *>(&F_LsViewport));
+    set(g_sceneVtable, 0x78, reinterpret_cast<void *>(&F_LsRender));
+    set(g_sceneVtable, 0x7C, reinterpret_cast<void *>(&F_LsFind));
+    set(g_driverVtable, 0x18, reinterpret_cast<void *>(&F_LsSetState));
+    set(g_driverVtable, 0x1C, reinterpret_cast<void *>(&F_LsGetState));
+    set(g_igraphVtable, 0x14, reinterpret_cast<void *>(&F_LsWinMessages));
+    set(g_igraphVtable, 0x18, reinterpret_cast<void *>(&F_LsScrnX));
+    set(g_igraphVtable, 0x1C, reinterpret_cast<void *>(&F_LsScrnY));
+    set(g_igraphVtable, 0x64, reinterpret_cast<void *>(&F_LsClear));
+    set(g_igraphVtable, 0x68, reinterpret_cast<void *>(&F_LsBegin));
+    set(g_igraphVtable, 0x6C, reinterpret_cast<void *>(&F_LsEnd));
+    set(g_igraphVtable, 0x70, reinterpret_cast<void *>(&F_LsFlip));
+    set(g_igraphVtable, 0x74, reinterpret_cast<void *>(&F_LsSetRenderState));
+    set(g_igraphVtable, 0x78, reinterpret_cast<void *>(&F_LsGetRenderState));
+    set(g_igraphVtable, 0x9C, reinterpret_cast<void *>(&F_LsReadKeyboard));
+    set(g_igraphVtable, 0xA0, reinterpret_cast<void *>(&F_LsAsciiKey));
+    set(g_gfCameraVt, 0x1C, reinterpret_cast<void *>(&F_UpWorldDir));
+    set(g_gfCameraVt, 0x7C, reinterpret_cast<void *>(&F_GfRange));
+    set(g_gfCameraVt, 0x84, reinterpret_cast<void *>(&F_LsOrthoScale));
+    set(g_gfCameraVt, 0x88, reinterpret_cast<void *>(&F_LsOrtho));
+    set(g_gfLightVt, 0x34, reinterpret_cast<void *>(&F_CmSetName));
+    set(g_gfLightVt, 0x74, reinterpret_cast<void *>(&F_LsLightType));
+    set(g_gfLightVt, 0x84, reinterpret_cast<void *>(&F_LsU84));
+    set(g_gfLightVt, 0x90, reinterpret_cast<void *>(&F_LsU90));
+    set(g_gfLightVt, 0x94, reinterpret_cast<void *>(&F_GfMode));
+    set(g_gfSectorVt, 0x74, reinterpret_cast<void *>(&F_LsAddLight));
     *reinterpret_cast<void ***>(g_lsSceneMem) = g_sceneVtable;
     I3D_frame *primary = GfFrame(FRAME_SECTOR, "primary");
-    WmField<I3D_frame *>(g_lsSceneMem, LS3D_OFFSET(0x1F8, 0x258)) = primary;
+    WmField<I3D_frame *>(g_lsSceneMem, 0x1F8) = primary;
     g_lsStates = {{0x15, 1}, {0x19, 0}, {0x11, 1}};
     const bool oldTextIds = g_textIds;
     g_textIds = true;
@@ -358,10 +355,10 @@ void LoaderTest(S_CameraResults &)
         LsQueueFrames();
         g_lsOpenResult = -5;
         ls->AddPlayer("p", 1);
-        WmField<int>(g_lsSceneMem, LS3D_OFFSET(0x244, 0x2C8)) = 0;
-        WmField<int>(g_lsSceneMem, LS3D_OFFSET(0x248, 0x2CC)) = 0;
-        WmField<int>(g_lsSceneMem, LS3D_OFFSET(0x24C, 0x2D0)) = 640;
-        WmField<int>(g_lsSceneMem, LS3D_OFFSET(0x250, 0x2D4)) = 480;
+        WmField<int>(g_lsSceneMem, 0x244) = 0;
+        WmField<int>(g_lsSceneMem, 0x248) = 0;
+        WmField<int>(g_lsSceneMem, 0x24C) = 640;
+        WmField<int>(g_lsSceneMem, 0x250) = 480;
         g_gfLog.clear();
         ls->Start("m2", true, false, false, nullptr);
         std::vector<std::string> want = {"create 13", "getstate 15", "getstate 19", "getstate 11", "setstate 15 0",
@@ -373,7 +370,7 @@ void LoaderTest(S_CameraResults &)
         const int rects[][4] = {{1, 0, 640, 480}, {0, 1, 640, 480}, {0, 0, 639, 480}, {0, 0, 640, 481}};
         for (const auto &rect : rects) {
             for (int k = 0; k < 4; ++k)
-                WmField<int>(g_lsSceneMem, LS3D_OFFSET(0x244, 0x2C8) + 4 * k) = rect[k];
+                WmField<int>(g_lsSceneMem, 0x244 + 4 * k) = rect[k];
             LsQueueFrames();
             g_gfLog.clear();
             ls->Start("m2", true, false, false, nullptr);
@@ -386,7 +383,7 @@ void LoaderTest(S_CameraResults &)
     {
         LsVisuals({"briefing", "textbar", "title", "text_h&dversion", "MP_map survey", "MP_progress", "MP_designated"});
         LsQueueFrames();
-        WmField<int>(g_lsSceneMem, LS3D_OFFSET(0x244, 0x2C8)) = 3;
+        WmField<int>(g_lsSceneMem, 0x244) = 3;
         g_gfLog.clear();
         C_MpMissionDef *mission = LsMission(0);
         ls->Start("m3", true, true, false, mission);
@@ -628,7 +625,7 @@ void LoaderTest(S_CameraResults &)
     g_plScene.clear();
     g_cmCreate.clear();
     for (size_t i = saved.size(); i > 0; i -= 2)
-        saved[i - 2].first[saved[i - 2].second] = reinterpret_cast<void *>(saved[i - 1].first);
+        saved[i - 2].first[saved[i - 2].second / 4] = reinterpret_cast<void *>(saved[i - 1].first);
     *reinterpret_cast<void ***>(effects) = oldEffectsVt;
     std::printf("loader: lsQuiet %d lsOpenFail %d lsScene %d lsTexts %d lsMpTexts %d lsProgress %d lsDraw %d lsClose %d "
                 "lsWait %d lsPlayers %d\n",

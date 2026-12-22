@@ -51,15 +51,7 @@
             return e;
         };
         const auto volumeOk = [&](C_Pike *a, const S_WaPikeVolume &e) {
-            // (Field by field: a 64-bit build's volume has padding before its pointers.)
-            const S_CollisionVolume &v = a->m_volume;
-            const bool same = v.flags == e.v.flags && v.frame == e.v.frame && v.type == e.v.type && v.cell == e.v.cell &&
-                              SaSame(&v.bbox, &e.v.bbox, sizeof v.bbox) && SaSame(&v.center, &e.v.center, sizeof v.center) &&
-                              SaSame(&v.centerW, &e.v.centerW, sizeof v.centerW) && v.matrix == e.v.matrix &&
-                              v.invMatrix == e.v.invMatrix && v.actor == e.v.actor && SaSame(&v.radius, &e.v.radius, sizeof v.radius) &&
-                              SaSame(&v.capsuleRadius, &e.v.capsuleRadius, sizeof v.capsuleRadius) &&
-                              SaSame(v.unknown54, e.v.unknown54, sizeof v.unknown54);
-            return same && SaSame(&a->m_matrix, &e.m, sizeof e.m) &&
+            return SaSame(&a->m_volume, &e.v, sizeof e.v) && SaSame(&a->m_matrix, &e.m, sizeof e.m) &&
                    SaSame(&a->m_invMatrix, &e.inv, sizeof e.inv);
         };
         // The turned rotation (q(axis, angle) after the activation's rotation; from the asm).
@@ -572,7 +564,7 @@
         };
         const S_vector4 camera0 = {};
         I3D_frame *camera = AnFrame(FRAME_DUMMY, "wa.camera", nullptr);
-        I3D_camera **activeCamera = reinterpret_cast<I3D_camera **>(reinterpret_cast<uint8_t *>(g_carScene) + LS3D_OFFSET(0x15C, 0x1B8));
+        I3D_camera **activeCamera = reinterpret_cast<I3D_camera **>(reinterpret_cast<uint8_t *>(g_carScene) + 0x15C);
         I3D_camera *const oldCamera = *activeCamera;
         *activeCamera = reinterpret_cast<I3D_camera *>(camera);
         (void)camera0;
@@ -596,9 +588,9 @@
                     g_birds.push_back(missionBird("wa.mbird" + std::to_string(i), here + offsets[i]));
                 std::vector<C_Bird *> mission = g_birds;
                 g_gameRole = static_cast<uint8_t>(3);           // (a client side too: the flight is heard)
-                MsSrand(1234);
-                const int check = MsRand() % 1000;
-                MsSrand(1234);
+                std::srand(1234);
+                const int check = std::rand() % 1000;
+                std::srand(1234);
                 a->m_time = 55;
                 a->m_flown = true;
                 reset();
@@ -659,9 +651,9 @@
                 a->m_model = models[k];
                 g_waGround = here.y - (k == 2 ? 0.5f : -9.0f);
                 g_gameRole = k == 2 ? static_cast<uint8_t>(3) : static_cast<uint8_t>(GAME_ROLE_CLIENT);   // (a client side: StartMission(false) goes on)
-                MsSrand(99);
-                const int check = MsRand() % 1000;
-                MsSrand(99);
+                std::srand(99);
+                const int check = std::rand() % 1000;
+                std::srand(99);
                 const S_WaBirds e = a->m_mode == 2 ? birdsOracle(a) : S_WaBirds{};
                 const size_t frames = g_obMadeFrames.size();
                 a->m_time = 55;

@@ -4,9 +4,7 @@ Usage: python build.py [dll] [compare] [--debug]   (default: dll)
 Output: build/IJoy.dll (+ .lib, .pdb), build/compare.exe
 
 Only MSVC: the interfaces are MSVC vtables (one virtual-destructor slot); a g++ build would put
-two destructor slots there and not be a drop-in replacement. For the same reason there is no --arch: IJoy
-is x86 only until the game's 64-bit build needs it. The sources and flags are the "ijoy" and "ijoy_compare"
-targets of tools/build/targets.json.
+two destructor slots there and not be a drop-in replacement.
 """
 import os
 import re
@@ -16,20 +14,23 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(ROOT), "tools", "build"))
-import toolchain                                                              # noqa: E402
-
-DLL = toolchain.target("ijoy")
-COMPARE = toolchain.target("ijoy_compare")
-REFERENCE = toolchain.Toolchain("msvc", "x86")
-SOURCES = toolchain.sources(DLL)
+SOURCES = sorted(os.path.join(ROOT, "src", f) for f in os.listdir(os.path.join(ROOT, "src")) if f.endswith(".cpp"))
+VSWHERE = r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe"
 # Objects, PDB and import libraries go to %TEMP%: a cloud-synced project folder (Google Drive here)
 # locks freshly written files while it uploads them, which breaks cl/link.
 WORK = os.path.join(tempfile.gettempdir(), "ijoy_build")
 
 
 def find_vcvars():
-    return toolchain.find_vcvars("x86")
+    if os.path.exists(VSWHERE):
+        r = subprocess.run([VSWHERE, "-latest", "-products", "*", "-requires",
+                            "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property",
+                            "installationPath"], capture_output=True, text=True)
+        for path in r.stdout.splitlines():
+            bat = os.path.join(path.strip(), r"VC\Auxiliary\Build\vcvars32.bat")
+            if path.strip() and os.path.exists(bat):
+                return bat
+    return None
 
 
 def find_dlltool():
@@ -71,12 +72,15 @@ def build_dll(vcvars, debug):
     dinput = dinput_import_lib()
     if not dinput:
         return False
-    work = REFERENCE.work_dir(DLL)
+    work = os.path.join(WORK, "dll")
     os.makedirs(work, exist_ok=True)
     dll = os.path.join(work, "IJoy.dll")
-    flags = REFERENCE.compile_flags(DLL, "debug" if debug else "release") + [f'/Fo"{work}\\\\"', f'/Fd"{work}\\\\"', f'/Fe"{dll}"']
+    flags = ["/nologo", "/LD", "/EHsc", "/std:c++17", "/W4", "/permissive-", "/MT" + ("d" if debug else ""),
+             "/DIJOY_EXPORTS", "/Zi", "/Od" if debug else "/O2", "/DNDEBUG" if not debug else "/D_DEBUG",
+             f'/I"{os.path.join(ROOT, "include")}"', f'/Fo"{work}\\\\"', f'/Fd"{work}\\\\"', f'/Fe"{dll}"']
     srcs = " ".join(f'"{s}"' for s in SOURCES)
-    link = "/link %s %s" % (" ".join(REFERENCE.link_flags(DLL)), " ".join([f'"{dinput}"'] + DLL["msvc"]["libs"]))
+    link = (f'/link /DEF:"{os.path.join(ROOT, "ijoy.def")}" /DEBUG /INCREMENTAL:NO '
+            f'"{dinput}" dxguid.lib user32.lib')
     ok = run_cl(vcvars, f'{" ".join(flags)} {srcs} {link}')
     if ok:
         out = os.path.join(ROOT, "build")
@@ -89,12 +93,11 @@ def build_dll(vcvars, debug):
 
 def build_compare(vcvars):
     """tests/compare.cpp: the differential test against the original DLL."""
-    work = REFERENCE.work_dir(COMPARE)
+    work = os.path.join(WORK, "compare")
     os.makedirs(work, exist_ok=True)
     exe = os.path.join(work, "compare.exe")
-    srcs = " ".join(f'"{s}"' for s in toolchain.sources(COMPARE))
-    args = (f'{" ".join(REFERENCE.compile_flags(COMPARE))} '
-            f'{srcs} /Fo"{work}\\\\" /Fe"{exe}" /link {" ".join(COMPARE["msvc"]["libs"])}')
+    args = (f'/nologo /EHsc /std:c++17 /W4 /O2 /D_CRT_SECURE_NO_WARNINGS /I"{os.path.join(ROOT, "include")}" '
+            f'"{os.path.join(ROOT, "tests", "compare.cpp")}" /Fo"{work}\\\\" /Fe"{exe}" /link dxguid.lib')
     ok = run_cl(vcvars, args)
     if ok:
         shutil.copyfile(exe, os.path.join(ROOT, "build", "compare.exe"))

@@ -165,7 +165,7 @@ extern int g_versionMajor;
 extern int g_versionMinor;
 void __stdcall GetGameVersion(int *major, int *minor);
 // (The main menu's profile screen, part 9h-v: main_menu_test.inc.)
-void ScanProfiles(void (*callback)(const char *name, intptr_t context), intptr_t context);
+void ScanProfiles(void (*callback)(const char *name, int context), int context);
 bool DeleteProfile(const char *name);
 int CreateProfile(const char *name);
 extern S_MultiplayerSettings *g_mpSettings;             // (a reference into g_gameProfile in the real header)

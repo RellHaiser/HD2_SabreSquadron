@@ -11,7 +11,6 @@
 
 #include "common/c_str.h"
 #include "net/bitstream.h"
-#include "net/transport.h"
 
 class C_Human;
 class C_NetReplication;
@@ -41,6 +40,7 @@ struct S_NetSessionDesc;
 
 struct IUnknown;
 struct _GUID;
+struct IDirectPlay8Address;
 struct IDirectPlayVoiceClient;
 struct IDirectPlayVoiceServer;
 // A DirectPlay Voice message handler (PDVMESSAGEHANDLER).
@@ -96,7 +96,7 @@ struct S_NetStats {                                     // (copied by 0x00749fa0
 // Server-side state per player (0xC4 bytes; C_NetGame::LockPlayers()).
 struct S_NetPlayerState {
     S_NetPlayerState();                             // 0x00725e10
-    int connection = 0;                             // +0x00 the session transport's id (DirectPlay's DPNID; 0: none)
+    int connection = 0;                             // +0x00 the DirectPlay player id (0: none)
     uint32_t address = 0;                           // +0x04 the player's (INDICATE_CONNECT)
     char name[0x34] = {};                           // +0x08 (size inferred) empty: a free slot
     class C_Human *human = nullptr;                 // +0x3C cleared when the human is destroyed
@@ -150,8 +150,6 @@ enum : int {
 // table at 0x00846088, 0x204 bytes each) and its argument; carried when half the players say yes, dropped after 15 s.
 struct S_NetVote {
     S_NetVote();                                    // 0x0072dd30 (__fastcall)
-    // (1.12-improved) The kinds the console's `vote` offers: KEY_KICK_PLAYER (0x29) to KEY_RESTART (0x2B).
-    static bool IsVotable(int kind) { return kind >= 0x29 && kind <= 0x2B; }
     // Asked by a player (none running: told to everyone, message 0x16).
     void Start(int kind, int arg);                  // 0x0072dd70
     // Asked by the server (the result printed: text 0x22E2, the command, its argument, the text: "%s %d - %s").
@@ -266,11 +264,6 @@ struct S_NetQueued {
     int size;                                       // +0x10
     void *data;                                     // +0x14 (the pool's)
 };
-// (1.12-improved) C_NetGame::m_commandSender of the machine's own messages. A received datagram's sender (the player
-// slot of the server's connection it came by; the original dropped it on receipt) is kept in the bits of
-// S_NetQueued::flags from NET_SENDER_SHIFT, as the sender + 2 (0: the machine's own), so the node keeps its size.
-constexpr int NET_SENDER_LOCAL = -2;
-constexpr int NET_SENDER_SHIFT = 16;
 
 class C_NetGame {
 public:
@@ -387,7 +380,7 @@ public:
     // in the low 2 bits, the kind >> 5).
     void SendToPlayers(int slot, const void *data, int size, uint32_t flags);   // 0x0072d4b0
     // `data` queued as received / to process locally (locked; a pool copy, the time of clock()).
-    void QueueReceived(const void *data, int size, uint32_t flags, int sender = NET_SENDER_LOCAL);   // 0x0072c540
+    void QueueReceived(const void *data, int size, uint32_t flags);   // 0x0072c540
     void QueueOutgoing(const void *data, int size, uint32_t flags);   // 0x0072c600
     // A message of a queued stream handled (false: the end, or not handled): a game command (the clients' handler
     // or the server's) or a module's message (DispatchMessage or CallUnknown28 of the module manager).
@@ -448,8 +441,11 @@ public:
     // A dedicated server started (its description written, hd2ds_sabresquadron.exe run; the main menu's connect
     // screen): false failed.
     bool HostDedicated(bool firewall);              // 0x00722a80 (DS 0x00779760)
-    // The transport's client made and initialised (once).
+    // DirectPlay's client made and initialised (once).
     long CreateClient();                            // 0x00723e00 (__fastcall)
+    // DirectPlay addresses on TCP/IP: `device` only that, `host` the server's address and port (none: the
+    // broadcast's, port 31567).
+    void CreateAddresses(const S_ServerEntry *server, IDirectPlay8Address **device, IDirectPlay8Address **host);   // 0x00723700
     // The server accepted the client: joined, its voice, the replication.
     void OnConnected();                             // 0x007244e0 (__fastcall)
     // The voice chat's server (the settings' codec) / client (on the server's DirectPlay object or the client's).
@@ -459,50 +455,10 @@ public:
     void MakeVoiceBuffer(int slot);                 // 0x00724840
     // (The players visited under the lock, nothing done; not called.)
     void VisitPlayers();                            // 0x007248f0 (__fastcall)
-    // ---- the session transport's events (net/transport.h; the original's DirectPlay message handlers' cases,
-    // C_NetGame::HandleClientMessage 0x00722550 and HandleServerMessage 0x00726470 (DS 0x0077e120), whose DirectPlay
-    // halves are net/transport_dplay8_setup.cpp's and net/transport_dplay8_server.cpp's) ----
-    // A client: the server's answer to Connect (`result` 0: accepted, the reply its slot; else the reply's byte the
-    // join status, if any).
-    void OnConnectComplete(long result, const uint8_t *reply, uint32_t replySize);
-    // A client: the server's data (queued as outgoing).
-    void OnServerData(const void *data, uint32_t size);
-    // A client: the session ended (the server's link gone, back to the menus).
-    void OnSessionTerminated();
-    // A client: a server's answer to a discovery query is looked at (not in a game).
-    bool WantsHostAnswers() const;
-    // ... the answer: the server's entry (the one pinged, or a new one) from its data, to the search or the status
-    // callback. 1: a status query's (DirectPlay's handler result).
-    long OnHostAnswer(const net::HostAnswer &answer);
-    // The server: a discovery query answered (a mission running): `*response` a buffer from operator new that the
-    // transport frees. < 0: no answer.
-    long OnHostsQuery(const void *request, uint32_t size, void **response, uint32_t *responseSize);
-    // The server: a connection asked for with `request` (S_JoinRequest) from `address`: a slot (`*context`, which the
-    // transport hands back with the player's events) or the refusal; `*reply` the byte the client gets. < 0: refused.
-    long OnConnectRequest(const void *request, uint32_t size, const net::PeerAddress &address, uint8_t *reply,
-                          void **context);
-    // The server: an accepted connection that never became a player (its slot freed).
-    void OnConnectAborted(void *context);
-    // The server: a player connected (its slot `context` given the connection and the name, made unique; its link).
-    void OnPlayerJoined(net::ConnectionId connection, void *context, const wchar_t *name);
-    // The server: its own player (a playing server: a slot of its own at the end).
-    void OnOwnPlayerJoined(net::ConnectionId connection);
-    // The server: a player gone (its link, its key check; told to the others).
-    void OnPlayerLeft(net::ConnectionId connection);
-    // The server: a player's data (queued as received, with its slot).
-    void OnPlayerData(net::ConnectionId connection, void *context, const void *data, uint32_t size);
-    // The server: the transport's id of the server's own player.
-    void OnHostIdentified(net::ConnectionId connection);
-    // A transport's failure while handling an event (the last error).
-    long OnTransportError(long hr, const char *text)
-    {
-        m_lastError = hr;
-        m_lastErrorText = text;
-        return hr;
-    }
-    // The session's transport and the LAN discovery (on this game's DirectPlay objects).
-    net::Transport SessionTransport() { return net::Transport(*this); }
-    net::LanDiscovery Discovery() { return net::LanDiscovery(*this); }
+    // The client's DirectPlay messages (the session's; `net` g_netGame): the connection, a host's answer, data, the
+    // end. HandleServerMessage: the server's (part 10d-v).
+    static long __stdcall HandleClientMessage(C_NetGame *net, void *context, uint32_t type, void *message);   // 0x00722550
+    static long __stdcall HandleServerMessage(C_NetGame *net, void *context, uint32_t type, void *message);   // 0x00726470 (DS 0x0077e120)
     // Windows XP's firewall: `port` opened (`open`; the server's or the client's) or the game's ports closed.
     void ConfigureFirewall(int port, bool open);    // 0x00732730 (DS 0x0078d600)
     // The client's joining (+0x5044; NET_JOIN_*).
@@ -530,7 +486,6 @@ public:
     // The bandwidth figures of the last 100 ms (+0x4FEC's seven).
     void TakeBandwidth(int *figures);               // 0x00724d30
 
-    // DirectPlay's objects: only the DirectPlay transport (net/transport_dplay8*.cpp) and the voice chat use them.
     IDirectPlay8Server *m_server = nullptr;         // +0x000
     IDirectPlay8Client *m_client = nullptr;         // +0x004
     bool m_unknown8 = false;                        // +0x008
@@ -584,11 +539,11 @@ public:
     bool m_locksMade = false;                       // +0x5018
     std::string m_string501C;                       // +0x501C
     std::string m_string502C;                       // +0x502C (Close: the text at 0x00867a90)
-    uint32_t m_enumHandle = 0;                      // +0x503C the LAN discovery's query (DirectPlay's EnumHosts operation)
+    uint32_t m_enumHandle = 0;                      // +0x503C DirectPlay's EnumHosts operation
     int m_unknown5040 = 0;
     int m_joinStatus = 0;                           // +0x5044 NET_JOIN_*
     int m_joinTime = 0;                             // +0x5048 ms
-    long m_lastError = 0;                           // +0x504C the last session transport failure's
+    long m_lastError = 0;                           // +0x504C the last DirectPlay failure's
     const char *m_lastErrorText = nullptr;          // +0x5050
     int m_sendPeriod = 50;                          // +0x5054 ms
     int m_sendTime = 0;                             // +0x5058
@@ -596,20 +551,6 @@ public:
     bool m_unknown5060 = false;                     // +0x5060
     // (+0x5064, +0x5068, +0x506C are the limits: g_netMaxPing, g_netMaxFreq, g_netMaxInactivity, 0x009820d4 on.)
     bool m_closePending = false;                    // +0x5070
-
-    // ---- 1.12-improved: what the server knows of a command's sender ----
-    // The sender of the queued message being handled (NET_SENDER_LOCAL: the machine's own).
-    // (Static, so C_NetGame keeps the original's size and layout.)
-    inline static int m_commandSender = NET_SENDER_LOCAL;
-    // Whether the message being handled may act for `slot`: the machine's own may act for anyone; a player only for
-    // its own slot, which must be a connected one. (The original took the slot from the message body.)
-    bool SenderIs(int slot) const;
-    // The slot of the message being handled's sender, if it is a connected player (else -1).
-    int SenderSlot() const;
-    // Whether the sender may use the admin commands: the machine's own, or a player logged in as admin.
-    bool SenderIsAdmin() const;
-    // A client's table made long enough for its own slot (empty entries added; the players locked by the caller).
-    void PadPlayersToLocalSlot();
 };
 // C_NetGame::Command() commands.
 enum : int {
@@ -662,7 +603,10 @@ bool IsPlayerAdmin(int slot);                       // 0x007307e0
 // The player in `slot` has lives left (co-op: its own or the team's against the lives; otherwise the respawn
 // rule).
 bool CanPlayerRespawn(int slot);                    // 0x00730970
-// DirectPlay Voice's message handlers (nothing; DirectPlay's own: net/transport_dplay8.h).
+// DirectPlay's message handlers: the client's (not in role 7) and the server's (the server only) on g_netGame; the
+// voice's (nothing).
+long __stdcall ClientMessageHandler(void *context, unsigned long type, void *message);   // 0x00722520
+long __stdcall ServerMessageHandler(void *context, unsigned long type, void *message);   // 0x00726440
 long __stdcall VoiceClientHandler(void *context, unsigned long type, void *message);     // 0x00722510
 long __stdcall VoiceServerHandler(void *context, unsigned long type, void *message);     // 0x00726430 (DS 0x0077e0c0)
 // Text between the ANSI / UTF-8 code pages and wide characters (`length` -1: the whole text; the last character
@@ -671,6 +615,10 @@ void NetAnsiToWide(wchar_t *out, const char *text, unsigned length);    // 0x007
 void NetWideToAnsi(char *out, const wchar_t *text, int length);         // 0x00724b30
 void NetUtf8ToWide(wchar_t *out, const char *text, unsigned length);    // 0x00724b80
 void NetWideToUtf8(char *out, const wchar_t *text, int length);         // 0x00724bd0
+// DirectPlay is missing (always false).
+bool DirectPlayMissing();                           // 0x00724b20
+// The address a DirectPlay address names ("hostname" a.b.c.d; a in the low byte).
+uint32_t GetHostAddress(IDirectPlay8Address *address);   // 0x00725190
 
 // The quantisations the net library keeps by index (0x00982de8, vtable 0x00816380; 0 the level, set by
 // SetLevelBounds; nothing reads them).

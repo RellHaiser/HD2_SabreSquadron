@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "common/win_shim.h"
+#include <windows.h>
 
 #include "net/net_socket.h"
 

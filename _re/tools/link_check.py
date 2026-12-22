@@ -4,7 +4,6 @@ The linker's list of unresolved symbols is the list of what the hand port still 
 namespace tier1). Output: _re/link_unresolved.txt (symbol, undecorated name, which objects want it). No executable is kept.
 
 Usage: python build_check.py && python link_check.py
-The linker's flags and libraries are the src_check target of tools/build/targets.json (MSVC x86 only).
 """
 import collections
 import glob
@@ -12,16 +11,15 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from build_check import VCVARS, ROOT, TARGET                                  # noqa: E402
-import toolchain                                                              # noqa: E402
+from build_check import VCVARS, ROOT
 
-REFERENCE = toolchain.Toolchain("msvc", "x86")
-OBJ = REFERENCE.work_dir(TARGET)
+OBJ = os.path.join(tempfile.gettempdir(), "hd2_build_check")
 UP = os.path.dirname(ROOT)
-# (The engine's, rw_data's and IJoy's import libraries from sibling clones of their repositories.)
-LIBS = [toolchain.import_lib(d, search=("sibling",)) for d in TARGET["deps"]] + TARGET["msvc"]["libs"]
+LIBS = [os.path.join(UP, r"LS3DF\build\msvc\LS3DF.lib"), os.path.join(UP, r"RW_DATA\build\msvc\rw_data.lib"), os.path.join(UP, r"IJOY\build\IJoy.lib"),
+        "kernel32.lib", "advapi32.lib", "gdi32.lib", "imagehlp.lib", "mpr.lib", "ole32.lib", "oleaut32.lib", "user32.lib", "winmm.lib", "wsock32.lib", "shell32.lib"]
 OUT = os.path.join(ROOT, "_re", "link_unresolved.txt")
 
 UNRESOLVED = re.compile(r"^(?P<obj>\S+?\.obj) : error LNK2019: unresolved external symbol (?P<rest>.*)$|^(?P<obj2>\S+?\.obj) : error LNK2001: unresolved external symbol (?P<rest2>.*)$")
@@ -39,7 +37,7 @@ def main():
     with open(bat, "w") as fh:
         fh.write("@echo off\n")
         fh.write('call "%s" >nul\n' % VCVARS)
-        fh.write('link %s /OUT:"%s" @"%s"\n' % (" ".join(REFERENCE.link_flags(TARGET)), exe, rsp))
+        fh.write('link /nologo /SUBSYSTEM:WINDOWS /MACHINE:X86 /OUT:"%s" @"%s"\n' % (exe, rsp))
     r = subprocess.run([bat], capture_output=True, text=True, errors="replace")
     want = collections.defaultdict(set)
     names = {}

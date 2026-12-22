@@ -1,5 +1,4 @@
 // Breakable fences (C_WireCut; original 0x005e2070..0x005e2a10).
-#include "common/crt.h"
 #include "game/wire_cut.h"
 
 #include "common/chunk.h"

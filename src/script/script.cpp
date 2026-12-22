@@ -1,6 +1,6 @@
 #include "script/script.h"
 
-#include "common/win_shim.h"
+#include <windows.h>
 
 #include "common/chunk.h"
 #include "game/actor.h"

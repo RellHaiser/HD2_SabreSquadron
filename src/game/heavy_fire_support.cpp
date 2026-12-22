@@ -24,7 +24,6 @@
 #include "ls3d/igraph.h"
 #include "ls3d/math.h"
 #include "net/bitstream.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -77,7 +76,7 @@ void Blast(const S_vector &from, uint32_t soundFlags)
     if (!FindGround(from, &hit))
         return;
     int effect = -1;
-    switch (MsRand() % 3) {
+    switch (std::rand() % 3) {
     case 0:
         effect = EFFECT_BLAST_0;
         break;
@@ -338,7 +337,7 @@ bool C_AirStrike::Update(int timeDelta)                 // 0x00471170 (DS 0x0048
     if (m_blastsLeft != 0 && IsClient()) {
         m_blastTimer -= timeDelta;
         if (m_blastTimer < 0) {
-            const int r = MsRand();
+            const int r = std::rand();
             const float half = m_range * 0.5f;
             m_blastTimer += r % 300;
             m_blastsLeft--;
@@ -424,7 +423,7 @@ bool C_ArtilleryStrike::Update(int timeDelta)           // 0x00471b50 (DS 0x0048
     if (m_blastsLeft != 0 && IsClient()) {
         m_blastTimer -= timeDelta;
         if (m_blastTimer < 0) {
-            const int r = MsRand();
+            const int r = std::rand();
             const float half = m_range * 0.5f;
             m_blastTimer += r % 1000;
             m_blastsLeft--;

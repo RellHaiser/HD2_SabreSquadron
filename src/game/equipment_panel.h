@@ -63,7 +63,7 @@ public:
     // The belt's and the backpack's scroll arrows (a click on one scrolls), then Refresh; the
     // arrows' callback (CONTROL_NOTIFY_06).
     static bool OnScroll(void *panel, void *argument, C_Control *control, uint32_t notification,
-                         uintptr_t value);           // 0x00671ac0
+                         uint32_t value);           // 0x00671ac0
     // A place's control showing `item` (its picture and type; the belt's and the backpack's items
     // their count, ammunition its rounds too).
     static void ShowItem(uint32_t control, const S_SoldierItem &item);   // 0x00671f60

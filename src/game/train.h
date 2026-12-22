@@ -7,7 +7,6 @@
 // steam, two whistles, the brakes, the wheels and the chuffing (in four sets by speed).
 #pragma once
 
-#include "common/crt.h"
 #include <cstdint>
 #include <string>
 #include <vector>

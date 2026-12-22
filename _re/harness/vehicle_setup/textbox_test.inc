@@ -774,12 +774,12 @@ void TextBoxTest()
         WM(r.tbRect, box.m_left == 1.0f && box.m_top == 2.0f && box.m_right == 3.0f && box.m_bottom == 4.0f && box.m_width == 5.0f &&
                          box.m_height == 6.0f && box.m_depth == 7.0f && box.m_dirty && box.m_placed);
         I3D_frame *visual = GfVisual("tbvisual", I3DVISUAL_OBJECT);
-        WmField<uint32_t>(visual, LS3D_OFFSET(0x1D0, 0x20C)) |= VISFLAGS_WBOUND_VALID;
+        WmField<uint32_t>(visual, 0x1D0) |= VISFLAGS_WBOUND_VALID;
         I3D_bbox bbox;
         bbox.min = S_vector(0.25f, -0.5f, 0.0f);
         bbox.max = S_vector(0.75f, -0.125f, 0.0f);
         bbox.minW = bbox.maxW = 0.0f;
-        WmField<I3D_bbox>(visual, LS3D_OFFSET(0x170, 0x1AC)) = bbox;
+        WmField<I3D_bbox>(visual, 0x170) = bbox;
         box.m_dirty = box.m_placed = false;
         box.AttachTo(nullptr, visual);
         // (800 x 600; a margin of 10 / 1024 of 800: 7.)
@@ -795,11 +795,11 @@ void TextBoxTest()
         WM(r.tbAttach, box.m_left == 200.0f + 199.0f);
         box.SetUnknown90(10);
         // A visual's box out of date: brought up to date first.
-        WmField<uint32_t>(visual, LS3D_OFFSET(0x1D0, 0x20C)) &= ~VISFLAGS_WBOUND_VALID;
+        WmField<uint32_t>(visual, 0x1D0) &= ~VISFLAGS_WBOUND_VALID;
         box.m_dirty = false;
         g_gfLog.clear();
         box.AttachTo(nullptr, visual);
-        WM(r.tbAttach, (WmField<uint32_t>(visual, LS3D_OFFSET(0x1D0, 0x20C)) & VISFLAGS_WBOUND_VALID) != 0 && box.m_dirty && GfLogIs({"wbound"}));
+        WM(r.tbAttach, (WmField<uint32_t>(visual, 0x1D0) & VISFLAGS_WBOUND_VALID) != 0 && box.m_dirty && GfLogIs({"wbound"}));
         // No visual: nothing.
         box.m_dirty = false;
         box.m_left = 3.0f;
@@ -808,8 +808,8 @@ void TextBoxTest()
         // The depth: the distance in z less 0.1 between the camera's near and far range.
         I3D_frame *const oldActive = CmActive();
         I3D_frame *camera = CmCamera("tbcam", S_vector(0.0f, 0.0f, 2.0f));
-        WmField<float>(camera, LS3D_OFFSET(0x124, 0x15C)) = 1.0f;
-        WmField<float>(camera, LS3D_OFFSET(0x128, 0x160)) = 11.0f;
+        WmField<float>(camera, 0x124) = 1.0f;
+        WmField<float>(camera, 0x128) = 11.0f;
         CmActive() = camera;
         I3D_scene *const scene = GetGame()->GetScene();
         const float zs[] = {8.1f, -4.1f, 2.0f, 13.1f, 13.2f, 3.1f};
@@ -828,7 +828,7 @@ void TextBoxTest()
         WM(r.tbDepth, box.m_depth == (10.0f - 0.1f - 1.0f) / 10.0f);
         // Exactly at the near plane: 0.
         GfPlace(camera, S_vector(0.0f, 0.0f, 0.0f));
-        WmField<float>(camera, LS3D_OFFSET(0x124, 0x15C)) = 0.0f;
+        WmField<float>(camera, 0x124) = 0.0f;
         GfPlace(visual, S_vector(0.0f, 0.0f, 0.1f));
         box.AttachTo(scene, visual);
         WM(r.tbDepth, box.m_depth == 0.0f);
@@ -2077,12 +2077,12 @@ void TextBoxTest()
         // --- an area: the visual's screen rectangle (AttachTo's) the box's and a copy after the others ---
         {
             I3D_frame *visual = GfVisual("pgvisual", I3DVISUAL_OBJECT);
-            WmField<uint32_t>(visual, LS3D_OFFSET(0x1D0, 0x20C)) |= VISFLAGS_WBOUND_VALID;
+            WmField<uint32_t>(visual, 0x1D0) |= VISFLAGS_WBOUND_VALID;
             I3D_bbox bbox;
             bbox.min = S_vector(0.25f, -0.5f, 0.0f);
             bbox.max = S_vector(0.75f, -0.125f, 0.0f);
             bbox.minW = bbox.maxW = 0.0f;
-            WmField<I3D_bbox>(visual, LS3D_OFFSET(0x170, 0x1AC)) = bbox;
+            WmField<I3D_bbox>(visual, 0x170) = bbox;
             pb.AddArea(nullptr, visual);
             const S_TextArea a = pb.m_areas[0];
             WM(g.pgArea, pb.m_areas.size() == 1 && a.left == 800.0f * 0.25f + 7.0f && a.top == 600.0f * -0.5f * -1.3333334f - 1.0f &&
@@ -2092,7 +2092,7 @@ void TextBoxTest()
                              pb.m_width == a.width && pb.m_height == a.height && pb.m_depth == 0.0f && pb.m_dirty && pb.m_placed);
             bbox.min = S_vector(0.5f, -0.25f, 0.0f);
             bbox.max = S_vector(0.625f, 0.0f, 0.0f);
-            WmField<I3D_bbox>(visual, LS3D_OFFSET(0x170, 0x1AC)) = bbox;
+            WmField<I3D_bbox>(visual, 0x170) = bbox;
             pb.m_dirty = false;
             pb.AddArea(nullptr, visual);
             WM(g.pgArea, pb.m_areas.size() == 2 && pb.m_areas[0].left == 207.0f && pb.m_areas[1].left == 407.0f &&

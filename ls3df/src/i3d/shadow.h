@@ -10,10 +10,8 @@
 #pragma once
 
 #include "core/c_vector.h"
-#include "core/layout.h"
 #include "i3d/vb_manager.h"
 #include "i3d/visual.h"
-#include "platform/win_types.h"
 
 class I3D_scene;
 class I3D_sector;
@@ -35,8 +33,6 @@ enum : uint32_t {
     SHDF_LIGHT_VALID = 0x0800,              // the light was looked up for the current light state
     SHDF_CASTERS_VALID = 0x1000,            // the casters' world vertices are current
     SHDF_BUILT = 0x2000,                    // the visual's geometry is built
-    SHDF_SUN = 0x4000,                      // (port) the light found is directional: LS3DF.ini SunShadows draws
-                                            // the shadow from the device's map
     SHDF_FAILED = 0x8000,                   // no shadow (no light, texture failure)
 };
 
@@ -57,7 +53,7 @@ struct S_shadowData {
     // 0x10050770: the parts' names freed.
     ~S_shadowData();
 };
-LS3D_LAYOUT32(sizeof(S_shadowData) == 0x34, "S_shadowData layout");
+static_assert(sizeof(S_shadowData) == 0x34, "S_shadowData layout");
 
 // A caster: a frame and how many of the shadow's vertices it moves.
 struct S_shadowCaster {
@@ -128,11 +124,11 @@ public:
     int lightStamp;                         // +0x208 the light sector's and the frame's changes when lit
     float opacity;                          // +0x20C (0.117)
 };
-LS3D_LAYOUT32(sizeof(I3D_shadow) == 0x210, "I3D_shadow layout");
-LS3D_LAYOUT32(offsetof(I3D_shadow, data) == 0x124, "I3D_shadow layout");
-LS3D_LAYOUT32(offsetof(I3D_shadow, bounds) == 0x150, "I3D_shadow layout");
-LS3D_LAYOUT32(offsetof(I3D_shadow, lightMatrix) == 0x1B0, "I3D_shadow layout");
-LS3D_LAYOUT32(offsetof(I3D_shadow, opacity) == 0x20C, "I3D_shadow layout");
+static_assert(sizeof(I3D_shadow) == 0x210, "I3D_shadow layout");
+static_assert(offsetof(I3D_shadow, data) == 0x124, "I3D_shadow layout");
+static_assert(offsetof(I3D_shadow, bounds) == 0x150, "I3D_shadow layout");
+static_assert(offsetof(I3D_shadow, lightMatrix) == 0x1B0, "I3D_shadow layout");
+static_assert(offsetof(I3D_shadow, opacity) == 0x20C, "I3D_shadow layout");
 
 class I3D_shadow_visual : public I3D_visual {
 public:
@@ -167,9 +163,9 @@ public:
     int numReceivers;                       // +0x228 the meshes under it, last built
     int receiverStamp;                      // +0x22C their changes
 };
-LS3D_LAYOUT32(sizeof(I3D_shadow_visual) == 0x230, "I3D_shadow_visual layout");
-LS3D_LAYOUT32(offsetof(I3D_shadow_visual, owner) == 0x1F0, "I3D_shadow_visual layout");
-LS3D_LAYOUT32(offsetof(I3D_shadow_visual, vb) == 0x210, "I3D_shadow_visual layout");
+static_assert(sizeof(I3D_shadow_visual) == 0x230, "I3D_shadow_visual layout");
+static_assert(offsetof(I3D_shadow_visual, owner) == 0x1F0, "I3D_shadow_visual layout");
+static_assert(offsetof(I3D_shadow_visual, vb) == 0x210, "I3D_shadow_visual layout");
 
 namespace ls3d::i3d {
 
@@ -177,8 +173,3 @@ namespace ls3d::i3d {
 extern C_vector<I3D_shadow *> g_shadows;
 
 }  // namespace ls3d::i3d
-
-// (Port: LS3DF.ini SunShadows) 1 while the device draws the shadows the sun casts from its shadow map (the option
-// on, with a backend that has one), else 0. A port game asks, if the DLL has it (HD2_Improved.ini SeatedShadows:
-// where a seated soldier's shadow lies on its vehicle's, the map's darken once, the projected ones twice).
-extern "C" LS3D_EXPORT int LS3DF_SunShadows();

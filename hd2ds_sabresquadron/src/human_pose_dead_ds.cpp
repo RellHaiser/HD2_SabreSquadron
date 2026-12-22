@@ -3,7 +3,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include "common/crt.h"
+#include <malloc.h>
 #include "game/actor.h"
 #include "game/collision.h"
 #include "game/game.h"

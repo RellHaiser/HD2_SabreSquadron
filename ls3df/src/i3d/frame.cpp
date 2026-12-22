@@ -8,7 +8,6 @@
 
 #include "core/c_vector.h"
 #include "core/debug.h"
-#include "core/text.h"
 #include "external/rw_data.h"
 #include "i3d/area.h"
 #include "i3d/driver.h"
@@ -101,7 +100,7 @@ bool MatchName(const char *mask, const char *name, uint32_t flags)
     const bool caseSensitive = (flags & ENUMF_CASESENSITIVE) != 0;
     if (flags & ENUMF_WILDMASK)
         return MatchWildcard(mask, name, caseSensitive);
-    return (caseSensitive ? std::strcmp(mask, name) : ls3d::StrICmp(mask, name)) == 0;
+    return (caseSensitive ? std::strcmp(mask, name) : _stricmp(mask, name)) == 0;
 }
 
 // Removes `child` from the child list of `parent`; false if it is not in it.
@@ -141,7 +140,7 @@ uint32_t __stdcall OccluderSceneProc(I3D_frame *frame, void *scene)
 }
 uint32_t __stdcall AreaSceneProc(I3D_frame *frame, void *scene)
 {
-    static_cast<I3D_area *>(frame)->AddToRemoveFromSceneRing(static_cast<I3D_scene *>(scene));
+    static_cast<I3D_area *>(frame)->SetScene(static_cast<I3D_scene *>(scene));
     return 0;
 }
 
@@ -264,11 +263,11 @@ void I3D_frame::Uninit()
         RemoveName();
     NotifyOwnerRemoved();
     if (frameFlags & FRMFLAGS_TARGETED)
-        DeleteFromAnyTarget(this);
+        RemoveFromTargets(this);
     if (frameFlags & FRMFLAGS_SHADOW_CASTER)
-        DeleteFromAnyShadow(this);
+        RemoveShadowCaster(this);
     if (frameFlags & FRMFLAGS_SCENE_SOUND)
-        g_driver->DeleteFromSceneTickList(this);
+        g_driver->FrameReleased(this);
     if (parent) {
         parent->frameFlags &= ~FRMFLAGS_BOUND_VALID;
         if (RemoveChild(parent, this)) {
@@ -727,7 +726,7 @@ I3D_RESULT __stdcall I3D_frame::LinkTo(I3D_frame *newParent, uint32_t flags)
     // (0x800 is no type bit EnumFrames knows: the original's occluder pass finds nothing.)
     EnumFrames(OccluderSceneProc, newScene, 0x800, nullptr);
     if (type == FRAME_AREA)
-        static_cast<I3D_area *>(this)->AddToRemoveFromSceneRing(newScene);
+        static_cast<I3D_area *>(this)->SetScene(newScene);
     EnumFrames(AreaSceneProc, newScene, EnumTypeBit(FRAME_AREA), nullptr);
     return I3D_OK;
 }
@@ -933,7 +932,7 @@ void __stdcall I3D_frame::UpdateBound()
             const S_matrix &m = GetMatrix();
             bound.bbox.min = bound.bbox.max = box.Corner(0) * m;
             for (int i = 1; i < 8; ++i)
-                bound.bbox.Absorb(box.Corner(i) * m);
+                bound.bbox.Expand(box.Corner(i) * m);
             bound.MakeSphere();
         }
         frameFlags |= FRMFLAGS_BOUND_VALID;

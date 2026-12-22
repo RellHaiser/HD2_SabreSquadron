@@ -5,10 +5,9 @@
 #pragma once
 
 #include <cstdint>
-#include "ls3d/win_types.h"
+#include <windows.h>
 
 #include "ls3d/i3d.h"
-#include "ls3d/layout.h"
 
 // Parameters of IGraph::Init (0x38 bytes in the original).
 struct S_IGraphInit {
@@ -23,9 +22,9 @@ struct S_IGraphInit {
     uint16_t reserved2A;
     uint32_t flags;              // +0x2C IG_INIT_* below
     HMENU menu;                  // +0x30
-    void (__cdecl *errorCallback)(uint32_t code, int severity, const char *text, uintptr_t context);   // +0x34 (context: pointer-sized, as the engine has it)
+    void (__cdecl *errorCallback)(uint32_t code, int severity, const char *text, uint32_t context);   // +0x34
 };
-LS3D_LAYOUT32(sizeof(S_IGraphInit) == 0x38, "S_IGraphInit layout");
+static_assert(sizeof(S_IGraphInit) == 0x38, "S_IGraphInit layout");
 
 enum : uint32_t {
     IG_INIT_FULLSCREEN = 0x00000002,
@@ -43,9 +42,10 @@ struct S_IGraphViewport {
     float minZ, maxZ;
 };
 
-// IGraph::GetInfo: the engine's copy of the Init parameters (its flags at +0x2C, +0x30 in a 64-bit build:
-// the instance before them is a pointer).
-using S_IGraphInfo = S_IGraphInit;
+struct S_IGraphInfo {
+    uint8_t unknown00[0x2C];
+    uint32_t flags;              // +0x2C
+};
 // S_IGraphInfo::flags bit cleared while a mission loads or a saved game is written / read
 // (meaning not identified).
 constexpr uint32_t IGRAPH_FLAG_20 = 0x20;
@@ -62,7 +62,7 @@ public:
     I3D_SLOT(0C);
     I3D_SLOT(10);
     // The pixels (32-bit ARGB; null: none). (The GDI fonts pass 0, a pitch out, 0.)
-    I3DMETHOD(void *, Lock)(const void *rect, int *pitch, int level) = 0;   // 0x14
+    I3DMETHOD(void *, Lock)(int unknown1, int *pitch, int unknown2) = 0;   // 0x14
     I3DMETHOD(void, Unlock)() = 0;                                       // 0x18
     I3D_SLOT(1C);
     // The whole image `color` (the GDI fonts: 0, 0xFFFFFF, 0).
@@ -86,7 +86,7 @@ public:
     I3D_SLOT(2C);                                             // LS3DF: GetFormatName
     I3D_SLOT(30);                                             // LS3DF: GetImageInfo
     // Saves the back buffer to an image file.
-    I3DMETHOD(bool, SaveShot)(const char *fileName, const void *rect, uint32_t flags, void *depthBuffer) = 0;   // 0x34
+    I3DMETHOD(bool, SaveShot)(const char *fileName, int x, int y, int flags) = 0;   // 0x34
     // New (closed) streamed sound, used for music.
     I3DMETHOD(class ISND_stream *, CreateStream)() = 0;                 // 0x38
     // Loads a texture file (and an optional alpha mask file) into an image object (0 on

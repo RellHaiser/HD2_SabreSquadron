@@ -1,6 +1,5 @@
 // Submarines (C_Submarine; original 0x005de660..0x005e2070: the actor 0x005de660..0x005dfde0, the
 // properties 0x005dfde0..0x005e0240, the seats 0x005e0240..0x005e0da0, the movement 0x005e0da0..).
-#include "common/crt.h"
 #include "game/submarine.h"
 
 #include <cmath>
@@ -419,10 +418,7 @@ C_Actor *C_Submarine::LeaveSeat(int seat)               // 0x005e0460
 {
     if (seat < 0 || seat >= SEAT_COUNT)
         return nullptr;
-    // Fix (1.12-improved): the occupant that left is returned (the original returned the emptied seat's null). No
-    // caller reads it.
-    C_Actor *const occupant = m_seats[seat].occupant;
-    if (occupant) {
+    if (C_Actor *occupant = m_seats[seat].occupant) {
         if (I3D_frame *frame = occupant->GetFrame())
             frame->LinkTo(GetGame()->GetScene()->GetPrimarySector(), I3DLINK_KEEP_WORLD);
         m_seats[seat].occupant = nullptr;
@@ -433,7 +429,7 @@ C_Actor *C_Submarine::LeaveSeat(int seat)               // 0x005e0460
         SetControls(0.0f, 0.0f, 0.0f);
     }
     SetSeatBlocked(seat, false);
-    return occupant;
+    return m_seats[seat].occupant;
 }
 
 bool C_Submarine::ExitSeat(int seat)                    // 0x005e04f0

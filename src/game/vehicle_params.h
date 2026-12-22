@@ -11,7 +11,6 @@
 // terminator: it reads on into the next field (as in the original).
 #pragma once
 
-#include "common/crt.h"
 #include <cstdint>
 #include <vector>
 

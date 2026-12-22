@@ -1,9 +1,5 @@
 // The dialogue subtitles (part 13b: game/quick_messages.cpp). MinGW; build_quick_messages.bat; run quick_messages_test.exe ("quick messages: N checks, 0 failures").
-#if defined(_WIN32)
 #include <windows.h>
-#else
-#include "common/win_shim.h"
-#endif
 
 #include <cmath>
 #include <cstdio>

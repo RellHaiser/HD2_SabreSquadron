@@ -772,10 +772,10 @@ void C_SquadController::SetOrderTask(S_HumanOrder *order)
     }
     case HUMAN_ORDER_WATCH:
         // (The task keeps the order's actor as a number.)
-        m_task = AllocTask12(order->data, reinterpret_cast<intptr_t>(order->actor));
+        m_task = AllocTask12(order->data, static_cast<int>(reinterpret_cast<intptr_t>(order->actor)));
         break;
     case HUMAN_ORDER_FOLLOW:
-        m_task = AllocTask8(reinterpret_cast<intptr_t>(order->actor));
+        m_task = AllocTask8(static_cast<int>(reinterpret_cast<intptr_t>(order->actor)));
         break;
     default:
         break;
@@ -1430,7 +1430,11 @@ void C_SquadController::AttackSilently(C_Actor *target)
     }
     // A silenced weapon into the hands.
     C_Item *hands = m_human->GetContainer(ITEM_CONTAINER_HANDS)->GetItem();
-    C_Item *silenced = m_human->FindItemOfKind(IsSilencedType);
+    C_Item *silenced = m_human->FindItem(ITEM_SILENCED_16);
+    if (!silenced)
+        silenced = m_human->FindItem(ITEM_SILENCED_7);
+    if (!silenced)
+        silenced = m_human->FindItem(ITEM_SILENCED_104);
     if (!silenced) {
         SayReply(SENTENCE_CANNOT, true, 300, false);
         return;

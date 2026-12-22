@@ -733,7 +733,7 @@ void GameMenuTest(I3D_scene *scene)
         C_GameState *one = new (gameMemory) C_GmGameOne();
         static void *gameSceneVt[MR_SLOTS];
         std::copy(std::begin(g_mrSceneVt), std::end(g_mrSceneVt), gameSceneVt);
-        gameSceneVt[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&GmSetRenderCallback);
+        gameSceneVt[0x74 / 4] = reinterpret_cast<void *>(&GmSetRenderCallback);
         reinterpret_cast<C_game *>(gameMemory)->m_scene = As<I3D_scene>(MrObj("gscene", gameSceneVt));
         C_GmGame other;
         C_MrScreen game(m.m_scene, "ggame", 0x04000000), two(m.m_scene, "gtwo", 0x08000000),
@@ -1310,12 +1310,12 @@ void GameMenuTest(I3D_scene *scene)
             I3D_scene *const oldGameScene = GetGame()->m_scene;
             GetGame()->m_scene = nullptr;
             S_MrObj *model = MsFrame("gmpm"), *area = MsFrame("gmp3d");
-            auto *bound = reinterpret_cast<float *>(reinterpret_cast<uint8_t *>(area) + LS3D_OFFSET(0x170, 0x1AC));
+            auto *bound = reinterpret_cast<float *>(reinterpret_cast<uint8_t *>(area) + 0x170);
             bound[0] = 0.25f;
             bound[1] = -0.6f;
             bound[4] = 0.75f;
             bound[5] = -0.15f;
-            reinterpret_cast<uint32_t *>(reinterpret_cast<uint8_t *>(area) + LS3D_OFFSET(0x1D0, 0x20C))[0] = 0x40000;
+            reinterpret_cast<uint32_t *>(reinterpret_cast<uint8_t *>(area) + 0x1D0)[0] = 0x40000;
             g_msChildren[{model, "text_weapons info"}] = MsFrame("gmpw");
             g_msChildren[{model, "3Dview"}] = area;
             // (The skills panel the first control.)
@@ -1440,7 +1440,7 @@ void GameMenuTest(I3D_scene *scene)
                         S_MrObj *copy = MrObj(CmText("gmsv%d", i).c_str(), g_mrModelVt);
                         S_MrObj *mesh = MrObj("gmsmesh", g_mrModelVt);
                         mesh->vtable[0x18 / 4] = reinterpret_cast<void *>(&MrFake<0x18>);
-                        *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(copy) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
+                        *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(copy) + 0x1E0) = mesh;
                         g_mrClones.push_back(As<I3D_frame>(copy));
                     }
                 };
@@ -1583,7 +1583,7 @@ void GameMenuTest(I3D_scene *scene)
                     S_MrObj *v = MrObj(frame, g_mrModelVt);
                     S_MrObj *mesh = MrObj("gmemesh", g_mrModelVt);
                     mesh->vtable[0x18 / 4] = reinterpret_cast<void *>(&MrFake<0x18>);
-                    *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(v) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
+                    *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(v) + 0x1E0) = mesh;
                     g_msChildren[{panel, name}] = v;
                 };
                 // (No "drop", no "item02".)
@@ -2120,7 +2120,7 @@ void GameMenuTest(I3D_scene *scene)
             // (Under the cursor the panel's uniform: put there, taken.)
             S_MrObj *hit = MsFrame("gmdhit");
             As<I3D_frame>(hit)->SetData(reinterpret_cast<S_FrameData *>(static_cast<uintptr_t>(uniform)));
-            g_mrRet[{world.scene, 0x104}] = reinterpret_cast<uintptr_t>(hit);
+            g_mrRet[{world.scene, 0x104}] = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(hit));
             g_epAllowed[&light] = 2;
             g_slCounts[11] = 1;
             C_GmBasePeek::DragType(m) = 11;
@@ -3210,7 +3210,7 @@ void GameMenuTest(I3D_scene *scene)
         const auto chat = [](const char *line) {
             g_gfLog.clear();
             const bool sent = C_GameMenu::OnChat(nullptr, nullptr, nullptr, CONTROL_NOTIFY_SEND,
-                                                 reinterpret_cast<uintptr_t>(line));
+                                                 static_cast<uint32_t>(reinterpret_cast<uintptr_t>(line)));
             return sent && g_gfLog.size() == 1 ? g_gfLog[0] : std::string("none");
         };
         okc &= chat("/t  \t hello /a") == "chat [hello /a] 1";

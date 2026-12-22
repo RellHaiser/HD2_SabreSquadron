@@ -1,6 +1,5 @@
 // The points of an order's path on the command map (part 11b; 0x007ce930): the walking network's points that the straight line
 // misses, then a smooth curve through them, ten points to each stretch.
-#include "common/crt.h"
 #include <cmath>
 #include <vector>
 

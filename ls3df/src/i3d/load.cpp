@@ -105,8 +105,7 @@ HRESULT ReadHeader(int file, const char *magic, int version, const FILETIME *tim
     }
     FILETIME ft;
     dtaRead(file, &ft, 8);
-    // (CompareFileTime's "not equal".)
-    if (time && (time->dwLowDateTime != ft.dwLowDateTime || time->dwHighDateTime != ft.dwHighDateTime)) {
+    if (time && CompareFileTime(time, &ft)) {
         dtaClose(file);
         return I3DERR_BADTIMESTAMP;
     }
@@ -114,7 +113,7 @@ HRESULT ReadHeader(int file, const char *magic, int version, const FILETIME *tim
 }
 
 // 0x1005d210: a progress message every 2 %.
-void LoadProgress(float progress)
+void Progress(float progress)
 {
     if (!(s_progressSent + 0.02f > progress) && (s_loadFlags & 2)) {
         s_progressSent = progress;
@@ -148,7 +147,7 @@ HRESULT ReadModelFile(const char *fileName)
     }
     int i = 0;
     for (; i < g_loadNumMaterials; ++i) {
-        LoadProgress(static_cast<float>(i / 2) / static_cast<float>(g_loadNumMaterials));
+        Progress(static_cast<float>(i / 2) / static_cast<float>(g_loadNumMaterials));
         uint32_t flags;
         dtaRead(g_loadFile, &flags, 4);
         I3D_material *m;
@@ -185,7 +184,7 @@ HRESULT ReadModelFile(const char *fileName)
         }
         int f = 0;
         for (; f < g_loadNumFrames; ++f) {
-            LoadProgress(static_cast<float>(f / 2) / static_cast<float>(g_loadNumFrames) + 0.5f);
+            Progress(static_cast<float>(f / 2) / static_cast<float>(g_loadNumFrames) + 0.5f);
             int type = 0;
             dtaRead(g_loadFile, &type, 1);
             I3D_frame *frame;
@@ -273,7 +272,6 @@ HRESULT ReadAnimationFile(const char *fileName, uint8_t **blob, const FILETIME *
         return header;
     int size = 0;
     dtaRead(file, &size, 4);
-#if LS3D_ABI32
     auto *data = static_cast<uint8_t *>(AlignedAlloc(static_cast<size_t>(size), 16));
     if (!data) {
         dtaClose(file);
@@ -281,28 +279,6 @@ HRESULT ReadAnimationFile(const char *fileName, uint8_t **blob, const FILETIME *
         return I3DERR_OUTOFMEM;
     }
     dtaRead(file, data, size);
-#else
-    // A 64-bit build: the track table's pointer pairs are wider than the file's offsets, so what
-    // follows the table goes I3D_animation_set::TableShift bytes further up (Open makes the pairs).
-    uint8_t counts[4] = {};                 // the track and frame counts
-    const int headerSize = size < 0 ? 0 : size < 4 ? size : 4;
-    dtaRead(file, counts, headerSize);
-    const int numTracks = headerSize >= 2 ? counts[0] | counts[1] << 8 : 0;
-    const size_t shift = I3D_animation_set::TableShift(numTracks);
-    auto *data = static_cast<uint8_t *>(AlignedAlloc(static_cast<size_t>(size < 0 ? 0 : size) + shift, 16));
-    if (!data) {
-        dtaClose(file);
-        ReportError(I3DERR_OUTOFMEM, kSevFatal);
-        return I3DERR_OUTOFMEM;
-    }
-    std::memcpy(data, counts, static_cast<size_t>(headerSize));
-    const int tableSize = size - headerSize < 8 * numTracks ? size - headerSize : 8 * numTracks;
-    if (tableSize > 0)
-        dtaRead(file, data + 4, tableSize);
-    const int rest = size - headerSize - (tableSize > 0 ? tableSize : 0);
-    if (rest > 0)
-        dtaRead(file, data + 4 + 8 * numTracks + shift, rest);
-#endif
     dtaClose(file);
     *blob = data;
     return I3D_OK;
@@ -369,7 +345,7 @@ I3D_RESULT OpenModelFile(const char *fileName, uint32_t flags, void *callback, v
         return I3DERR_GENERIC;
     s_modelLoading = true;
     s_callbackContext = context;
-    s_callback = reinterpret_cast<LoadCallback *>(callback);
+    s_callback = static_cast<LoadCallback *>(callback);
     s_loadFlags = flags;
     if (!callback)
         s_loadFlags = flags & 1;

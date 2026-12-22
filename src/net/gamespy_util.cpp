@@ -341,11 +341,7 @@ bool CanReceiveOnSocket(SOCKET socket)
     FD_ZERO(&read);
     FD_SET(socket, &read);
     timeval zero = {0, 0};
-#if !LS3D_POSIX
     const int ready = select(0x40, &read, nullptr, nullptr, &zero);
-#else
-    const int ready = select(socket + 1, &read, nullptr, nullptr, &zero);   // (the highest descriptor + 1)
-#endif
     return ready != SOCKET_ERROR && ready != 0;
 }
 
@@ -574,20 +570,13 @@ void AppendBucket(void *element, void *data)           // 0x00733870 (DS 0x0078e
     const S_Bucket *bucket = static_cast<const S_Bucket *>(element);
     S_BucketText *out = static_cast<S_BucketText *>(data);
     int needed = static_cast<int>(std::strlen(bucket->name)) + 3;
-    if (bucket->type == BUCKET_INT)
+    if (bucket->type == BUCKET_INT || bucket->type == BUCKET_DOUBLE)
         needed += out->length + 16;
-    else if (bucket->type == BUCKET_DOUBLE)
-        // (1.12-improved: a large double's "%f" is longer than 16 characters; its length counted, with room.)
-        needed += out->length + std::snprintf(nullptr, 0, "%f", bucket->value.asDouble) + 32;
     else if (bucket->type == BUCKET_STRING)
         needed += static_cast<int>(std::strlen(bucket->value.asString)) + out->length;
-    // Fix (1.12-improved, N12): the text grows until the bucket fits. The original grew it once, to twice its size,
-    // however much more the bucket needed, and then wrote past it.
+    // Quirk kept: the text grows once, to twice its size, however much more the bucket needs.
     if (out->size <= needed) {
-        int size = out->size ? out->size * 2 : needed * 2;
-        while (size <= needed)
-            size *= 2;
-        out->size = size;
+        out->size = out->size ? out->size * 2 : needed * 2;
         out->text = static_cast<char *>(realloc(out->text, out->size));
     }
     char *end = out->text + out->length;
@@ -1007,7 +996,7 @@ char s_uniqueId[0x104];                                 // 0x00982bb8
 }  // namespace
 
 // The id kept in HKCU\Software\GameSpy\GameSpy 3D\Registration "Crypt" (a new one written when it is missing or not 19 long),
-// without its dashes: 16 characters. (A portable build keeps it in the settings store's section of that name: common/registry.h.)
+// without its dashes: 16 characters.
 const char *GetUniqueId()                               // 0x00737fd0 (DS 0x007949e0)
 {
     static const char KEY[] = "Software\\GameSpy\\GameSpy 3D\\Registration";

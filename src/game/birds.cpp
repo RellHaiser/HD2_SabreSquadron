@@ -9,7 +9,6 @@
 #include "game/game.h"
 #include "game/pending.h"
 #include "ls3d/i3d.h"
-#include "common/ms_rand.h"
 
 std::vector<C_Bird *> g_birds;                          // 0x0089bb90 (static init 0x00484ec0)
 std::vector<I3D_frame *> g_spareBirdModels;             // 0x0089bba0
@@ -72,8 +71,8 @@ uint32_t __stdcall CollectBird(I3D_frame *frame, void *)
 // 0x004797c0
 C_Bird::C_Bird(I3D_frame *model, bool ownModel) : m_model(model), m_ownModel(ownModel)
 {
-    m_unknown40 = MsRand() % 5000 + 5000;
-    m_timer = static_cast<float>(MsRand() % 20000 + 3000);
+    m_unknown40 = std::rand() % 5000 + 5000;
+    m_timer = static_cast<float>(std::rand() % 20000 + 3000);
     model->LinkTo(GetGame()->GetScene()->GetPrimarySector(), I3DLINK_KEEP_WORLD);
     model->Update();
     S_vector pos = model->GetPos();
@@ -189,7 +188,7 @@ bool C_Bird::Fly(float time)
         if (toggle) {
             m_flapping = !m_flapping;
             if (!m_flapping)
-                m_timer = static_cast<float>(MsRand() % 20000 + 20000);
+                m_timer = static_cast<float>(std::rand() % 20000 + 20000);
             m_leftWing->SetOn(m_flapping);
             m_rightWing->SetOn(m_flapping);
             m_model->SetPosInline(m_startPos);
@@ -246,7 +245,7 @@ void C_Bird::FlyAway()
     m_velocity = S_vector(scale * velocity.x, scale * velocity.y, scale * velocity.z);
     m_state = BIRD_TAKING_OFF;
     m_flapping = true;
-    m_wingPhase = 3.1415927f / static_cast<float>(MsRand() % 100 + 1);
+    m_wingPhase = 3.1415927f / static_cast<float>(std::rand() % 100 + 1);
     if (m_rightWing && m_leftWing) {
         m_flownAway = true;
         m_leftWing->SetOn(true);

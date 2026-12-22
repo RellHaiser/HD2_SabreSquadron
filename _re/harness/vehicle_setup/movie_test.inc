@@ -68,7 +68,7 @@ I3D_frame *MvVisual(const char *name, const S_vector &min, const S_vector &max, 
     I3D_bbox box = {};
     box.min = min;
     box.max = max;
-    v->Field<I3D_bbox>(LS3D_OFFSET(0x170, 0x1AC)) = box;
+    v->Field<I3D_bbox>(0x170) = box;
     if (valid)
         v->VisualFlags() |= VISFLAGS_WBOUND_VALID;
     else

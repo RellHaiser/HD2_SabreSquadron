@@ -26,7 +26,6 @@
 #include "game/pending.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -809,7 +808,7 @@ bool C_HumanSpecialMoves::Die(S_HumanAnimState *next)
     const uint32_t hitFlags = work->m_request.hitFlags;
     const uint32_t from = hitFlags & 0x3C0;
     movement->m_unknownA10 = static_cast<int>(from);
-    const auto frontOrBack = []() { return MsRand() % 2 != 0 ? 0x40 : 0x80; };
+    const auto frontOrBack = []() { return std::rand() % 2 != 0 ? 0x40 : 0x80; };
     if (movement->m_unknownA10 & 0x100)
         movement->m_unknownA10 = frontOrBack();
     else if (movement->m_unknownA10 & 0x200)
@@ -1054,11 +1053,11 @@ bool C_HumanSpecialMoves::Die(S_HumanAnimState *next)
             const S_matrix &m = model->GetMatrix();
             const S_vector facing = S_vector(m.m[2][0], m.m[2][1], m.m[2][2]).Normalized();
             model->SetDir(S_vector(-facing.x, facing.y, -facing.z), 0.0f);
-            if (MsRand() % 3 != 0) {
+            if (std::rand() % 3 != 0) {
                 next->anim.anim = g_deathSeed % 3 + 0x83;
                 next->anim.Normalize();
             }
-            if (next->anim.anim == g_lastSeatDeathAnim && MsRand() % 3 != 0) {
+            if (next->anim.anim == g_lastSeatDeathAnim && std::rand() % 3 != 0) {
                 next->anim.anim = g_deathSeed % 3 + 0x83;
                 next->anim.Normalize();
             }

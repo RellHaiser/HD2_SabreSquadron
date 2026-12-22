@@ -356,7 +356,7 @@ struct S_AITask7 : S_AITask {   // deleting dtor and dtor: 0x0058ad20 (DS 0x0059
 // Type 8 (vtable 0x00811138, 0x20 bytes).
 struct S_AITask8 : S_AITask {   // deleting dtor and dtor: 0x0058ae70 (DS 0x00593220), 0x0058ae90 (DS 0x00593250)
     S_AITask8() : S_AITask(8) {}
-    intptr_t unknown14 = 0;                             // +0x14 (the order's actor, as a number)
+    int unknown14 = 0;                                  // +0x14
     int unknown18 = 0;                                  // +0x18
     int unknown1C = 0;                                  // +0x1C
 };
@@ -368,7 +368,7 @@ struct S_AITask11 : S_AITask { S_AITask11() : S_AITask(11) {} };   // deleting d
 struct S_AITask12 : S_AITask {   // deleting dtor and dtor: 0x0058b350 (DS 0x005938d0), 0x0058b370 (DS 0x00593900)
     S_AITask12() : S_AITask(12) {}
     S_vector4 pos = {};                                 // +0x20
-    intptr_t unknown30 = 0;                             // +0x30 (the order's actor, as a number)
+    int unknown30 = 0;                                  // +0x30
 };
 
 // The tasks' pools. AllocTask(type) is the saved games' (null for an unknown type);
@@ -382,8 +382,8 @@ S_AITask4 *AllocTask4();                                // 0x00582a00
 S_AITask5 *AllocTask5(int unknown08);                   // 0x00582a40
 S_AITask6 *AllocTask6();                                // 0x00582a90
 S_AITask7 *AllocTask7(const S_vector4 &unknown20, const S_vector4 &unknown30);   // 0x00582ad0
-S_AITask8 *AllocTask8(intptr_t unknown14);                   // 0x00582b50
-S_AITask12 *AllocTask12(const S_vector4 &pos, intptr_t unknown30);   // 0x00582920
+S_AITask8 *AllocTask8(int unknown14);                   // 0x00582b50
+S_AITask12 *AllocTask12(const S_vector4 &pos, int unknown30);   // 0x00582920
 
 // Writes chunk `id` with the actor's id when there is an actor (0x004752e0 __fastcall);
 // reads one (0x00475470; it does not leave the chunk).

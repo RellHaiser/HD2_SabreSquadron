@@ -1,7 +1,7 @@
 // The network's odds and ends (part 10d-vii): a dedicated server's loading progress on its console, the CD key from
 // the registry. See net_game.h, pending.h.
-#include "common/win_shim.h"
-#include "net/sockets.h"
+#include <winsock2.h>
+#include <windows.h>
 
 #include "net/net_game.h"
 
@@ -52,14 +52,10 @@ const char *GetCDKey()
     if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, "Software\\Illusion Softworks\\Hidden & Dangerous 2", 0, KEY_READ, &key) !=
         ERROR_SUCCESS)
         key = reinterpret_cast<HKEY>(-1);
-    // Fix (1.12-improved, X1): a text value only, and ended within the buffer (the original took any type, unterminated
-    // when the value filled its 0x40 bytes).
-    DWORD size = sizeof g_cdKey - 1;
-    DWORD type = REG_NONE;
-    const bool read = key != reinterpret_cast<HKEY>(-1) &&
-                      RegQueryValueExA(key, "key", nullptr, &type, reinterpret_cast<BYTE *>(g_cdKey), &size) == ERROR_SUCCESS &&
-                      size && (type == REG_SZ || type == REG_EXPAND_SZ);
-    g_cdKey[read && size < sizeof g_cdKey ? size : sizeof g_cdKey - 1] = 0;
+    DWORD size = sizeof g_cdKey;
+    DWORD type;
+    const bool read =
+        RegQueryValueExA(key, "key", nullptr, &type, reinterpret_cast<BYTE *>(g_cdKey), &size) == ERROR_SUCCESS && size;
     if (key != reinterpret_cast<HKEY>(-1))
         RegCloseKey(key);
     return read ? g_cdKey : nullptr;

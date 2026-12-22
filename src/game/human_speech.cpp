@@ -7,7 +7,6 @@
 
 #include "common/chunk.h"
 #include "game/game.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -29,7 +28,7 @@ constexpr int SPEECH_CODE_SET_BASE = 90;
 
 int RandomPosition(int from, int size)
 {
-    return MsRand() % (size - from + 2) + from;
+    return std::rand() % (size - from + 2) + from;
 }
 
 }  // namespace
@@ -77,7 +76,7 @@ int S_SpeechSentence::Take()
     else
         --cursor;
     const int size = static_cast<int>(samples.size());
-    const int pos = cursor == 0 ? MsRand() % (size + 1) + 1 : RandomPosition(static_cast<int>(cursor), size);
+    const int pos = cursor == 0 ? std::rand() % (size + 1) + 1 : RandomPosition(static_cast<int>(cursor), size);
     if (pos >= 0 && pos <= size - 1)
         samples.insert(samples.begin() + pos, sample);
     else

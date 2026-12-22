@@ -498,7 +498,7 @@ void __cdecl O_Watchdog() { Log("RunAutoRestartWatchdog"); }
 const char *OT O_GetCdKey(void *) { return g_w.cdKey ? g_w.cdKey == 1 ? "wrong" : "right" : nullptr; }
 uint32_t OF O_ValidateCdKey(const char *key)
 {
-    (void)key;   // (1.12-improved, X4: the port checks no key, so the original's check is not logged.)
+    Log("ValidateCDKey %s", key);
     return g_w.cdKey == 2;
 }
 void __cdecl O_Protection() {}
@@ -991,7 +991,7 @@ S_World RandomWorld()
     w.frames = I(1, 12);
     w.error = Pick({0ul, 0ul, 0ul, 183ul, 5ul, 2ul});
     w.stickyFlags = P(0.5) ? U32() : uint32_t(I(0, 7));
-    w.cdKey = 2;   // (1.12-improved, X4: the port starts without a key; the original only with a right one.)
+    w.cdKey = P(0.8) ? 2 : I(0, 1);
     w.runResult = Pick({1, 1, -1, 2});
     w.frequency = Pick({uint64_t(1000000), uint64_t(3579545), uint64_t(10000000), uint64_t(2400000000u)});
     w.counter = uint64_t(U32()) << I(0, 16);

@@ -31,6 +31,10 @@ const int SLOTS_BY_UID[] = {ITEM_CONTAINER_HANDS, ITEM_CONTAINER_HEAD, ITEM_CONT
 const int SLOTS_BY_TYPE[] = {ITEM_CONTAINER_HEAD, ITEM_CONTAINER_LONG_GUN, ITEM_CONTAINER_HANDS,
                              ITEM_CONTAINER_UNIFORM, ITEM_CONTAINER_BACKPACK};
 
+// Item type that single player soldier states leave out when it is empty (a one-shot
+// launcher, inferred).
+constexpr int ITEM_TYPE_38 = 0x26;
+constexpr int ITEM_TYPE_DIVING_GEAR = 231;
 
 // The item of a single-item container, null if it is empty.
 C_Item *SlotItem(const C_Actor *actor, int container)
@@ -294,17 +298,6 @@ C_Item *C_Human::FindItem(int typeId, int *container) const
     return nullptr;
 }
 
-C_Item *C_Human::FindItemOfKind(bool (*isType)(int typeId), int *container) const
-{
-    for (int typeId = 0; typeId < MAX_ITEM_TYPES; ++typeId) {
-        if (!isType(typeId))
-            continue;
-        if (C_Item *item = FindItem(typeId, container))
-            return item;
-    }
-    return nullptr;
-}
-
 C_Item *C_Human::FindItemByBehaviour(int behaviour, int *container) const
 {
     for (int index : SLOTS_BY_UID) {
@@ -449,7 +442,7 @@ int C_Human::CountThrownItems() const
 bool C_Human::IsWearingDivingGear() const
 {
     C_Item *backpack = GetContainer(ITEM_CONTAINER_BACKPACK)->GetItem();
-    return backpack && backpack->GetDef()->IsAqualung();
+    return backpack && backpack->GetTypeId() == ITEM_TYPE_DIVING_GEAR;
 }
 
 // -------------------------------------------------------------------------- removing
@@ -856,9 +849,9 @@ void C_Human::GetEquipmentState(S_SoldierState &state) const
         put(state.uniform, item);
     if (C_Item *item = GetContainer(ITEM_CONTAINER_BACKPACK)->GetItem())
         put(state.backpack, item);
-    // Single player: an empty single-use launcher is left behind.
+    // Single player: an empty item 38 is left behind.
     const auto keep = [](C_Item *item) {
-        return !item->GetDef()->IsSingleUseLauncher() || item->GetAmount() != 0.0f || !IsLocalGame();
+        return item->GetTypeId() != ITEM_TYPE_38 || item->GetAmount() != 0.0f || !IsLocalGame();
     };
     if (C_Item *item = GetContainer(ITEM_CONTAINER_LONG_GUN)->GetItem(); item && keep(item))
         put(state.longGun, item);

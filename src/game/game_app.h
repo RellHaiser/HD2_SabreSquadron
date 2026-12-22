@@ -12,7 +12,7 @@
 
 #include <cstdint>
 
-#include "common/win_shim.h"
+#include <windows.h>
 
 #include "common/c_str.h"
 #include "game/game_state.h"

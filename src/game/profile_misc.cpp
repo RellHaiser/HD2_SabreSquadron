@@ -1,7 +1,6 @@
 // The game profile's smaller objects: the item stocks (0x006a5a80..0x006a6220), game.cfg and the
 // HUD option (0x006a6250..0x006a6b80), the debriefing and the movie list (0x006a6bb0..
 // 0x006a7a60), the diary (0x006a7a90..0x006a83c0). See profile.h.
-#include "common/crt.h"
 #include "game/profile.h"
 
 #include <cstring>

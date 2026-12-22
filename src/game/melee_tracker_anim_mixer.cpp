@@ -384,7 +384,7 @@ float C_MeleeTrackerAnimMixer::GetBlendProgress(int track)
 // ------------------------------------------------------------------ the note keys
 
 int __stdcall C_MeleeTrackerAnimMixer::NoteHook(I3D_frame *frame, uint32_t message, uintptr_t param1,
-                                       uint32_t param2)
+                                       uintptr_t param2)
 {
     const char *note = reinterpret_cast<const char *>(param1);
     I3D_frame *model = frame->GetParent();

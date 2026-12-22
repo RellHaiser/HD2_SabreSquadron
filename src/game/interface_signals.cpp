@@ -341,7 +341,7 @@ void C_SignalsPanel::BuildPage()
             // No target pages; the fire support with one of the radios.
             m_entries[2].action = SIGNAL_DISABLED;
             m_entries[5].action = SIGNAL_DISABLED;
-            if (selected->FindItemOfKind(IsSupportRadioType)) {
+            if (selected->FindItem(ITEM_SUPPORT_RADIO_F4) || selected->FindItem(ITEM_SUPPORT_RADIO_F3)) {
                 m_entries[8].action = SIGNAL_PAGE_SUPPORT;
                 m_entries[8].textId = TEXT_FIRE_SUPPORT;
             }
@@ -378,7 +378,7 @@ void C_SignalsPanel::BuildPage()
                     m_entries[7].action = SIGNAL_DISABLED;
                 // (Multiplayer's check of the radios; single player: off.)
                 if (IsLocalGame() ||
-                    !selected->FindItemOfKind(IsSupportRadioType))
+                    (!selected->FindItem(ITEM_SUPPORT_RADIO_F4) && !selected->FindItem(ITEM_SUPPORT_RADIO_F3)))
                     m_entries[8].action = SIGNAL_DISABLED;
                 if (selected->GetFormationType() == FORMATION_NO_ORDERS)
                     m_entries[6].action = SIGNAL_DISABLED;

@@ -2,6 +2,6 @@
 // DirectX result code ("D3DERR_DEVICELOST", ...), "Unknown" if none.
 #pragma once
 
-#include "platform/win_types.h"
+#include <windows.h>
 
 const char *__stdcall DXGetErrorString8A(HRESULT hr);

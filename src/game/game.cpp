@@ -2,7 +2,6 @@
 // construction, the mission's start and end, the input, the HUD switches, the static lights,
 // the music and the light level of a point. The multiplayer rounds are in game_rounds.cpp,
 // the saved games in game_save.cpp.
-#include "common/crt.h"
 #include "game/first_person_view.h"
 #include "game/game.h"
 #include "common/msvc_printf.h"

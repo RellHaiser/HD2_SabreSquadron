@@ -1,7 +1,6 @@
-#include "common/crt.h"
 #include "game/font.h"
 
-#include "common/win_shim.h"
+#include <windows.h>
 
 #include <cstdlib>
 #include <cstring>
@@ -465,9 +464,7 @@ constexpr int TEXTURE_ROW = 0x200;
 // The cells' gap and start.
 constexpr int CELL_GAP = 1;
 
-#if !LS3D_POSIX
 HDC Dc(void *dc) { return static_cast<HDC>(dc); }
-#endif
 
 } // namespace
 
@@ -484,12 +481,6 @@ C_GdiFont::~C_GdiFont()
 
 bool C_GdiFont::Init(void *dc, const char *face, int textureWidth, int textureHeight, int size, bool bold)
 {
-#if LS3D_POSIX
-    // No GDI to draw the TrueType glyphs with: the font needs a rasterizer of its own off Windows (not yet), so
-    // it is not made, as when GDI fails.
-    (void)dc, (void)face, (void)textureWidth, (void)textureHeight, (void)size, (void)bold;
-    return false;
-#else
     m_dc = CreateCompatibleDC(Dc(dc));
     if (!m_dc)
         return false;
@@ -545,7 +536,6 @@ bool C_GdiFont::Init(void *dc, const char *face, int textureWidth, int textureHe
     m_newest = m_cursor = m_oldest = nullptr;
     m_frame = 1;
     return true;
-#endif
 }
 
 bool C_GdiFont::MakeCells(int width, int height, int gap, int start)
@@ -574,19 +564,10 @@ void C_GdiFont::Close()
         m_image = nullptr;
     }
     m_bits = nullptr;
-    // Fix (1.12-improved, U9): the handles are cleared once deleted, so a second Close (or the destructor's)
-    // does not delete them again. (The original kept them.)
-#if !LS3D_POSIX
-    if (m_dc)
-        DeleteDC(Dc(m_dc));
-    if (m_bitmap)
-        DeleteObject(static_cast<HGDIOBJ>(m_bitmap));
-    if (m_font)
-        DeleteObject(static_cast<HGDIOBJ>(m_font));
-#endif
-    m_dc = nullptr;
-    m_bitmap = nullptr;
-    m_font = nullptr;
+    // (Quirk kept: the handles stay; a second Close deletes them again, as the destructor's does.)
+    DeleteDC(Dc(m_dc));
+    DeleteObject(static_cast<HGDIOBJ>(m_bitmap));
+    DeleteObject(static_cast<HGDIOBJ>(m_font));
     delete m_spare;
     m_spare = nullptr;
     m_cells.clear();
@@ -667,10 +648,6 @@ const S_Glyph *C_GdiFont::GetGlyph(int ch)
 
 bool C_GdiFont::DrawGlyph(S_GlyphCell *cell, int ch)
 {
-#if LS3D_POSIX
-    (void)cell, (void)ch;
-    return false;   // (never: Init fails)
-#else
     const WCHAR text = static_cast<WCHAR>(ch);
     SelectObject(Dc(m_dc), GetStockObject(BLACK_BRUSH));
     SelectObject(Dc(m_dc), GetStockObject(BLACK_PEN));
@@ -687,7 +664,6 @@ bool C_GdiFont::DrawGlyph(S_GlyphCell *cell, int ch)
     cell->glyph.v1 = static_cast<float>(cell->y + extent.cy) / height;
     cell->glyph.aspect = extent.cy == 0 ? 0.0f : static_cast<float>(extent.cx) / static_cast<float>(extent.cy);
     return true;
-#endif
 }
 
 void C_GdiFont::CopyToTexture(const S_GlyphCell *cell)

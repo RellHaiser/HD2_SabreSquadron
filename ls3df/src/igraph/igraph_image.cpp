@@ -4,14 +4,7 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
-#include <filesystem>
-
-#include "platform/win_types.h"
-#if !LS3D_POSIX
 #include <direct.h>
-#else
-#include "platform/platform.h"
-#endif
 
 #include "core/c_vector.h"
 #include "core/debug.h"
@@ -59,7 +52,6 @@ HRESULT AddNameToList(C_vector<char *> &list, const char *dir, bool recursive)
     if (recursive) {
         char pattern[0x100];
         std::snprintf(pattern, sizeof pattern, "%s\\*.*", dir);
-#if !LS3D_POSIX
         WIN32_FIND_DATAA fd;
         const HANDLE find = FindFirstFileA(pattern, &fd);
         if (find == INVALID_HANDLE_VALUE) {
@@ -74,26 +66,6 @@ HRESULT AddNameToList(C_vector<char *> &list, const char *dir, bool recursive)
             }
         } while (FindNextFileA(find, &fd));
         FindClose(find);
-#else
-        // (The same walk. The game names the folders the Windows way, '\\' and any case: the
-        // case-insensitive path layer finds them. The list keeps the game's names, which rw_data
-        // resolves the same way when it opens the textures.)
-        (void)pattern;
-        std::error_code error;
-        std::filesystem::directory_iterator it(platform::FileSystemPath(dir), error);
-        if (error) {
-            std::filesystem::create_directory(platform::FileSystemPath(copy), error);
-            return 0;
-        }
-        for (const std::filesystem::directory_entry &entry : it) {
-            const std::string name = entry.path().filename().string();
-            if (name[0] != '.' && entry.is_directory(error)) {
-                char sub[0x100];
-                std::snprintf(sub, sizeof sub, "%s\\%s", dir, name.c_str());
-                AddNameToList(list, sub, true);
-            }
-        }
-#endif
     }
     return 0;
 }
@@ -209,16 +181,6 @@ HRESULT __stdcall IGraph::GetImageInfo(const char *fileName, uint16_t *width, ui
 }
 
 namespace {
-
-// A 32-bit value's bytes reversed (the RLA file's big-endian offsets).
-inline uint32_t ByteSwap32(uint32_t value)
-{
-#if !LS3D_POSIX
-    return _byteswap_ulong(value);
-#else
-    return __builtin_bswap32(value);
-#endif
-}
 
 // One channel of a scan line, run-length encoded as in Wavefront RLA files: a count byte n >= 0 for
 // n + 1 repeats of the next byte, -n for n literal bytes (0x1006e050).
@@ -397,16 +359,8 @@ bool __stdcall IGraph::SaveShot(void *fileNameOrBuffer, const RECT *rect, uint32
         std::strcpy(header.machine, "unknown");
         std::strcpy(header.user, "unknown");
         char date[16], time[16];
-#if !LS3D_POSIX
         _strdate(date);
         _strtime(time);
-#else
-        // (_strdate's and _strtime's formats.)
-        const std::time_t now = std::time(nullptr);
-        const std::tm *local = std::localtime(&now);
-        std::strftime(date, sizeof date, "%m/%d/%y", local);
-        std::strftime(time, sizeof time, "%H:%M:%S", local);
-#endif
         std::sprintf(header.date, "%s  %s", date, time);
         // fild / fidiv in single precision.
         std::sprintf(header.aspect, "%0.3f", static_cast<double>(static_cast<float>(width) / static_cast<float>(height)));
@@ -434,7 +388,7 @@ bool __stdcall IGraph::SaveShot(void *fileNameOrBuffer, const RECT *rect, uint32
         for (int y = 0; y < height; ++y) {
             // Scan lines bottom up, each with its offset in the table.
             const uint32_t pos = static_cast<uint32_t>(std::ftell(f));
-            offsets[y] = ByteSwap32(pos);
+            offsets[y] = _byteswap_ulong(pos);
             const uint16_t *p16 = reinterpret_cast<const uint16_t *>(colorRow);
             uint8_t *dst = reinterpret_cast<uint8_t *>(rgb);
             if (desc.Format == D3DFMT_R5G6B5) {

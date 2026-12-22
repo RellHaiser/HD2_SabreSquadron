@@ -129,23 +129,23 @@ void __stdcall F_GfTick(I3D_frame *self, int time)
 void __stdcall F_GfFov(I3D_frame *self, float fov)
 {
     GfLog("fov %s %.4f", GfName(self), fov);
-    WmField<float>(self, LS3D_OFFSET(0x120, 0x158)) = fov;
+    WmField<float>(self, 0x120) = fov;
 }
 void __stdcall F_GfRange(I3D_frame *self, float nearRange, float farRange)
 {
     GfLog("range %s %.1f %.1f", GfName(self), nearRange, farRange);
-    WmField<float>(self, LS3D_OFFSET(0x124, 0x15C)) = nearRange;
-    WmField<float>(self, LS3D_OFFSET(0x128, 0x160)) = farRange;
+    WmField<float>(self, 0x124) = nearRange;
+    WmField<float>(self, 0x128) = farRange;
 }
 void __stdcall F_GfPower(I3D_frame *self, float power)
 {
     GfLog("power %s %.3f", GfName(self), power);
-    WmField<float>(self, LS3D_OFFSET(0x168, 0x1A8)) = power;
+    WmField<float>(self, 0x168) = power;
 }
 void __stdcall F_GfMode(I3D_frame *self, uint32_t mode)
 {
     GfLog("mode %s %x", GfName(self), mode);
-    WmField<uint32_t>(self, LS3D_OFFSET(0x160, 0x1A0)) = mode;
+    WmField<uint32_t>(self, 0x160) = mode;
 }
 void __stdcall F_GfEnvironment(I3D_frame *self, int id) { GfLog("env %s %d", GfName(self), id); }
 void *__stdcall F_GfGetAnimation(I3D_frame *self, int stage)
@@ -268,18 +268,18 @@ void GfInitVtables()
     g_gfFrameVt[0x48 / 4] = reinterpret_cast<void *>(&F_GfFind);
     g_gfFrameVt[0x50 / 4] = reinterpret_cast<void *>(&F_GfLightLevel);
     g_gfFrameVt[0x54 / 4] = reinterpret_cast<void *>(&F_GfHierarchyAlpha);
-    g_gfFrameVt[I3D_SLOT_INDEX(0xA8, 0x5C)] = reinterpret_cast<void *>(&F_GfAlpha);
-    g_gfFrameVt[I3D_SLOT_INDEX(0xAC, 0x5C)] = reinterpret_cast<void *>(&F_GfActive);
+    g_gfFrameVt[0xA8 / 4] = reinterpret_cast<void *>(&F_GfAlpha);
+    g_gfFrameVt[0xAC / 4] = reinterpret_cast<void *>(&F_GfActive);
     for (int i = 0; i < SLOTS; ++i)
         g_gfLightVt[i] = g_gfCameraVt[i] = g_gfModelVt[i] = g_gfSectorVt[i] = g_gfFrameVt[i];
-    g_gfLightVt[I3D_SLOT_INDEX(0x88, 0x5C)] = reinterpret_cast<void *>(&F_GfPower);
-    g_gfLightVt[I3D_SLOT_INDEX(0x94, 0x5C)] = reinterpret_cast<void *>(&F_GfMode);
-    g_gfCameraVt[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&F_GfFov);
-    g_gfCameraVt[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_GfRange);
+    g_gfLightVt[0x88 / 4] = reinterpret_cast<void *>(&F_GfPower);
+    g_gfLightVt[0x94 / 4] = reinterpret_cast<void *>(&F_GfMode);
+    g_gfCameraVt[0x74 / 4] = reinterpret_cast<void *>(&F_GfFov);
+    g_gfCameraVt[0x7C / 4] = reinterpret_cast<void *>(&F_GfRange);
     g_gfModelVt[0x20 / 4] = reinterpret_cast<void *>(&F_GfTick);
-    g_gfModelVt[I3D_SLOT_INDEX(0x88, 0x5C)] = reinterpret_cast<void *>(&F_GfGetAnimation);
-    g_gfModelVt[I3D_SLOT_INDEX(0xA0, 0x5C)] = reinterpret_cast<void *>(&F_GfAnimTime);
-    g_gfSectorVt[I3D_SLOT_INDEX(0x94, 0x5C)] = reinterpret_cast<void *>(&F_GfEnvironment);
+    g_gfModelVt[0x88 / 4] = reinterpret_cast<void *>(&F_GfGetAnimation);
+    g_gfModelVt[0xA0 / 4] = reinterpret_cast<void *>(&F_GfAnimTime);
+    g_gfSectorVt[0x94 / 4] = reinterpret_cast<void *>(&F_GfEnvironment);
     for (int i = 0; i < SLOTS; ++i)
         g_gfAnimVt[i] = g_frameVtable[0x10 / 4];        // (a trap)
     g_gfAnimVt[0x08 / 4] = reinterpret_cast<void *>(&F_GfEndTime);
@@ -456,12 +456,12 @@ void GEffectsTest()
     std::memcpy(sceneSlots, g_sceneVtable, sizeof sceneSlots);
     std::memcpy(driverSlots, g_driverVtable, sizeof driverSlots);
     std::memcpy(igraphSlots, g_igraphVtable, sizeof igraphSlots);
-    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_GfSceneFind);
-    g_sceneVtable[I3D_SLOT_INDEX(0x11C, 0x5C)] = reinterpret_cast<void *>(&F_GfWeather);
-    g_sceneVtable[I3D_SLOT_INDEX(0x130, 0x5C)] = reinterpret_cast<void *>(&F_GfNumDummies);
+    g_sceneVtable[0x7C / 4] = reinterpret_cast<void *>(&F_GfSceneFind);
+    g_sceneVtable[0x11C / 4] = reinterpret_cast<void *>(&F_GfWeather);
+    g_sceneVtable[0x130 / 4] = reinterpret_cast<void *>(&F_GfNumDummies);
     g_sceneVtable[0x44 / 4] = reinterpret_cast<void *>(&F_GfSceneEnum);
     g_gfEnumFrames.clear();
-    g_sceneVtable[I3D_SLOT_INDEX(0x134, 0x5C)] = reinterpret_cast<void *>(&F_GfDummies);
+    g_sceneVtable[0x134 / 4] = reinterpret_cast<void *>(&F_GfDummies);
     g_driverVtable[0x18 / 4] = reinterpret_cast<void *>(&F_GfSetState);
     g_driverVtable[0x1C / 4] = reinterpret_cast<void *>(&F_GfGetState);
     g_driverVtable[0x54 / 4] = reinterpret_cast<void *>(&F_GfCreateFrame);
@@ -473,22 +473,22 @@ void GEffectsTest()
     g_igraphVtable[0x78 / 4] = reinterpret_cast<void *>(&F_GfGetRenderState);
     g_igraphVtable[0x88 / 4] = reinterpret_cast<void *>(&F_GfDraw);
     uint8_t *scene = reinterpret_cast<uint8_t *>(GetGame()->GetScene());
-    I3D_frame *const oldPrimary = WmField<I3D_frame *>(scene, LS3D_OFFSET(0x1F8, 0x258));
+    I3D_frame *const oldPrimary = WmField<I3D_frame *>(scene, 0x1F8);
     I3D_frame *primary = GfFrame(FRAME_SECTOR, "primary");
     I3D_frame *backdrop = GfFrame(FRAME_SECTOR, "backdrop");
     I3D_frame *omni = GfFrame(FRAME_SECTOR, "omni");
     I3D_frame *flare = GfVisual("lensflare", I3DVISUAL_LENSFLARE, backdrop);
     I3D_frame *sky = GfVisual("sky1", I3DVISUAL_OBJECT, backdrop);
     I3D_frame *cam = GfFrame(FRAME_CAMERA, "cam");
-    WmField<float>(cam, LS3D_OFFSET(0x120, 0x158)) = 1.2f;
-    WmField<float>(cam, LS3D_OFFSET(0x124, 0x15C)) = 0.5f;
-    WmField<float>(cam, LS3D_OFFSET(0x128, 0x160)) = 300.0f;
+    WmField<float>(cam, 0x120) = 1.2f;
+    WmField<float>(cam, 0x124) = 0.5f;
+    WmField<float>(cam, 0x128) = 300.0f;
     GfPlace(cam, S_vector(10.0f, 2.0f, 20.0f));
-    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x1F8, 0x258)) = primary;
-    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x1FC, 0x260)) = backdrop;
-    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x200, 0x268)) = omni;
-    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x15C, 0x1B8)) = cam;
-    WmField<int>(scene, LS3D_OFFSET(0x11C, 0x150)) = 77;
+    WmField<I3D_frame *>(scene, 0x1F8) = primary;
+    WmField<I3D_frame *>(scene, 0x1FC) = backdrop;
+    WmField<I3D_frame *>(scene, 0x200) = omni;
+    WmField<I3D_frame *>(scene, 0x15C) = cam;
+    WmField<int>(scene, 0x11C) = 77;
     C_game *game = GetGame();
     game->m_state = GAME_STATE_RUNNING;
     game->m_paused = false;
@@ -923,7 +923,7 @@ void GEffectsTest()
         auto *h = new C_Human();
         I3D_frame *hm = GfFrame(FRAME_MODEL, "hm");
         I3D_frame *body = GfVisual("a", I3DVISUAL_SINGLEMESH, hm);
-        WmField<float>(body, LS3D_OFFSET(0x1EC, 0x230)) = 0.6f;
+        WmField<float>(body, 0x1EC) = 0.6f;
         h->m_frame = hm;
         m.FadeHuman(h, 0, true);
         m.FadeHuman(h, 0, false);
@@ -940,7 +940,7 @@ void GEffectsTest()
         WM(r.gfHumans, g_gfLog[0] == "halpha hm 0.000" && m.m_humanFades.empty());
         // Again for the same human: the record changed (the alpha read from "a" again).
         m.FadeHuman(h, 1000, true);
-        WmField<float>(body, LS3D_OFFSET(0x1EC, 0x230)) = 0.3f;
+        WmField<float>(body, 0x1EC) = 0.3f;
         m.FadeHuman(h, 250, false);
         WM(r.gfHumans, m.m_humanFades.size() == 1 && !m.m_humanFades[0].in && m.m_humanFades[0].rate == 1.0f / 250.0f &&
                            m.m_humanFades[0].alpha == 0.3f);
@@ -997,8 +997,8 @@ void GEffectsTest()
     {
         GfClear(m);
         I3D_frame *l = GfFrame(FRAME_LIGHT, "storm");
-        WmField<uint32_t>(l, LS3D_OFFSET(0x160, 0x1A0)) = 5;
-        WmField<float>(l, LS3D_OFFSET(0x168, 0x1A8)) = 0.9f;
+        WmField<uint32_t>(l, 0x160) = 5;
+        WmField<float>(l, 0x168) = 0.9f;
         auto *light = static_cast<I3D_light *>(l);
         m.SetThunderstorm(true, nullptr, false);
         m.SetThunderstorm(false, nullptr, true);
@@ -1015,19 +1015,19 @@ void GEffectsTest()
         // The flicker: RandFloat times the power; above 0.5 on at that power, else off.
         auto seedFor = [](bool above) {
             for (unsigned seed = 1;; ++seed) {
-                MsSrand(seed);
+                std::srand(seed);
                 if ((RandFloat() * 0.9f > 0.5f) == above)
                     return seed;
             }
         };
         auto flick = [&](unsigned seed, bool on) {
-            MsSrand(seed);
+            std::srand(seed);
             const float power = RandFloat() * 0.9f;
             if (on)
                 l->m_frameFlags |= 1;
             else
                 l->m_frameFlags &= ~1u;
-            MsSrand(seed);
+            std::srand(seed);
             g_gfLog.clear();
             m.Update(16);
             char text[64];
@@ -1046,14 +1046,14 @@ void GEffectsTest()
         {
             unsigned half = 1;
             for (;; ++half) {
-                MsSrand(half);
-                if (MsRand() == 16384)
+                std::srand(half);
+                if (std::rand() == 16384)
                     break;
             }
             const float own = m.m_lightningPower;
             m.m_lightningPower = 1.0f - 1.0f / 32768.0f;   // (RandFloat: rand() * 2^-15 * (1 + 2^-15))
             l->m_frameFlags |= 1;
-            MsSrand(half);
+            std::srand(half);
             g_gfLog.clear();
             m.Update(16);
             WM(r.gfStorm, GfLogIs({"on storm 0", "update storm"}));
@@ -1071,8 +1071,8 @@ void GEffectsTest()
         WM(r.gfStorm, GfLogIs({"mode storm 5", "power storm 0.900", "on storm 0", "release storm"}) && !m.m_lightning);
         // The multiplayer lightning: for a time.
         I3D_frame *mp = GfFrame(FRAME_LIGHT, "mpl");
-        WmField<uint32_t>(mp, LS3D_OFFSET(0x160, 0x1A0)) = 2;
-        WmField<float>(mp, LS3D_OFFSET(0x168, 0x1A8)) = 0.7f;
+        WmField<uint32_t>(mp, 0x160) = 2;
+        WmField<float>(mp, 0x168) = 0.7f;
         g_gfScene["MP_Lightning"] = mp;
         g_gfLog.clear();
         m.m_lightningStop = true;
@@ -1243,9 +1243,9 @@ void GEffectsTest()
             m.m_seaAmbientSound = GfFrame(FRAME_DUMMY, "seaamb");
             g_gfScene["hill"] = GfFrame(FRAME_DUMMY, "hill");
             g_gfScene["reef"] = GfFrame(FRAME_DUMMY, "reef");
-            WmField<float>(cam, LS3D_OFFSET(0x120, 0x158)) = 1.2f;
-            WmField<float>(cam, LS3D_OFFSET(0x124, 0x15C)) = 0.5f;
-            WmField<float>(cam, LS3D_OFFSET(0x128, 0x160)) = 300.0f;
+            WmField<float>(cam, 0x120) = 1.2f;
+            WmField<float>(cam, 0x124) = 0.5f;
+            WmField<float>(cam, 0x128) = 300.0f;
             cam->m_refCount = 1;
             g_gfLog.clear();
         };
@@ -1297,7 +1297,7 @@ void GEffectsTest()
         // Surfacing (the head out; still under water until the camera is up).
         g_gfHeadUnder = false;
         GfPlace(cam, S_vector(10.0f, 5.0f, 20.0f));
-        WmField<float>(cam, LS3D_OFFSET(0x120, 0x158)) = 0.5f;
+        WmField<float>(cam, 0x120) = 0.5f;
         g_gfLog.clear();
         m.Update(16);
         WM(r.gfUnderwater, GfVecIs(fx(), {"headwater", "isgame cam", "fov cam 1.2000", "range cam 0.5 300.0",
@@ -1319,9 +1319,9 @@ void GEffectsTest()
         m.Update(16);
         WM(r.gfUnderwater, GfVecIs(fx(), {"headwater", "isgame cam"}));
         I3D_frame *cam2 = GfFrame(FRAME_CAMERA, "cam2");
-        WmField<float>(cam2, LS3D_OFFSET(0x120, 0x158)) = 0.9f;
+        WmField<float>(cam2, 0x120) = 0.9f;
         GfPlace(cam2, S_vector(0.0f, 6.0f, 0.0f));
-        WmField<I3D_frame *>(scene, LS3D_OFFSET(0x15C, 0x1B8)) = cam2;
+        WmField<I3D_frame *>(scene, 0x15C) = cam2;
         g_gfLog.clear();
         m.Update(16);
         WM(r.gfUnderwater, fx().size() == 24 && fx()[2] == "fov cam 1.2000" && fx()[5] == "release cam" &&
@@ -1332,7 +1332,7 @@ void GEffectsTest()
         g_gfLog.clear();
         m.Update(16);
         WM(r.gfUnderwater, GfVecIs(fx(), {"headwater", "isgame cam2"}));
-        WmField<I3D_frame *>(scene, LS3D_OFFSET(0x15C, 0x1B8)) = cam;
+        WmField<I3D_frame *>(scene, 0x15C) = cam;
         // In a submarine (the head dry), or under water already: the camera is tested.
         setup();
         g_gfHeadUnder = false;
@@ -1358,7 +1358,7 @@ void GEffectsTest()
         m.m_waterCamera.savedNear = 1.0f;
         m.m_waterCamera.savedFar = 2.0f;
         cam2->m_refCount = 2;
-        WmField<float>(cam2, LS3D_OFFSET(0x120, 0x158)) = 0.4f;
+        WmField<float>(cam2, 0x120) = 0.4f;
         g_gfLog.clear();
         m.Update(16);
         {
@@ -1460,9 +1460,9 @@ void GEffectsTest()
         flareFrame->m_name = g_stubs[flareFrame]->name.c_str();
         g_gfHeadUnder = false;
         g_gfActive = nullptr;
-        WmField<float>(cam, LS3D_OFFSET(0x120, 0x158)) = 1.2f;
-        WmField<float>(cam, LS3D_OFFSET(0x124, 0x15C)) = 0.5f;
-        WmField<float>(cam, LS3D_OFFSET(0x128, 0x160)) = 300.0f;
+        WmField<float>(cam, 0x120) = 1.2f;
+        WmField<float>(cam, 0x124) = 0.5f;
+        WmField<float>(cam, 0x128) = 300.0f;
         cam->m_refCount = 1;
         (void)sky;
     }
@@ -1560,7 +1560,7 @@ void GEffectsTest()
             auto *h = new C_Human();
             h->m_frame = GfFrame(FRAME_MODEL, std::string(name) + "_m");
             GfPlace(h->m_frame, pos);
-            WmField<int>(h->m_frame, LS3D_OFFSET(0x11C, 0x150)) = stamp;
+            WmField<int>(h->m_frame, 0x11C) = stamp;
             h->bodyFrame = GfFrame(FRAME_DUMMY, std::string(name) + "_b");
             GfPlace(h->bodyFrame, pos + S_vector(0.0f, 1.0f, 0.0f));
             h->bodySector = reinterpret_cast<I3D_sector *>(primarySector ? primary : omni);
@@ -1579,7 +1579,7 @@ void GEffectsTest()
         auto box = [&](const char *name, const S_vector &at, float radiusSquare, const S_vector &mn, const S_vector &mx) {
             I3D_frame *d = GfFrame(FRAME_DUMMY, name);
             GfPlace(d, at);
-            WmField<I3D_bbox>(d, LS3D_OFFSET(0x120, 0x158)) = {mn, 0.0f, mx, 0.0f};
+            WmField<I3D_bbox>(d, 0x120) = {mn, 0.0f, mx, 0.0f};
             S_dummyBox b = {};
             b.frame = d;
             b.center = at;
@@ -1597,17 +1597,17 @@ void GEffectsTest()
         g_gfLog.clear();
         g_gfBoxes[0].frame->m_localMatrix(3) = S_vector(-1.0f, 1.0f, 0.0f);   // m5's body at its min x
         g_gfBoxes[1].frame->m_localMatrix(3) = S_vector(-1.0f, 1.0f, -2.0f);  // m6's body at its max x
-        WmField<I3D_bbox>(g_gfBoxes[1].frame, LS3D_OFFSET(0x120, 0x158)).min.x = -1.0f;
+        WmField<I3D_bbox>(g_gfBoxes[1].frame, 0x120).min.x = -1.0f;
         m.RainOnTeam();
         WM(r.gfTeamRain, g_gfLog.size() == 6 && g_gfLog[0] == "volume 6");
         g_gfLog.clear();
-        WmField<I3D_bbox>(g_gfBoxes[1].frame, LS3D_OFFSET(0x120, 0x158)).max.x = 1.5f;
+        WmField<I3D_bbox>(g_gfBoxes[1].frame, 0x120).max.x = 1.5f;
         m.RainOnTeam();
         WM(r.gfTeamRain, g_gfLog.size() == 4 && g_gfLog[0] == "volume 4");
         // Each axis of the box: out in y, out in z.
         for (int axis = 1; axis < 3; ++axis) {
             for (int side = 0; side < 2; ++side) {
-                I3D_bbox &b = WmField<I3D_bbox>(g_gfBoxes[1].frame, LS3D_OFFSET(0x120, 0x158));
+                I3D_bbox &b = WmField<I3D_bbox>(g_gfBoxes[1].frame, 0x120);
                 b = {S_vector(-1.0f, -1.0f, -1.0f), 0.0f, S_vector(1.5f, 1.0f, 1.0f), 0.0f};
                 float *edge = side ? &b.max.x : &b.min.x;
                 edge[axis] = side ? -0.5f : 0.5f;
@@ -1655,7 +1655,7 @@ void GEffectsTest()
             m.RainOnTeam();
             WM(r.gfTeamRain, std::count(g_gfLog.begin(), g_gfLog.end(), "volume 5") == 1);
             g_gfBoxes[0] = keep;
-            I3D_bbox &b1 = WmField<I3D_bbox>(g_gfBoxes[1].frame, LS3D_OFFSET(0x120, 0x158));
+            I3D_bbox &b1 = WmField<I3D_bbox>(g_gfBoxes[1].frame, 0x120);
             b1 = {S_vector(-1.0f, -1.0f, 0.0f), 0.0f, S_vector(1.5f, 1.0f, 1.0f), 0.0f};
             g_gfLog.clear();
             m.RainOnTeam();
@@ -1848,10 +1848,10 @@ void GEffectsTest()
         m.Update(16);
         WM(r.gfMission, GfLogIs({"update sun2"}) && sun->GetPos().x == 110.0f);
         sun->m_frameFlags &= ~FRMFLAGS_POS_LOCKED;
-        WmField<I3D_frame *>(scene, LS3D_OFFSET(0x15C, 0x1B8)) = nullptr;
+        WmField<I3D_frame *>(scene, 0x15C) = nullptr;
         g_gfLog.clear();
         m.Update(16);
-        WmField<I3D_frame *>(scene, LS3D_OFFSET(0x15C, 0x1B8)) = cam;
+        WmField<I3D_frame *>(scene, 0x15C) = cam;
         GfPlace(cam, S_vector(10.0f, 2.0f, 20.0f));
         WM(r.gfMission, g_gfLog.empty());
         GfClear(m);
@@ -1860,10 +1860,10 @@ void GEffectsTest()
     std::memcpy(g_sceneVtable, sceneSlots, sizeof sceneSlots);
     std::memcpy(g_driverVtable, driverSlots, sizeof driverSlots);
     std::memcpy(g_igraphVtable, igraphSlots, sizeof igraphSlots);
-    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x1F8, 0x258)) = oldPrimary;
-    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x15C, 0x1B8)) = nullptr;
-    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x1FC, 0x260)) = nullptr;
-    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x200, 0x268)) = nullptr;
+    WmField<I3D_frame *>(scene, 0x1F8) = oldPrimary;
+    WmField<I3D_frame *>(scene, 0x15C) = nullptr;
+    WmField<I3D_frame *>(scene, 0x1FC) = nullptr;
+    WmField<I3D_frame *>(scene, 0x200) = nullptr;
     (void)flare;
     std::printf("geffects: gfModule %d gfQuad %d gfFade %d gfModelFx %d gfHierarchy %d gfFades %d gfHumans %d gfStorm %d "
                 "gfWater %d gfUnderwater %d gfRain %d gfTeamRain %d gfCamera %d gfMission %d\n",

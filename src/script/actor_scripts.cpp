@@ -9,7 +9,6 @@
 #include "game/pending.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -215,7 +214,7 @@ bool C_HumanScript::ExecuteCommand(const S_ScriptCommand &cmd)
                 points.pop_back();
             }
         }
-        const int target = points.empty() ? CHECKPOINT_NONE : points[MsRand() % points.size()];
+        const int target = points.empty() ? CHECKPOINT_NONE : points[std::rand() % points.size()];
         const float speed = number(0) * KMH_TO_MS;
         if (target == CHECKPOINT_NONE) {
             if (C_AIController *ai = AsAIController(human->GetController()))   // (Fix: as above)
@@ -282,7 +281,7 @@ bool C_HumanScript::ExecuteCommand(const S_ScriptCommand &cmd)
             Advance();
             return true;
         }
-        human->MoveTo(points[MsRand() % points.size()], m_ip);
+        human->MoveTo(points[std::rand() % points.size()], m_ip);
         return true;
     }
 

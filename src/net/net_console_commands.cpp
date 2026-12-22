@@ -2,9 +2,8 @@
 // (Execute: a line of keywords with their values; a file of lines with "exec") and the console state (the command
 // line's "-cmd" / "-c"; its commands, hosting or joining from it). See game/pending.h.
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
-#include "common/crt.h"
-#include "common/win_shim.h"
-#include "net/sockets.h"
+#include <winsock2.h>
+#include <windows.h>
 
 #include "net/net_game.h"
 
@@ -25,9 +24,6 @@
 #include "game/pending.h"
 #include "game/profile.h"
 #include "ls3d/igraph.h"
-#ifdef HD2_DEDICATED
-#include "net/rpc_game.h"
-#endif
 
 namespace {
 
@@ -77,9 +73,6 @@ enum E_Keyword : int {
     KEY_LIST_OBJECTIVES = 0x38,
     KEY_VR12 = 0x39,
     KEY_NONE = 0x40,
-#ifdef HD2_DEDICATED
-    KEY_RPC_TOKEN = 0x42,                       // (the port's: the management protocol's token, net/rpc_game.h)
-#endif
 };
 
 // The token kinds of ReadConsoleToken.
@@ -101,22 +94,12 @@ const char *const KEYWORDS[] = {
     "internet", "sessionname", "help", "exec", "server", "dedicated", "join", "vote", "voteyes", "listplayers",
     "kickplayer", "nextmap", "restart", "port", "password", "quit", "voicechat", "listmaps", "adminpass", "adminlogin",
     "svcmd", "maxping", "maxfreq", "asay", "maxinactivity", "listobjectives", "vr12", "sc03", "sc06", "truespeech",
-    "gsm", "adpcm", "pcm", "none", "dumpentity",
-#ifdef HD2_DEDICATED
-    "rpctoken",
-#endif
-};
+    "gsm", "adpcm", "pcm", "none", "dumpentity"};
 constexpr int KEYWORD_COUNT = sizeof KEYWORDS / sizeof KEYWORDS[0];
-#ifdef HD2_DEDICATED
-static_assert(KEYWORD_COUNT == KEY_RPC_TOKEN + 1, "rpctoken is the table's last keyword");
-#endif
 constexpr int EMPTY_KEYWORD = 14;                       // (its id 0)
 
 // Commands and files read (the rest of the line, words).
 constexpr int WORD_SIZE = 0x200;
-// (1.12-improved) A session name's characters (a server entry's name is 0x33 bytes) and maxfreq's highest value.
-constexpr int kSessionNameLength = 0x32;
-constexpr int kMaxFreqLimit = 1000;
 constexpr int FILE_LINE_SIZE = 100;
 constexpr int COMMAND_TEXT_SIZE = 0x80;
 constexpr int CHAT_LINE_SIZE = 0x110;
@@ -220,8 +203,6 @@ void C_CommandProcessor::ExecuteFile(const char *name)
 
 char g_votableCommands[KEYWORD_COUNT + 1][KEYWORD_SIZE];   // 0x00846088
 
-static_assert(KEY_KICK_PLAYER == 0x29 && KEY_RESTART == 0x2B, "S_NetVote::IsVotable's range");
-
 // (The table's static data in the original.)
 static const bool g_keywordsMade = [] {
     for (int i = 0; i < KEYWORD_COUNT; ++i) {
@@ -244,32 +225,20 @@ int ReadConsoleToken(const char **cursor, char *out, int *value, char *keywords)
     if (**cursor == 0)
         return TOKEN_END;
     char *to = out;
-    // Fix (1.12-improved, S6): a token is cut to a word's size (the callers' buffers are WORD_SIZE, or as long as the
-    // whole line); the rest of a longer one is passed over. An unclosed '"' ends at the line's end: the original
-    // stepped past the terminating 0 and read on.
-    char *const last = out + WORD_SIZE - 1;
     if (**cursor == '"') {
         ++*cursor;
-        while (**cursor != '"' && **cursor != 0) {
-            if (to < last)
-                *to++ = **cursor;
-            ++*cursor;
-        }
+        while (**cursor != '"' && **cursor != 0)
+            *to++ = *(*cursor)++;
         *to = 0;
-        if (**cursor == '"')
-            ++*cursor;
+        ++*cursor;
     } else {
-        while (**cursor != ' ' && **cursor != '\t' && **cursor != 0) {
-            if (to < last)
-                *to++ = **cursor;
-            ++*cursor;
-        }
+        while (**cursor != ' ' && **cursor != '\t' && **cursor != 0)
+            *to++ = *(*cursor)++;
         *to = 0;
     }
     if (keywords) {
         char lower[WORD_SIZE];
-        std::strncpy(lower, out, sizeof lower - 1);
-        lower[sizeof lower - 1] = 0;
+        std::strcpy(lower, out);
         _strlwr(lower);
         for (const char *entry = keywords;; entry += KEYWORD_SIZE) {
             int id;
@@ -297,19 +266,6 @@ C_CommandProcessor::~C_CommandProcessor()               // 0x007426e0
 {
     g_gameProfile.m_mpSettings->DeleteSetup();
 }
-
-#ifdef HD2_DEDICATED
-// (The port's own, for the management protocol's settings.set: net/rpc_game.h.) A manager is refused a value the
-// console would change, where the console says nothing.
-int rpc::ConsoleRuleValue(const char *keyword, int value)
-{
-    for (int id = 0; id <= KEY_LAST_RULE; ++id) {
-        if (id != EMPTY_KEYWORD && _stricmp(KEYWORDS[id], keyword) == 0)
-            return ClampRule(id, value);
-    }
-    return value;
-}
-#endif
 
 C_CommandProcessor *GetCommandProcessor()
 {
@@ -388,13 +344,8 @@ bool C_CommandProcessor::Execute(const char *command)
         case KEY_SESSION_NAME:
             if (ReadConsoleToken(&command, word, &value, nullptr) != TOKEN_WORD)
                 Print(C_fstr("sessionname: %s", settings->sessionName).c_str());
-            else if (server && local) {
-                // Fix (1.12-improved, S6): cut to the session's name (a server entry's 50 characters; the original's
-                // strcpy of a longer word ran into the session's other fields, its password among them).
-                const size_t length = strnlen(word, kSessionNameLength);   // (as strcpy: no padding)
-                std::memcpy(settings->sessionName, word, length);
-                settings->sessionName[length] = 0;
-            }
+            else if (server && local)
+                std::strcpy(settings->sessionName, word);
             break;
         case KEY_HELP: {
             // Four to a line after the first five (a last short line not shown, as in the original).
@@ -505,8 +456,7 @@ bool C_CommandProcessor::Execute(const char *command)
             }
             break;
         case KEY_RESTART:
-            // (1.12-improved, S2: not before a game is hosted; the original called through null.)
-            if (!local && server && GetGame())
+            if (!local && server)
                 GetGame()->StartNextRound();
             break;
         case KEY_PORT:
@@ -577,18 +527,15 @@ bool C_CommandProcessor::Execute(const char *command)
                 Print("You don't have admin rights!");
             break;
         case KEY_MAX_PING:
-            // (1.12-improved, S5: not negative; 0 is no limit.)
-            if (ReadConsoleToken(&command, word, &value, nullptr) != TOKEN_NUMBER || value < 0)
+            if (ReadConsoleToken(&command, word, &value, nullptr) != TOKEN_NUMBER)
                 Print(C_fstr("maxping:  %d", g_netMaxPing).c_str());
             else
                 g_netMaxPing = value;
             break;
         case KEY_MAX_FREQ:
-            // Fix (1.12-improved, S5): 1 to 1000 frames a second. The original refused only 0: a negative value made
-            // 100 ms frames with a negative time step, and over 1000 the server busy-looped at time-critical priority.
-            if (ReadConsoleToken(&command, word, &value, nullptr) != TOKEN_NUMBER || value < 1 || value > kMaxFreqLimit)
+            if (ReadConsoleToken(&command, word, &value, nullptr) != TOKEN_NUMBER)
                 Print(C_fstr("maxfreq:  %d", g_netMaxFreq).c_str());
-            else
+            else if (value != 0)
                 g_netMaxFreq = value;
             break;
         case KEY_ASAY:
@@ -608,29 +555,12 @@ bool C_CommandProcessor::Execute(const char *command)
             }
             break;
         case KEY_MAX_INACTIVITY:
-            // Fix (1.12-improved, S5): seconds that fit in milliseconds, not negative (the original's value * 1000
-            // overflowed).
-            if (ReadConsoleToken(&command, word, &value, nullptr) != TOKEN_NUMBER || value < 0 || value > 0x7FFFFFFF / 1000)
+            if (ReadConsoleToken(&command, word, &value, nullptr) != TOKEN_NUMBER)
                 Print(C_fstr("maxinactivity:  %d", g_netMaxInactivity / 1000).c_str());
             else
                 g_netMaxInactivity = value * 1000;
             break;
-#ifdef HD2_DEDICATED
-        case KEY_RPC_TOKEN: {
-            // The management protocol's token, set by hand for a server no manager starts (rpc_game.h). Never
-            // shown: a word that starts with a digit is a number to the reader, and a token all the same.
-            const int token = ReadConsoleToken(&command, word, &value, nullptr);
-            if (token == TOKEN_END)
-                Print(rpc::HasConfigToken() ? "rpctoken: set" : "rpctoken: not set");
-            else if (!rpc::SetConfigToken(word))
-                Print("rpctoken: a token is 16 to 128 printable characters without spaces");
-            break;
-        }
-#endif
         case KEY_LIST_OBJECTIVES: {
-            // (1.12-improved, S2, X3: not before a game is loaded; the original called through null.)
-            if (!GetGame() || !GetGame()->GetMission())
-                break;
             const auto *mission = static_cast<const C_MpMissionDef *>(GetGame()->GetMission());
             for (int i = 0; i < mission->GetObjectiveCount(); ++i) {
                 const S_MpObjective *objective = mission->GetMpObjective(i);
@@ -702,10 +632,6 @@ void C_ConsoleState::Update(int)                        // 0x007443d0
             GetGameApp()->m_state->SetPendingState(GAME_STATE_QUIT);
         m_command[0] = 0;
     }
-#ifdef HD2_DEDICATED
-    // The command line's command has run, its config file with it: the management protocol listens, if asked to.
-    rpc::Start();
-#endif
     const int state = GetState();
     if (state == GAME_STATE_HOST_SESSION) {
         m_mode = GAME_STATE_HOST_SESSION;
@@ -731,12 +657,7 @@ void C_ConsoleState::StartHosting()                     // 0x00744490
     std::memcpy(desc.serviceProvider, provider, sizeof provider);
     desc.unknown15C = 100;
     desc.unknown15E = 2000;
-    // Fix (1.12-improved, S3): a session that could not be made (the port taken, DirectPlay missing) is reported and
-    // the server stays at its console; the original went on to load the next map with no session.
-    if (g_netGame.Host(desc, true) < 0) {
-        Print(C_fstr("Cannot create server! %s", g_netGame.m_lastErrorText ? g_netGame.m_lastErrorText : "").c_str());
-        return;
-    }
+    g_netGame.Host(desc, true);
     SetState(GAME_STATE_NEXT_MAP);
 }
 

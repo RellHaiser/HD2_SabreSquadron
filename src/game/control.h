@@ -75,7 +75,7 @@ constexpr int CONTROL_NOT_HANDLED = 7;
 // A callback (the original's a __thiscall member of `object`, the object also its first argument;
 // 0 for the CONTROL_NOTIFY_ANY one): its result returned by Notify's callbacks.
 using ControlCallback = bool (*)(void *object, void *argument, C_Control *control, uint32_t notification,
-                                 uintptr_t value);
+                                 uint32_t value);
 struct S_ControlCallback {                              // 0x0C bytes (its constructor: 0x00654850 (DS 0x006890d0))
     uint32_t notification = 0;
     void *object = nullptr;
@@ -175,10 +175,10 @@ public:
 
     // The notification: the callbacks (their result dropped), then each route on it: its message
     // (the notification bits cleared) posted to its target, or handled by the control (-1).
-    void Notify(uint32_t notification, uintptr_t value);   // 0x0065d270
+    void Notify(uint32_t notification, uint32_t value);   // 0x0065d270
     uint32_t GetId() const { return m_id; }
     I3D_frame *GetFrame() const { return m_frame; }
-    int GetIndex() const { return static_cast<int>(m_index); }
+    int GetIndex() const { return m_index; }
     int GetType() const { return m_type; }
     C_Control *GetParent() const { return m_parent; }
     bool IsInactive() const { return m_inactive; }
@@ -191,7 +191,7 @@ public:
 
 protected:
     // The first callback on `notification` (the CONTROL_NOTIFY_ANY one instead when set; none: true).
-    bool CallCallbacks(uint32_t notification, uintptr_t value);   // 0x0065cc20
+    bool CallCallbacks(uint32_t notification, uint32_t value);   // 0x0065cc20
     // CONTROL_MSG_ADD_CALLBACK / _REMOVE_CALLBACK (false: no notification or function).
     bool AddCallback(const S_ControlMessage &message);  // 0x0065cde0
     bool RemoveCallback(const S_ControlMessage &message);   // 0x0065ccc0
@@ -204,7 +204,7 @@ protected:
     I3D_frame *m_frame = nullptr;                       // +0x50
     int m_type = 0;                                     // +0x54 the description's
     uint32_t m_value = 0;                               // +0x58 (CONTROL_MSG_SET_VALUE)
-    intptr_t m_index = -1;                              // +0x5C (CONTROL_MSG_SET_INDEX; some controls keep an address)
+    int m_index = -1;                                   // +0x5C (CONTROL_MSG_SET_INDEX)
     uint32_t m_id;                                      // +0x60
     bool m_inactive = false;                            // +0x64
     bool m_shown = true;                                // +0x65

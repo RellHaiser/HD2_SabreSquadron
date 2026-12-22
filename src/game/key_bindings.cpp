@@ -1,5 +1,4 @@
 // The player's key bindings (see key_bindings.h).
-#include "common/crt.h"
 #include "game/key_bindings.h"
 
 #include <cstring>

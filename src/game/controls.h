@@ -7,7 +7,6 @@
 // Made by the factory (C_Control::CreateChild) by their descriptions' types.
 #pragma once
 
-#include "common/crt.h"
 #include <cstddef>
 
 #include "game/control.h"
@@ -940,7 +939,7 @@ public:
 protected:
     // The header's edit stopped: its text the picked line's (the original's callback).
     static bool HeaderEdited(void *object, void *argument, C_Control *control, uint32_t notification,
-                             uintptr_t value);           // 0x00658930
+                             uint32_t value);           // 0x00658930
     // A message to a part (none: nothing; the fix, the original's crashes).
     static void SendTo(C_Control *part, const S_ControlMessage &message);
     // The picked line shown in the header, the list closed.
@@ -995,7 +994,7 @@ protected:
     // The editing's stop asked for (Enter): the line sent (CONTROL_NOTIFY_SEND), the prompt back,
     // the editing started again (the original's callback).
     static bool LineEntered(void *object, void *argument, C_Control *control, uint32_t notification,
-                            uintptr_t value);            // 0x006571f0
+                            uint32_t value);            // 0x006571f0
 
     C_LabelControl *m_label = nullptr;                  // +0x70
     C_EditBox *m_input = nullptr;                       // +0x74
@@ -1323,7 +1322,7 @@ public:
     // GET_ITEM (value2 the entry); true.
     bool HandleMessage(S_ControlMessage *message) override;   // 0x00665f90
 
-    S_ServerEntry *GetEntry() const { return reinterpret_cast<S_ServerEntry *>(m_index); }
+    S_ServerEntry *GetEntry() const { return reinterpret_cast<S_ServerEntry *>(static_cast<uintptr_t>(m_index)); }
 
 protected:
     I3D_frame *m_password = nullptr;                    // +0x78 "xpassword"
@@ -1359,8 +1358,8 @@ protected:
     T_Compare Comparison() const;                       // 0x00667720
     int EntryCount() const { return static_cast<int>(m_entries.size()); }
     // The rows' callbacks: a click selects the row's entry; notification 13 passed on.
-    static bool RowClicked(void *object, void *, C_Control *control, uint32_t, uintptr_t);   // 0x00666650
-    static bool RowNotified(void *object, void *, C_Control *, uint32_t, uintptr_t);   // 0x00666630
+    static bool RowClicked(void *object, void *, C_Control *control, uint32_t, uint32_t);   // 0x00666650
+    static bool RowNotified(void *object, void *, C_Control *, uint32_t, uint32_t);   // 0x00666630
 
     S_ServerEntry *m_selectedEntry = nullptr;           // +0xA0
     uint32_t m_sortKey = 0x40;                          // +0xA4

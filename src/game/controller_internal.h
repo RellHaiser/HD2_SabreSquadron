@@ -142,7 +142,7 @@ enum : uint32_t {
     AI_EVENT_HIT_5 = 0x40000015,                        // a hit of type 5
 };
 
-inline S_BodyCommand MakeBodyCommand(int kind, int arg0, intptr_t arg1 = 0, void *arg2 = nullptr)
+inline S_BodyCommand MakeBodyCommand(int kind, int arg0, int arg1 = 0, void *arg2 = nullptr)
 {
     S_BodyCommand command;
     command.unknown04 = 1;
@@ -153,9 +153,9 @@ inline S_BodyCommand MakeBodyCommand(int kind, int arg0, intptr_t arg1 = 0, void
     return command;
 }
 
-inline intptr_t FrameArg(I3D_frame *frame)
+inline int FrameArg(I3D_frame *frame)
 {
-    return reinterpret_cast<intptr_t>(frame);
+    return static_cast<int>(reinterpret_cast<intptr_t>(frame));
 }
 
 inline const S_vector &XYZ(const S_vector4 &v)

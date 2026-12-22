@@ -21,8 +21,6 @@
 namespace formation {
 
 const float SLOT_APART = 1.2f;
-// (Fix, issue #25: a leader slower than 0.1 m/s across the ground stands; see IsFormationLeaderStill.)
-const float LEADER_STILL_SPEED2 = 0.01f;
 
 enum : uint16_t {
     CK_SHAPE = 0x5BE,
@@ -220,12 +218,6 @@ void ReadSlot(C_chunk &chunk, S_FormationSlot &slot, C_Human *leader)
 }  // namespace formation
 
 using namespace formation;
-
-bool IsFormationLeaderStill(const C_Human *leader)
-{
-    const S_vector &velocity = leader->GetVelocity();
-    return velocity.x * velocity.x + velocity.z * velocity.z < LEADER_STILL_SPEED2;
-}
 
 C_FormationShape::C_FormationShape()
 {
@@ -809,8 +801,7 @@ void C_FormationShape::FollowLeader()
 {
     const S_vector leaderPos = m_leader->GetFrame()->GetWorldPos();
     S_vector dir = Xyz(m_leader->m_velocity);
-    // (Fix, issue #25: standing below 0.1 m/s, not only at exactly zero; see IsFormationLeaderStill.)
-    if (LengthOfSq(dir.x * dir.x + dir.z * dir.z) == 0.0f || IsFormationLeaderStill(m_leader)) {
+    if (LengthOfSq(dir.x * dir.x + dir.z * dir.z) == 0.0f) {
         if (!m_changed)
             return;
         dir = Xyz(m_lastDir);
@@ -886,7 +877,7 @@ void C_FormationShape::FollowLeader()
                 slot.dirty = true;
             }
         }
-        if (Sq(Xyz(m_leader->m_velocity)) != 0.0f && !IsFormationLeaderStill(m_leader) && !m_scripted)
+        if (Sq(Xyz(m_leader->m_velocity)) != 0.0f && !m_scripted)
             PlanSlot(i);
     }
     KeepApart();

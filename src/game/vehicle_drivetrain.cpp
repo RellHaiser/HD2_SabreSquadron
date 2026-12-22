@@ -6,10 +6,8 @@
 
 #include <cmath>
 
-#include "common/win_shim.h"
-#if !LS3D_POSIX
+#include <windows.h>
 #include <mmsystem.h>
-#endif
 
 #include "ls3d/i3d.h"
 

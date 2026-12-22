@@ -11,7 +11,6 @@
 #include "game/collision.h"
 #include "ls3d/i3d.h"
 #include "ls3d/math.h"
-#include "ls3d/layout.h"
 
 class C_Actor;
 class C_chunk;
@@ -236,7 +235,7 @@ private:
     bool m_ignoreActors = false;                        // +0x5FD contacts with actors' volumes are ignored
     uint8_t m_unknown5FE[2] = {};
 };
-LS3D_LAYOUT32(sizeof(C_RigidBody) == 0x600, "C_RigidBody layout");
+static_assert(sizeof(C_RigidBody) == 0x600, "C_RigidBody layout");
 
 // Every rigid body (0x0089bcd4): the constructor adds it, the destructor removes it.
 extern std::vector<C_RigidBody *> g_rigidBodies;

@@ -8,7 +8,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include "common/crt.h"
+#include <malloc.h>
 
 #include "game/actor.h"
 #include "game/collision.h"
@@ -21,7 +21,6 @@
 #include "game/sound_module.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -416,9 +415,9 @@ void C_HumanWeaponPose::PickUpBody()
 // struck: shared at random between the two points of the zone (the body's three).
 void C_HumanWeaponPose::ApplyHitImpulse(uint32_t hitFlags, const S_vector4 &impulse, int time)
 {
-    const int a = MsRand() + 1;
-    const int b = MsRand() + 1;
-    const int c = MsRand();
+    const int a = std::rand() + 1;
+    const int b = std::rand() + 1;
+    const int c = std::rand();
     auto split = [&](int first, int second) {
         S_RagdollPoint *other = m_points[second];
         if (!other) {
@@ -488,7 +487,7 @@ void C_HumanWeaponPose::AddSettledBloodPool()
         normal = PoseXYZ(neck->normal);
     normal -= spine * ((spine.z * normal.z + spine.x * normal.x) + normal.y * spine.y);
     normal.Normalize();
-    const float t = static_cast<float>(MsRand()) * 3.051851e-05f;
+    const float t = static_cast<float>(std::rand()) * 3.051851e-05f;
     const float tt = t * t;
     S_vector pos = PoseXYZ(pelvis->pos) * tt + PoseXYZ(chest->pos) * ((t + t) - (tt + tt)) +
                    PoseXYZ(neck->pos) * ((1.0f - (t + t)) + tt);

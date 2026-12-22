@@ -1,5 +1,4 @@
 // Destructible scene objects (C_AnimationActor; original 0x005b3100..0x005b66e0).
-#include "common/crt.h"
 #include "game/animation_actor.h"
 
 #include <cctype>
@@ -445,7 +444,7 @@ uint32_t __stdcall C_AnimationActor::ArmourProc(I3D_frame *frame, void *context)
     return 0;
 }
 
-int __stdcall C_AnimationActor::NoteProc(I3D_frame *frame, uint32_t message, uintptr_t note, uint32_t)   // 0x005b4610
+int __stdcall C_AnimationActor::NoteProc(I3D_frame *frame, uint32_t message, uintptr_t note, uintptr_t)   // 0x005b4610
 {
     const char *text = reinterpret_cast<const char *>(note);
     if (!(message & I3DCALLBACK_ANIM_NOTE) || !text)
@@ -593,7 +592,7 @@ void C_AnimationActor::Tick(int timeDelta)              // 0x005b54a0
         Step(timeDelta);
 }
 
-void C_AnimationActor::Hit(E_HitType, float amount, const S_vector &, const S_vector &, C_Actor *, T_ActorArg)   // 0x005b5eb0
+void C_AnimationActor::Hit(E_HitType, float amount, const S_vector &, const S_vector &, C_Actor *, int)   // 0x005b5eb0
 {
     // (A NaN passes the tests, as in the original.)
     if (m_hitPoints <= 0.0f || m_stopped || m_damage < 0.0f)

@@ -1,5 +1,4 @@
 // Globals of the original's data that ported code declares and that have no better home yet, and small functions that nothing else owns.
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
@@ -18,7 +17,6 @@
 #include "ls3d/rw_data.h"
 #include "net/bitstream.h"
 #include "net/net_game.h"
-#include "common/ms_rand.h"
 
 // All of these start as zero in the original (its .bss).
 bool g_scriptModuleRestarting;                          // 0x008693e0
@@ -43,7 +41,7 @@ float RandomFloat(float max)
 {
     if (max == 0.0f)
         return 0.0f;
-    return static_cast<float>(MsRand()) * max * (1.0f / 32768.0f);
+    return static_cast<float>(std::rand()) * max * (1.0f / 32768.0f);
 }
 
 // (0x006ed2a0) (DS 0x00738530) A message box, `flags` 1..4 its buttons: 1 yes or retry, 0 no, 2 cancel, -1 anything else.
@@ -65,12 +63,7 @@ int ShowMessage(const char *text, const char *title, unsigned int flags)
     IGraph *const graph = GetIGraph();
     switch (MessageBoxA(graph ? graph->GetHWND() : nullptr, text, title, type)) {
 #else
-    // Fix (1.12-improved, G6): the server writes the message to its output and takes the box's default button
-    // (yes, no, ignore or OK by `type`) instead of waiting on a modal box nobody may be there to click.
-    std::fprintf(stderr, "%s: %s\n", title, text);
-    std::fflush(stderr);
-    (void)type;
-    switch (flags == 1 ? IDYES : flags == 3 ? IDNO : flags == 2 ? IDIGNORE : IDOK) {
+    switch (MessageBoxA(nullptr, text, title, type)) {
 #endif
     case IDCANCEL: return 2;
     case IDRETRY:

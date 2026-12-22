@@ -29,19 +29,7 @@ void __stdcall GetGameVersion(int *major, int *minor)
 // The GDI fonts (part 9a-iii): made while g_foGdi (else their image is not); their fonts logged
 // ("gdi FACE SIZE WEIGHT").
 bool g_foGdi;
-bool g_foNoLock;                                        // (the image's Lock failing)
-// The GDI fonts asked for ("gdi FACE SIZE WEIGHT" lines): none off Windows, where C_GdiFont::Init fails before
-// any GDI call (font.cpp; the fonts then fail as when GDI does).
-std::vector<std::string> FoGdiLines(std::vector<std::string> lines)
-{
-#if LS3D_POSIX
-    lines.clear();
-#endif
-    return lines;
-}
 // --- part 9a-iii: GDI (the fonts' calls through their import pointers) and IGraph's images ---------
-// (Windows only: off Windows font.cpp makes no GDI font, C_GdiFont::Init fails before any call.)
-#if !LS3D_POSIX
 
 // The DCs, fonts and DIBs made; what was deleted (each handle as often as it was).
 struct S_FoGdiObject {
@@ -53,7 +41,7 @@ struct S_FoGdiObject {
 std::vector<S_FoGdiObject *> g_foGdiObjects;
 std::vector<const void *> g_foDeleted;
 // Failing steps: the DC, the font (its face "nofont"), the DIB; the image (g_foGdi false).
-bool g_foNoDc, g_foNoDib;
+bool g_foNoDc, g_foNoDib, g_foNoLock;
 S_FoGdiObject g_foStock[8];
 S_FoGdiObject *FoGdi(int kind)
 {
@@ -190,7 +178,6 @@ BOOL(WINAPI *g_foImpExtTextOutW)(HDC, int, int, UINT, const RECT *, LPCWSTR, UIN
 BOOL(WINAPI *g_foImpDeleteDC)(HDC) __asm__("__imp__DeleteDC@4") = &F_FoDeleteDC;
 BOOL(WINAPI *g_foImpDeleteObject)(HGDIOBJ) __asm__("__imp__DeleteObject@4") = &F_FoDeleteObject;
 }
-#endif
 
 // IGraph's images (slot 0x40, CreateImage: none while g_foGdi is false): a 512-wide buffer of the
 // rows asked for; the calls logged.
@@ -408,7 +395,7 @@ void FontTest()
         FoConfigFile("Japan", "japanese");
         C_FontManager *m = FoLoad();
         WM(r.foJapanese, FoIds(m) == std::vector<int>({4, 5, 6}) &&
-                             FoLines("gdi") == FoGdiLines({"gdi Cfg Face 20 700"}) &&
+                             FoLines("gdi") == std::vector<std::string>{"gdi Cfg Face 20 700"} &&
                              FoLines("texture").size() == 3 &&
                              FoLines("texture")[1] == "texture Text\\Fonts\\Ce\\Set1\\\\BIG.tga 0 402");
         g_files.erase("Text\\Japan\\FontConfig.hxml");
@@ -422,20 +409,14 @@ void FontTest()
             FoAddFiles("Japan", i + 1);
             g_foGdi = true;
             m = FoLoad();
-#if !LS3D_POSIX
             WM(r.foJapanese, FoIds(m) == std::vector<int>({4, 5, 6, 2, 3}) && dynamic_cast<C_GdiFont *>(m->FindFont(2)) &&
                                  dynamic_cast<C_GdiFont *>(m->FindFont(3)) &&
-                                 FoLines("gdi") == FoGdiLines({big[i], small[i]}));
-#else
-            // (No GDI font off Windows: the set's, as when GDI fails below.)
-            WM(r.foJapanese, FoIds(m) == std::vector<int>({4, 5, 6, 2, 3}) && FoLines("gdi").empty() &&
-                                 dynamic_cast<C_MapFont *>(m->FindFont(2)) && dynamic_cast<C_MapFont *>(m->FindFont(3)));
-#endif
+                                 FoLines("gdi") == std::vector<std::string>({big[i], small[i]}));
             // The GDI fonts failing: the set's, by code.
             g_foGdi = false;
             m = FoLoad();
             WM(r.foJapanese, FoIds(m) == std::vector<int>({4, 5, 6, 2, 3}) &&
-                                 FoLines("gdi") == FoGdiLines({big[i], small[i]}) &&
+                                 FoLines("gdi") == std::vector<std::string>({big[i], small[i]}) &&
                                  dynamic_cast<C_MapFont *>(m->FindFont(2)) && dynamic_cast<C_MapFont *>(m->FindFont(3)) &&
                                  !dynamic_cast<C_MapFont *>(m->FindFont(4)) &&
                                  FoLines("texture").back() == CmText("texture Text\\Fonts\\Japan\\Set%d\\\\SMALL.tga 0 402", i + 1));
@@ -449,7 +430,7 @@ void FontTest()
         FoConfigFile("Russian", "RUSSIAN");
         C_FontManager *m = FoLoad();
         WM(r.foConfig, FoIds(m) == std::vector<int>({4, 5, 6}) &&
-                           FoLines("gdi") == FoGdiLines({"gdi Cfg Face 20 700"}));
+                           FoLines("gdi") == std::vector<std::string>{"gdi Cfg Face 20 700"});
         g_files.erase("Text\\Russian\\FontConfig.hxml");
         FoAddFiles("Ansi", 1);
         m = FoLoad();
@@ -776,10 +757,10 @@ void FontTest()
             WM(r.xmAttributes, node.Load(file("<at z=\"3\" y=\"2\" x=\"1\" z=\"4\"/>")) && node.m_attributes.size() == 4 &&
                                    node.m_attributes[0].first == "z" && node.m_attributes[2].second == "1" &&
                                    std::string(node.GetAttribute("z")) == "3");
-            // An empty value: parsed (1.12-improved's fix B20; the original looked for its closing quote past it).
+            // An empty value: the closing quote past it (quirk kept): the element fails.
             C_XmlNode empty;
-            WM(r.xmAttributes, empty.Load(file("<at v=\"\" w=\"x\">t</at>")) && empty.m_attributes.size() == 2 &&
-                                   std::string(empty.GetAttribute("v")).empty() && std::string(empty.GetAttribute("w")) == "x");
+            WM(r.xmAttributes, !empty.Load(file("<at v=\"\" w=\"x\">t</at>")) && empty.m_attributes.size() == 1 &&
+                                   std::string(empty.GetAttribute("v")) == "\" w=");
             // A name only, no quotes, a value to the tag's end: the element fails.
             C_XmlNode bad;
             WM(r.xmAttributes, !bad.Load(file("<at d>t</at>")) && !bad.Load(file("<at d=1>t</at>")) &&
@@ -801,9 +782,7 @@ void FontTest()
             WM(r.xmAttributes, inText.Load(file("<ab>x\x01y</ab>")) && inText.GetText() == "x\x01y");
             // An '=' and its quote close to the tag's end.
             C_XmlNode edge;
-            C_XmlNode edgeEmpty;                            // (B20: an empty value there too)
-            WM(r.xmAttributes, edge.Load(file("<at d=\"a\">t</at>")) && edgeEmpty.Load(file("<at d=\"\">t</at>")) &&
-                                   std::string(edgeEmpty.GetAttribute("d")).empty());
+            WM(r.xmAttributes, edge.Load(file("<at d=\"a\">t</at>")) && !edge.Load(file("<at d=\"\">t</at>")));
         }
         {
             C_XmlNode node;
@@ -900,7 +879,7 @@ void FontTest()
                big + "</SET></LANGUAGE><LANGUAGE name=\"German\"><SET resolution=\"640x480\">" +
                font("FONT_BIG", "Second", "1", "true", "1") + "</SET></LANGUAGE></FONTCONFIG>");
         g_gfLog.clear();
-        WM(r.cfLanguage, m.LoadConfig("cfg.hxml", "German") && FoLines("gdi") == FoGdiLines({"gdi Big Face 24 700"}));
+        WM(r.cfLanguage, m.LoadConfig("cfg.hxml", "German") && FoLines("gdi") == std::vector<std::string>{"gdi Big Face 24 700"});
         g_gfLog.clear();
         WM(r.cfLanguage, !m.LoadConfig("cfg.hxml", "Spanish") && FoLines("gdi").empty());
         WM(r.cfLanguage, !m.LoadConfig("cfg.hxml", "Germa") && !m.LoadConfig("cfg.hxml", "Germans"));
@@ -918,7 +897,7 @@ void FontTest()
         for (int i = 0; i < 6; ++i) {
             g_foWidth = widths[i];
             g_gfLog.clear();
-            WM(r.cfSet, m.LoadConfig("cfg.hxml", "X") && FoLines("gdi") == FoGdiLines({CmText("gdi %s 8 700", faces[i])}));
+            WM(r.cfSet, m.LoadConfig("cfg.hxml", "X") && FoLines("gdi") == std::vector<std::string>{CmText("gdi %s 8 700", faces[i])});
         }
         g_foWidth = 640;
         config("<FONTCONFIG><LANGUAGE name=\"X\"><SET resolution=\"800x600\">" + big + "</SET></LANGUAGE><LANGUAGE name=\"Y\">"
@@ -935,7 +914,7 @@ void FontTest()
             g_foGdi = gdi;
             g_gfLog.clear();
             WM(r.cfFonts, m.LoadConfig("cfg.hxml", "X") &&
-                              FoLines("gdi") == FoGdiLines({"gdi Big Face 24 700", "gdi Small 12 400",
+                              FoLines("gdi") == std::vector<std::string>({"gdi Big Face 24 700", "gdi Small 12 400",
                                                                           "gdi Nested 9 400"}));
         }
         g_foGdi = false;
@@ -951,22 +930,19 @@ void FontTest()
             config("<FONTCONFIG><LANGUAGE name=\"X\"><SET resolution=\"640x480\">" + big + font(v[0], v[1], v[2], v[3], v[4]) +
                    "</SET></LANGUAGE></FONTCONFIG>");
             g_gfLog.clear();
-            WM(r.cfValues, !m.LoadConfig("cfg.hxml", "X") && FoLines("gdi") == FoGdiLines({"gdi Big Face 24 700"}));
+            WM(r.cfValues, !m.LoadConfig("cfg.hxml", "X") && FoLines("gdi") == std::vector<std::string>{"gdi Big Face 24 700"});
         }
         // The values: atoi, "true" only.
         config("<FONTCONFIG><LANGUAGE name=\"X\"><SET resolution=\"640x480\">" + font("FONT_BIG", "F", "7", "yes", "128") +
                font("FONT_BIG", "G", "x12", "truex", "-3") + font("FONT_BIG", "H", " 5", "true ", "64pt") + "</SET></LANGUAGE></FONTCONFIG>");
         g_gfLog.clear();
-        WM(r.cfValues, m.LoadConfig("cfg.hxml", "X") && FoLines("gdi") == FoGdiLines({"gdi F 8 400", "gdi G 8 400",
+        WM(r.cfValues, m.LoadConfig("cfg.hxml", "X") && FoLines("gdi") == std::vector<std::string>({"gdi F 8 400", "gdi G 8 400",
                                                                                                      "gdi H 8 400"}));
         m.Free();
     }
 
 
-    // --- part 9a-iii: the GDI fonts (Windows only: see the GDI fakes) ---
-#if LS3D_POSIX
-    std::printf("gdi: skipped off Windows (no GDI: C_GdiFont::Init fails by design)\n");
-#else
+    // --- part 9a-iii: the GDI fonts ---
     {
         g_foGdi = true;
         g_foNoDc = g_foNoDib = g_foNoLock = false;
@@ -1017,28 +993,28 @@ void FontTest()
             }
             m.Free();
         }
-        // A step failing: no font (what was made deleted once: 1.12-improved's U9 clears the handles in the close,
-        // so the destructor's deletes nothing; the original deleted them twice, null ones too).
+        // A step failing: no font (what was made deleted, twice: the close, then the destructor's).
         {
             C_FontManager m;
             g_foDeleted.clear();
             g_foNoDc = true;
-            WM(r.gdFail, !m.AddGdiFont("Face", 512, 128, 20, 2, false) && m.m_fonts.empty() && g_foDeleted.empty());
+            WM(r.gdFail, !m.AddGdiFont("Face", 512, 128, 20, 2, false) && m.m_fonts.empty() && g_foDeleted.size() == 6 &&
+                             count(nullptr) == 6);
             g_foNoDc = false;
             g_foDeleted.clear();
-            WM(r.gdFail, !m.AddGdiFont("nofont", 512, 128, 20, 2, false) && m.m_fonts.empty() && g_foDeleted.size() == 1 &&
-                             count(g_foGdiObjects.back()) == 1);
+            WM(r.gdFail, !m.AddGdiFont("nofont", 512, 128, 20, 2, false) && m.m_fonts.empty() && g_foDeleted.size() == 6 &&
+                             count(g_foGdiObjects.back()) == 2);
             g_foNoDib = true;
             g_foDeleted.clear();
             WM(r.gdFail, !m.AddGdiFont("Face", 512, 128, 20, 2, false) && m.m_fonts.empty() &&
-                             g_foDeleted.size() == 2 && count(g_foGdiObjects.back()) == 1 &&
-                             count(g_foGdiObjects[g_foGdiObjects.size() - 2]) == 1);
+                             count(g_foGdiObjects.back()) == 2 && count(g_foGdiObjects[g_foGdiObjects.size() - 2]) == 2 &&
+                             count(nullptr) == 2);
             g_foNoDib = false;
             g_foGdi = false;
             g_foDeleted.clear();
             g_gfLog.clear();
             WM(r.gdFail, !m.AddGdiFont("Face", 512, 128, 20, 2, false) && m.m_fonts.empty() && FoLines("cimage").size() == 1 &&
-                             count(g_foGdiObjects.back()) == 1 && count(g_foGdiObjects[g_foGdiObjects.size() - 3]) == 1 &&
+                             count(g_foGdiObjects.back()) == 2 && count(g_foGdiObjects[g_foGdiObjects.size() - 3]) == 2 &&
                              FoLines("irelease").empty());
             g_foGdi = true;
             // No room for a cell: no spare; its glyphs the default.
@@ -1217,8 +1193,7 @@ void FontTest()
             f->Close();
             WM(r.gdClose, GfLogIs({"irelease"}) && g_foDeleted == std::vector<const void *>({dc, dib, font}) &&
                               f->m_image == nullptr && f->m_bits == nullptr && f->m_spare == nullptr && f->m_free.empty() &&
-                              f->m_cells.empty() && f->m_newest == nullptr && f->m_oldest == nullptr &&
-                              f->m_dc == nullptr && f->m_bitmap == nullptr && f->m_font == nullptr);   // (U9: cleared)
+                              f->m_cells.empty() && f->m_newest == nullptr && f->m_oldest == nullptr && f->m_dc == dc);
             // Reset: every field cleared.
             f->m_free.push_back(nullptr);
             f->m_cells[1] = nullptr;
@@ -1235,11 +1210,10 @@ void FontTest()
                               f->m_oldest == nullptr);
             g_foDeleted.clear();
             m.Free();
-            WM(r.gdClose, g_foDeleted.empty() && m.m_fonts.empty());   // (U9: null handles not deleted)
+            WM(r.gdClose, g_foDeleted == std::vector<const void *>({nullptr, nullptr, nullptr}) && m.m_fonts.empty());
         }
         g_foGdi = false;
     }
-#endif
 
 
     // --- part 9a-iv: the text styles ---
@@ -1345,12 +1319,10 @@ void FontTest()
                 "cfSet %d cfFonts %d cfValues %d\n",
                 r.xmTree, r.xmText, r.xmComments, r.xmAttributes, r.xmBad, r.xmWalk, r.xmFile, r.cfLanguage, r.cfSet,
                 r.cfFonts, r.cfValues);
-#if !LS3D_POSIX
     std::printf("gdi: gdInit %d gdCells %d gdFail %d gdGlyph %d gdTexture %d gdReuse %d gdEvict %d gdOrder %d gdSelect %d "
                 "gdClose %d\n",
                 r.gdInit, r.gdCells, r.gdFail, r.gdGlyph, r.gdTexture, r.gdReuse, r.gdEvict, r.gdOrder, r.gdSelect,
                 r.gdClose);
-#endif
     std::printf("styles: stFirst %d stDefaults %d stCreate %d stRelease %d\n", r.stFirst, r.stDefaults, r.stCreate,
                 r.stRelease);
 }

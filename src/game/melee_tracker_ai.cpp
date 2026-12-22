@@ -23,11 +23,9 @@
 #include "game/melee_tracker_movement.h"
 #include "game/sound_module.h"
 #include "game/world.h"
-#include "game/improved_options.h"
 #include "ls3d/i3d.h"
 #include "net/bitstream.h"                              // C_NetMessage
 #include "script/script.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -175,7 +173,7 @@ void C_MeleeTrackerAI::SetOwner(I3D_frame *owner)
 int C_MeleeTrackerScriptedAI::SetBarking(bool on)       // 0x005cfbb0
 {
     if (on) {
-        const int r = MsRand();
+        const int r = std::rand();
         m_barkTimer = r % 2000;
         return r / 2000;
     }
@@ -449,7 +447,7 @@ void C_MeleeTrackerScriptedAI::Tick(int timeDelta)      // 0x005cfa20
     m_barkTimer -= timeDelta;
     if (m_barkTimer > 0)
         return;
-    m_barkTimer = MsRand() % 25000 + 1000;
+    m_barkTimer = std::rand() % 25000 + 1000;
     // An idle bark from the mouth bone, positioned relative to (and moving with) the actor's frame.
     I3D_frame *frame = m_meleeTracker->GetFrame();
     const S_vector &mouth = frame->FindChildFrame("d", FRAME_MASK_ANY)->GetWorldPos();   // 0x008387e4
@@ -551,7 +549,7 @@ void C_MeleeTrackerController::SetAlarm(int value)     // 0x005ce700
 
 void C_MeleeTrackerAI::BeginAttack()
 {
-    m_0b4 = 200 - MsRand() % 400;
+    m_0b4 = 200 - std::rand() % 400;
     FindTarget(true);
     if (m_target) {
         if (CheckReached(1)) {
@@ -559,7 +557,7 @@ void C_MeleeTrackerAI::BeginAttack()
             return;
         }
         if (m_0b0 < 1) {
-            m_0b0 = MsRand() % 0x708 + 100;
+            m_0b0 = std::rand() % 0x708 + 100;
             m_flags |= 0x80000;
         }
     }
@@ -651,7 +649,7 @@ void C_MeleeTrackerAI::OnHeardSound(S_MeleeTrackerSighting *sighting)   // 0x005
     if (sighting->loudness > 9 && m_0bc < 1) {
         m_changed = 1;
         m_flags |= 0x80000;
-        m_0bc = MsRand() % 300 + 800;
+        m_0bc = std::rand() % 300 + 800;
     }
 }
 
@@ -660,7 +658,7 @@ void C_MeleeTrackerAI::OnSpottedEnemy(C_Actor * /*target*/)   // 0x005cde20 (the
     if (m_0bc < 1) {
         m_changed = 1;
         m_flags |= 0x80000;
-        m_0bc = MsRand() % 300 + 800;
+        m_0bc = std::rand() % 300 + 800;
     }
 }
 
@@ -669,7 +667,7 @@ void C_MeleeTrackerAI::OnSeenHuman(int /*type*/, C_Actor *actor)   // 0x005cdf30
     if (m_flags & 0x80000) {
         m_target = nullptr;
         m_flags &= ~0x80000u;
-        m_0b4 = 200 - MsRand() % 0x5DC;
+        m_0b4 = 200 - std::rand() % 0x5DC;
     }
     // (Fix: the original reads a missing actor's type here; the scripted variant's checks.)
     if ((m_flags & 0x200) != 0 && actor && actor->GetType() == ACTOR_HUMAN) {
@@ -923,11 +921,7 @@ void C_MeleeTrackerAI::CullSightings(int /*timeDelta*/)          // 0x005cdff0 (
          i < static_cast<uint32_t>(meleeTracker->m_sightingsEnd - meleeTracker->m_sightingsBegin); ++i) {
         const uint32_t nowLow = static_cast<uint32_t>(MicrosecondsNow());
         S_MeleeTrackerSighting *sighting = meleeTracker->m_sightingsBegin[i];
-        // (1.12-improved, B10: with the simulation fixes on, a sighting older than 2.5 s is dropped: the stamps are all
-        // the counter's then. The original's test drops only a stamp 2.5 s ahead of the counter.)
-        const bool expired = improved::SimulationFixes() ? nowLow - sighting->time > 2500000u
-                                                         : nowLow + 2500000u < sighting->time;
-        if (expired) {
+        if (nowLow + 2500000u < sighting->time) {
             if (sighting)
                 ReleaseMeleeTrackerSighting(sighting);
             const uint32_t count =
@@ -1018,7 +1012,7 @@ void C_MeleeTrackerAI::DecideTarget(int timeDelta)      // 0x005cd1f0
                 const uint32_t flags = m_flags;
                 m_flags &= ~0xCu;
                 if ((flags & MELEE_TRACKER_ORDER_DEFENSIVE) != 0 && m_0b0 < 1) {
-                    m_0b0 = MsRand() % 1800 + 100;
+                    m_0b0 = std::rand() % 1800 + 100;
                     m_flags |= 0x80000;
                 }
             }
@@ -1358,9 +1352,8 @@ void C_MeleeTrackerAI::ScoreTarget(C_Actor *candidate, float *bestScore, C_Actor
     if (distance > 1e+06f)
         distance = 1e+06f;
     // Quirk kept: meant to fall with the distance, the score (1e6 - d) + d is ~1e6 for everyone
-    // (the float rounding decides), so the first live candidate usually wins. (1.12-improved, B8: with the simulation
-    // fixes on, 1e6 - d: the nearest wins.)
-    const float score = improved::SimulationFixes() ? 1e+06f - distance : (1e+06f - distance) + distance;
+    // (the float rounding decides), so the first live candidate usually wins.
+    const float score = (1e+06f - distance) + distance;
     if (*bestScore < score) {
         *bestScore = score;
         *best = candidate;
@@ -1711,10 +1704,8 @@ void C_MeleeTrackerRemote::OnNetState(C_NetMessage *msg)   // 0x005cfc70
     uint8_t unused[0x10] = {};
     uint32_t bits = 0;
     ReadControlState(msg, pos, velocity, dir, unused, &bits);
-    // Fix (1.12-improved, B7): the received direction is the facing. The original put the received velocity there and
-    // dropped the direction, so a remote dog on a client faced where it moved (or nowhere, standing still). Only this
-    // machine's picture of the remote dog changes.
-    m_facing = {dir[0], dir[1], dir[2], dir[3]};
+    // Quirk kept: the received velocity lands in the facing (the direction is dropped).
+    m_facing = {velocity[0], velocity[1], velocity[2], velocity[3]};
     m_meleeTracker->GetFrame()->SetPos(S_vector(pos[0], pos[1], pos[2]));
 }
 

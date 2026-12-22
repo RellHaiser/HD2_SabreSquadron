@@ -1,23 +1,12 @@
 // Crash reporting (part 11e: game/crash_report.cpp). MinGW; build_crash.bat; run crash_test.exe ("crash: N checks, 0 failures").
 // Parts are direct calls; the end runs itself as a child that really faults, and reads the report the child left beside the exe.
-#if defined(_WIN32)
 #include <windows.h>
-#else
-#include "common/win_shim.h"
-#endif
 
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
-#if LS3D_POSIX && !defined(_WIN32)
-#include <csignal>
-#include <ctime>
-#include <dlfcn.h>
-#include <sys/wait.h>
-#include <unistd.h>
-#endif
 
 #include "game/crash_report.h"
 #include "game/game_texts.h"
@@ -58,16 +47,8 @@ std::string ReportFile()
     char path[MAX_PATH];
     GetModuleFileNameA(nullptr, path, sizeof(path));
     std::strcpy(std::strrchr(path, '.') + 1, "RPT");
-#if !defined(_WIN32)
-    for (char *c = path; *c; ++c)
-        if (*c == '\\')
-            *c = '/';
-#endif
     return path;
 }
-#if !defined(_WIN32)
-bool DeleteFileA(const char *path) { return std::remove(path) == 0; }
-#endif
 std::string ReadAll(const std::string &path)
 {
     std::string text;
@@ -81,7 +62,6 @@ std::string ReadAll(const std::string &path)
     return text;
 }
 
-#if !LS3D_POSIX   // (the exception filter's own: off Windows there is a signal handler instead, tested below)
 void TestNames()
 {
     CHECK(!std::strcmp(ExceptionName(0xC0000005), "ACCESS_VIOLATION"));
@@ -95,8 +75,6 @@ void TestNames()
     // Not among them: NTDLL's message.
     CHECK(std::strlen(ExceptionName(0xC0000022)) > 0);
 }
-
-#endif
 
 void TestReportLimit()
 {
@@ -117,7 +95,6 @@ void TestReportLimit()
     ClearCrashReport();
 }
 
-#if !LS3D_POSIX
 void TestLogicalAddress()
 {
     char module[MAX_PATH] = "-";
@@ -142,8 +119,6 @@ void TestLogicalAddress()
     CHECK(Has(CrashReportText(), "GetLogicalAddress() : generic error"));
     ClearCrashReport();
 }
-
-#endif
 
 void TestFatalErrorFile()
 {
@@ -178,7 +153,6 @@ void TestFatalErrorFile()
 }
 
 // ---- a real crash, in a child ----
-#if !LS3D_POSIX
 #ifdef _MSC_VER
 __declspec(noinline)
 #else
@@ -295,215 +269,13 @@ void TestRealCrash()
     CHECK(Has(ReadAll(path), "ACCESS_VIOLATION"));
     DeleteFileA(path.c_str());
 }
-#elif !defined(_WIN32)
-// Off Windows: the crash signals' handler (installed before main, as the filter is), run in children that really fault:
-// fork and exec of this executable, as the Windows side's CreateProcess.
-__attribute__((noinline)) int FaultingFunction(volatile int *address)
-{
-    return *address = 7;
-}
-volatile int g_zero = 0;
-// (Read at run time: no copy of FaultingFunction made for a constant address, under another name and address.)
-volatile int *volatile g_faultTarget = reinterpret_cast<volatile int *>(0x10);
-__attribute__((noinline)) int Divide(int value)
-{
-    return value / g_zero;
-}
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Winfinite-recursion"
-__attribute__((noinline)) int Recurse(int depth)
-{
-    volatile char pad[512];
-    pad[0] = static_cast<char>(depth);
-    return Recurse(depth + 1) + pad[0];
-}
-#pragma GCC diagnostic pop
-// Run first by the handler: the role it changes shows in the report's ending.
-void Restore() { g_gameRole = 3; }
-
-int Child(const char *kind)
-{
-    g_fatalErrorHandler = OnFatalError;
-    g_gameRole = 7;
-    if (!std::strcmp(kind, "crash"))
-        return FaultingFunction(g_faultTarget);
-    if (!std::strcmp(kind, "nohandler")) {
-        g_fatalErrorHandler = nullptr;
-        return FaultingFunction(g_faultTarget);
-    }
-    if (!std::strcmp(kind, "restore")) {
-        g_crashRestoreHandler = Restore;
-        return FaultingFunction(g_faultTarget);
-    }
-    if (!std::strcmp(kind, "abort"))
-        std::abort();
-    if (!std::strcmp(kind, "divide"))
-        return Divide(5);
-    if (!std::strcmp(kind, "overflow"))
-        return Recurse(0);
-    return 3;
-}
-
-std::string ExePath()
-{
-    char path[MAX_PATH];
-    const DWORD length = GetModuleFileNameA(nullptr, path, sizeof(path));
-    std::string exe(path, length);
-    for (char &c : exe)
-        if (c == '\\')
-            c = '/';
-    return exe;
-}
-
-// The child's end: the signal that ended it, or 0x100 + its exit code.
-int RunChild(const char *argument)
-{
-    const std::string exe = ExePath();
-    std::fflush(stdout);
-    const pid_t pid = fork();
-    if (pid == 0) {
-        execl(exe.c_str(), exe.c_str(), argument, static_cast<char *>(nullptr));
-        _exit(127);
-    }
-    int status = 0;
-    if (pid < 0 || waitpid(pid, &status, 0) != pid)
-        return -1;
-    return WIFSIGNALED(status) ? WTERMSIG(status) : 0x100 + WEXITSTATUS(status);
-}
-
-void TestSignalsInstalled()
-{
-    for (int signal : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT}) {
-        struct sigaction action = {};
-        CHECK(sigaction(signal, nullptr, &action) == 0);
-        CHECK((action.sa_flags & SA_SIGINFO) && (action.sa_flags & SA_ONSTACK) && (action.sa_flags & SA_RESETHAND));
-        CHECK(action.sa_sigaction != nullptr && reinterpret_cast<void *>(action.sa_sigaction) != reinterpret_cast<void *>(SIG_DFL));
-    }
-    // Its own stack, for an overflow.
-    stack_t stack = {};
-    CHECK(sigaltstack(nullptr, &stack) == 0 && !(stack.ss_flags & SS_DISABLE) && stack.ss_size >= 0x10000);
-}
-
-void TestRealCrash()
-{
-    const std::string path = ReportFile();
-    DeleteFileA(path.c_str());
-#ifdef HD2_DEDICATED   // (the server's handler ends the process itself: _exit(1))
-    const int segv = 0x101, abrt = 0x101, fpe = 0x101;
-#else                  // (the handler raises it again: the process dies of it)
-    const int segv = SIGSEGV, abrt = SIGABRT, fpe = SIGFPE;
-#endif
-    const int code = RunChild("crash");
-    CHECK(code == segv);
-    const std::string text = ReadAll(path);
-    CHECK(Has(text, "C_ExceptionHandler::UnhandledExceptionFilter() : exception raised"));
-#ifdef HD2_DEDICATED
-    CHECK(Has(text, "LS3DVer: 1234  BuildID: [Aug 18 2004 16:45:07]"));
-#else
-    CHECK(Has(text, "LS3DVer: 1234  BuildID: [Aug 18 2004 16:38:15]"));
-#endif
-    CHECK(Has(text, "Exception code: C0000005 ACCESS_VIOLATION"));
-    CHECK(Has(text, ("Signal: " + std::to_string(SIGSEGV) + " (").c_str()));
-    CHECK(Has(text, "address 0x10"));
-    // The fault's address in its module (section 00: the module's start), this executable.
-    const std::string exe = ExePath();
-    CHECK(Has(text, "Fault address:  ") && Has(text, (" 00:")) && Has(text, (" " + exe + "\n").c_str()));
-    CHECK(Has(text, "[PC=") && Has(text, "[SP=") && Has(text, "[FP=") && !Has(text, "[PC=0000000000000000]"));
-    CHECK(Has(text, "\nCall stack:\n  [0x"));
-    CHECK(Has(text, ("(" + exe + "+0x").c_str()));
-    CHECK(Has(text, "RELEASE - SINGLEPLAYER"));
-    // The date is today's; the machine is named; three lines of hashes and the blank line before the first.
-    const std::time_t now = std::time(nullptr);
-    std::tm local = {};
-    localtime_r(&now, &local);
-    char date[64];
-    std::snprintf(date, sizeof(date), "Date: %2.2d.%2.2d.%4.4d  (", local.tm_mday, local.tm_mon + 1, local.tm_year + 1900);
-    CHECK(Has(text, date));
-    char machine[256];
-    DWORD machineSize = sizeof(machine);
-    CHECK(GetComputerNameA(machine, &machineSize));
-    CHECK(Has(text, ("Machine: \"" + std::string(machine) + "\"").c_str()));
-    size_t hashes = 0;
-    for (size_t at = text.find("#\n"); at != std::string::npos; at = text.find("#\n", at + 1))
-        ++hashes;
-    CHECK(hashes == 3);
-    CHECK(!text.empty() && text[0] == '\n');
-    // The fault's own address starts the stack, and the registers are those of the fault.
-    const size_t pc = text.find("[PC=");
-    CHECK(pc != std::string::npos);
-    if (pc != std::string::npos) {
-        const std::string address = text.substr(pc + 4, 16);
-        CHECK(Has(text, ("Fault address:  " + address).c_str()));
-        CHECK(Has(text, ("Call stack:\n  [0x" + address).c_str()));
-    }
-    // In FaultingFunction: the fault's offset in the module is within the function's first bytes (offsets: the
-    // child's executable is loaded at another address).
-    const size_t at = text.find("Fault address:  ");
-    Dl_info info = {};
-    CHECK(at != std::string::npos && dladdr(reinterpret_cast<void *>(&FaultingFunction), &info) && info.dli_fbase);
-    if (at != std::string::npos && info.dli_fbase) {
-        const unsigned long long offset = std::strtoull(text.c_str() + at + 16 + 16 + 4, nullptr, 16);
-        const unsigned long long start = reinterpret_cast<uintptr_t>(&FaultingFunction) - reinterpret_cast<uintptr_t>(info.dli_fbase);
-        CHECK(text.compare(at + 16 + 16, 4, " 00:") == 0);
-        CHECK(offset >= start && offset < start + 64);
-    }
-    // Without a handler nothing is written, and it still dies of it.
-    DeleteFileA(path.c_str());
-    CHECK(RunChild("nohandler") == segv);
-    CHECK(ReadAll(path).empty());
-    // What the process changed is put back first, before the report (the role it sets is the report's).
-    DeleteFileA(path.c_str());
-    CHECK(RunChild("restore") == segv);
-    CHECK(Has(ReadAll(path), "RELEASE - MULTIPLAYER"));
-    // abort(): Windows' FATAL_APP_EXIT.
-    DeleteFileA(path.c_str());
-    CHECK(RunChild("abort") == abrt);
-    CHECK(Has(ReadAll(path), "Exception code: 40000015 FATAL_APP_EXIT"));
-    // An integer divided by zero (x86's #DE; other processors do not fault on it).
-#if defined(__x86_64__) || defined(__i386__)
-    DeleteFileA(path.c_str());
-    CHECK(RunChild("divide") == fpe);
-    CHECK(Has(ReadAll(path), "Exception code: C0000094 INT_DIVIDE_BY_ZERO"));
-#else
-    (void)fpe;
-#endif
-    // A stack overflow: reported from the handler's own stack.
-    DeleteFileA(path.c_str());
-    CHECK(RunChild("overflow") == segv);
-    {
-        const std::string overflow = ReadAll(path);
-        CHECK(Has(overflow, "Exception code: C0000005 ACCESS_VIOLATION") && Has(overflow, "\nCall stack:\n  [0x"));
-        CHECK(Has(overflow, "RELEASE - SINGLEPLAYER"));
-    }
-    DeleteFileA(path.c_str());
-}
-#endif
 }  // namespace
 
-#if !LS3D_POSIX
 LPTOP_LEVEL_EXCEPTION_FILTER CrashPreviousFilterForTest(LPTOP_LEVEL_EXCEPTION_FILTER filter);
-#endif
 
 int main(int argc, char **argv)
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
-#if LS3D_POSIX
-#if !defined(_WIN32)
-    if (argc > 1)
-        return Child(argv[1]);
-    TestSignalsInstalled();
-#else
-    (void)argc, (void)argv;
-    std::printf("crash: a LS3D_FORCE_POSIX check build has no signal handler: the real crashes are skipped\n");
-#endif
-    TestReportLimit();
-    TestFatalErrorFile();
-#if !defined(_WIN32)
-    TestRealCrash();
-#endif
-    std::printf("crash: %d checks, %d failures\n", checks, failures);
-    return failures != 0;
-#else
     if (argc > 1 && !std::strcmp(argv[1], "crash"))
         return ChildCrash();
     if (argc > 1 && !std::strcmp(argv[1], "nohandler"))
@@ -527,5 +299,4 @@ int main(int argc, char **argv)
     TestRealCrash();
     std::printf("crash: %d checks, %d failures\n", checks, failures);
     return failures != 0;
-#endif
 }

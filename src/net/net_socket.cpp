@@ -1,8 +1,7 @@
 // The transport's UDP socket (part 10c-ii): see net_socket.h.
 // (The original's gethostbyname / inet_ntoa.)
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
-#include "common/win_shim.h"
-#include "net/sockets.h"
+#include <winsock2.h>
 
 #include "net/net_socket.h"
 
@@ -262,7 +261,7 @@ void C_NetSocket::ReceiveRaw(uint8_t **data, int *size, uint32_t *address, uint3
         return;
     }
     sockaddr_in from = {};
-    socklen_t length = sizeof from;
+    int length = sizeof from;
     const int n = recvfrom(m_socket, reinterpret_cast<char *>(m_buffer), kBufferSize, 0,
                            reinterpret_cast<sockaddr *>(&from), &length);
     if (n != 0 && n != -1) {

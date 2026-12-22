@@ -1,13 +1,10 @@
 // C_MeleeTracker — the meleeTracker actor: the sighting pool, sight / hearing, the controller swap, the
 // per-frame update and the head look, save / load, the mission lifecycle and frame setup, the
 // shared animation table, damage. (The autonomous controllers it swaps to are part 2d.)
-#include "common/crt.h"
 #include "game/melee_tracker.h"
 
-#include "common/win_shim.h"
-#if !LS3D_POSIX
+#include <windows.h>
 #include <mmsystem.h>                                   // timeGetTime
-#endif
 
 #include <cmath>
 #include <cstring>
@@ -25,10 +22,8 @@
 #include "game/resource_cache.h"                        // g_modelCache (ReloadModel)
 #include "game/sound_module.h"
 #include "game/sound_table.h"                           // SOUND_CHAPTER_*
-#include "game/improved_options.h"
 #include "ls3d/i3d.h"
 #include "ls3d/rw_data.h"                               // dtaOpen (LoadAnimTable)
-#include "common/ms_rand.h"
 
 namespace {
 // The meleeTracker's sighting pool (the composite pool's second sub-pool, 0x008ac938). Filled 16 at a time.
@@ -298,13 +293,8 @@ void C_MeleeTracker::TrackVelocity(int timeDelta)       // 0x005d64e0
         m_lastFrameTime = timeDelta;
         return;
     }
-    // Fix (1.12-improved, B10): a move before the first measured frame (m_lastFrameTime still 0) gives no velocity.
-    // The original divided by zero: an infinite velocity for one frame, which could spread as NaN.
-    if (m_lastFrameTime == 0) {
-        m_velocity.x = m_velocity.y = m_velocity.z = 0.0f;
-        m_lastFrameTime = timeDelta;
-        return;
-    }
+    // Quirk kept: the frame setup starts m_lastFrameTime at 0, so a move before the first
+    // measurement gives an infinite velocity for one frame.
     const float scale = -1000.0f / static_cast<float>(m_lastFrameTime);
     m_velocity.x *= scale;
     m_velocity.y *= scale;
@@ -424,7 +414,7 @@ void C_MeleeTracker::SetLookBehaviour(const S_vector4 &target, uint32_t request,
         m_lookActive = true;
         m_lookReached = false;
         m_lookReturn = false;
-        m_lookSpeed = static_cast<float>(MsRand() % 30) * 0.01f + (fast ? 1.0f : 0.6f);
+        m_lookSpeed = static_cast<float>(std::rand() % 30) * 0.01f + (fast ? 1.0f : 0.6f);
     };
     bool noRepeats;
     switch (state) {
@@ -442,7 +432,7 @@ void C_MeleeTracker::SetLookBehaviour(const S_vector4 &target, uint32_t request,
         startLooking();
         return;
     case 8: {                                           // look around `param` times
-        const int r = MsRand();
+        const int r = std::rand();
         m_lookRepeats = static_cast<int>(param);
         m_lookParam = r % 1500;
         if (param > 2) {
@@ -458,7 +448,7 @@ void C_MeleeTracker::SetLookBehaviour(const S_vector4 &target, uint32_t request,
     default:
         return;
     }
-    m_lookTimer = noRepeats ? 0 : static_cast<int>(static_cast<uint32_t>(MsRand()) % static_cast<uint32_t>(m_lookRepeats * 2000))
+    m_lookTimer = noRepeats ? 0 : static_cast<int>(static_cast<uint32_t>(std::rand()) % static_cast<uint32_t>(m_lookRepeats * 2000))
                                       + m_lookRepeats * 1000;
 }
 
@@ -471,7 +461,7 @@ void C_MeleeTracker::UpdateLookBehaviour(int timeDelta) // 0x005d82b0
     auto reschedule = [this]() {
         m_lookTimer = m_lookRepeats == 0
                           ? 0
-                          : static_cast<int>(static_cast<uint32_t>(MsRand()) %
+                          : static_cast<int>(static_cast<uint32_t>(std::rand()) %
                                              static_cast<uint32_t>(m_lookRepeats * 2000)) +
                                 m_lookRepeats * 1000;
     };
@@ -514,8 +504,8 @@ void C_MeleeTracker::UpdateLookBehaviour(int timeDelta) // 0x005d82b0
                 S_vector dir = world(2);
                 NormalizeYZX(dir);
                 // (The original's 1/11: 0x3DBA2E8C, 0.09090909f.)
-                float angle = static_cast<float>(MsRand() % 10) * 0.09090909f + 0.22f;
-                if (MsRand() % 2 != 0)
+                float angle = static_cast<float>(std::rand() % 10) * 0.09090909f + 0.22f;
+                if (std::rand() % 2 != 0)
                     angle = -angle;
                 RotateAboutY(dir, angle);
                 const S_vector &pos = GetFrame()->GetMatrix()(3);
@@ -1178,7 +1168,7 @@ void C_MeleeTracker::CheckBadlyHurt()
 }
 
 void C_MeleeTracker::Hit(E_HitType type, float amount, const S_vector &pos, const S_vector & /*dir*/,
-                         C_Actor *attacker, T_ActorArg /*flags*/)   // 0x005d7180
+                         C_Actor *attacker, int /*flags*/)   // 0x005d7180
 {
     if (!IsServer() || m_stats.health <= 0)
         return;
@@ -1314,8 +1304,8 @@ void __stdcall C_MeleeTracker::OnSoundHeard(const S_HeardSound *sound)   // 0x00
         }
     }
     // Quirk kept: a new sighting is stamped with timeGetTime() (ms), a refreshed one with the
-    // microsecond counter's low half. (1.12-improved, B10: with the simulation fixes on, both with the counter's.)
-    const DWORD now = improved::SimulationFixes() ? static_cast<DWORD>(MicrosecondsNow()) : timeGetTime();
+    // microsecond counter's low half.
+    const DWORD now = timeGetTime();
     const S_vector4 pos = {sound->pos.x, sound->pos.y, sound->pos.z, sound->posW};
     S_MeleeTrackerSighting *sighting = AllocMeleeTrackerSighting(sound->chapter, pos, source, now);
     sighting->loudness = static_cast<int>(loudness);

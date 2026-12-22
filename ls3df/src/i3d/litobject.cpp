@@ -13,7 +13,6 @@
 #include "external/rw_data.h"
 #include "i3d/driver.h"
 #include "i3d/material.h"
-#include "i3d/water.h"
 #include "i3d/mesh.h"
 #include "i3d/render_helpers.h"
 #include "i3d/render_state.h"
@@ -303,7 +302,7 @@ S_lightmapPart *I3D_lit_object::GetParts(int level, int set)
 
 void I3D_lit_object::RewriteParts(int level, int set)
 {
-    if (!LightmapsTrueColor() || !ig::g_fmtTrueColor)
+    if (!g_driverStates[DRVSTATE_LM_TRUECOLOR] || !ig::g_fmtTrueColor)
         return;
     S_lightmapLevel *l = LevelAt(level, set);
     if (!l || !l->lightmap)                 // (fix: a level without patches has no lightmap)
@@ -328,7 +327,6 @@ void I3D_lit_object::RewriteParts(int level, int set)
                     d[2] = static_cast<uint8_t>(p.color >> 16);
                 }
             }
-            WriteLightmapBorder(texture, bits, pitch, x, y, turned, p);
             continue;
         }
         // (Fix: the atlas frees the pixels of placed patches, which the original reads here.)
@@ -363,7 +361,6 @@ void I3D_lit_object::RewriteParts(int level, int set)
             }
         }
         ::operator delete(resized);
-        WriteLightmapBorder(texture, bits, pitch, x, y, turned, p);
     }
     texture->Unlock();
 }
@@ -798,9 +795,6 @@ void I3D_lit_object::Draw(const S_renderItem *item)
         // Stage 0 the lightmap, stage 1 the material's texture (white without either).
         ITexture *lightmapTexture = item->texture;
         ITexture *texture = item->texture2;
-        // (Port enhancement, LS3DF.ini BicubicLightmaps: the backend told it is a lightmap.)
-        if (lightmapTexture && lightmapTexture->deviceTexture && g_pGfx->CubicLightmaps())
-            g_pGfx->MarkLightmap(lightmapTexture->deviceTexture);
         if (texture) {
             if (lightmapTexture) {
                 SetColorOp(0, D3DTOP_ADD);
@@ -876,12 +870,8 @@ void I3D_lit_object::Draw(const S_renderItem *item)
     SetVertexFormat(static_cast<int>(l->vertices.buffer->format), false);
     g_pGfx->SetStreamSource(0, l->vertices.vb, l->vertices.buffer->stride);
     g_pGfx->SetIndices(ib->ib, l->vertices.offset);
-    // (Port: LS3DF.ini WaterReflections, WaterShoreline, WaterMotion, WaterGlint.) The backend told it is water.
-    const bool water = g_pGfx->WaterSurfaces() && BeginWaterDraw(mat, this, item->texture2);
     g_pGfx->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, static_cast<UINT>(numVertices), ib->offset + item->data08,
                                  static_cast<UINT>(fg->numFaces));
-    if (water)
-        g_pGfx->MarkWater(false);
     if (set.flags & LMSET_TEXTURES) {
         if (restore & kTexCoord)
             g_pGfx->SetTextureStageState(0, D3DTSS_TEXCOORDINDEX, 0);

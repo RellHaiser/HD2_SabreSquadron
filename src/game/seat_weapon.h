@@ -13,7 +13,7 @@
 
 #include <cstdint>
 #include <vector>
-#include "common/crt.h"
+#include <malloc.h>                                     // _aligned_malloc, _aligned_free
 
 #include "game/pending.h"                               // C_NetObjectMessage
 #include "ls3d/math.h"
@@ -133,7 +133,7 @@ private:
     void EjectShell(I3D_frame *barrel);                 // 0x004c5080
     // The barrels' animation callback (their frame data's unknown1C: the weapon).
     static int __stdcall OnBarrelNote(I3D_frame *frame, uint32_t message, uintptr_t note,
-                                      uint32_t time);   // 0x004c1990
+                                      uintptr_t time);  // 0x004c1990
     // The item has no rounds left.
     bool IsEmpty();                                     // 0x004c3100 (__fastcall)
     // The turret turned by the controls' speeds / towards the gunner's view; the view direction

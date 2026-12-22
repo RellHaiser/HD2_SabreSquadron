@@ -3,11 +3,7 @@
 // objects with a logging vtable made by fake creators in g_actorCreators; the items module, the humans, the frames,
 // collision, the net game and the interface are faked (logged). MinGW; build.bat; run actors_test.exe
 // ("actors: N checks, 0 failures").
-#if defined(_WIN32)
 #include <windows.h>
-#else
-#include "common/win_shim.h"
-#endif
 
 #include <algorithm>
 #include <cstdio>
@@ -21,7 +17,6 @@
 #define private public
 #define protected public
 #include "common/chunk.h"
-#include "common/ms_rand.h"
 #include "game/actor.h"
 #include "game/actors_module.h"
 #include "game/collision.h"
@@ -882,15 +877,15 @@ void TestModuleSlotsAndSpawns()
     C_SpawnPoint *s3 = spawn(1, 1, true);    // 36
     C_SpawnPoint *s4 = spawn(1, 2, true);    // 37
     CHECK(g_actorsModule.FindSpawnPoint(1) == s1 && g_actorsModule.FindSpawnPoint(0) == s2 && !g_actorsModule.FindSpawnPoint(2) && s0);
-    // Random: count the matches, pick rand() / 32767 of them (Microsoft's rand: common/ms_rand.h).
-    const auto expectPick = [](int count) { return static_cast<int>(MsRand() * (1.0f / 32767.0f) * count); };
+    // Random: count the matches, pick rand() / 32767 of them.
+    const auto expectPick = [](int count) { return static_cast<int>(std::rand() * (1.0f / 32767.0f) * count); };
     for (unsigned seed = 1; seed < 40; ++seed) {
-        MsSrand(seed);
+        std::srand(seed);
         const int pick1 = expectPick(2);     // team 1 kind 0: s1, s4
         const int pick2 = expectPick(2);     // team 1 kind 1: s3, s4
         const int pick3 = expectPick(1);     // team 0 kind 1: s2
         const int pick4 = expectPick(0);     // team 0 kind 0: none
-        MsSrand(seed);
+        std::srand(seed);
         C_Actor *r1 = g_actorsModule.FindRandomSpawnPoint(1, 0);
         C_Actor *r2 = g_actorsModule.FindRandomSpawnPoint(1, 1);
         C_Actor *r3 = g_actorsModule.FindRandomSpawnPoint(0, 1);
@@ -900,11 +895,11 @@ void TestModuleSlotsAndSpawns()
         (void)pick3;
     }
     // A run of draws: the same picks, and both of them happen.
-    MsSrand(7);
+    std::srand(7);
     std::vector<int> want;
     for (int i = 0; i < 60; ++i)
         want.push_back(expectPick(2));
-    MsSrand(7);
+    std::srand(7);
     int firsts = 0;
     for (int i = 0; i < 60; ++i) {
         C_Actor *r = g_actorsModule.FindRandomSpawnPoint(1, 0);
@@ -1207,9 +1202,7 @@ int main()
 {
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     // (No crash dialog: a crashing run must end, not wait for one; a stuck one could not be stopped.)
-#if defined(_WIN32)
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
-#endif
     InitFakes();
     TestModuleCreate();
     TestModuleDestroy();

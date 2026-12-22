@@ -4,7 +4,6 @@
 #include <cstring>
 
 #include "game/pending.h"                               // g_tyreTypes
-#include "game/improved_options.h"
 
 namespace {
 
@@ -443,11 +442,9 @@ bool C_Vehicle::ApplyParams(S_VehicleParams &p, uint8_t flags)                //
     if (u7A0[0x36] > u7A0[0x37]) {
         if (!fix)
             return false;
-        // Quirk kept: the stored block holds km/h already; the fix multiplies by 3.6 again. (1.12-improved: not with
-        // the simulation fixes on.)
-        const float scale = improved::SimulationFixes() ? 1.0f : MS_TO_KMH;
-        u7A0[0x36] = m_params.unknown7A0[0x36] * scale;
-        u7A0[0x37] = m_params.unknown7A0[0x37] * scale;
+        // Quirk kept: the stored block holds km/h already; the fix multiplies by 3.6 again.
+        u7A0[0x36] = m_params.unknown7A0[0x36] * MS_TO_KMH;
+        u7A0[0x37] = m_params.unknown7A0[0x37] * MS_TO_KMH;
     }
     m_unknown5E4 = u7A0[0x36] * KMH_TO_MS;
     m_unknown5E8 = u7A0[0x37] * KMH_TO_MS;

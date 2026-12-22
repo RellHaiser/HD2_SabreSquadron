@@ -4,7 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include "common/win_shim.h"
+#include <windows.h>
 
 #include "common/os_files.h"
 #include "ls3d/rw_data.h"

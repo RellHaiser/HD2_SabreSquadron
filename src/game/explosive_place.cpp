@@ -1,5 +1,4 @@
 // Explosive places (C_ExplosivePlace; original 0x0060c170..0x0060da80).
-#include "common/crt.h"
 #include "game/explosive_place.h"
 
 #include "common/chunk.h"

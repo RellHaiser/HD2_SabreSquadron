@@ -21,7 +21,7 @@ uint32_t Bits(float value)
     std::memcpy(&bits, &value, sizeof bits);
     return bits;
 }
-uintptr_t Bits(const void *pointer) { return reinterpret_cast<uintptr_t>(pointer); }
+uint32_t Bits(const void *pointer) { return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(pointer)); }
 
 // The effect's properties on the emitter's visual, its velocities kept in the emitter (`all`: also
 // property 0x22).

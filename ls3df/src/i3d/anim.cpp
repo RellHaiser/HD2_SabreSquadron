@@ -54,20 +54,6 @@ const uint8_t *SkipVectors(const uint8_t *section)
     return VectorKeys(section) + 12 * U16(section);
 }
 
-// Value `key` of a 32-bit note section's `count` values: a pointer. A 32-bit build stores the
-// pointers (Open turns the file's offsets from the end of the values into them, as the original);
-// a 64-bit build keeps the offsets, which have no room for a pointer, and adds them here.
-uintptr_t NoteValue32(const uint8_t *values, int count, int key)
-{
-    const uint32_t v = U32(values + 4 * key);
-#if LS3D_ABI32
-    (void)count;
-    return v;
-#else
-    return reinterpret_cast<uintptr_t>(values) + v + 4u * static_cast<uint32_t>(count);
-#endif
-}
-
 // The sections of a track, by its flags.
 const uint8_t *PositionSection(const uint8_t *track)
 {
@@ -186,22 +172,13 @@ I3D_RESULT I3D_animation_set::Open(const char *fileName, uint32_t)
     if (result < 0)
         return result;
     // The blob's offsets become pointers: the entries', then the 32-bit notes' (offsets from the
-    // end of their value array). The entries are rewritten in place from the last: pair i, however
-    // wide, only covers file offsets of pairs i and after, already read. (A 64-bit build: the
-    // loader moved the rest of the blob up by TableShift(n), and the notes keep their offsets:
-    // NoteValue32.)
+    // end of their value array).
     const int n = U16(data);
-    const size_t shift = TableShift(n);
-    auto *entries = reinterpret_cast<TrackEntry *>(data + 4);
-    for (int i = n - 1; i >= 0; --i) {
-        const uint32_t nameOffset = U32(data + 4 + 8 * i);
-        const uint32_t trackOffset = U32(data + 4 + 8 * i + 4);
-        entries[i].name = reinterpret_cast<const char *>(data + shift + nameOffset);
-        entries[i].track = data + shift + trackOffset;
-    }
-#if LS3D_ABI32
+    auto *entries = reinterpret_cast<uint32_t *>(data + 4);
+    for (int i = 0; i < 2 * n; ++i)
+        entries[i] += static_cast<uint32_t>(reinterpret_cast<uintptr_t>(data));
     for (int t = 0; t < n; ++t) {
-        uint8_t *track = entries[t].track;
+        uint8_t *track = reinterpret_cast<uint8_t *>(static_cast<uintptr_t>(entries[2 * t + 1]));
         if (!(U32(track) & ANIMTRACK_NOTES32))
             continue;
         const uint8_t *section = NoteSection(track);
@@ -213,7 +190,6 @@ I3D_RESULT I3D_animation_set::Open(const char *fileName, uint32_t)
             std::memcpy(values + 4 * k, &pointer, sizeof pointer);
         }
     }
-#endif
     const char *start;
     int length;
     BaseName(fileName, start, length);
@@ -229,11 +205,11 @@ I3D_RESULT I3D_animation_set::Open(const char *fileName, uint32_t)
     return I3D_OK;
 }
 
-int I3D_animation_set::GetEndTime() { return data ? U16(data + 2) * kAnimFrameTime : 0; }
+int I3D_animation_set::GetLength() { return data ? U16(data + 2) * kAnimFrameTime : 0; }
 
-int I3D_animation_set::NumAnimations() { return data ? U16(data) : 0; }
+int I3D_animation_set::NumTracks() { return data ? U16(data) : 0; }
 
-const char *I3D_animation_set::GetAnimLink(int track)
+const char *I3D_animation_set::GetTrackName(int track)
 {
     // (The original takes a negative index: a read before the table. Refused.)
     if (!data || track < 0 || U16(data) <= track)
@@ -241,7 +217,7 @@ const char *I3D_animation_set::GetAnimLink(int track)
     return Tracks()[track].name;
 }
 
-int I3D_animation_set::GetAnimIndex(const char *trackName)
+int I3D_animation_set::FindTrack(const char *trackName)
 {
     if (!data)
         return -1;
@@ -358,7 +334,7 @@ I3D_RESULT I3D_animation_set::GetNoteKey16(int track, int key, int *time, uint16
     return I3D_OK;
 }
 
-I3D_RESULT I3D_animation_set::GetNoteKey32(int track, int key, int *time, uintptr_t *value)
+I3D_RESULT I3D_animation_set::GetNoteKey32(int track, int key, int *time, uint32_t *value)
 {
     if (!data)
         return I3DERR_NOTLOADED;
@@ -371,7 +347,7 @@ I3D_RESULT I3D_animation_set::GetNoteKey32(int track, int key, int *time, uintpt
     if (static_cast<uint32_t>(key) >= U16(s))
         return I3DERR_INVALIDPARAMS;
     *time = U16(s + 2 + 2 * key) * kAnimFrameTime;
-    *value = NoteValue32(VectorKeys(s), U16(s), key);
+    *value = U32(VectorKeys(s) + 4 * key);
     return I3D_OK;
 }
 
@@ -726,7 +702,7 @@ void I3D_anim_track::Evaluate()
             else
                 passed = cur > prev ? (t >= cur || t < prev) : (t >= cur && t < prev);
             if (passed) {
-                const uintptr_t value = wide ? NoteValue32(values, n, i) : U16(values + 2 * i);
+                const uint32_t value = wide ? U32(values + 4 * i) : U16(values + 2 * i);
                 frame->callback(frame, message, value, static_cast<uint32_t>(t) * kAnimFrameTime);
             }
         }
@@ -836,7 +812,7 @@ I3D_RESULT I3D_anim_stack::SetAnimation(I3D_animation_set *set, int stage, float
     st.mode = mode;
     // The owner's first frame of each track's name gets the track's keys.
     const I3D_animation_set::TrackEntry *entry = set->Tracks();
-    for (int n = set->NumAnimations(); n; --n, ++entry) {
+    for (int n = set->NumTracks(); n; --n, ++entry) {
         for (I3D_frame *frame : OwnedFrames(owner)) {
             if (std::strcmp(ShortName(frame), entry->name))
                 continue;
@@ -899,7 +875,7 @@ void I3D_anim_stack::EndStages()
         // set through null: such a stage never ends.)
         if (!st.set)
             continue;
-        if (!(st.time < 0 || st.set->GetEndTime() <= st.time))
+        if (!(st.time < 0 || st.set->GetLength() <= st.time))
             continue;
         // The end: the first animated frame that wants to know is told.
         for (I3D_anim_track *track : tracks) {
@@ -910,7 +886,7 @@ void I3D_anim_stack::EndStages()
             }
         }
         if (st.mode == ANIMMODE_LOOP)
-            st.time = st.time < 0 ? st.time + st.set->GetEndTime() : st.time - st.set->GetEndTime();
+            st.time = st.time < 0 ? st.time + st.set->GetLength() : st.time - st.set->GetLength();
         else
             st.active = false;
     }
@@ -976,14 +952,14 @@ I3D_RESULT I3D_anim_stack::SetPoseSet(I3D_pose_set *set)
     return I3D_OK;
 }
 
-void I3D_anim_stack::SetPoseBlend(float weight)
+void I3D_anim_stack::SetPoseWeight(float weight)
 {
     for (I3D_anim_track *track : tracks)
         track->SetPoseWeight(weight);
     dirty = true;
 }
 
-I3D_RESULT I3D_anim_stack::SetPoseBlend(float weight, I3D_pose_set *set)
+I3D_RESULT I3D_anim_stack::SetPoseWeight(float weight, I3D_pose_set *set)
 {
     dirty = true;
     for (I3D_pose *pose : set->poses) {
@@ -995,7 +971,7 @@ I3D_RESULT I3D_anim_stack::SetPoseBlend(float weight, I3D_pose_set *set)
     return I3D_OK;
 }
 
-float I3D_anim_stack::GetPoseBlend()
+float I3D_anim_stack::GetPoseWeight()
 {
     for (I3D_anim_track *track : tracks) {
         if (track->pose)
@@ -1004,7 +980,7 @@ float I3D_anim_stack::GetPoseBlend()
     return 0.0f;
 }
 
-void I3D_anim_stack::ResetAllPoses()
+void I3D_anim_stack::ClearPoses()
 {
     for (I3D_anim_track *track : tracks) {
         if (track->pose)

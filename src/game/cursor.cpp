@@ -2,7 +2,6 @@
 
 #include <cstring>
 
-#include "game/improved_options.h"
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"
 
@@ -94,7 +93,7 @@ void C_Cursor::Release()
 
 bool C_Cursor::Init(I3D_scene *scene)
 {
-    m_screenWidth = static_cast<float>(improved::MenuWidth(GetIGraph()->ScrnX()));   // (MenuBars: the menus' band)
+    m_screenWidth = static_cast<float>(GetIGraph()->ScrnX());
     m_hoveredId = 0;
     m_pressTime = 0;
     m_screenHeight = static_cast<float>(GetIGraph()->ScrnY());
@@ -189,9 +188,7 @@ bool C_Cursor::Update(int time)
 
 void C_Cursor::Draw() const
 {
-    // (MenuBars: the band's edge from the width Init took, so the two always agree.)
-    const int left = improved::BandLeft(static_cast<int>(m_screenWidth), GetIGraph()->ScrnX());
-    const float x = g_cursorX + static_cast<float>(left), y = g_cursorY;
+    const float x = g_cursorX, y = g_cursorY;
     const float width = m_screenWidth * (1.0f / 1024.0f) * DRAWN_SIZE;
     const float height = m_screenHeight * (1.0f / 768.0f) * DRAWN_SIZE;
     IGraph *graph = GetIGraph();

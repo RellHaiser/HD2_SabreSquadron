@@ -1,11 +1,10 @@
 #include "game/menu_state.h"
 
-#include "common/win_shim.h"
+#include <windows.h>
 
 #include "game/app.h"
 #include "game/campaign.h"
 #include "game/cursor.h"
-#include "game/improved_options.h"
 #include "game/items_module.h"
 #include "game/pending.h"
 #include "game/profile.h"
@@ -330,8 +329,6 @@ const S_vector CAMERA_POS(0.5f, -0.375f, -15.5f);
 constexpr float CAMERA_NEAR = 0.2f, CAMERA_FAR = 20.0f;
 constexpr float CAMERA_FOV = 1.5707964f;
 constexpr float CAMERA_ORTHO_SCALE = 2.0f;
-// The screens' shape (width / height).
-constexpr float MENU_ASPECT = 4.0f / 3.0f;
 // The light: ambient (type 4), white at 0.9.
 constexpr int LIGHT_AMBIENT = 4;
 constexpr float LIGHT_POWER = 0.9f;
@@ -398,19 +395,15 @@ bool C_MenuState::Start(void *arg)
     else
         m_mode = static_cast<C_CampaignScreen *>(arg)->GetKind();
 
-    // (1.12-improved, HD2_Improved.ini [Graphics] MenuBars: the menus' part of the screen, a 4:3 band on a wider
-    // one. Their cursor, texts and pictures take it from here until Stop.)
-    improved::SetMenuScreen(true, GetIGraph()->ScrnX(), GetIGraph()->ScrnY());
     m_scene = reinterpret_cast<I3D_scene *>(I3DGetDriver()->CreateFrame(FRAME_SCENE));
     m_scene->SetRenderCallback(reinterpret_cast<void *>(&MenuRenderCallback), MENU_RENDER_PHASES);
-    // The whole screen (MenuBars: the band).
+    // The whole screen.
     const int *viewport = m_scene->GetViewportRect();
-    const int menuLeft = improved::MenuLeft();
-    const int menuRight = menuLeft + improved::MenuWidth(GetIGraph()->ScrnX());
-    if (viewport[0] != menuLeft || viewport[1] != 0 || viewport[2] != menuRight ||
+    if (viewport[0] != 0 || viewport[1] != 0 || viewport[2] != GetIGraph()->ScrnX() ||
         viewport[3] != GetIGraph()->ScrnY()) {
         const int bottom = GetIGraph()->ScrnY();
-        m_scene->SetViewport(menuLeft, 0, menuRight, bottom);
+        const int right = GetIGraph()->ScrnX();
+        m_scene->SetViewport(0, 0, right, bottom);
     }
 
     auto *camera = static_cast<I3D_camera *>(I3DGetDriver()->CreateFrame(FRAME_CAMERA));
@@ -422,11 +415,6 @@ bool C_MenuState::Start(void *arg)
     camera->SetPosInline(CAMERA_POS);
     camera->SetRange(CAMERA_NEAR, CAMERA_FAR);
     camera->SetFOV(CAMERA_FOV);
-    // Fix: the screens are 4:3, and their texts and controls are placed on the whole screen's width and
-    // height. The camera took the screen's shape: in a wider one (16:9) the backdrop filled the width,
-    // cut at the top and the bottom, and the texts no longer lay on it. (Before SetOrthogonal, which
-    // builds the projection; 4:3 screens unchanged.)
-    camera->SetAspectRatio(MENU_ASPECT);
     camera->SetOrthogonal(true);
     camera->SetOrthoScale(CAMERA_ORTHO_SCALE);
     camera->Update();
@@ -503,7 +491,6 @@ bool C_MenuState::Stop()
     }
     m_light = nullptr;
     g_controlMessages.clear();
-    improved::SetMenuScreen(false);
     return true;
 }
 

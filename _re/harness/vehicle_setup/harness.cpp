@@ -68,17 +68,7 @@
 #include "game/team.h"
 #include "game/particles.h"
 #include "ls3d/igraph.h"
-#if !defined(_WIN32)
-#include "common/win_shim.h"                            // QueryPerformanceCounter
-#endif
-#include "common/ci_path.h"
-#include "common/ms_rand.h"   // (the game's rand: the C runtime's on Windows, its generator elsewhere)
 #undef private
-// A C++ global's assembler name, for the fakes standing in for the game's globals (__asm__): with the
-// target's prefix ("_" in 32-bit Windows, none in x64 or ELF).
-#define HARNESS_STR2(x) #x
-#define HARNESS_STR(x) HARNESS_STR2(x)
-#define HARNESS_ASM_NAME(name) HARNESS_STR(__USER_LABEL_PREFIX__) name
 #undef protected
 
 // --- LS3D math ---------------------------------------------------------------------------------
@@ -332,7 +322,7 @@ void __stdcall F_SetPosRot(I3D_frame *self, const S_vector &pos, const S_quat &r
 
 namespace {
 
-constexpr size_t FRAME_SIZE = LS3D_OFFSET(0x300, 0x400);   // (the 64-bit engine's scene reads up to +0x330)
+constexpr size_t FRAME_SIZE = 0x300;
 constexpr int SLOTS = 64;
 
 struct S_Mesh;
@@ -558,8 +548,8 @@ struct S_FaceGroup {
 };
 struct S_Level {
     void **vtable;
-    uint8_t pad[LS3D_OFFSET(0x54, 0x74) - sizeof(void *)];
-    int count;                                          // +0x54 (64-bit +0x74)
+    uint8_t pad[0x50];
+    int count;                                          // +0x54
     float *data;
     int locks;
     S_FaceGroup faces;
@@ -567,19 +557,17 @@ struct S_Level {
 };
 struct S_Mesh {
     void **vtable;
-    uint8_t pad[LS3D_OFFSET(0x44, 0x48) - sizeof(void *)];
-    uint32_t levelCount;                                // +0x44 (64-bit +0x48)
+    uint8_t pad[0x40];
+    uint32_t levelCount;                                // +0x44
     std::vector<S_Level *> levels;
     int refs;
     bool created;
     int levelsDropped;                                  // SetLevel(null, n) calls
 };
-static_assert(offsetof(S_Level, count) == LS3D_OFFSET(0x54, 0x74), "level layout");
-static_assert(offsetof(S_FaceGroup, material) == LS3D_OFFSET(0x04, 0x08), "face group layout");
-static_assert(offsetof(S_Material, refs) == LS3D_OFFSET(0x04, 0x08), "material layout");
-static_assert(offsetof(S_Material, flags) == LS3D_OFFSET(0x08, 0x0C), "material layout");
-static_assert(offsetof(S_Material, texture) == LS3D_OFFSET(0x0C, 0x10), "material layout");
-static_assert(offsetof(S_Mesh, levelCount) == LS3D_OFFSET(0x44, 0x48), "mesh layout");
+static_assert(offsetof(S_Level, count) == 0x54, "level layout");
+static_assert(offsetof(S_FaceGroup, material) == 4, "face group layout");
+static_assert(offsetof(S_Material, texture) == 0x0C, "material layout");
+static_assert(offsetof(S_Mesh, levelCount) == 0x44, "mesh layout");
 
 void *g_materialVtable[SLOTS];
 void *g_faceVtable[SLOTS];
@@ -685,7 +673,7 @@ void __stdcall F_SetMesh(I3D_frame *self, S_Mesh *mesh, int flag)
 {
     g_meshFlags[self] = flag;
     ++mesh->refs;
-    *reinterpret_cast<S_Mesh **>(reinterpret_cast<uint8_t *>(self) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
+    *reinterpret_cast<S_Mesh **>(reinterpret_cast<uint8_t *>(self) + 0x1E0) = mesh;
 }
 
 // Frames the vehicle makes: projector visuals and lights (FRAME_SIZE blocks, their own vtables).
@@ -763,7 +751,7 @@ struct S_FakeSound {
     int *starts = nullptr;
     float frequency = 0.0f;
     std::vector<uint8_t> name;                          // the C_str block: refs, length, the chars
-    uint8_t source[LS3D_OFFSET(0x10, 0x18)] = {};       // +0xC (64-bit +0x10): the name block
+    uint8_t source[16] = {};                            // +0xC: the name block
 };
 std::map<const I3D_frame *, S_FakeSound> g_sounds;
 std::vector<const I3D_frame *> g_soundSetups;           // the sounds SetVolume reached, in turn
@@ -781,10 +769,10 @@ HRESULT __stdcall F_SoundOpen(I3D_frame *self, const char *fileName, uint32_t fl
     std::memcpy(s.name.data() + 4, &length, 4);
     std::memcpy(s.name.data() + 8, s.file.c_str(), s.file.size() + 1);
     uint8_t *block = s.name.data(), *source = s.source;
-    std::memcpy(s.source + LS3D_OFFSET(0xC, 0x10), &block, sizeof block);
+    std::memcpy(s.source + 0xC, &block, sizeof block);
     auto *base = reinterpret_cast<uint8_t *>(self);
-    std::memcpy(base + LS3D_OFFSET(0x140, 0x180), &source, sizeof source);
-    std::memcpy(base + LS3D_OFFSET(0x178, 0x1BC), &flags, 4);
+    std::memcpy(base + 0x140, &source, sizeof source);
+    std::memcpy(base + 0x178, &flags, 4);
     return I3D_OK;
 }
 void __stdcall F_SoundType(I3D_frame *self, int type)
@@ -800,9 +788,9 @@ void __stdcall F_SoundCone(I3D_frame *self, float inner, float outer)
 {
     g_sounds[self].cone[0] = inner, g_sounds[self].cone[1] = outer;
 }
-void __stdcall F_Sound88(I3D_frame *self, float value)   // (SetOutVolume: a float, its bits kept)
+void __stdcall F_Sound88(I3D_frame *self, int value)
 {
-    std::memcpy(&g_sounds[self].unknown88, &value, sizeof value);
+    g_sounds[self].unknown88 = value;
 }
 // The sounds' calls in turn: 'O' / 'o' on / off, 'V' volume, 'F' frequency, 'P' play, 'S' stopped
 // (SetActive(false, true)), 'X' another SetActive.
@@ -811,7 +799,7 @@ void __stdcall F_SoundVolume(I3D_frame *self, float volume)
 {
     g_sounds[self].volume = volume;
     ++g_sounds[self].volumes;
-    std::memcpy(reinterpret_cast<uint8_t *>(self) + LS3D_OFFSET(0x16C, 0x1B0), &volume, 4);   // (GetVolumeInline)
+    std::memcpy(reinterpret_cast<uint8_t *>(self) + 0x16C, &volume, 4);   // (GetVolumeInline)
     g_soundSetups.push_back(self);
     g_soundLog.push_back({self, 'V'});
 }
@@ -927,15 +915,14 @@ S_Mesh *__stdcall F_CreateMesh(void *)
 // IGraph: slot 0x3C LoadTexture (every name loads).
 struct S_Image {
     void **vtable;
-    uint8_t pad[LS3D_OFFSET(0x14, 0x24) - sizeof(void *)];
-    int refs = 1;                                       // +0x14 (I3D_texture::AddRef; 64-bit +0x24)
-    const char *fileName = nullptr;                     // +0x18 (64-bit +0x28)
+    uint8_t pad[0x10];
+    int refs = 1;                                       // +0x14 (I3D_texture::AddRef)
+    const char *fileName = nullptr;                     // +0x18
     std::string name;
 };
-static_assert(offsetof(S_Image, refs) == LS3D_OFFSET(0x14, 0x24), "image layout");
-static_assert(offsetof(S_Image, fileName) == LS3D_OFFSET(0x18, 0x28), "image layout");
+static_assert(offsetof(S_Image, refs) == 0x14, "image layout");
 void *g_imageVtable[SLOTS];
-void *g_igraphVtable[2 * SLOTS];                        // (IGraph has slots past 0xFC: the mouse's 0x100, 0x104)
+void *g_igraphVtable[SLOTS];
 struct S_IGraph {
     void **vtable;
 } g_igraph = {g_igraphVtable};
@@ -988,10 +975,10 @@ void SyncEmitter(I3D_frame *f)
     S_FakeEmitter &e = g_emitters[f];
     e.textureRecord.name = e.texture.empty() ? nullptr : e.texture.c_str();
     auto *raw = reinterpret_cast<uint8_t *>(f);
-    *reinterpret_cast<void **>(raw + LS3D_OFFSET(0x1F0, 0x230)) = &e.textureRecord;
-    *reinterpret_cast<void **>(raw + LS3D_OFFSET(0x1F4, 0x238)) = e.keys.empty() ? nullptr : e.keys.data();
-    *reinterpret_cast<int *>(raw + LS3D_OFFSET(0x1FC, 0x244)) = static_cast<int>(e.keys.size());
-    *reinterpret_cast<int *>(raw + LS3D_OFFSET(0x220, 0x274)) = e.particles;
+    *reinterpret_cast<void **>(raw + 0x1F0) = &e.textureRecord;
+    *reinterpret_cast<void **>(raw + 0x1F4) = e.keys.empty() ? nullptr : e.keys.data();
+    *reinterpret_cast<int *>(raw + 0x1FC) = static_cast<int>(e.keys.size());
+    *reinterpret_cast<int *>(raw + 0x220) = e.particles;
 }
 void __stdcall F_EmTick(I3D_frame *self, int)
 {
@@ -1026,10 +1013,10 @@ void __stdcall F_EmSetTexture(I3D_frame *self, S_Image *image)
     g_emitters[self].texture = image->name;            // (no reference kept: the pool outlives the models)
     SyncEmitter(self);
 }
-void __stdcall F_EmSetProperty(I3D_frame *self, int id, uintptr_t value)
+void __stdcall F_EmSetProperty(I3D_frame *self, int id, uint32_t value)
 {
     S_FakeEmitter &e = g_emitters[self];
-    e.props[id] = static_cast<uint32_t>(value);         // (the bits a 32-bit build passes; the colours' pointers whole)
+    e.props[id] = value;
     if (id == 0x1D || id == 0x1E)
         std::memcpy(id == 0x1D ? e.color1 : e.color2, reinterpret_cast<const float *>(static_cast<uintptr_t>(value)),
                     sizeof e.color1);
@@ -1049,8 +1036,8 @@ void __stdcall F_EmSelectKey(I3D_frame *self, int index)
 void __stdcall F_EmAddKey(I3D_frame *self, const I3D_emitter_key &key, int index)
 {
     S_FakeEmitter &e = g_emitters[self];
-    std::array<uint8_t, 0x3C> k = {};                   // (the engine's 0x3C-byte keys: 64-bit's I3D_emitter_key is longer)
-    std::memcpy(k.data(), &key, std::min(sizeof key, k.size()));
+    std::array<uint8_t, 0x3C> k = {};
+    std::memcpy(k.data(), &key, sizeof key);
     if (index < 0)
         e.keys.push_back(k);
     else
@@ -1119,22 +1106,22 @@ void InitVtables()
     g_frameVtable[0x24 / 4] = reinterpret_cast<void *>(&F_Update);
     g_frameVtable[0x18 / 4] = reinterpret_cast<void *>(&F_SetPosRot);
     g_frameVtable[0x04 / 4] = reinterpret_cast<void *>(&F_GetVisualType);
-    g_frameVtable[I3D_SLOT_INDEX(0xAC, 0x5C)] = reinterpret_cast<void *>(&F_VisualUnknownAC);
+    g_frameVtable[0xAC / 4] = reinterpret_cast<void *>(&F_VisualUnknownAC);
     g_frameVtable[0x38 / 4] = reinterpret_cast<void *>(&F_LinkTo);
     g_frameVtable[0x44 / 4] = reinterpret_cast<void *>(&F_EnumFrames);
     g_frameVtable[0x48 / 4] = reinterpret_cast<void *>(&F_FindChildFrame);
-    g_frameVtable[I3D_SLOT_INDEX(0x80, 0x5C)] = reinterpret_cast<void *>(&F_RemoveModelFrame);
-    g_frameVtable[I3D_SLOT_INDEX(0xA0, 0x5C)] = reinterpret_cast<void *>(&F_DuplicateMesh);
+    g_frameVtable[0x80 / 4] = reinterpret_cast<void *>(&F_RemoveModelFrame);
+    g_frameVtable[0xA0 / 4] = reinterpret_cast<void *>(&F_DuplicateMesh);
     g_frameVtable[0x1C / 4] = reinterpret_cast<void *>(&F_SetWorldDir);
     g_frameVtable[0x30 / 4] = reinterpret_cast<void *>(&F_SetOn);
     g_frameVtable[0x08 / 4] = reinterpret_cast<void *>(&F_SetPos);
     g_frameVtable[0x20 / 4] = reinterpret_cast<void *>(&F_Tick);
-    g_frameVtable[I3D_SLOT_INDEX(0x9C, 0x5C)] = reinterpret_cast<void *>(&F_SetMesh);
+    g_frameVtable[0x9C / 4] = reinterpret_cast<void *>(&F_SetMesh);
     g_frameVtable[0x40 / 4] = reinterpret_cast<void *>(&F_GetChild);
     FillTraps(g_materialVtable, std::make_integer_sequence<int, SLOTS>());
     FillTraps(g_faceVtable, std::make_integer_sequence<int, SLOTS>());
     FillTraps(g_imageVtable, std::make_integer_sequence<int, SLOTS>());
-    FillTraps(g_igraphVtable, std::make_integer_sequence<int, 2 * SLOTS>());
+    FillTraps(g_igraphVtable, std::make_integer_sequence<int, SLOTS>());
     g_materialVtable[0x00 / 4] = reinterpret_cast<void *>(&F_MaterialRelease);
     g_materialVtable[0x20 / 4] = reinterpret_cast<void *>(&F_MaterialCopyFrom);
     g_materialVtable[0x1C / 4] = reinterpret_cast<void *>(&F_MaterialSetTexture);
@@ -1146,30 +1133,30 @@ void InitVtables()
         g_projectorVtable[i] = g_lightVtable[i] = g_frameVtable[i];
     FillTraps(g_projectorVtable + 0x5C / 4, std::make_integer_sequence<int, SLOTS - 0x5C / 4>());
     FillTraps(g_lightVtable + 0x5C / 4, std::make_integer_sequence<int, SLOTS - 0x5C / 4>());
-    g_projectorVtable[I3D_SLOT_INDEX(0x9C, 0x5C)] = reinterpret_cast<void *>(&F_ProjSetTexture);
-    g_projectorVtable[I3D_SLOT_INDEX(0xA4, 0x5C)] = reinterpret_cast<void *>(&F_ProjInt);
-    g_projectorVtable[I3D_SLOT_INDEX(0xB0, 0x5C)] = reinterpret_cast<void *>(&F_ProjColor);
-    g_projectorVtable[I3D_SLOT_INDEX(0xB4, 0x5C)] = reinterpret_cast<void *>(&F_ProjInt);
+    g_projectorVtable[0x9C / 4] = reinterpret_cast<void *>(&F_ProjSetTexture);
+    g_projectorVtable[0xA4 / 4] = reinterpret_cast<void *>(&F_ProjInt);
+    g_projectorVtable[0xB0 / 4] = reinterpret_cast<void *>(&F_ProjColor);
+    g_projectorVtable[0xB4 / 4] = reinterpret_cast<void *>(&F_ProjInt);
     for (int i = 0; i < SLOTS; ++i)
         g_soundVtable[i] = g_soundSectorVtable[i] = g_frameVtable[i];
     FillTraps(g_soundVtable + 0x5C / 4, std::make_integer_sequence<int, SLOTS - 0x5C / 4>());
     FillTraps(g_soundSectorVtable + 0x5C / 4, std::make_integer_sequence<int, SLOTS - 0x5C / 4>());
-    g_soundVtable[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&F_SoundOpen);
-    g_soundVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_SoundType);
-    g_soundVtable[I3D_SLOT_INDEX(0x80, 0x5C)] = reinterpret_cast<void *>(&F_SoundRange);
-    g_soundVtable[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(&F_SoundCone);
-    g_soundVtable[I3D_SLOT_INDEX(0x88, 0x5C)] = reinterpret_cast<void *>(&F_Sound88);
-    g_soundVtable[I3D_SLOT_INDEX(0x8C, 0x5C)] = reinterpret_cast<void *>(&F_SoundVolume);
-    g_soundVtable[I3D_SLOT_INDEX(0x90, 0x5C)] = reinterpret_cast<void *>(&F_SoundLoop);
+    g_soundVtable[0x74 / 4] = reinterpret_cast<void *>(&F_SoundOpen);
+    g_soundVtable[0x7C / 4] = reinterpret_cast<void *>(&F_SoundType);
+    g_soundVtable[0x80 / 4] = reinterpret_cast<void *>(&F_SoundRange);
+    g_soundVtable[0x84 / 4] = reinterpret_cast<void *>(&F_SoundCone);
+    g_soundVtable[0x88 / 4] = reinterpret_cast<void *>(&F_Sound88);
+    g_soundVtable[0x8C / 4] = reinterpret_cast<void *>(&F_SoundVolume);
+    g_soundVtable[0x90 / 4] = reinterpret_cast<void *>(&F_SoundLoop);
     g_soundVtable[0x30 / 4] = reinterpret_cast<void *>(&F_SoundSetOn);
-    g_soundVtable[I3D_SLOT_INDEX(0x78, 0x5C)] = reinterpret_cast<void *>(&F_SoundPlaying);
-    g_soundVtable[I3D_SLOT_INDEX(0x94, 0x5C)] = reinterpret_cast<void *>(&F_SoundPlay);
-    g_soundVtable[I3D_SLOT_INDEX(0x98, 0x5C)] = reinterpret_cast<void *>(&F_SoundFrequency);
-    g_soundVtable[I3D_SLOT_INDEX(0xA4, 0x5C)] = reinterpret_cast<void *>(&F_SoundPosition);
-    g_soundVtable[I3D_SLOT_INDEX(0xA8, 0x5C)] = reinterpret_cast<void *>(&F_SoundLength);
-    g_soundVtable[I3D_SLOT_INDEX(0xAC, 0x5C)] = reinterpret_cast<void *>(&F_SoundActive);
-    g_soundSectorVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_SectorAddSound);
-    g_soundSectorVtable[I3D_SLOT_INDEX(0x80, 0x5C)] = reinterpret_cast<void *>(&F_SectorRemoveSound);
+    g_soundVtable[0x78 / 4] = reinterpret_cast<void *>(&F_SoundPlaying);
+    g_soundVtable[0x94 / 4] = reinterpret_cast<void *>(&F_SoundPlay);
+    g_soundVtable[0x98 / 4] = reinterpret_cast<void *>(&F_SoundFrequency);
+    g_soundVtable[0xA4 / 4] = reinterpret_cast<void *>(&F_SoundPosition);
+    g_soundVtable[0xA8 / 4] = reinterpret_cast<void *>(&F_SoundLength);
+    g_soundVtable[0xAC / 4] = reinterpret_cast<void *>(&F_SoundActive);
+    g_soundSectorVtable[0x7C / 4] = reinterpret_cast<void *>(&F_SectorAddSound);
+    g_soundSectorVtable[0x80 / 4] = reinterpret_cast<void *>(&F_SectorRemoveSound);
     for (int i = 0; i < SLOTS; ++i)
         g_emitterVtable[i] = g_frameVtable[i];
     FillTraps(g_emitterVtable + 0x5C / 4, std::make_integer_sequence<int, SLOTS - 0x5C / 4>());
@@ -1177,19 +1164,19 @@ void InitVtables()
     g_emitterVtable[0x24 / 4] = reinterpret_cast<void *>(&F_EmUpdate);
     g_emitterVtable[0x34 / 4] = reinterpret_cast<void *>(&F_EmSetName);
     g_emitterVtable[0x4C / 4] = reinterpret_cast<void *>(&F_EmDuplicate);
-    g_emitterVtable[I3D_SLOT_INDEX(0x9C, 0x5C)] = reinterpret_cast<void *>(&F_EmSetTexture);
-    g_emitterVtable[I3D_SLOT_INDEX(0xA0, 0x5C)] = reinterpret_cast<void *>(&F_EmSetProperty);
-    g_emitterVtable[I3D_SLOT_INDEX(0xA8, 0x5C)] = reinterpret_cast<void *>(&F_EmUnknownA8);
-    g_emitterVtable[I3D_SLOT_INDEX(0xAC, 0x5C)] = reinterpret_cast<void *>(&F_EmSetEmitting);
-    g_emitterVtable[I3D_SLOT_INDEX(0xC0, 0x5C)] = reinterpret_cast<void *>(&F_EmSelectKey);
-    g_emitterVtable[I3D_SLOT_INDEX(0xC4, 0x5C)] = reinterpret_cast<void *>(&F_EmAddKey);
-    g_emitterVtable[I3D_SLOT_INDEX(0xC8, 0x5C)] = reinterpret_cast<void *>(&F_EmRemoveKey);
-    g_lightVtable[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&F_LightType);
-    g_lightVtable[I3D_SLOT_INDEX(0x78, 0x5C)] = reinterpret_cast<void *>(&F_LightFloat3);
-    g_lightVtable[I3D_SLOT_INDEX(0x88, 0x5C)] = reinterpret_cast<void *>(&F_LightFloat);
-    g_lightVtable[I3D_SLOT_INDEX(0x94, 0x5C)] = reinterpret_cast<void *>(&F_LightMode);
-    g_lightVtable[I3D_SLOT_INDEX(0x98, 0x5C)] = reinterpret_cast<void *>(&F_LightFloat);
-    g_lightVtable[I3D_SLOT_INDEX(0xA4, 0x5C)] = reinterpret_cast<void *>(&F_LightFloat2);
+    g_emitterVtable[0x9C / 4] = reinterpret_cast<void *>(&F_EmSetTexture);
+    g_emitterVtable[0xA0 / 4] = reinterpret_cast<void *>(&F_EmSetProperty);
+    g_emitterVtable[0xA8 / 4] = reinterpret_cast<void *>(&F_EmUnknownA8);
+    g_emitterVtable[0xAC / 4] = reinterpret_cast<void *>(&F_EmSetEmitting);
+    g_emitterVtable[0xC0 / 4] = reinterpret_cast<void *>(&F_EmSelectKey);
+    g_emitterVtable[0xC4 / 4] = reinterpret_cast<void *>(&F_EmAddKey);
+    g_emitterVtable[0xC8 / 4] = reinterpret_cast<void *>(&F_EmRemoveKey);
+    g_lightVtable[0x74 / 4] = reinterpret_cast<void *>(&F_LightType);
+    g_lightVtable[0x78 / 4] = reinterpret_cast<void *>(&F_LightFloat3);
+    g_lightVtable[0x88 / 4] = reinterpret_cast<void *>(&F_LightFloat);
+    g_lightVtable[0x94 / 4] = reinterpret_cast<void *>(&F_LightMode);
+    g_lightVtable[0x98 / 4] = reinterpret_cast<void *>(&F_LightFloat);
+    g_lightVtable[0xA4 / 4] = reinterpret_cast<void *>(&F_LightFloat2);
     g_driverVtable[0x50 / 4] = reinterpret_cast<void *>(&F_CreateVisual);
     g_driverVtable[0x54 / 4] = reinterpret_cast<void *>(&F_CreateFrame);
     g_driverVtable[0x58 / 4] = reinterpret_cast<void *>(&F_CreateMaterial);
@@ -1290,7 +1277,7 @@ bool LoadModel(const char *path)
     g_model->m_localMatrix.m[3][1] = 5.0f;
     g_model->m_localMatrix.m[3][2] = -40.0f;
     g_model->m_rot.Make(g_model->m_localMatrix);
-    *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(g_model) + LS3D_OFFSET(0x134, 0x178)) = g_modelFile.c_str();
+    *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(g_model) + 0x134) = g_modelFile.c_str();
     ReadFrames(fp, g_model, "car.", nullptr);
     std::fclose(fp);
     FinishFrames(0, g_model);
@@ -1338,7 +1325,7 @@ void ReadFrames(FILE *fp, I3D_frame *root, const std::string &prefix, std::vecto
             const char *q = line + 2;
             for (float &x : b)
                 x = std::strtof(q, const_cast<char **>(&q));
-            std::memcpy(reinterpret_cast<uint8_t *>(cur->frame) + LS3D_OFFSET(0x120, 0x158), b, sizeof(b));
+            std::memcpy(reinterpret_cast<uint8_t *>(cur->frame) + 0x120, b, sizeof(b));
         } else if (line[0] == 'V') {
             int n = std::atoi(line + 2);
             cur->vertices.assign(static_cast<size_t>(n) * 8, 0.0f);
@@ -1351,7 +1338,7 @@ void ReadFrames(FILE *fp, I3D_frame *root, const std::string &prefix, std::vecto
             mesh->levels[0]->count = n;
             mesh->levels[0]->data = cur->vertices.data();
             cur->mesh = mesh;
-            *reinterpret_cast<S_Mesh **>(reinterpret_cast<uint8_t *>(cur->frame) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
+            *reinterpret_cast<S_Mesh **>(reinterpret_cast<uint8_t *>(cur->frame) + 0x1E0) = mesh;
         } else if (line[0] == 'W') {
             int lod = 0, n = 0;
             std::sscanf(line, "W %d %d", &lod, &n);
@@ -1412,8 +1399,8 @@ bool LoadDamageModel(I3D_frame *object, const char *fileName)
     ReadFrames(fp, object, "dm.", &list);
     std::fclose(fp);
     FinishFrames(from, object);
-    *reinterpret_cast<I3D_frame ***>(reinterpret_cast<uint8_t *>(object) + LS3D_OFFSET(0x120, 0x158)) = list.data();
-    *reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(object) + LS3D_OFFSET(0x128, 0x164)) = static_cast<int>(list.size());
+    *reinterpret_cast<I3D_frame ***>(reinterpret_cast<uint8_t *>(object) + 0x120) = list.data();
+    *reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(object) + 0x128) = static_cast<int>(list.size());
     return true;
 }
 
@@ -1488,7 +1475,7 @@ int g_doorSounds[2], g_skidLays;                        // (the drive's sliding 
 // The light level: half under cover.
 C_game *GetGame()
 {
-    alignas(16) static uint8_t game[sizeof(C_game) > 0x200 ? sizeof(C_game) : 0x200];
+    alignas(16) static uint8_t game[0x200];
     return reinterpret_cast<C_game *>(game);
 }
 float C_game::GetLightIntensity(const S_vector &, I3D_sector *, bool occlusion)
@@ -1767,7 +1754,7 @@ void __stdcall F_UpdateFrameSector(void *, I3D_frame *frame, const S_vector &pos
 I3D_scene *MakeScene()
 {
     FillTraps(g_sceneVtable, std::make_integer_sequence<int, SCENE_SLOTS>());
-    g_sceneVtable[I3D_SLOT_INDEX(0xEC, 0x5C)] = reinterpret_cast<void *>(&F_UpdateFrameSector);
+    g_sceneVtable[0xEC / 4] = reinterpret_cast<void *>(&F_UpdateFrameSector);
     auto *mem = static_cast<uint8_t *>(::operator new(FRAME_SIZE, std::align_val_t(16)));
     std::memset(mem, 0, FRAME_SIZE);
     *reinterpret_cast<void ***>(mem) = g_sceneVtable;
@@ -1783,7 +1770,7 @@ I3D_scene *MakeScene()
     g_sector->m_scale = S_vector(1.0f, 1.0f, 1.0f);
     g_sector->m_rot.Identity();
     auto *const scene = mem;
-    *reinterpret_cast<I3D_frame **>(scene + LS3D_OFFSET(0x1F8, 0x258)) = g_sector;
+    *reinterpret_cast<I3D_frame **>(scene + 0x1F8) = g_sector;
     return reinterpret_cast<I3D_scene *>(mem);
 }
 I3D_scene *g_carScene;
@@ -2304,11 +2291,11 @@ void EffectsTest(C_Vehicle *v)
         v->m_speed = 2.0f;
         v->UpdateWheelEffects();
         FlushEmitters();
-        GetGame()->m_campaignMissionNumber = 8;            // (+0x3C)
+        *reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(GetGame()) + 0x3C) = 8;
         v->m_speed = 10.0f;
         v->UpdateWheelEffects();
         const bool mission8 = w->effect == -1;
-        GetGame()->m_campaignMissionNumber = 0;
+        *reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(GetGame()) + 0x3C) = 0;
         v->m_unknownF6C &= ~VEHICLE_SIM_EFFECTS;
         v->UpdateWheelEffects();
         v->UpdateWheelEffects();
@@ -2955,7 +2942,7 @@ void DeformTest(C_Vehicle *v)
     std::memcpy(savedSounds[0], v->m_params.sounds1_9E4[8], VEHICLE_SOUND_NAME);
     std::memcpy(savedSounds[1], v->m_params.sounds2_E80[8], VEHICLE_SOUND_NAME);
     v->m_unknownF6C &= ~VEHICLE_SIM_IMPACT_DAMAGE;
-    MsSrand(7);
+    std::srand(7);
     // (The shipped bumpers as bodies meanwhile: one in reach would pass on less to the others.)
     std::vector<int> shippedBumpers;
     for (size_t i = 0; i < v->m_parts.size(); ++i)
@@ -3751,7 +3738,7 @@ void StateTest(C_Vehicle *v)
     // A known state: dents on two parts (one glass when there is one), lamps, seats, doors, wheels.
     const uint32_t savedF6C = v->m_unknownF6C;
     v->m_unknownF6C &= ~VEHICLE_SIM_IMPACT_DAMAGE;
-    MsSrand(11);
+    std::srand(11);
     // The first part and a glass part (else the last), dented one at a time (the others out of it).
     std::vector<int> dented;
     for (size_t i = 0; i < v->m_parts.size() && dented.empty(); ++i)
@@ -4449,7 +4436,7 @@ void HitTest(C_Vehicle *v)
         };
         const auto before = meshes();
         g_damage = S_DamageLog();
-        MsSrand(11);
+        std::srand(11);
         v->Deform(at, S_vector4{-normal.x, -normal.y, -normal.z, 0.0f}, 0.45f, PushSize(hitImpulse * scale), 0, nullptr);
         const auto refMeshes = meshes();
         const S_DamageLog refLog = g_damage;
@@ -4457,7 +4444,7 @@ void HitTest(C_Vehicle *v)
         const bool repaired = meshes() == before;
         g_damage = S_DamageLog();
         start();
-        MsSrand(11);
+        std::srand(11);
         v->ApplyCarHit(other, scale, at, hitImpulse, normal, 77);
         const bool sameDents = meshes() == refMeshes && refMeshes != before && g_damage.hits == refLog.hits &&
                                g_damage.dents == refLog.dents && g_damage.impulses == refLog.impulses &&
@@ -4613,7 +4600,7 @@ void SoundTest(C_Vehicle *v)
         const S_FakeSound &f = g_sounds[s];
         const bool ambient = (x.flags & 3) != 0;
         uint32_t openFlags;
-        std::memcpy(&openFlags, reinterpret_cast<const uint8_t *>(s) + LS3D_OFFSET(0x178, 0x1BC), 4);
+        std::memcpy(&openFlags, reinterpret_cast<const uint8_t *>(s) + 0x178, 4);
         bool ok = f.file == nameOf(x) && f.type == (ambient ? 3 : 1) && f.loop == x.loop && f.volume == 1.0f &&
                   f.volumes == 1 && f.unknown88 == 0 && !s->IsOn() && openFlags == ((x.flags & 8) | 0x10) &&
                   s->m_parent == (ambient ? g_sector : v->m_model) && s->m_refCount == 1;
@@ -5203,28 +5190,28 @@ void EngineSoundTest(C_Vehicle *v)
     // rand), unless the last one plays in either group.
     reset();
     v->m_unknownF6C = f6c & ~VEHICLE_SIM_DETAIL_SOUNDS;
-    MsSrand(7);
-    const int firstRand = MsRand();
-    MsSrand(7);
+    std::srand(7);
+    const int firstRand = std::rand();
+    std::srand(7);
     v->PlayGearSound();
-    const bool noDetail = g_soundLog.empty() && MsRand() == firstRand;
+    const bool noDetail = g_soundLog.empty() && std::rand() == firstRand;
     v->m_unknownF6C = f6c | VEHICLE_SIM_DETAIL_SOUNDS;
     constexpr int GEAR_RUNS = 40;
     int wantIndex[GEAR_RUNS];
     // A seed whose draws hold both 79 and 80 (the edge).
     unsigned gearSeed = 1;
     for (;; ++gearSeed) {
-        MsSrand(gearSeed);
+        std::srand(gearSeed);
         bool has79 = false, has80 = false;
         for (int &w : wantIndex) {
-            const int draw = MsRand() % 100;
+            const int draw = std::rand() % 100;
             has79 |= draw == 79, has80 |= draw == 80;
             w = draw > 79;
         }
         if (has79 && has80)
             break;
     }
-    MsSrand(gearSeed);
+    std::srand(gearSeed);
     int gearRight = 0, seconds = 0;
     for (int n = 0; n < GEAR_RUNS; ++n) {
         reset();
@@ -5241,9 +5228,9 @@ void EngineSoundTest(C_Vehicle *v)
         v->m_unknown650 = 1;
         F_SetOn(s, true);
         g_soundLog.clear();
-        MsSrand(7);
+        std::srand(7);
         v->PlayGearSound();
-        gearBlocked &= g_soundLog.empty() && v->m_unknown650 == 1 && MsRand() == firstRand;
+        gearBlocked &= g_soundLog.empty() && v->m_unknown650 == 1 && std::rand() == firstRand;
     }
     reset();
     v->m_unknown650 = 1, v->m_unknown2298 = 0;
@@ -5687,9 +5674,9 @@ void HitSoundTest(C_Vehicle *v)
                 }
                 reset();
                 const unsigned spread = ++seed * 2654435761u;   // (a small seed's first draw is small)
-                MsSrand(spread);
-                const int draw = MsRand();
-                MsSrand(spread);
+                std::srand(spread);
+                const int draw = std::rand();
+                std::srand(spread);
                 v->PlayImpactSound(impulse, false);
                 Log want;
                 if (level >= 0) {
@@ -5709,13 +5696,13 @@ void HitSoundTest(C_Vehicle *v)
     for (int edge = 0x3FFE; edge <= 0x3FFF; ++edge) {
         unsigned found = 1;
         for (; found < 0x10000000u; ++found) {
-            MsSrand(found);
-            if (MsRand() == edge)
+            std::srand(found);
+            if (std::rand() == edge)
                 break;
         }
         reset();
         v->m_unknown2298 = 1;
-        MsSrand(found);
+        std::srand(found);
         v->PlayImpactSound(15.0f, false);
         I3D_sound *s = fake1[edge == 0x3FFE ? 0x1D : 0x21];
         impactRules &= found < 0x10000000u && g_soundLog == Log{{s, 'O'}, {s, 'V'}};
@@ -5727,17 +5714,17 @@ void HitSoundTest(C_Vehicle *v)
         const float level2 = (group == 0 ? 30.0f : 36.0f) + 1.0f;
         std::memset(crashFlags, 0, VEHICLE_CRASH_SOUNDS);
         crashFlags[2] = 1;
-        MsSrand(5);
-        const int first = MsRand();
+        std::srand(5);
+        const int first = std::rand();
         for (int unknown = 0; unknown < 2; ++unknown) {
             reset();
-            MsSrand(5);
+            std::srand(5);
             v->PlayImpactSound(level2, unknown != 0);
             I3D_sound *s = crash[2 + (first > 0x3FFE ? VEHICLE_CRASH_SOUNDS : 0)];
-            impactRules &= unknown ? g_soundLog.empty() && MsRand() == first : g_soundLog == Log{{s, 'O'}, {s, 'V'}};
+            impactRules &= unknown ? g_soundLog.empty() && std::rand() == first : g_soundLog == Log{{s, 'O'}, {s, 'V'}};
         }
         reset();
-        MsSrand(5);
+        std::srand(5);
         v->PlayImpactSound(level2 - 10.0f, true);       // (level 1: not flagged)
         impactRules &= g_soundLog.size() == 2;
         crashFlags[2] = 0;
@@ -5747,9 +5734,9 @@ void HitSoundTest(C_Vehicle *v)
             I3D_sound *kept = crash[2 + (alone ? VEHICLE_CRASH_SOUNDS : 0)], *was = gone;
             gone = nullptr;
             reset();
-            MsSrand(5);
+            std::srand(5);
             v->PlayImpactSound(level2, false);
-            impactRules &= g_soundLog == Log{{kept, 'O'}, {kept, 'V'}} && MsRand() == first;
+            impactRules &= g_soundLog == Log{{kept, 'O'}, {kept, 'V'}} && std::rand() == first;
             g_soundLog.clear();
             v->PlayImpactSound(level2, false);          // playing: not again
             impactRules &= g_soundLog.empty();
@@ -5766,7 +5753,7 @@ void HitSoundTest(C_Vehicle *v)
             else
                 F_SetOn(other, true), g_sounds[other].position = position;
             g_soundLog.clear();
-            MsSrand(5);
+            std::srand(5);
             v->PlayImpactSound(level2, false);
             const bool starts = position == 800 || position == -5;
             impactRules &= starts ? g_soundLog == Log{{drawn, 'O'}, {drawn, 'V'}} : g_soundLog.empty();
@@ -5775,7 +5762,7 @@ void HitSoundTest(C_Vehicle *v)
         g_sounds[other].ended = true;                   // (over: no wait)
         F_SetOn(other, true);
         g_soundLog.clear();
-        MsSrand(5);
+        std::srand(5);
         v->PlayImpactSound(level2, false);
         impactRules &= g_soundLog == Log{{drawn, 'O'}, {drawn, 'V'}};
     }
@@ -7700,7 +7687,7 @@ void SeatTest(const char *path)
     // The scene's primary sector, the car's script, its first-person visuals.
     I3D_frame *sector = NewFrame(FRAME_SECTOR, "primary", nullptr);
     alignas(16) static uint8_t scene[0x400];
-    *reinterpret_cast<I3D_frame **>(scene + LS3D_OFFSET(0x1F8, 0x258)) = sector;
+    *reinterpret_cast<I3D_frame **>(scene + 0x1F8) = sector;
     GetGame()->m_scene = reinterpret_cast<I3D_scene *>(scene);
     static int script;
     S_FrameData data = {};
@@ -8309,16 +8296,6 @@ public:
 // The sound module: the requests.
 alignas(16) uint8_t g_soundModuleMemory[0x200];
 std::vector<S_SoundRequest> g_soundRequests;
-// Two requests alike, field by field (a 64-bit build's has padding before its pointers: memcmp would read it).
-bool SrSame(const S_SoundRequest &a, const S_SoundRequest &b)
-{
-    return std::memcmp(&a.pos, &b.pos, sizeof a.pos) == 0 && std::memcmp(&a.posW, &b.posW, sizeof a.posW) == 0 &&
-           a.flags == b.flags && a.attachTo == b.attachTo && a.source == b.source && a.chapter == b.chapter &&
-           a.group == b.group && a.fileName == b.fileName && std::memcmp(&a.nearRange, &b.nearRange, sizeof(float)) == 0 &&
-           std::memcmp(&a.farRange, &b.farRange, sizeof(float)) == 0 && a.channel == b.channel &&
-           std::memcmp(&a.nearScale, &b.nearScale, sizeof(float)) == 0 &&
-           std::memcmp(&a.farScale, &b.farScale, sizeof(float)) == 0 && std::memcmp(&a.volume, &b.volume, sizeof(float)) == 0;
-}
 C_SoundModule *GetSoundModule()
 {
     return reinterpret_cast<C_SoundModule *>(g_soundModuleMemory);
@@ -8570,7 +8547,7 @@ uint32_t ExpectedDetail(uint32_t before, bool full, uint32_t role, float d2, boo
 I3D_frame *MakeSound(float volume, bool on)
 {
     I3D_frame *f = MakeFrame(g_soundVtable, FRAME_SOUND, false);
-    *reinterpret_cast<float *>(reinterpret_cast<uint8_t *>(f) + LS3D_OFFSET(0x16C, 0x1B0)) = volume;
+    *reinterpret_cast<float *>(reinterpret_cast<uint8_t *>(f) + 0x16C) = volume;
     f->m_frameFlags = on ? f->m_frameFlags | 1u : f->m_frameFlags & ~1u;
     return f;
 }
@@ -8620,11 +8597,11 @@ void CarUpdateTest(const char *path)
     alignas(16) static uint8_t scene[0x400];
     std::memset(scene, 0, sizeof scene);
     I3D_frame *camera = NewFrame(FRAME_CAMERA, "camera", nullptr);
-    *reinterpret_cast<I3D_frame **>(scene + LS3D_OFFSET(0x15C, 0x1B8)) = camera;
-    *reinterpret_cast<I3D_frame **>(scene + LS3D_OFFSET(0x1F8, 0x258)) = NewFrame(FRAME_SECTOR, "primary", nullptr);
+    *reinterpret_cast<I3D_frame **>(scene + 0x15C) = camera;
+    *reinterpret_cast<I3D_frame **>(scene + 0x1F8) = NewFrame(FRAME_SECTOR, "primary", nullptr);
     GetGame()->m_scene = reinterpret_cast<I3D_scene *>(scene);
-    int &sceneStamp = *reinterpret_cast<int *>(scene + LS3D_OFFSET(0x11C, 0x150));
-    int &carStamp = *reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(g_model) + LS3D_OFFSET(0x11C, 0x150));
+    int &sceneStamp = *reinterpret_cast<int *>(scene + 0x11C);
+    int &carStamp = *reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(g_model) + 0x11C);
     g_gameRole = GAME_ROLE_LOCAL;
     g_coop = false;
     g_mpSettingsValue.gameType = MP_GAME_DEATHMATCH;
@@ -9672,9 +9649,9 @@ uint32_t Bits(float f)
     std::memcpy(&bits, &f, sizeof bits);
     return bits;
 }
-intptr_t Ptr(const void *p)
+int Ptr(const void *p)
 {
-    return reinterpret_cast<intptr_t>(p);
+    return static_cast<int>(reinterpret_cast<intptr_t>(p));
 }
 bool SameV(const S_vector &a, const S_vector &b, float eps)
 {
@@ -9693,14 +9670,13 @@ public:
     void StartMission(bool) override {}
     void StopMission(bool) override {}
     void RestartMission(bool) override {}
-    void OnCollision(C_Actor *other, const S_vector *pos, T_ActorArg a3, T_ActorArg a4, T_ActorArg a5, T_ActorArg a6) override
+    void OnCollision(C_Actor *other, const S_vector *pos, int a3, int a4, int a5, int a6) override
     {
         contacts.push_back({false, other, pos, *pos, a3, a4, {}, {}, a5, a6, 0});
         if (a3)
             contacts.back().v3 = *reinterpret_cast<const S_vector *>(static_cast<intptr_t>(a3));
     }
-    bool OnCollisionEx(C_Actor *other, const S_vector *pos, T_ActorArg a3, T_ActorArg a4, T_ActorArg a5, T_ActorArg a6,
-                       T_ActorArg a7) override
+    bool OnCollisionEx(C_Actor *other, const S_vector *pos, int a3, int a4, int a5, int a6, int a7) override
     {
         contacts.push_back({true, other, pos, *pos, a3, a4, {}, {}, a5, a6, a7});
         if (a3)
@@ -10530,10 +10506,10 @@ void CallbacksTest(const char *path)
             g_gameRole = GAME_ROLE_LOCAL;
             for (int material : {MATERIAL_MINEFIELD, MATERIAL_MINEFIELD_2, MATERIAL_62}) {
                 for (unsigned seed : {1u, 2u, 3u, 4u, 5u, 6u}) {
-                    MsSrand(seed);
+                    std::srand(seed);
                     const int effects[3] = {0x2B, 0x30, 0x31};
-                    const int effect = effects[MsRand() % 3];
-                    MsSrand(seed);
+                    const int effect = effects[std::rand() % 3];
+                    std::srand(seed);
                     Expect(wheelGround, met(0, 0, material) == 1 && g_mineSteps.empty() && g_explosions.size() == 1 &&
                                             g_explosionsShown.size() == 1, __LINE__);
                     if (g_explosions.size() != 1 || g_explosionsShown.size() != 1)
@@ -10573,7 +10549,7 @@ void CallbacksTest(const char *path)
             g_readBits.assign(g_streams[0]->bits.begin() + 1, g_streams[0]->bits.end());
             g_readPos = 0;
             g_readMismatch = false;
-            static C_BitStream stream;   // (bits faked; a real stream for 1.12-improved's IsValid)
+            static int stream;
             msg.Read(reinterpret_cast<C_BitStream *>(&stream));
             return !g_readMismatch;
         };
@@ -10709,7 +10685,7 @@ extern "C" float RandFloat()
     const uint32_t bits = 0x38000100;
     float scale;
     std::memcpy(&scale, &bits, sizeof scale);
-    return static_cast<float>(MsRand()) * scale;
+    return static_cast<float>(std::rand()) * scale;
 }
 struct S_Intersect {
     S_vector from, dir;
@@ -10858,7 +10834,7 @@ void CarHitsTest(const char *path)
     g_mpSettingsValue.gameType = MP_GAME_DEATHMATCH;
     ClearStreams();
     g_prints.clear();
-    g_sceneVtable[I3D_SLOT_INDEX(0x104, 0x5C)] = reinterpret_cast<void *>(&F_IntersectFrame);
+    g_sceneVtable[0x104 / 4] = reinterpret_cast<void *>(&F_IntersectFrame);
     g_frameVtable[0x4C / 4] = reinterpret_cast<void *>(&F_Duplicate);
     g_frameVtable[0x14 / 4] = reinterpret_cast<void *>(&F_SetPosDir);
     GetGame()->m_scene = g_carScene;
@@ -10896,7 +10872,7 @@ void CarHitsTest(const char *path)
         g_readBits.assign(g_streams[0]->bits.begin() + 1, g_streams[0]->bits.end());
         g_readPos = 0;
         g_readMismatch = false;
-        static C_BitStream stream;   // (bits faked; a real stream for 1.12-improved's IsValid)
+        static int stream;
         msg.Read(reinterpret_cast<C_BitStream *>(&stream));
         return !g_readMismatch;
     };
@@ -11449,11 +11425,11 @@ void CarHitsTest(const char *path)
             S_vector velocity, push;
         };
         const auto thrownFor = [&](unsigned seed) {
-            MsSrand(seed);
+            std::srand(seed);
             std::vector<S_Thrown> out;
             for (int i = 0; i < v.m_wheelCount && i < 6; ++i) {
                 const S_VehicleWheel *wheel = v.m_wheels[i];
-                if (!wheel || (wheel->flags & WHEEL_DETACHED) || !(MsRand() & 1) || v.m_unknown550)
+                if (!wheel || (wheel->flags & WHEEL_DETACHED) || !(std::rand() & 1) || v.m_unknown550)
                     continue;
                 S_vector push = V3(wheel->worldPos) - V3(v.m_unknown1B0);
                 NormalizeZXY(push);
@@ -11464,7 +11440,7 @@ void CarHitsTest(const char *path)
                 const float up = RandFloat() + 2.0f;
                 out.push_back({i, S_vector(velocity.x * up, up, velocity.z * up), push});
             }
-            MsSrand(seed);
+            std::srand(seed);
             return out;
         };
         const auto crewKilled = [&](C_Actor *by) {
@@ -11560,14 +11536,14 @@ void CarHitsTest(const char *path)
         // Mode +0x550: no wheels thrown (the coin flipped all the same).
         reset();
         v.m_unknown550 = 1;
-        MsSrand(8);
+        std::srand(8);
         for (int i = 0; i < v.m_wheelCount && i < 6; ++i)
             if (v.m_wheels[i] && !(v.m_wheels[i]->flags & WHEEL_DETACHED))
-                MsRand();
-        const int next = MsRand();
-        MsSrand(8);
+                std::rand();
+        const int next = std::rand();
+        std::srand(8);
         car->Wreck(false);
-        const int after = MsRand();
+        const int after = std::rand();
         int detached = 0;
         for (int i = 0; i < v.m_wheelCount; ++i)
             if (v.m_wheels[i] && (v.m_wheels[i]->flags & WHEEL_DETACHED))
@@ -11919,12 +11895,12 @@ void FillNamesakes(I3D_model *object)
 {
     for (const auto &named : g_namesakeMeshes) {
         I3D_frame *f = AddFrame(FRAME_VISUAL, "reload", named.first.c_str(), object);
-        *reinterpret_cast<S_Mesh **>(reinterpret_cast<uint8_t *>(f) + LS3D_OFFSET(0x1E0, 0x220)) = named.second;
+        *reinterpret_cast<S_Mesh **>(reinterpret_cast<uint8_t *>(f) + 0x1E0) = named.second;
     }
 }
 S_Mesh *MeshOf(const I3D_frame *f)
 {
-    return *reinterpret_cast<S_Mesh *const *>(reinterpret_cast<const uint8_t *>(f) + LS3D_OFFSET(0x1E0, 0x220));
+    return *reinterpret_cast<S_Mesh *const *>(reinterpret_cast<const uint8_t *>(f) + 0x1E0);
 }
 uint32_t __stdcall CollectVisual(I3D_frame *frame, void *context)
 {
@@ -12026,10 +12002,7 @@ void MissionTest(const char *path)
     {
         car->m_wreckShown = true;
         car->m_wrecked = true;
-        // (Dropped, released since 1.12-improved's fix: a frame, not the car its Release would destroy.)
-        I3D_frame *oldCharge = NewFrame(FRAME_VISUAL, "oldCharge", nullptr);
-        const int oldChargeRefs = static_cast<int>(oldCharge->m_refCount);
-        car->m_chargeVisual = oldCharge;
+        car->m_chargeVisual = reinterpret_cast<I3D_frame *>(car);   // (dropped, never used)
         car->m_chargeOwner = 5;
         car->m_chargeTime = 9;
         car->m_deadlyReported = true;
@@ -12045,7 +12018,6 @@ void MissionTest(const char *path)
         const int t0 = static_cast<int>(GetPerfTimeMs());
         car->StartMission(true);
         const int t1 = static_cast<int>(GetPerfTimeMs());
-        Expect(start, static_cast<int>(oldCharge->m_refCount) == oldChargeRefs - 1, __LINE__);
         Expect(start, !car->m_wreckShown && !car->m_wrecked && !car->m_chargeVisual && car->m_chargeOwner == -1 &&
                           car->m_chargeTime == -1 && !car->m_deadlyReported && car->m_lastAttacker == -1 &&
                           car->m_restrictions == 0 && car->m_stateChanged && car->m_impulseSent >= t0 &&
@@ -12194,7 +12166,7 @@ void MissionTest(const char *path)
                 continue;
             I3D_frame *f = AddFrame(FRAME_VISUAL, "wreck", named.first.c_str(), car->m_wreckModel);
             wrecked[named.first] = NewMesh();
-            *reinterpret_cast<S_Mesh **>(reinterpret_cast<uint8_t *>(f) + LS3D_OFFSET(0x1E0, 0x220)) = wrecked[named.first];
+            *reinterpret_cast<S_Mesh **>(reinterpret_cast<uint8_t *>(f) + 0x1E0) = wrecked[named.first];
         }
         std::map<const I3D_frame *, S_Mesh *> before;
         for (I3D_frame *f : visuals)
@@ -12206,7 +12178,7 @@ void MissionTest(const char *path)
         I3D_frame *own = visuals.empty() ? nullptr : AddFrame(FRAME_VISUAL, "occ", visuals.back()->GetShortName(), body);
         S_Mesh *ownMesh = NewMesh();
         if (own)
-            *reinterpret_cast<S_Mesh **>(reinterpret_cast<uint8_t *>(own) + LS3D_OFFSET(0x1E0, 0x220)) = ownMesh;
+            *reinterpret_cast<S_Mesh **>(reinterpret_cast<uint8_t *>(own) + 0x1E0) = ownMesh;
         const int seat = n - 1;
         if (n > 0) {
             LinkUnder(body, v.m_seats[seat].frame);
@@ -12244,7 +12216,7 @@ void MissionTest(const char *path)
         car->m_wreckShown = true;
 
         // RestoreModel: the model's file (without its directories) reloaded, its meshes back.
-        const char *&fileName = *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(g_model) + LS3D_OFFSET(0x134, 0x178));
+        const char *&fileName = *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(g_model) + 0x134);
         const std::string inDirs = "models\\cars\\" + g_modelFile;
         fileName = inDirs.c_str();
         g_namesakeMeshes = original;
@@ -12530,13 +12502,12 @@ void MissionTest(const char *path)
         // leavers freed.
         car->m_stateChanged = false;
         car->RestartMission(server);
-        // (The vehicle's Restart puts the volumes back in the world; 1.12-improved's fix B15 takes a client's car
-        // out again where vehicles are not allowed.)
-        const bool solid = car->m_vehiclesAllowed || server;
+        // (Quirk kept: the vehicle's Restart puts the volumes back in the world, also a client's car
+        // where vehicles are not allowed.)
         Expect(net, g_fakeNet.property.track.values.size() == 2 && g_fakeNet.property.dir.values.size() == 2 &&
                         g_fakeNet.property.dir.values[1].second == 0 && car->m_stateChanged &&
-                        v.m_specialVolumesOn == (server && !v.m_specialVolumes.empty()) && v.m_mainVolumesInWorld == solid &&
-                        v.m_volume490InWorld == solid && g_linkAdds.size() == 2, __LINE__);
+                        v.m_specialVolumesOn == (server && !v.m_specialVolumes.empty()) && v.m_mainVolumesInWorld &&
+                        v.m_volume490InWorld && g_linkAdds.size() == 2, __LINE__);
         g_mpSettingsValue.allowVehicles = 1;
         car->RestartMission(server);
         Expect(net, car->m_vehiclesAllowed && v.m_mainVolumesInWorld && v.m_volume490InWorld &&
@@ -12605,7 +12576,7 @@ bool Deliver(C_Car *car, const T_Bits &bits, bool fromClient)
     g_readBits = bits;
     g_readPos = 0;
     g_readMismatch = false;
-    static C_BitStream stream;   // (bits faked; a real stream for 1.12-improved's IsValid)
+    static int stream;
     if (fromClient)
         car->Unknown20(reinterpret_cast<C_BitStream *>(&stream));
     else
@@ -12666,7 +12637,7 @@ void NetTest(const char *path)
         g_readBits.assign(bits.begin() + 1, bits.end());
         g_readPos = 0;
         g_readMismatch = false;
-        static C_BitStream stream;   // (bits faked; a real stream for 1.12-improved's IsValid)
+        static int stream;
         C_CarPartEffectMessage back;
         back.Read(reinterpret_cast<C_BitStream *>(&stream));
         Expect(messages, !g_readMismatch && g_readPos == 1 && back.part == 9 && back.GetKind() == CAR_MSG_PART_EFFECT, __LINE__);
@@ -12914,7 +12885,7 @@ void NetTest(const char *path)
         const T_Bits relayed = g_streams.empty() ? T_Bits{} : g_streams[0]->bits;
         g_readBits.assign(fuelBits.begin() + 1, fuelBits.end());
         g_readPos = 0;
-        static C_BitStream fuelStream;
+        static int fuelStream;
         C_CarFuelMessage read;
         read.Read(reinterpret_cast<C_BitStream *>(&fuelStream));
         Expect(client, taken && relayed == BitsOf(car, read), __LINE__);
@@ -13055,7 +13026,7 @@ void NetTest(const char *path)
             g_readPos = 0;
             g_readMismatch = false;
             g_created.clear();
-            static C_BitStream stream;   // (bits faked; a real stream for 1.12-improved's IsValid)
+            static int stream;
             car->ReadStore(reinterpret_cast<C_BitStream *>(&stream), add);
             Expect(items, !g_readMismatch && g_readPos == bits.size() && g_created.size() == (add ? 3u : 0u), __LINE__);
             if (add)
@@ -13251,7 +13222,7 @@ void NetTest(const char *path)
             g_readBits = written;
             g_readPos = 0;
             g_readMismatch = false;
-            static C_BitStream stream;   // (bits faked; a real stream for 1.12-improved's IsValid)
+            static int stream;
             CarNetReadState(car, reinterpret_cast<C_BitStream *>(&stream));
             bool flags = true;
             for (int i = 0; i < v.m_wheelCount; ++i) {
@@ -13280,7 +13251,7 @@ void NetTest(const char *path)
             g_readBits = half;
             g_readPos = 0;
             g_readMismatch = false;
-            static C_BitStream stream;   // (bits faked; a real stream for 1.12-improved's IsValid)
+            static int stream;
             CarNetReadState(car, reinterpret_cast<C_BitStream *>(&stream));
             Expect(state, half.back() == std::pair<uint32_t, int>(raw, 8) && !g_readMismatch &&
                               v.m_engineRevs == static_cast<float>(raw) / 255.0f * limit, __LINE__);
@@ -13290,7 +13261,7 @@ void NetTest(const char *path)
         g_readBits = {{0, 1}};
         g_readPos = 0;
         g_readMismatch = false;
-        static C_BitStream stream;   // (bits faked; a real stream for 1.12-improved's IsValid)
+        static int stream;
         CarNetReadState(car, reinterpret_cast<C_BitStream *>(&stream));
         Expect(state, !g_readMismatch && g_readPos == 1, __LINE__);
         // (Fix) an index past the wheels: ignored.
@@ -13347,16 +13318,16 @@ void NetTest(const char *path)
             p.state = VEHICLE_PART_STATE_1;
             p.health = 0.0f;
         }
-        MsSrand(1234);
+        std::srand(1234);
         std::vector<char> thrown(v.m_parts.size(), 0);
         std::vector<float> speeds(v.m_parts.size(), 0.0f);
         for (size_t i = v.m_parts.size(); i-- > 0;) {
             speeds[i] = (RandFloat() - 0.5f) * 10.0f + 20.0f;
             if (v.m_parts[i].type != VEHICLE_PART_GLASS)
-                thrown[i] = MsRand() & 1;
+                thrown[i] = std::rand() & 1;
         }
         g_debris.clear();
-        MsSrand(1234);
+        std::srand(1234);
         g_gameRole = GAME_ROLE_LOCAL;                   // (simulated here: the hop)
         v.m_speed = 0.0f;
         v.m_velocity = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -13831,7 +13802,7 @@ void SaveTest(const char *path)
         bits.emplace_back(fuelRaw, 16);
         // The thrown wheel, as Wreck's: pushed out from the centre of mass, spun up.
         S_vector push(0.0f, 0.0f, 0.0f), velocity(0.0f, 0.0f, 0.0f);
-        MsSrand(77);
+        std::srand(77);
         if (wheel >= 0) {
             push = V3(v.m_wheels[wheel]->worldPos) - V3(v.m_unknown1B0);
             NormalizeZXY(push);
@@ -13842,11 +13813,11 @@ void SaveTest(const char *path)
             const float up = RandFloat() + 2.0f;
             velocity = S_vector(velocity.x * up, up, velocity.z * up);
         }
-        MsSrand(77);
+        std::srand(77);
         g_readBits = bits;
         g_readPos = 0;
         g_readMismatch = false;
-        static C_BitStream stream;   // (bits faked; a real stream for 1.12-improved's IsValid)
+        static int stream;
         car->ReadState(reinterpret_cast<C_BitStream *>(&stream));
         Expect(read, !g_readMismatch && g_readPos == bits.size(), __LINE__);
         S_quat want;
@@ -14269,8 +14240,8 @@ void PartsTest(const char *path)
             Stub(list.back()).props = madeProps[k];
         }
         FinishFrames(from, made);
-        *reinterpret_cast<I3D_frame ***>(reinterpret_cast<uint8_t *>(made) + LS3D_OFFSET(0x120, 0x158)) = list.data();
-        *reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(made) + LS3D_OFFSET(0x128, 0x164)) = static_cast<int>(list.size());
+        *reinterpret_cast<I3D_frame ***>(reinterpret_cast<uint8_t *>(made) + 0x120) = list.data();
+        *reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(made) + 0x128) = static_cast<int>(list.size());
         S_CarParts madeParts;
         madeParts.car = car;
         madeParts.model = static_cast<I3D_model *>(made);
@@ -14348,7 +14319,7 @@ void PartsHitTest(const char *path)
     v.Start();
     g_gameRole = GAME_ROLE_LOCAL;
     GetGame()->m_scene = g_carScene;
-    g_sceneVtable[I3D_SLOT_INDEX(0x104, 0x5C)] = reinterpret_cast<void *>(&F_IntersectFrame);
+    g_sceneVtable[0x104 / 4] = reinterpret_cast<void *>(&F_IntersectFrame);
     S_CarParts &parts = car->m_parts;
     const int n = car->GetSeatCount();
     I3D_frame *carFrame = car->GetFrame();
@@ -14991,12 +14962,9 @@ int main(int argc, char **argv)
     g_tyreTypes[0].surfaces = nullptr;
     g_tyreTypes[1].id = 0;
     g_tyreTypes[1].surfaces = &g_tyreSurfaces;
-    // tables\effects_car.def (EFFECTS_CAR: another path; else in HD2_UNPACKED, else H:/HD2_Unpacked) and the pool.
-    std::string effectsFile = std::getenv("EFFECTS_CAR") ? std::getenv("EFFECTS_CAR")
-                              : std::string(std::getenv("HD2_UNPACKED") ? std::getenv("HD2_UNPACKED") : "H:/HD2_Unpacked") +
-                                    "/tables/effects_car.def";
-    effectsFile = ci_path::Resolve(effectsFile.c_str());   // (the name unchanged on Windows)
-    if (FILE *f = std::fopen(effectsFile.c_str(), "rb")) {
+    // tables\effects_car.def (EFFECTS_CAR: another path) and the pool.
+    const char *effectsFile = std::getenv("EFFECTS_CAR") ? std::getenv("EFFECTS_CAR") : "H:/HD2_Unpacked/tables/effects_car.def";
+    if (FILE *f = std::fopen(effectsFile, "rb")) {
         std::vector<S_CarEffectDef> defs(64);
         g_carEffectCount = static_cast<uint32_t>(std::fread(defs.data(), sizeof(S_CarEffectDef), defs.size(), f));
         std::fclose(f);

@@ -5,7 +5,6 @@
 // human movement code asks CanUse and keeps the list of climbers.
 #pragma once
 
-#include "common/crt.h"
 #include <cstdint>
 #include <vector>
 

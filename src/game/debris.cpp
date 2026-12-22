@@ -1,5 +1,4 @@
 // Debris (C_Debris; original 0x005fd9f0..0x005fddc0).
-#include "common/crt.h"
 #include "game/debris.h"
 
 #include "game/actors_module.h"

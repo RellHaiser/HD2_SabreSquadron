@@ -24,7 +24,6 @@
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"
 #include "script/script_module.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -112,7 +111,7 @@ void C_InjuryFlash::PickVideo()
 {
     if (m_video)
         m_video->Stop();
-    m_video = m_videos[MsRand() % VIDEOS];
+    m_video = m_videos[std::rand() % VIDEOS];
 }
 
 // Fades in within 125 ms to half, then out at 0.5 a second (the video playing).

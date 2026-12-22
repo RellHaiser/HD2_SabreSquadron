@@ -8,7 +8,6 @@
 // original offsets and everything is reached by name.
 #pragma once
 
-#include "common/crt.h"
 #include <cstdint>
 #include <vector>
 
@@ -390,7 +389,7 @@ public:
     // half the mass and 1.4 times the push for a destroyed car when both are in mode +0x550).
     // Elsewhere the push goes to the simulating machine (a client: CAR_MSG_IMPULSE at most once a
     // second; else TakePush). (The original returns true.)
-    void OnCollision(C_Actor *other, const S_vector *pos, T_ActorArg a3, T_ActorArg a4, T_ActorArg a5, T_ActorArg a6) override;   // 0x58 0x004d3ef0
+    void OnCollision(C_Actor *other, const S_vector *pos, int a3, int a4, int a5, int a6) override;   // 0x58 0x004d3ef0
     // The seats (game/car_seats.cpp): the vehicle's (S_VehicleSeat, +0xFA8), their weapons.
     bool IsSeatBlocked(int seat) override;              // 0x6C 0x004d93c0 (DS 0x004c6b30)
     bool SetSeatBlocked(int seat, bool blocked) override;   // 0x70 0x004d93e0 (DS 0x004c6b60)
@@ -429,7 +428,7 @@ public:
     // clients are told (CAR_MSG_GLASS / CAR_MSG_PART with the part's velocity and the push), a tyre
     // hit beyond 70% of the radius too (CAR_MSG_TYRE); then the damage parts' own (part 2g).
     void Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker,
-             T_ActorArg flags) override;                       // 0xD4 0x004dba10
+             int flags) override;                       // 0xD4 0x004dba10
     // The frame's "matid" (11 without one).
     int GetMaterialId(I3D_frame *part) override;        // 0xD8 0x004dbee0 (DS 0x004ca150)
 
@@ -448,7 +447,6 @@ public:
     // test, +0x24E0).
     int GetHitMaterial(const S_vector &pos, const S_vector &dir);   // 0x004dbed0
     C_Vehicle *GetVehicle() { return &m_vehicle; }      // +0x90
-    const C_Vehicle *GetVehicle() const { return &m_vehicle; }
     // Is the car simulated on this machine: single player; the local human's own (Quirk kept:
     // also no driver where there is no local human); the server for a car without a driver or
     // with one who is not a player?

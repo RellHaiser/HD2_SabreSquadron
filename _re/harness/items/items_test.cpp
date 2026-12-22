@@ -12,13 +12,7 @@
 // Part 4 (build_human.bat, HUMAN_ITEMS_TEST: human_items_test.inc and human_items_test2.inc instead of parts 1-3,
 // game/human_items.cpp linked): the human's containers, lookups and counts, removing, the controller requests, the
 // server / client moves and transfers, dropping, supply boxes, picking up, uniforms, the soldier state.
-#if defined(_WIN32)
 #include <windows.h>
-#else
-#include "common/win_shim.h"
-#include <dirent.h>
-#include <strings.h>
-#endif
 
 #include <algorithm>
 #include <functional>
@@ -33,7 +27,6 @@
 #define private public
 #define protected public
 #include "common/chunk.h"
-#include "common/ms_rand.h"
 #include "game/actor.h"
 #include "game/actors_module.h"
 #include "game/first_person_view.h"
@@ -136,23 +129,7 @@ std::string ReadDisk(const std::string &path)
 }
 }  // namespace
 
-#if defined(_WIN32)
 extern "C" unsigned int __cdecl _controlfp(unsigned int newValue, unsigned int mask);
-#else
-#include <fpu_control.h>
-// POSIX: _controlfp's precision control (_MCW_PC) alone, on the x87 (the LS3DF math is built for it).
-static unsigned int _controlfp(unsigned int newValue, unsigned int mask)
-{
-    fpu_control_t cw;
-    _FPU_GETCW(cw);
-    if (mask & 0x00030000u) {
-        const unsigned int pc = newValue & 0x00030000u;
-        cw = (cw & ~_FPU_EXTENDED) | (pc == 0x00020000u ? _FPU_SINGLE : pc == 0x00010000u ? _FPU_DOUBLE : _FPU_EXTENDED);
-        _FPU_SETCW(cw);
-    }
-    return 0;
-}
-#endif
 namespace {
 bool g_failRead;                                        // dtaRead answers -1
 }
@@ -320,11 +297,9 @@ std::string FrameName(const I3D_frame *f);
 int C_SoundModule::Play(const S_SoundRequest &r)
 {
     Log("sound " + std::to_string(r.chapter) + " " + std::to_string(r.group));
-    char s[200], source[32] = "00000000";                               // (no source: as MinGW prints a null %p)
-    if (r.source)
-        std::snprintf(source, sizeof source, "%p", static_cast<void *>(r.source));
-    std::snprintf(s, sizeof s, "soundreq %g %g %g flags %x attach %s source %s far %g", r.pos.x, r.pos.y, r.pos.z, r.flags,
-                  FrameName(r.attachTo).c_str(), source, r.farScale);
+    char s[200];
+    std::snprintf(s, sizeof s, "soundreq %g %g %g flags %x attach %s source %p far %g", r.pos.x, r.pos.y, r.pos.z, r.flags,
+                  FrameName(r.attachTo).c_str(), static_cast<void *>(r.source), r.farScale);
     Log(s);
     return g_nextSoundId++;
 }
@@ -403,8 +378,6 @@ void I3D_frame::UpdateWMatrixProc() {}
 namespace {
 // Frames: a released count; the driver hands out new ones.
 void *g_frameVt[128];
-// A slot of a fake engine frame's table at x86 byte offset `off` (the destructor's at 0x5C: two slots in g++'s ABI).
-constexpr int EngineSlot(int off) { return I3D_SLOT_INDEX(off, 0x5C); }
 struct S_FakeFrame {
     alignas(16) unsigned char bytes[0x400];
 };
@@ -875,11 +848,9 @@ void TestSaveRoundTrip()
         for (const S_Chunk &record : Subs(c, 6, c.size())) {
             const std::vector<S_Chunk> fields = Subs(c, record.offset + 6, record.offset + record.size);
             for (const S_Chunk &f : fields) {
-                if (f.id != 1)                                            // (the container: 4 bytes; others can be shorter)
-                    continue;
                 int value;
                 std::memcpy(&value, c.data() + f.offset + 6, 4);
-                if (value != 0)
+                if (f.id == 1 && value != 0)
                     onlyFirst = false;
             }
         }
@@ -3271,10 +3242,8 @@ bool ParseDat(const std::string &d, int &version, std::vector<S_DatRecord> &out)
 void TestMissionFiles()
 {
     const char *dir = std::getenv("MISSIONS_DIR");
-    const char *unpacked = std::getenv("HD2_UNPACKED");
+    const std::string missions = dir ? dir : "H:\\HD2_Unpacked\\MISSIONS";
     std::vector<std::string> files;
-#if defined(_WIN32)
-    const std::string missions = dir ? dir : unpacked ? std::string(unpacked) + "\\MISSIONS" : "H:\\HD2_Unpacked\\MISSIONS";
     WIN32_FIND_DATAA fd;
     HANDLE h = FindFirstFileA((missions + "\\*").c_str(), &fd);
     if (h != INVALID_HANDLE_VALUE) {
@@ -3287,27 +3256,9 @@ void TestMissionFiles()
         } while (FindNextFileA(h, &fd));
         FindClose(h);
     }
-#else
-    // (The unpacked files' names keep the case they shipped with: items.dat or ITEMS.DAT.)
-    const std::string missions = dir ? dir : unpacked ? std::string(unpacked) + "/MISSIONS" : "";
-    if (DIR *d = missions.empty() ? nullptr : opendir(missions.c_str())) {
-        while (const dirent *e = readdir(d)) {
-            if (e->d_name[0] == '.')
-                continue;
-            const std::string mission = missions + "/" + e->d_name;
-            if (DIR *m = opendir(mission.c_str())) {
-                while (const dirent *f = readdir(m))
-                    if (strcasecmp(f->d_name, "items.dat") == 0)
-                        files.push_back(mission + "/" + f->d_name);
-                closedir(m);
-            }
-        }
-        closedir(d);
-    }
-#endif
     std::sort(files.begin(), files.end());
     if (files.empty()) {
-        std::printf("  (no mission items files: MISSIONS_DIR or HD2_UNPACKED)\n");
+        std::printf("  (no mission items files: MISSIONS_DIR)\n");
         return;
     }
     GetGame()->m_missionName = "TEST";
@@ -3682,8 +3633,8 @@ void TestActivityProps()
     g_log.clear();
     I3D_frame *cig = GetActivityProp(2);
     unsigned char *flare = reinterpret_cast<unsigned char *>(glow);
-    CHECK(cig && glow && *reinterpret_cast<float *>(flare + LS3D_OFFSET(0x1E0, 0x220)) == 1.0f && *reinterpret_cast<float *>(flare + LS3D_OFFSET(0x1E4, 0x224)) == 0.15f &&
-          *reinterpret_cast<float *>(flare + LS3D_OFFSET(0x240, 0x288)) == 120.0f && *reinterpret_cast<float *>(flare + LS3D_OFFSET(0x244, 0x28C)) == 0.35f && Count("frame off") == 1 &&
+    CHECK(cig && glow && *reinterpret_cast<float *>(flare + 0x1E0) == 1.0f && *reinterpret_cast<float *>(flare + 0x1E4) == 0.15f &&
+          *reinterpret_cast<float *>(flare + 0x240) == 120.0f && *reinterpret_cast<float *>(flare + 0x244) == 0.35f && Count("frame off") == 1 &&
           Count("frame update") == 1);
     // Without a glow: fine.
     g_itemsModule.StopMission(true);
@@ -3896,11 +3847,10 @@ void TestReload()
         w->m_rounds = full - 2.0f;
         S_TestActor *a = Human(304, 1000);
         C_Item *m1 = magazine(a, full - 1.0f), *m2 = magazine(a, full), *m3 = magazine(a, 1.0f);
-        const int m2Uid = m2->GetUid();                                   // (m2 is used up: destroyed)
         CHECK(w->Reload(a->human, ITEM_CONTAINER_BELT, &uid, false) && w->m_rounds == full);
         // The fullest (m2) gave `full`; 2 fitted; full - 2 went into the emptiest (m3: 1 + full - 2 > full? no: fits).
         CHECK(m3->GetAmount() == full - 1.0f && m1->GetAmount() == full - 1.0f && a->containers[ITEM_CONTAINER_BELT]->CountItems(ammoType) == 2 &&
-              uid == m2Uid);
+              uid == m2->GetUid());
         // The emptiest cannot take the rest: the fullest keeps it (not used up).
         C_WeaponItem *x = Weapon(g_guns.rifle);
         x->Init(g_guns.rifle);
@@ -3922,8 +3872,7 @@ void TestReload()
         z->m_rounds = 2.0f;
         S_TestActor *d = Human(307, 1000);
         C_Item *q1 = magazine(d, full - 2.0f);
-        const int q1Uid = q1->GetUid();                                   // (used up: destroyed)
-        CHECK(z->Reload(d->human, ITEM_CONTAINER_BELT, &uid, false) && z->m_rounds == full && uid == q1Uid &&
+        CHECK(z->Reload(d->human, ITEM_CONTAINER_BELT, &uid, false) && z->m_rounds == full && uid == q1->GetUid() &&
               d->containers[ITEM_CONTAINER_BELT]->IsEmpty());
     }
     // The fullest and the emptiest whatever their order.
@@ -4736,13 +4685,8 @@ void TestModuleEnd()
     g_itemsModule.m_freedUids.push_back({0, 42});
     g_itemsModule.ResetUids();
     CHECK(g_itemsModule.NextUid() == 0);
-    // A freed uid old enough (20 ms on the module's clock: microseconds of the performance counter) is used again.
-    // (The counter is not since boot everywhere: win_shim's starts with the process.)
-    LARGE_INTEGER frequency, counter;
-    QueryPerformanceFrequency(&frequency);
-    QueryPerformanceCounter(&counter);
-    const uint32_t now = static_cast<uint32_t>(counter.QuadPart * 1000000 / frequency.QuadPart);
-    g_itemsModule.m_freedUids.push_back({now - 20000u, 42});
+    // A freed uid old enough is used again.
+    g_itemsModule.m_freedUids.push_back({0, 42});
     CHECK(g_itemsModule.NextUid() == 42 && g_itemsModule.m_freedUids.empty());
     // Freeing the mission's data deletes the placements' items (their models released).
     g_itemsModule.FreePlacements();
@@ -4859,29 +4803,29 @@ int main()
     const char *temp = std::getenv("TEMP");
     g_save = ReadDisk(save ? save : std::string(temp ? temp : ".") + "\\eq_saves\\original_SMCAM_quick.sav");
     CHECK(!g_table.empty() && !g_save.empty());
-    g_frameVt[EngineSlot(0x00)] = reinterpret_cast<void *>(F_Release);
-    g_frameVt[EngineSlot(0x30)] = reinterpret_cast<void *>(F_SetOn);
-    g_frameVt[EngineSlot(0x38)] = reinterpret_cast<void *>(F_LinkTo);
-    g_frameVt[EngineSlot(0x08)] = reinterpret_cast<void *>(F_SetPos);
-    g_frameVt[EngineSlot(0x24)] = reinterpret_cast<void *>(F_Update);
-    g_sceneVt[EngineSlot(0xEC)] = reinterpret_cast<void *>(F_UpdateFrameSector);
-    g_sceneVt[EngineSlot(0x7C)] = reinterpret_cast<void *>(F_SceneFindFrame);
+    g_frameVt[0x00 / 4] = reinterpret_cast<void *>(F_Release);
+    g_frameVt[0x30 / 4] = reinterpret_cast<void *>(F_SetOn);
+    g_frameVt[0x38 / 4] = reinterpret_cast<void *>(F_LinkTo);
+    g_frameVt[0x08 / 4] = reinterpret_cast<void *>(F_SetPos);
+    g_frameVt[0x24 / 4] = reinterpret_cast<void *>(F_Update);
+    g_sceneVt[0xEC / 4] = reinterpret_cast<void *>(F_UpdateFrameSector);
+    g_sceneVt[0x7C / 4] = reinterpret_cast<void *>(F_SceneFindFrame);
     GetGame()->m_scene = reinterpret_cast<I3D_scene *>(&g_scene);
     g_gameVt[VirtualSlot(&C_game::SetState)] = reinterpret_cast<void *>(F_SetState);
     *reinterpret_cast<void ***>(g_gameBytes) = g_gameVt;
     g_driverVt[0x54 / 4] = reinterpret_cast<void *>(F_CreateFrame);
     g_driverVt[0x50 / 4] = reinterpret_cast<void *>(F_CreateVisual);
-    g_frameVt[EngineSlot(0x3C)] = reinterpret_cast<void *>(F_NumChildren);
-    g_frameVt[EngineSlot(0x40)] = reinterpret_cast<void *>(F_GetChild);
-    g_frameVt[EngineSlot(0x48)] = reinterpret_cast<void *>(F_FindChild);
-    g_frameVt[EngineSlot(0x4C)] = reinterpret_cast<void *>(F_Duplicate);
-    g_frameVt[EngineSlot(0x04)] = reinterpret_cast<void *>(F_GetVisualType);
-    g_frameVt[EngineSlot(0x7C)] = reinterpret_cast<void *>(F_SoundType);
-    g_frameVt[EngineSlot(0x80)] = reinterpret_cast<void *>(F_SoundRange);
-    g_frameVt[EngineSlot(0x84)] = reinterpret_cast<void *>(F_SoundCone);
-    g_frameVt[EngineSlot(0x8C)] = reinterpret_cast<void *>(F_SoundVolume);
-    g_frameVt[EngineSlot(0x94)] = reinterpret_cast<void *>(F_SoundPlay);
-    g_frameVt[EngineSlot(0x1C)] = reinterpret_cast<void *>(F_SetWorldDir);
+    g_frameVt[0x3C / 4] = reinterpret_cast<void *>(F_NumChildren);
+    g_frameVt[0x40 / 4] = reinterpret_cast<void *>(F_GetChild);
+    g_frameVt[0x48 / 4] = reinterpret_cast<void *>(F_FindChild);
+    g_frameVt[0x4C / 4] = reinterpret_cast<void *>(F_Duplicate);
+    g_frameVt[0x04 / 4] = reinterpret_cast<void *>(F_GetVisualType);
+    g_frameVt[0x7C / 4] = reinterpret_cast<void *>(F_SoundType);
+    g_frameVt[0x80 / 4] = reinterpret_cast<void *>(F_SoundRange);
+    g_frameVt[0x84 / 4] = reinterpret_cast<void *>(F_SoundCone);
+    g_frameVt[0x8C / 4] = reinterpret_cast<void *>(F_SoundVolume);
+    g_frameVt[0x94 / 4] = reinterpret_cast<void *>(F_SoundPlay);
+    g_frameVt[0x1C / 4] = reinterpret_cast<void *>(F_SetWorldDir);
     if (g_table.empty() || g_save.empty()) {
         std::printf("items: %d checks, %d failures (no items.sav or save)\n", checks, failures);
         return 1;

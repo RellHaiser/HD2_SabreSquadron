@@ -24,13 +24,12 @@ void C_ScriptModule::EndCutscene()
 {
     ItLog("endcutscene");
 }
-// (The running cutscene's number: +0x834 in the original, +0x830 as g++ lays the class out; +0x850 in g++'s
-// 64-bit layout.)
+// (The running cutscene's number: +0x834 in the original, +0x830 as g++ lays the class out.)
 void JuSetCutscene(bool running, int cutscene)
 {
     AaCutscene(running);
-    std::memcpy(g_scriptModule + LS3D_OFFSET(0x830, 0x850), &cutscene, 4);
-    std::memcpy(g_scriptModule + LS3D_OFFSET(0x834, 0x850), &cutscene, 4);
+    std::memcpy(g_scriptModule + 0x830, &cutscene, 4);
+    std::memcpy(g_scriptModule + 0x834, &cutscene, 4);
 }
 void C_CameraModule::SetTarget(I3D_frame *frame, int speed)
 {
@@ -245,7 +244,7 @@ void JunkersActorsTest()
     constexpr int FRAME_SLOTS = sizeof frameSlots / sizeof frameSlots[0];
     void *oldFrame[FRAME_SLOTS];
     for (int i = 0; i < FRAME_SLOTS; ++i)
-        oldFrame[i] = g_frameVtable[I3D_SLOT_INDEX(frameSlots[i], 0x5C)];
+        oldFrame[i] = g_frameVtable[frameSlots[i] / 4];
     g_frameVtable[0x00 / 4] = reinterpret_cast<void *>(&F_ItRelease);
     g_frameVtable[0x08 / 4] = reinterpret_cast<void *>(&F_ObSetPos);
     g_frameVtable[0x1C / 4] = reinterpret_cast<void *>(&F_ObSetWorldDir);
@@ -259,23 +258,23 @@ void JunkersActorsTest()
     g_frameVtable[0x4C / 4] = reinterpret_cast<void *>(&F_ObDuplicate);
     g_frameVtable[0x54 / 4] = reinterpret_cast<void *>(&F_ItSetHierarchyAlpha);
     g_frameVtable[0x58 / 4] = reinterpret_cast<void *>(&F_WaUpdateBound);
-    g_frameVtable[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&F_JuSetFov);
-    g_frameVtable[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(&F_JuSetAnimation);
-    g_frameVtable[I3D_SLOT_INDEX(0x88, 0x5C)] = reinterpret_cast<void *>(&F_JuGetAnimation);
-    g_frameVtable[I3D_SLOT_INDEX(0x9C, 0x5C)] = reinterpret_cast<void *>(&F_JuSetAnimTime);
-    g_frameVtable[I3D_SLOT_INDEX(0xA0, 0x5C)] = reinterpret_cast<void *>(&F_JuGetAnimTime);
+    g_frameVtable[0x74 / 4] = reinterpret_cast<void *>(&F_JuSetFov);
+    g_frameVtable[0x84 / 4] = reinterpret_cast<void *>(&F_JuSetAnimation);
+    g_frameVtable[0x88 / 4] = reinterpret_cast<void *>(&F_JuGetAnimation);
+    g_frameVtable[0x9C / 4] = reinterpret_cast<void *>(&F_JuSetAnimTime);
+    g_frameVtable[0xA0 / 4] = reinterpret_cast<void *>(&F_JuGetAnimTime);
     void *const oldCreate = g_driverVtable[0x54 / 4], *const oldVisual = g_driverVtable[0x50 / 4];
     g_driverVtable[0x54 / 4] = reinterpret_cast<void *>(&F_MaCreateFrame);
     g_driverVtable[0x50 / 4] = reinterpret_cast<void *>(&F_JuCreateVisual);
     const int soundSlots[] = {0x00, 0x08, 0x24, 0x38, 0xB0};
     void *oldSound[5];
     for (int i = 0; i < 5; ++i)
-        oldSound[i] = g_soundVtable[I3D_SLOT_INDEX(soundSlots[i], 0x5C)];
+        oldSound[i] = g_soundVtable[soundSlots[i] / 4];
     g_soundVtable[0x00 / 4] = reinterpret_cast<void *>(&F_ItRelease);
     g_soundVtable[0x08 / 4] = reinterpret_cast<void *>(&F_ObSetPos);
     g_soundVtable[0x24 / 4] = reinterpret_cast<void *>(&F_ItUpdate);
     g_soundVtable[0x38 / 4] = reinterpret_cast<void *>(&F_ItLinkTo);
-    g_soundVtable[I3D_SLOT_INDEX(0xB0, 0x5C)] = reinterpret_cast<void *>(&F_AaSoundVelocity);
+    g_soundVtable[0xB0 / 4] = reinterpret_cast<void *>(&F_AaSoundVelocity);
     void *const oldAnimEnd = g_seAnimVtable[2];
     g_seAnimVtable[0] = reinterpret_cast<void *>(&F_SeAnimRelease);
     g_seAnimVtable[2] = reinterpret_cast<void *>(&F_JuAnimEnd);
@@ -300,11 +299,11 @@ void JunkersActorsTest()
     I3D_scene *const oldScenePtr = GetGame()->m_scene;
     GetGame()->m_scene = g_carScene;
     auto *sceneBase = reinterpret_cast<uint8_t *>(g_carScene);
-    I3D_sector *const oldPrimary = *reinterpret_cast<I3D_sector **>(sceneBase + LS3D_OFFSET(0x1F8, 0x258));
-    *reinterpret_cast<I3D_sector **>(sceneBase + LS3D_OFFSET(0x1F8, 0x258)) = reinterpret_cast<I3D_sector *>(g_sector);
-    I3D_frame *const oldCamera = *reinterpret_cast<I3D_frame **>(sceneBase + LS3D_OFFSET(0x15C, 0x1B8));
+    I3D_sector *const oldPrimary = *reinterpret_cast<I3D_sector **>(sceneBase + 0x1F8);
+    *reinterpret_cast<I3D_sector **>(sceneBase + 0x1F8) = reinterpret_cast<I3D_sector *>(g_sector);
+    I3D_frame *const oldCamera = *reinterpret_cast<I3D_frame **>(sceneBase + 0x15C);
     I3D_frame *camera = JuChild(FRAME_DUMMY, "jucamera", nullptr);
-    *reinterpret_cast<I3D_frame **>(sceneBase + LS3D_OFFSET(0x15C, 0x1B8)) = camera;
+    *reinterpret_cast<I3D_frame **>(sceneBase + 0x15C) = camera;
     g_itNames[g_sector] = "sector";
     S_HudOption hud;
     S_PlayMode playMode;
@@ -352,7 +351,7 @@ void JunkersActorsTest()
     ju->m_name = Stub(ju).name.c_str();
     ju->m_frameFlags |= 1u;
     static const char *const juFile = "ju88.4ds";
-    std::memcpy(reinterpret_cast<uint8_t *>(ju) + LS3D_OFFSET(0x134, 0x178), &juFile, sizeof juFile);
+    std::memcpy(reinterpret_cast<uint8_t *>(ju) + 0x134, &juFile, sizeof juFile);
     std::map<std::string, I3D_frame *> f;
     const auto child = [&](E_I3D_FRAME_TYPE type, const char *name, I3D_frame *parent = nullptr) {
         I3D_frame *c = JuChild(type, name, parent ? parent : ju);
@@ -555,12 +554,12 @@ void JunkersActorsTest()
     // --- the chatter: in turn (wrapping), one at a time; group 0 holds group 1 back 1.5 s ------------------
     {
         reset();
-        MsSrand(11);
+        std::srand(11);
         j->m_chatter[1].next = 5;
         j->m_chatter[1].delay = 0;
         j->Chatter(1);
-        MsSrand(11);
-        const int pause = MsRand() % 2000 + 2000;
+        std::srand(11);
+        const int pause = std::rand() % 2000 + 2000;
         JU(r.junkChatter, j->m_chatter[1].delay == pause && j->m_chatter[1].next == 0 && g_soundRequests.size() == 1 &&
                               g_soundFiles[0] == std::to_string(0x55D600D) + ".wav" &&
                               g_soundRequests[0].flags == (SOUND_SILENT_TO_AI | SOUND_AMBIENT) &&
@@ -573,14 +572,14 @@ void JunkersActorsTest()
         JU(r.junkChatter, j->m_chatter[1].delay == 1500 && j->m_chatter[0].next == 1 && g_soundRequests.size() == 2 &&
                               g_soundFiles[1] == std::to_string(0x55D6017) + ".wav");
         // (Group 4 has no pause: none; rand taken all the same.)
-        MsSrand(12);
+        std::srand(12);
         j->Chatter(4);
-        MsSrand(12);
-        MsRand();
-        const int after = MsRand();
-        MsSrand(12);
-        MsRand();
-        JU(r.junkChatter, j->m_chatter[4].delay == 0 && g_soundRequests.size() == 3 && MsRand() == after &&
+        std::srand(12);
+        std::rand();
+        const int after = std::rand();
+        std::srand(12);
+        std::rand();
+        JU(r.junkChatter, j->m_chatter[4].delay == 0 && g_soundRequests.size() == 3 && std::rand() == after &&
                               g_soundFiles[2] == std::to_string(0x55D6021) + ".wav" && j->m_chatter[4].next == 1);
         // (No sounds: nothing.)
         std::vector<int> kept;
@@ -690,8 +689,8 @@ void JunkersActorsTest()
     // without its dummy: no flags.
     {
         j->ReleaseSounds();
-        void *const oldOpen = g_soundVtable[I3D_SLOT_INDEX(0x74, 0x5C)];
-        g_soundVtable[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&F_AaSoundOpen);
+        void *const oldOpen = g_soundVtable[0x74 / 4];
+        g_soundVtable[0x74 / 4] = reinterpret_cast<void *>(&F_AaSoundOpen);
         g_aaFailFile = "DMGMTR01.wav";
         reset();
         j->LoadSounds();
@@ -707,7 +706,7 @@ void JunkersActorsTest()
         JU(r.junkStart, !j->m_sounds[2] && j->m_sounds[0] && j->m_sounds[1] && j->m_sounds[3] && j->m_sounds[5] &&
                             releases == 1 && links == 1 && updates == 5);
         g_aaFailFile.clear();
-        g_soundVtable[I3D_SLOT_INDEX(0x74, 0x5C)] = oldOpen;
+        g_soundVtable[0x74 / 4] = oldOpen;
         j->ReleaseSounds();
         g_maSoundOn = false;
         static int soundMarker;
@@ -1010,10 +1009,10 @@ void JunkersActorsTest()
         JU(r.junkDamage, j->m_damage.left == 7);
         j->m_health = 750.0f;
         j->m_damage.parts = PartList{p(8), p(7)};
-        MsSrand(31);
+        std::srand(31);
         j->UpdateDamage(100);
-        MsSrand(31);
-        const int pick = MsRand() % 2;
+        std::srand(31);
+        const int pick = std::rand() % 2;
         const auto target = [](float h, float max, float part, int initial, float share) {
             const float above = h / (max * part) - 1.0f;
             return static_cast<int>(above * static_cast<float>(static_cast<int>(initial * share)) +
@@ -1080,13 +1079,13 @@ void JunkersActorsTest()
         j->m_fall.falling = false;
         GetGame()->m_playerInputEnabled = true;
         g_firstPerson = true;
-        MsSrand(41);
+        std::srand(41);
         reset();
         j->UpdateDamage(100);
-        MsSrand(41);
-        MsRand();
-        MsRand();
-        const int down = MsRand() % 8 + 1;
+        std::srand(41);
+        std::rand();
+        std::rand();
+        const int down = std::rand() % 8 + 1;
         JU(r.junkDamage, j->m_health == 0.0f && j->m_outer.left == 2 && p(6)->stage == 1 && j->m_outer.parts.empty() &&
                              j->m_outer.broken == PartList{p(6)} && g_soundRequests.size() == 1 &&
                              g_soundFiles[0] == std::to_string(0x55D6021) + ".wav" &&
@@ -1678,12 +1677,12 @@ void JunkersActorsTest()
     {
         restart();
         playMode.unknown0C = 1;
-        MsSrand(51);
+        std::srand(51);
         uint32_t random = g_waRandom;
         reset();
         j->SetState(3);
         // (The oracle: the pick, then seven rands each: the motor's file and start, the guns' starts.)
-        MsSrand(51);
+        std::srand(51);
         std::vector<int> paths = {1, 2, 3, 4, 5, 6, 7, 8, 9};
         struct S_Expect {
             int path, motor, motorAt, gunAt[5];
@@ -1692,14 +1691,14 @@ void JunkersActorsTest()
         std::vector<S_Expect> expect;
         for (int k = 0; k < 3; ++k) {
             S_Expect x = {};
-            const int pick = MsRand() % static_cast<int>(paths.size());
+            const int pick = std::rand() % static_cast<int>(paths.size());
             x.path = paths[pick];
             paths[pick] = paths.back();
             paths.pop_back();
-            x.motor = MsRand() % 4 + 1;
-            x.motorAt = MsRand() % 5000;
+            x.motor = std::rand() % 4 + 1;
+            x.motorAt = std::rand() % 5000;
             for (int g = 0; g < 5; ++g)
-                x.gunAt[g] = MsRand() % 5000;
+                x.gunAt[g] = std::rand() % 5000;
             for (float &pitch : x.pitch)
                 pitch = 1.25f - nextRandom(random, 0.5f);
             expect.push_back(x);
@@ -1915,15 +1914,15 @@ void JunkersActorsTest()
             barrelFrame->m_frameFlags &= ~FRMFLAGS_WMATRIX_VALID;
         }
         fighter->attacking = true;
-        MsSrand(61);
+        std::srand(61);
         uint32_t random = g_waRandom;
         reset();
         fighter->Update(20);
-        MsSrand(61);
-        I3D_sound *gun = fighter->guns[MsRand() % 5];
-        I3D_frame *barrel = fighter->gunFrames[static_cast<uint32_t>(MsRand()) % 3];
-        const int pause0 = MsRand() % 100 + 200;
-        const int pause1 = MsRand() % 125 + 250;
+        std::srand(61);
+        I3D_sound *gun = fighter->guns[std::rand() % 5];
+        I3D_frame *barrel = fighter->gunFrames[static_cast<uint32_t>(std::rand()) % 3];
+        const int pause0 = std::rand() % 100 + 200;
+        const int pause1 = std::rand() % 125 + 250;
         const float h0 = nextRandom(random, 1.0f) - 0.5f, h1 = nextRandom(random, 1.0f) - 0.5f,
                     h2 = nextRandom(random, 1.0f) - 0.5f;
         const float i0 = nextRandom(random, 1.0f) - 0.5f;
@@ -1941,11 +1940,11 @@ void JunkersActorsTest()
                           RbSame(g_juStaticRays.back().dir, barrelDir) &&
                           RbSame(g_aaVelocity[reinterpret_cast<const I3D_frame *>(gun)], S_vector(0, 0, 0)));
         // (The gun still playing: kept; ended: another; 400 ms: two tracers.)
-        void *const oldPlaying = g_soundVtable[I3D_SLOT_INDEX(0x78, 0x5C)];
-        g_soundVtable[I3D_SLOT_INDEX(0x78, 0x5C)] = reinterpret_cast<void *>(&F_AaSoundPlaying);
+        void *const oldPlaying = g_soundVtable[0x78 / 4];
+        g_soundVtable[0x78 / 4] = reinterpret_cast<void *>(&F_AaSoundPlaying);
         reset();
         fighter->Update(20);
-        g_soundVtable[I3D_SLOT_INDEX(0x78, 0x5C)] = oldPlaying;
+        g_soundVtable[0x78 / 4] = oldPlaying;
         JU(r.junkFly, fighter->gun == gun && AaSoundCalls(gun).empty() && fighter->fireTime == 160 && j->m_tracers.size() == 1 &&
                           JuLogged("playing " + ItName(gun) + " 0") == 1);
         // (Exactly due: none yet.)
@@ -1980,12 +1979,12 @@ void JunkersActorsTest()
         j->m_damageRate = 30.0f;
         fighter->Damage(9.75f);
         JU(r.junkFly, fighter->health == 0.25f && !fighter->down);
-        MsSrand(71);
+        std::srand(71);
         reset();
         fighter->Damage(0.25f);
-        MsSrand(71);
-        MsRand();
-        const int shotdown = MsRand() % 3 + 1;
+        std::srand(71);
+        std::rand();
+        const int shotdown = std::rand() % 3 + 1;
         const std::string anim = "#bfshotdwn" + std::to_string(shotdown);
         bool removed = false;
         for (const S_VolumeOp &op : g_volumeLog)
@@ -2063,7 +2062,7 @@ void JunkersActorsTest()
         I3D_frame *wing = fighterFrame(f0, "left_wing");
         const auto hitBy = [&](C_Human *who, I3D_frame *part, float amount) {
             j->Hit(HIT_BULLET, amount, S_vector(0, 0, 0), S_vector(0, 0, 1), who,
-                   reinterpret_cast<T_ActorArg>(part));
+                   static_cast<int>(reinterpret_cast<intptr_t>(part)));
         };
         C_Human *player = new C_Human();
         player->controllerType = HUMAN_CONTROLLER_PLAYER;
@@ -2548,11 +2547,11 @@ void JunkersActorsTest()
     g_rbSplashHandle = oldSplashHandle;
     g_seAnimVtable[2] = oldAnimEnd;
     for (int i = 0; i < FRAME_SLOTS; ++i)
-        g_frameVtable[I3D_SLOT_INDEX(frameSlots[i], 0x5C)] = oldFrame[i];
+        g_frameVtable[frameSlots[i] / 4] = oldFrame[i];
     g_driverVtable[0x54 / 4] = oldCreate;
     g_driverVtable[0x50 / 4] = oldVisual;
     for (int i = 0; i < 5; ++i)
-        g_soundVtable[I3D_SLOT_INDEX(soundSlots[i], 0x5C)] = oldSound[i];
+        g_soundVtable[soundSlots[i] / 4] = oldSound[i];
     g_maSoundOn = oldSoundOn;
     g_gameRole = oldRole;
     g_textIds = oldTextIds;
@@ -2560,8 +2559,8 @@ void JunkersActorsTest()
     g_firstPerson = oldFirstPerson;
     g_gameProfile.m_hudOption = oldHud;
     g_gameProfile.m_playMode = oldPlayMode;
-    *reinterpret_cast<I3D_sector **>(sceneBase + LS3D_OFFSET(0x1F8, 0x258)) = oldPrimary;
-    *reinterpret_cast<I3D_frame **>(sceneBase + LS3D_OFFSET(0x15C, 0x1B8)) = oldCamera;
+    *reinterpret_cast<I3D_sector **>(sceneBase + 0x1F8) = oldPrimary;
+    *reinterpret_cast<I3D_frame **>(sceneBase + 0x15C) = oldCamera;
     GetGame()->m_scene = oldScenePtr;
     g_sector->m_firstChild = nullptr;
     for (S_StubFrame *stub : g_frames)

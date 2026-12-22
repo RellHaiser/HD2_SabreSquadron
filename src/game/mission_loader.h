@@ -10,11 +10,11 @@
 #include <map>
 
 #include "common/c_str.h"
-#include "ls3d/win_types.h"                   // HRESULT
 
 class C_chunk;
 class C_MissionDef;
 class I3D_frame;
+typedef long HRESULT;
 
 // The object chunk of scene2.bin, actors.bin and sounds.bin ("SL").
 constexpr uint16_t MISSION_CHUNK_OBJECTS = 0x4C53;
