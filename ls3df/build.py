@@ -125,7 +125,10 @@ SHADER_ENTRIES = [("fixed_function.hlsl", "VSMain", "vs_6_0", "kFixedFunctionVS"
                   ("occlusion.hlsl", "PSBlur", "ps_6_0", "kOcclusionBlurPS"),
                   ("occlusion.hlsl", "PSApply", "ps_6_0", "kOcclusionApplyPS"),
                   ("resample.hlsl", "VSMain", "vs_6_0", "kResampleVS"),
-                  ("resample.hlsl", "PSMain", "ps_6_0", "kResamplePS")]
+                  ("resample.hlsl", "PSMain", "ps_6_0", "kResamplePS"),
+                  ("bloom.hlsl", "VSMain", "vs_6_0", "kBloomVS"),
+                  ("bloom.hlsl", "PSDown", "ps_6_0", "kBloomDownPS"),
+                  ("bloom.hlsl", "PSUp", "ps_6_0", "kBloomUpPS")]
 
 
 def windows_sdk_dxc():
@@ -217,7 +220,8 @@ def build_shaders():
             lines.append("inline const size_t %s%sSize = %d;" % (name, suffix, len(data)))
     # The sources themselves, for the OpenGL driver to compile (a terminating 0).
     for source, name in (("fixed_function.hlsl", "kFixedFunctionSource"), ("present.hlsl", "kPresentSource"), ("occlusion.hlsl", "kOcclusionSource"),
-                         ("resample.hlsl", "kResampleSource")):
+                         ("resample.hlsl", "kResampleSource"),
+                         ("bloom.hlsl", "kBloomSource")):
         text = open(os.path.join(SHADERS, source), "rb").read().replace(b"\r\n", b"\n") + b"\0"
         lines.append("inline const char %s[] = {%s};" % (name, ", ".join(str(c) for c in text)))
     if ok and compilers[1][1] and not kept:

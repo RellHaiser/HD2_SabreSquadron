@@ -472,6 +472,26 @@ through the scene's targets (those checks' frames end with a depth clear, as the
 OpenGL agree, under their validation too, with MSAA, alpha to coverage, ambient occlusion, soft particles, the water,
 sun shadows and per-pixel lighting on as well.
 
+**Bloom and tone curve** (`[Render] Bloom`, `ToneCurve`: both backends). Both are part of the pass that puts the
+finished scene in the back buffer, so either makes the scene's targets as the render scale does (at the back
+buffer's size when there is none), and what is left alone there is left alone here: the HUD, the menus, the movies.
+The bloom (`bloom.hlsl`) runs between the scene's resolve and that pass, in up to `kBloomLevels` targets of 16-bit
+floats, each half the size of the one before (`BloomSizes`: as many as bring the last to about 34 lines, so the glow
+is about as wide on the picture at any resolution). Down: 13 bilinear samples a pixel, which keeps a small highlight
+from flickering as it moves; the first pass takes only what is bright, a share of each colour that grows as
+`((m - threshold) / (1 - threshold))^2` with its largest channel `m`. Up: each level smoothed over the next larger one
+by a 3 x 3 tent and weighed so that the largest ends as the plain mean of all of them. `resample.hlsl` lays it over
+the scene by `c + b * strength * (1 - c)`, on the game's own (gamma) values, so it cannot pass white. The tone curve
+then scales a pixel by `1 + k m (1 - m) (m - 1/2)`, `k` up to 2 (1 at the default strength): 0, 1/2 and 1 stay, at 3/4
+it adds 9 of 255, at 1/4 it takes 3, and near black it follows the straight line; one factor for the three
+channels keeps the hue. The game's gamma option is applied after both, at present. With either on, the
+result is dithered by up to half an 8-bit step against bands. If the glow's targets cannot be made, it is left out
+and the log says so. On the game's captures the defaults raise a day scene's mean brightness by 3 - 6 % (its clouds
+and sand) and leave night and bunker scenes within 4 % of their own; the menu is the same, and with both off so is every
+picture, byte for byte. `test_render_replay --bloom --tone` (`--bloom-strength`, `--bloom-threshold`,
+`--tone-strength`) replays captures so, and with `--selftest --live <backend>` checks both on a small scene
+(`LookCheck`) and that its HUD has neither. Direct3D 12, Vulkan and OpenGL agree.
+
 **In the game** (November 2026, Africa1 with a high-resolution texture pack): the gamma option works in full
 screen and the desktop is untouched after Alt-Tab; 4 samples with alpha to coverage stay smooth on both backends
 and leave the HUD as it was, with about 2.6 GB of address space free on Direct3D 12. They do not stop the palm

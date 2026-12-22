@@ -271,7 +271,7 @@ struct S_reflection {
 
 struct S_frame {
     std::vector<S_command> commands;
-    // LS3DF.ini RenderScale, Sharpening (a renderer with sceneScaled): commands [0, scaledEnd) are the scene's, drawn
+    // LS3DF.ini RenderScale, Sharpening, Bloom, ToneCurve (a renderer with sceneScaled): commands [0, scaledEnd) are the scene's, drawn
     // into the scene's targets, a viewport or scissor of the back buffer's pixels scaled to them, and then resampled
     // into the back buffer; the rest (the HUD, after a clear of the whole depth) are drawn on it. 0: all of
     // them are drawn on the back buffer.
@@ -292,7 +292,7 @@ struct S_occlusionUniforms {
 // Its values for a frame on a back buffer of that size, and a blur's step in pixels.
 S_occlusionUniforms OcclusionUniforms(const S_occlusion &o, UINT width, UINT height, float stepX, float stepY);
 
-// LS3DF.ini RenderScale, Sharpening: whether the scene has targets of its own, and their size for a back buffer of
+// LS3DF.ini RenderScale, Sharpening, Bloom, ToneCurve: whether the scene has targets of its own, and their size for a back buffer of
 // that size (each side scaled and rounded, at least 1).
 bool SceneScaleWanted();
 void SceneSize(UINT width, UINT height, UINT *sceneWidth, UINT *sceneHeight);
@@ -302,9 +302,26 @@ S_viewport ScaledViewport(const S_viewport &v, float sx, float sy);
 S_scissor ScaledScissor(const S_scissor &s, float sx, float sy);
 // fixed/resample.hlsl's block, and its values for a scene of that size resampled into a back buffer of that size.
 struct S_resampleUniforms {
-    F4 source, shape;
+    F4 source, shape, look;
 };
-S_resampleUniforms ResampleUniforms(UINT sceneWidth, UINT sceneHeight, UINT width, UINT height);
+// (`bloom`: the renderer has the glow in the shader's slot 1.)
+S_resampleUniforms ResampleUniforms(UINT sceneWidth, UINT sceneHeight, UINT width, UINT height, bool bloom);
+
+// LS3DF.ini Bloom: the glow's targets, from half the scene's size down, each half the one before. As many as bring
+// the last to about 1 / 32 of a 1080 line picture's height, so the glow is about as wide on the picture at any size.
+constexpr int kBloomLevels = 7;
+bool BloomWanted();
+struct S_bloomSizes {
+    int count;
+    UINT width[kBloomLevels], height[kBloomLevels];
+};
+S_bloomSizes BloomSizes(UINT sceneWidth, UINT sceneHeight);
+// fixed/bloom.hlsl's block, and its values for a pass: down into `level` (from the level before, or the scene), or up
+// into it from the level after.
+struct S_bloomUniforms {
+    F4 size, shape;
+};
+S_bloomUniforms BloomUniforms(const S_bloomSizes &sizes, UINT sceneWidth, UINT sceneHeight, int level, bool up);
 
 // What the frames cost since the last report (LS3DF.ini SDLGPUStats).
 struct S_stats {
@@ -347,10 +364,11 @@ public:
     bool sceneDepth = false;        // MakeTargets made the scene's depth texture, which soft particles read
     bool sunMap = false;            // the casters' map is made (LS3DF.ini SunShadows)
     bool reflection = false;        // the reflection's target is made (LS3DF.ini WaterReflections)
-    // LS3DF.ini RenderScale, Sharpening: MakeTargets made the scene's targets, of this size (the scene's depth texture
+    // LS3DF.ini RenderScale, Sharpening, Bloom, ToneCurve: MakeTargets made the scene's targets, of this size (the scene's depth texture
     // and the occlusion's are of it too); without them, the back buffer's.
     bool sceneScaled = false;
     UINT sceneWidth = 0, sceneHeight = 0;
+    bool bloom = false;             // the glow's targets are made (LS3DF.ini Bloom)
 };
 
 // The render device on a renderer (kept for the process's life).

@@ -57,6 +57,10 @@
 //   one the pattern's share), and the frame's capture replayed. A capture's own pattern marks are drawn.
 //   --render-scale PERCENT, --sharpening PERCENT: LS3DF.ini's RenderScale and Sharpening, for SDL_GPU and OpenGL; the
 //   pictures are named <capture>...scale<P>[.sharp<P>].<backend>.png.
+//   --bloom, --bloom-strength PERCENT, --bloom-threshold PERCENT, --tone, --tone-strength PERCENT: LS3DF.ini's Bloom
+//   and ToneCurve and their settings, for SDL_GPU and OpenGL; with --selftest --live sdlgpu | opengl and both, their
+//   effect on a small scene and none on its HUD are checked (LookCheck), and its frame's capture replayed. The pictures
+//   are named <capture>...bloom<S>.tone<S>.<backend>.png.
 //   --gamma: with --repeat, those frames are shown through a ramp like the game's own.
 //   --anisotropy N: anisotropic filtering as IGraph sets it for LS3DF.ini's AnisotropicFiltering. With
 //   --selftest the scene is drawn so, with point and no mip filters; a capture's linear minification
@@ -538,6 +542,120 @@ bool WaterCheck(Device *d, HWND window, S_waterCheck *out)
     d->SetTexture(0, nullptr);
     if (white)
         d->Release(white);
+    d->ReleaseDevice();
+    d->Close();
+    return ok;
+}
+
+// LS3DF.ini Bloom and ToneCurve on a backend: a dark grey scene with a white square and a light grey one, then, after
+// the depth clear that ends it, a HUD square. Four frames are read: bloom alone, the tone curve alone, both at strength
+// 0, and both. Beside the white square the scene must glow; the curve must give the greys its own values; at strength
+// 0 everything must be as drawn; the HUD must always be. The frame with both is captured too: replayed, it must draw
+// the same picture.
+struct S_lookCheck {
+    struct S_read {
+        int beside = -1, away = -1, light = -1, hud = -1;    // (green)
+    } bloom, tone, none, both;
+    std::string capture;
+};
+bool LookCheck(Device *d, HWND window, S_lookCheck *out)
+{
+    if (!d->Open())
+        return false;
+    D3DDISPLAYMODE mode = {};
+    d->GetAdapterDisplayMode(0, &mode);
+    D3DPRESENT_PARAMETERS p = {};
+    p.BackBufferWidth = 256;
+    p.BackBufferHeight = 192;
+    p.BackBufferFormat = mode.Format;
+    p.BackBufferCount = 1;
+    p.SwapEffect = D3DSWAPEFFECT_DISCARD;
+    p.hDeviceWindow = window;
+    p.Windowed = TRUE;
+    p.EnableAutoDepthStencil = TRUE;
+    p.AutoDepthStencilFormat = D3DFMT_D16;
+    const S_enhancements asked = Enhancements();
+    if (FAILED(d->CreateDevice(0, D3DDEVTYPE_HAL, window, D3DCREATE_SOFTWARE_VERTEXPROCESSING | D3DCREATE_MULTITHREADED, &p))) {
+        d->Close();
+        return false;
+    }
+    D3DMATRIX identity = {};
+    identity.m[0][0] = identity.m[1][1] = identity.m[2][2] = identity.m[3][3] = 1;
+    struct V {
+        float x, y, z;
+        DWORD diffuse;
+    };
+    // (Pixels to clip space, the matrices being the identity.)
+    const auto quad = [](V *v, float x0, float y0, float x1, float y1, float z, DWORD colour) {
+        const float xs[6] = {x0, x0, x1, x1, x0, x1}, ys[6] = {y1, y0, y1, y1, y0, y0};
+        for (int i = 0; i < 6; ++i)
+            v[i] = {xs[i] / 128.0f - 1.0f, 1.0f - ys[i] / 96.0f, z, colour};
+    };
+    V scene[18];
+    quad(scene, -2, -2, 258, 194, 0.9f, 0xff404040);
+    quad(scene + 6, 112, 80, 144, 112, 0.5f, 0xffffffff);
+    quad(scene + 12, 192, 0, 256, 48, 0.5f, 0xffbfbfbf);
+    S_screenVertex hud[6];
+    {
+        const float xs[6] = {8, 8, 40, 40, 8, 40}, ys[6] = {184, 152, 184, 184, 152, 152};
+        for (int i = 0; i < 6; ++i)
+            hud[i] = {xs[i], ys[i], 0.1f, 1.0f, 0xff80c040};
+    }
+    S_lookCheck::S_read *const reads[5] = {nullptr, &out->bloom, &out->tone, &out->none, &out->both};
+    bool ok = true;
+    for (int frame = 0; frame < 5 && ok; ++frame) {
+        S_enhancements e = asked;
+        e.toneCurveStrength = frame == 1 || frame == 3 ? 0 : 50;
+        e.bloomStrength = frame == 2 || frame == 3 ? 0 : 100;     // (all of it, to be sure of what is read)
+        SetEnhancements(e);
+        d->SetTransform(D3DTS_WORLD, &identity);
+        d->SetTransform(D3DTS_VIEW, &identity);
+        d->SetTransform(D3DTS_PROJECTION, &identity);
+        d->SetVertexShader(D3DFVF_XYZ | D3DFVF_DIFFUSE);
+        d->SetRenderState(D3DRS_LIGHTING, FALSE);
+        d->SetRenderState(D3DRS_CULLMODE, D3DCULL_NONE);
+        d->SetRenderState(D3DRS_ZENABLE, TRUE);
+        d->SetRenderState(D3DRS_ZWRITEENABLE, TRUE);
+        d->SetRenderState(D3DRS_ALPHABLENDENABLE, FALSE);
+        d->SetTextureStageState(0, D3DTSS_COLOROP, D3DTOP_SELECTARG1);
+        d->SetTextureStageState(0, D3DTSS_COLORARG1, D3DTA_DIFFUSE);
+        d->SetTextureStageState(0, D3DTSS_ALPHAOP, D3DTOP_SELECTARG1);
+        d->SetTextureStageState(0, D3DTSS_ALPHAARG1, D3DTA_DIFFUSE);
+        d->Clear(0, nullptr, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0xff000000, 1.0f, 0);
+        d->BeginScene();
+        d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 6, scene, sizeof(V));
+        d->Clear(0, nullptr, D3DCLEAR_ZBUFFER, 0, 1.0f, 0);
+        d->SetVertexShader(D3DFVF_XYZRHW | D3DFVF_DIFFUSE);
+        d->DrawPrimitiveUP(D3DPT_TRIANGLELIST, 2, hud, sizeof(S_screenVertex));
+        d->EndScene();
+        if (reads[frame]) {
+            Surface *target = nullptr, *image = nullptr;
+            D3DSURFACE_DESC desc = {};
+            D3DLOCKED_RECT locked = {};
+            ok = SUCCEEDED(d->GetRenderTarget(&target)) && target && SUCCEEDED(d->GetDesc(target, &desc)) &&
+                 (desc.Format == D3DFMT_X8R8G8B8 || desc.Format == D3DFMT_A8R8G8B8) &&
+                 SUCCEEDED(d->CreateImageSurface(desc.Width, desc.Height, desc.Format, &image)) && image &&
+                 SUCCEEDED(d->CopyRects(target, nullptr, 0, image, nullptr)) &&
+                 SUCCEEDED(d->LockRect(image, &locked, nullptr, D3DLOCK_READONLY));
+            if (ok) {
+                const auto green = [&](int x, int y) {
+                    return static_cast<int>(static_cast<const uint8_t *>(locked.pBits)[y * locked.Pitch + x * 4 + 1]);
+                };
+                *reads[frame] = {green(147, 96), green(60, 60), green(224, 24), green(24, 168)};
+                d->UnlockRect(image);
+            }
+            if (image)
+                d->Release(image);
+            if (target)
+                d->Release(target);
+        }
+        if (frame == 3)
+            RequestFrameCapture();
+        d->Present();
+        if (frame == 4)
+            out->capture = LastFrameCapture();
+    }
+    SetEnhancements(asked);
     d->ReleaseDevice();
     d->Close();
     return ok;
@@ -1139,6 +1257,8 @@ int main(int argc, char **argv)
     bool alphaCoverage = false, gamma = false, occlusion = false, bicubic = false, soft = false, perPixel = false, sun = false;
     bool water = false, waterMotion = false, waterGlint = false, waterFrameBlend = false, lodFades = false;
     int renderScale = 0, sharpening = 0;
+    bool bloom = false, tone = false;
+    int bloomStrength = 25, bloomThreshold = 60, toneStrength = 50;
     int occlusionStrength = 75, occlusionRadius = 60, softDistance = 100, waterStrength = 80, shorelineDistance = 60;
     for (int i = 1; i < argc; ++i) {
         if (!std::strcmp(argv[i], "--selftest"))
@@ -1195,6 +1315,16 @@ int main(int argc, char **argv)
             renderScale = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--sharpening") && i + 1 < argc)
             sharpening = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--bloom"))
+            bloom = true;
+        else if (!std::strcmp(argv[i], "--bloom-strength") && i + 1 < argc)
+            bloomStrength = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--bloom-threshold") && i + 1 < argc)
+            bloomThreshold = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--tone"))
+            tone = true;
+        else if (!std::strcmp(argv[i], "--tone-strength") && i + 1 < argc)
+            toneStrength = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--water"))
             water = true;
         else if (!std::strcmp(argv[i], "--water-draw") && i + 1 < argc)
@@ -1236,10 +1366,15 @@ int main(int argc, char **argv)
     }
     if (msaa || alphaCoverage || occlusion || bicubic || soft || perPixel || sun || water || waterMotion || waterGlint ||
         waterFrameBlend || lodFades ||
-        renderScale || sharpening) {
+        renderScale || sharpening || bloom || tone) {
         S_enhancements e = Enhancements();
         e.renderScale = renderScale ? renderScale : 100;
         e.sharpening = sharpening;
+        e.bloom = bloom;
+        e.bloomStrength = bloomStrength;
+        e.bloomThreshold = bloomThreshold;
+        e.toneCurve = tone;
+        e.toneCurveStrength = toneStrength;
         e.lodFades = lodFades;
         e.waterReflections = e.waterShoreline = water;
         e.waterMotion = waterMotion;
@@ -1262,7 +1397,8 @@ int main(int argc, char **argv)
     const std::string tag = (msaa ? ".msaa" + std::to_string(msaa) + (alphaCoverage ? ".a2c" : "") : "") + (g_anisotropy ? ".aniso" : "") + (occlusion ? ".ao" : "") + (bicubic ? ".cubic" : "") + (soft ? ".soft" : "") + (perPixel ? ".ppl" : "") + (sun ? ".sun" : "") + (water ? ".water" : "") +
                             (waterMotion ? ".motion" : "") + (waterGlint ? ".glint" : "") + (waterFrameBlend ? ".frames" : "") +
                             (replay::g_stillWaterForced ? ".still" + std::to_string(replay::g_stillWater.time) : "") +
-                            (renderScale ? ".scale" + std::to_string(renderScale) : "") + (sharpening ? ".sharp" + std::to_string(sharpening) : "");
+                            (renderScale ? ".scale" + std::to_string(renderScale) : "") + (sharpening ? ".sharp" + std::to_string(sharpening) : "") +
+                            (bloom ? ".bloom" + std::to_string(bloomStrength) : "") + (tone ? ".tone" + std::to_string(toneStrength) : "");
     WNDCLASSA wc = {};
     wc.lpfnWndProc = DefWindowProcA;
     wc.hInstance = GetModuleHandleA(nullptr);
@@ -1346,6 +1482,42 @@ int main(int argc, char **argv)
                 const bool same = ran && !r.reference.bgr.empty() && d.pixelsOver == 0;
                 std::printf("self-test: water: the capture replayed: %s, %llu pixels apart (largest %u)%s\n", ran ? "drawn" : r.error.c_str(),
                             static_cast<unsigned long long>(d.pixelsOver), d.maxChannel, same ? "" : "  FAIL");
+                ok = same;
+            }
+            if (!ok)
+                return 1;
+        }
+        if (bloom && tone && (live == "sdlgpu" || live == "opengl")) {
+            S_lookCheck c;
+            const bool drawn = LookCheck(g_pGfx, window, &c);
+            // The curve at half strength (k = 1): 64 to 61.0, 191 to 199.9.
+            const auto about = [](int v, int want) { return v >= want - 1 && v <= want + 1; };
+            const bool hud = c.bloom.hud == 192 && c.tone.hud == 192 && c.none.hud == 192 && c.both.hud == 192;
+            bool ok = drawn && hud && c.bloom.beside >= 64 + 12 && about(c.bloom.away, 64) && about(c.tone.beside, 61) && about(c.tone.away, 61) &&
+                      about(c.tone.light, 200) && c.none.beside == 64 && c.none.away == 64 && c.none.light == 191 &&
+                      c.both.beside > c.tone.beside && about(c.both.away, 61);
+            std::printf("self-test: bloom and tone curve: beside the white square %d with bloom, %d with the curve, %d without, %d with both; "
+                        "away from it %d, %d, %d, %d; the light grey %d, %d, %d, %d; the HUD %d, %d, %d, %d%s\n",
+                        c.bloom.beside, c.tone.beside, c.none.beside, c.both.beside, c.bloom.away, c.tone.away, c.none.away, c.both.away,
+                        c.bloom.light, c.tone.light, c.none.light, c.both.light, c.bloom.hud, c.tone.hud, c.none.hud, c.both.hud,
+                        ok ? "" : "  FAIL");
+            replay::Capture capture;
+            if (ok && (c.capture.empty() || !capture.Open(c.capture.c_str()))) {
+                std::printf("self-test: bloom and tone curve: no capture  FAIL\n");
+                ok = false;
+            } else if (ok) {
+                S_enhancements e = Enhancements();      // (the captured frame's strengths)
+                e.bloomStrength = 100;
+                e.toneCurveStrength = 50;
+                SetEnhancements(e);
+                replay::Replayer r(g_pGfx, window);
+                const bool ran = r.Run(capture);
+                const replay::S_difference d = ran && !r.reference.bgr.empty() ? replay::Compare(r.reference, r.picture, 0, nullptr)
+                                                                             : replay::S_difference{};
+                const bool same = ran && !r.reference.bgr.empty() && d.pixelsOver == 0;
+                std::printf("self-test: bloom and tone curve: the capture replayed: %s, %llu pixels apart (largest %u)%s\n",
+                            ran ? "drawn" : r.error.c_str(), static_cast<unsigned long long>(d.pixelsOver), d.maxChannel,
+                            same ? "" : "  FAIL");
                 ok = same;
             }
             if (!ok)

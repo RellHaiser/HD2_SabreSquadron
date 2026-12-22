@@ -115,7 +115,8 @@ void TestIni()
     {
         FILE *f = std::fopen(ini.c_str(), "wt");
         std::fprintf(f, "[Other]\nImprovedMipmaps=0\n[Graphics]\nAnisotropicFiltering=32\nTrilinearFiltering=1\n"
-                        "ImprovedMipmaps=1\nColorKeyMipmaps=1\nTrueColorLightmaps=5\n");
+                        "ImprovedMipmaps=1\nColorKeyMipmaps=1\nTrueColorLightmaps=5\n"
+                        "[Render]\nBloom=1\nBloomThreshold=100\nToneCurveStrength=-5\n");
         std::fclose(f);
     }
     const ls3d::S_enhancements &e = ls3d::Enhancements();
@@ -125,6 +126,8 @@ void TestIni()
     Check(e.anisotropy == 16, "AnisotropicFiltering=32 capped at 16");
     Check(e.trilinear && e.mipmaps && e.colorKeyMipmaps && e.trueColorLightmaps, "keys set");
     Check(!e.trueColorTextures, "missing key off");
+    Check(e.bloom && e.bloomStrength == 25 && e.bloomThreshold == 95, "Bloom: the missing strength 25, the threshold capped at 95");
+    Check(!e.toneCurve && e.toneCurveStrength == 0, "ToneCurve: missing off, a negative strength 0");
     ls3d::S_enhancements off = {};
     off.anisotropy = 1;
     ls3d::SetEnhancements(off);

@@ -300,9 +300,23 @@ public:
             if (resampleProgram) {
                 gl.glUniformBlockBinding(resampleProgram, gl.glGetUniformBlockIndex(resampleProgram, "ResampleUniforms"), 2);
                 gl.glUniform1i(gl.glGetUniformLocation(resampleProgram, "scene"), 0);
+                gl.glUniform1i(gl.glGetUniformLocation(resampleProgram, "bloom"), 1);
                 gl.glGenBuffers(1, &resampleBuffer);
             } else {
-                EnhancementLog("LS3DF.ini RenderScale, Sharpening: the shaders do not compile, drawing without");
+                EnhancementLog("LS3DF.ini RenderScale, Sharpening, Bloom, ToneCurve: the shaders do not compile, drawing without");
+            }
+        }
+        // LS3DF.ini Bloom: its passes down and up (their block at binding 2 too, in the resampling's buffer).
+        if (BloomWanted()) {
+            const char *const passes[2] = {"#define BLOOM_PASS 0\n", "#define BLOOM_PASS 1\n"};
+            for (int i = 0; i < 2; ++i) {
+                bloomPrograms[i] = LinkProgram(kBloomSource, passes[i]);
+                if (!bloomPrograms[i]) {
+                    EnhancementLog("LS3DF.ini Bloom: the shaders do not compile, drawing without");
+                    continue;
+                }
+                gl.glUniformBlockBinding(bloomPrograms[i], gl.glGetUniformBlockIndex(bloomPrograms[i], "BloomUniforms"), 2);
+                gl.glUniform1i(gl.glGetUniformLocation(bloomPrograms[i], "picture"), 0);
             }
         }
         if (Enhancements().occlusion || Enhancements().softParticles || Enhancements().sunShadows || Enhancements().waterShoreline) {
@@ -407,6 +421,9 @@ public:
                 gl.glDeleteProgram(resampleProgram), resampleProgram = 0;
             if (resampleBuffer)
                 gl.glDeleteBuffers(1, &resampleBuffer), resampleBuffer = 0;
+            for (GLuint &p : bloomPrograms)
+                if (p)
+                    gl.glDeleteProgram(p), p = 0;
             if (nearestSampler)
                 gl.glDeleteSamplers(1, &nearestSampler), nearestSampler = 0;
             ReleaseSunMap();
@@ -478,6 +495,7 @@ public:
         sceneWidth = p.BackBufferWidth;
         sceneHeight = p.BackBufferHeight;
         MakeSceneTargets(p.EnableAutoDepthStencil != FALSE);
+        MakeBloomTargets();
         MakeOcclusionTargets(static_cast<GLsizei>(sceneWidth), static_cast<GLsizei>(sceneHeight), p.EnableAutoDepthStencil != FALSE);
         MakeReflectionTargets(p.EnableAutoDepthStencil != FALSE);
         gl.glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
@@ -510,6 +528,7 @@ public:
         if (depthTarget)
             gl.glDeleteRenderbuffers(1, &depthTarget), depthTarget = 0;
         ReleaseMultisampled();
+        ReleaseBloomTargets();
         ReleaseSceneTargets();
         ReleaseOcclusionTargets();
         ReleaseReflectionTargets();
@@ -807,6 +826,8 @@ public:
             gl.glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneFramebuffer);
             gl.glBlitFramebuffer(0, 0, sw, sh, 0, 0, sw, sh, GL_COLOR_BUFFER_BIT, GL_NEAREST);
         }
+        if (bloom)
+            RunBloomPasses();
         // The back buffer: its depth cleared, the scene resampled over all of it, then the rest of the run.
         gl.glBindFramebuffer(GL_FRAMEBUFFER, drawFramebuffer);
         gl.glDepthMask(GL_TRUE);
@@ -819,11 +840,14 @@ public:
         gl.glDisable(GL_POLYGON_OFFSET_FILL);
         gl.glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
         gl.glViewport(0, 0, w, h);
+        gl.glActiveTexture(GL_TEXTURE1);        // (without the glow the shader does not read it)
+        gl.glBindTexture(GL_TEXTURE_2D, bloom ? bloomTextures[0] : sceneTexture);
+        gl.glBindSampler(1, presentSampler);
         gl.glActiveTexture(GL_TEXTURE0);
         gl.glBindTexture(GL_TEXTURE_2D, sceneTexture);
         gl.glBindSampler(0, presentSampler);
         gl.glUseProgram(resampleProgram);
-        const S_resampleUniforms u = ResampleUniforms(sceneWidth, sceneHeight, present.BackBufferWidth, present.BackBufferHeight);
+        const S_resampleUniforms u = ResampleUniforms(sceneWidth, sceneHeight, present.BackBufferWidth, present.BackBufferHeight, bloom);
         gl.glBindBuffer(GL_UNIFORM_BUFFER, resampleBuffer);
         gl.glBufferData(GL_UNIFORM_BUFFER, sizeof u, &u, GL_STREAM_DRAW);
         gl.glBindBufferRange(GL_UNIFORM_BUFFER, 2, resampleBuffer, 0, sizeof u);
@@ -1224,7 +1248,7 @@ private:
             gl.glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, sceneDepthTarget);
         }
         if (!ok || gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
-            EnhancementLog("LS3DF.ini RenderScale, Sharpening: the scene's targets cannot be made, drawing without");
+            EnhancementLog("LS3DF.ini RenderScale, Sharpening, Bloom, ToneCurve: the scene's targets cannot be made, drawing without");
             ReleaseSceneTargets();
             return;
         }
@@ -1246,6 +1270,72 @@ private:
         if (sceneTexture)
             gl.glDeleteTextures(1, &sceneTexture), sceneTexture = 0;
         sceneDrawFramebuffer = 0;
+    }
+    // ---- the glow (LS3DF.ini Bloom): its targets (BloomSizes), each a texture and its framebuffer.
+    void MakeBloomTargets()
+    {
+        if (!BloomWanted() || !sceneScaled || !bloomPrograms[0] || !bloomPrograms[1])
+            return;
+        bloomSizes = BloomSizes(sceneWidth, sceneHeight);
+        gl.glActiveTexture(GL_TEXTURE0);
+        gl.glGenTextures(bloomSizes.count, bloomTextures);
+        gl.glGenFramebuffers(bloomSizes.count, bloomFramebuffers);
+        for (int i = 0; i < bloomSizes.count; ++i) {
+            gl.glBindTexture(GL_TEXTURE_2D, bloomTextures[i]);
+            gl.glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, static_cast<GLsizei>(bloomSizes.width[i]),
+                            static_cast<GLsizei>(bloomSizes.height[i]), 0, GL_RGBA, GL_FLOAT, nullptr);
+            gl.glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+            gl.glBindFramebuffer(GL_FRAMEBUFFER, bloomFramebuffers[i]);
+            gl.glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, bloomTextures[i], 0);
+            if (gl.glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+                EnhancementLog("LS3DF.ini Bloom: its targets cannot be made, drawing without");
+                ReleaseBloomTargets();
+                return;
+            }
+        }
+        bloom = true;
+    }
+    void ReleaseBloomTargets()
+    {
+        bloom = false;
+        if (bloomFramebuffers[0]) {
+            gl.glDeleteFramebuffers(bloomSizes.count, bloomFramebuffers);
+            gl.glDeleteTextures(bloomSizes.count, bloomTextures);
+        }
+        for (int i = 0; i < kBloomLevels; ++i)
+            bloomFramebuffers[i] = bloomTextures[i] = 0;
+    }
+    // The finished scene's glow into bloomTextures[0]. (The scissor is off and every channel written, as RunScaled left
+    // them.)
+    void RunBloomPasses()
+    {
+        gl.glDisable(GL_DEPTH_TEST);
+        gl.glDisable(GL_CULL_FACE);
+        gl.glDisable(GL_BLEND);
+        gl.glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+        gl.glDisable(GL_POLYGON_OFFSET_FILL);
+        gl.glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        gl.glBindSampler(0, presentSampler);
+        gl.glActiveTexture(GL_TEXTURE0);
+        gl.glBindBuffer(GL_UNIFORM_BUFFER, resampleBuffer);
+        const auto pass = [&](int level, bool up) {
+            gl.glBindFramebuffer(GL_FRAMEBUFFER, bloomFramebuffers[level]);
+            gl.glViewport(0, 0, static_cast<GLsizei>(bloomSizes.width[level]), static_cast<GLsizei>(bloomSizes.height[level]));
+            gl.glBindTexture(GL_TEXTURE_2D, up ? bloomTextures[level + 1] : level ? bloomTextures[level - 1] : sceneTexture);
+            gl.glUseProgram(bloomPrograms[up]);
+            const S_bloomUniforms u = BloomUniforms(bloomSizes, sceneWidth, sceneHeight, level, up);
+            gl.glBufferData(GL_UNIFORM_BUFFER, sizeof u, &u, GL_STREAM_DRAW);
+            gl.glBindBufferRange(GL_UNIFORM_BUFFER, 2, resampleBuffer, 0, sizeof u);
+            gl.glDrawArrays(GL_TRIANGLES, 0, 3);
+        };
+        for (int i = 0; i < bloomSizes.count; ++i)
+            pass(i, false);
+        gl.glEnable(GL_BLEND);
+        gl.glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        for (int i = bloomSizes.count - 2; i >= 0; --i)
+            pass(i, true);
+        gl.glDisable(GL_BLEND);
+        gl.glBindBuffer(GL_UNIFORM_BUFFER, uniformBuffer);
     }
 
     bool MakeMultisampled(GLsizei w, GLsizei h, bool withDepth)
@@ -1469,6 +1559,9 @@ private:
     GLuint sceneFramebuffer = 0, sceneTexture = 0, sceneMultisampledFramebuffer = 0, sceneColor = 0, sceneDepthTarget = 0;
     GLuint sceneDrawFramebuffer = 0;    // what the scene draws into: the multisampled one if there is one
     GLuint resampleProgram = 0, resampleBuffer = 0;
+    // LS3DF.ini Bloom: the glow's targets (MakeBloomTargets), and its passes down and up.
+    GLuint bloomPrograms[2] = {}, bloomTextures[kBloomLevels] = {}, bloomFramebuffers[kBloomLevels] = {};
+    S_bloomSizes bloomSizes = {};
     bool sceneCleared = false;
     GLuint presentProgram = 0, rampTexture = 0, presentSampler = 0;
     GLuint occlusionPrograms[3] = {}, occlusionBuffer = 0, nearestSampler = 0;

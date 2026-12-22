@@ -70,6 +70,14 @@ S_enhancements ReadIni()
     o.renderScale = o.renderScale <= 0 ? 100 : o.renderScale < 50 ? 50 : o.renderScale > 200 ? 200 : o.renderScale;
     o.sharpening = platform::IniInt("Render", "Sharpening", 0, path);
     o.sharpening = o.sharpening < 0 ? 0 : o.sharpening > 100 ? 100 : o.sharpening;
+    o.bloom = platform::IniInt("Render", "Bloom", 0, path) != 0;
+    o.bloomStrength = platform::IniInt("Render", "BloomStrength", 25, path);
+    o.bloomStrength = o.bloomStrength < 0 ? 0 : o.bloomStrength > 100 ? 100 : o.bloomStrength;
+    o.bloomThreshold = platform::IniInt("Render", "BloomThreshold", 60, path);
+    o.bloomThreshold = o.bloomThreshold < 0 ? 0 : o.bloomThreshold > 95 ? 95 : o.bloomThreshold;
+    o.toneCurve = platform::IniInt("Render", "ToneCurve", 0, path) != 0;
+    o.toneCurveStrength = platform::IniInt("Render", "ToneCurveStrength", 50, path);
+    o.toneCurveStrength = o.toneCurveStrength < 0 ? 0 : o.toneCurveStrength > 100 ? 100 : o.toneCurveStrength;
     return o;
 }
 
