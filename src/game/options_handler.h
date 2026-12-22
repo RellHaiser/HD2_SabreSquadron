@@ -99,29 +99,44 @@ private:
 
     // (Port) The settings.ini pages, built in the portable builds only (none with HD2_SETTINGS=none, or before
     // settings.ini has taken in the old files: the game would not read what they write). A row: a key of
-    // settings_keys::kKeys, its controls (a number: its slider and its box; on / off: its check box), its value shown
-    // and the one in the file.
+    // settings_keys::kKeys, its controls (a number: its slider and its box; a choice: its spin; on / off: its check
+    // box), the list it is on, its value shown and the one in the file, whether it is active (-1: not known).
     struct S_PortRow {
         const settings_keys::S_SettingKey *key = nullptr;
-        uint32_t control = 0;   // the slider, the check box
+        uint32_t control = 0;   // the slider, the spin, the check box
         uint32_t box = 0;       // the number's box (none: 0)
+        uint32_t list = 0;      // (none: 0)
         long value = 0;
         long stored = 0;
+        int active = -1;
     };
-    // The view page (after the version's text, so no control of the original's moves) and its button (after "bback"
-    // in `buttons`, a copy of the multiplayer page's one step below it): the field of view, the weapon's, the sights'
-    // original angles (inactive at 80), the cutscenes' fill. Its number boxes are copies of "create server"'s
-    // "bshort00" (the model loaded again, hidden; without it, sliders alone). False: not built.
-    bool BuildViewPage(S_ScreenDesc *desc, I3D_frame *model, S_ControlDesc *buttons, I3D_frame *buttonGroup);
+    struct S_PortTemplates;
+    // The pages after the version's text (so no control of the original's moves), their buttons after "bback" in
+    // `buttons` (copies of the multiplayer page's, a step below each other). The view page: the field of view, the
+    // weapon's, the sights' original angles, the cutscenes' fill. The graphics page: its keys on a scrolling list.
+    // Rows are copies of the options model's frames (the list's scroll bar: the keys page's) and of "create server"'s
+    // bshort00 (the model loaded again, hidden).
+    void BuildPortPages(S_ScreenDesc *desc, I3D_frame *model, S_ControlDesc *buttons, I3D_frame *buttonGroup);
+    void BuildViewPage(S_ScreenDesc *desc, S_ControlDesc *buttons, I3D_frame *buttonGroup, const S_PortTemplates &t);
+    void BuildGraphicsPage(S_ScreenDesc *desc, S_ControlDesc *buttons, I3D_frame *buttonGroup, const S_PortTemplates &t);
+    // A row's controls (their ids): a slider, a number's box (`title`: its label on a list), a check box; a page's
+    // button.
+    uint32_t AddSliderRow(S_ControlDesc *parent, const char *name, const settings_keys::S_SettingKey &key);
+    uint32_t AddBoxRow(S_ControlDesc *parent, const char *name, const settings_keys::S_SettingKey &key,
+                       const C_str &title);
+    uint32_t AddCheckRow(S_ControlDesc *parent, const char *name, const settings_keys::S_SettingKey &key);
+    void AddPageButton(S_ControlDesc *buttons, const char *name, const C_str &text, uint32_t page);
     // A copy of `source`'s frames named `name` under `parent`, where `source` is (from `sourceParent`), moved by
-    // `offset` (world); null when it cannot be made.
+    // `offset` (world); null when it cannot be made. A page's button: the multiplayer page's, `step` buttons below.
     I3D_frame *CopyFrame(const char *name, I3D_frame *source, I3D_frame *sourceParent, I3D_frame *parent,
                          const S_vector &offset);
+    I3D_frame *CopyButton(const char *name, const S_PortTemplates &t, I3D_frame *buttonGroup, int step);
     // The rows from settings.ini (read again), every time the screen opens; their values written (the changed ones,
     // in one write) and the options read again when it saves.
     void FillPortRows();
     void SavePortRows();
-    // The rows' controls: the inactive ones.
+    // The rows' controls: the inactive ones (another back end's options, an option whose parent is off, the sights'
+    // angles at 80 degrees).
     void RefreshPortRows();
     // A row's slider moved, box edited or check box changed: its value, its other control shown it.
     static bool OnPortRow(void *handler, void *argument, C_Control *control, uint32_t notification, uintptr_t value);
@@ -133,4 +148,5 @@ private:
     bool m_fillOnOpen = true;                           // +0x08
     uint8_t m_screen = 0;                               // +0x09 the options screen's index
     std::vector<S_PortRow> m_rows;                      // (port)
+    unsigned m_backend = 1;                             // (port) the engine's back end, settings_keys::BACKEND_*
 };
