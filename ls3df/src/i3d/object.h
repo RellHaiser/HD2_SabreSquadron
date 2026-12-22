@@ -110,5 +110,8 @@ bool LodFadesOn();
 // Set while the visuals are prepared outside the scene's own view (the device reset's pass over every level):
 // the fades' times are left alone.
 extern bool g_lodFadesHeld;
+// The scene about to be drawn, from where and at which scale (the field of view's): where the view cut (S_lodView,
+// lod_fade.h), its objects' fades end and their new levels show at once.
+void LodFadesView(const I3D_scene *scene, const S_vector4 &position, float scale);
 
 }  // namespace ls3d::i3d

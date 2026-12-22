@@ -874,6 +874,8 @@ I3D_RESULT I3D_driver::Render(I3D_scene *scene, bool keepScene)
     g_rc.ResetQueue();
     g_rc.camera = cam;
     g_rc.lodPosition = *reinterpret_cast<const S_vector4 *>(&cam->GetMatrix()(3));
+    if (!g_inRenderCallback)
+        LodFadesView(scene, g_rc.lodPosition, g_fovScale);      // (Port: LS3DF.ini LodFades.)
     g_rc.scene = scene;
     g_rc.sector = nullptr;
     if (g_driverStates[DRVSTATE_SHADOWS]) {

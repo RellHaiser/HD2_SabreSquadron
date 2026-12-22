@@ -421,13 +421,17 @@ those visuals' items otherwise leave unused: the level it draws and the range of
 level the rest, so between them each pixel is drawn once, by one of them. A fade by time rather than over a band of
 distances: the game's switches are near (the jeep's body, cla_jeepsas.4ds: 8, 16 and 21 before the LOD scale), so a
 band is crossed in a moment, and a model standing in one would stay screened. Only the scene's own pass moves the
-fades (not the device reset's pass over every level, nor the game's render callbacks). `DrawMeshItem` draws a marked
-item with its own level rather than the visual's and tells the device its range (`MarkDither`; `OP_DITHER` in a
-capture), only while the device says it can (`LodFades`). The device puts the range in the pixel block (`dither`),
-and the ubershader, after the alpha test, discards a pixel whose place in an 8 x 8 ordered (Bayer) pattern, from its
-window position, is outside it. The pattern is fixed on the screen, so a still picture stays still. Morphs (one
-level's vertices morphed at a time) and lightmapped objects (their own draw, which reads `data08`) are not faded,
-nor is the last level's fade-out to nothing, which stays the engine's own alpha fade. A shadow the CPU projects (not
+fades (not the device reset's pass over every level, nor the game's render callbacks). Where a scene's view cuts
+(`S_lodView`: the camera's step differs by over a metre from the one before, or the field of view's scale changes by
+over a tenth in a frame), its fades end and the new levels show at once: changing from the third to the first person
+in the jeep brings the steering wheel and the machine gun from metres off to right before the camera, where their
+fades stood out. `test_lod_fade` checks the cuts and the fades' timing. `DrawMeshItem` draws a marked item with its
+own level rather than the visual's and tells the device its range (`MarkDither`; `OP_DITHER` in a capture), only
+while the device says it can (`LodFades`). The device puts the range in the pixel block (`dither`), and the
+ubershader, after the alpha test, discards a pixel whose place in an 8 x 8 ordered (Bayer) pattern, from its window
+position, is outside it. The pattern is fixed on the screen, so a still picture stays still. Morphs (one level's
+vertices morphed at a time) and lightmapped objects (their own draw, which reads `data08`) are not faded, nor is the
+last level's fade-out to nothing, which stays the engine's own alpha fade. A shadow the CPU projects (not
 `SunShadows`) takes a visual once, with the level `SelectLevel` chose, so in the band it is clipped to that level's
 surface only. With the option off, the engine queues and draws the same items as before and the pictures are the
 same, byte for byte (the game's captures, with the option on too, as they hold no fades). `test_render_replay

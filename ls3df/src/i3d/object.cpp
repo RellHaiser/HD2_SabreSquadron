@@ -7,6 +7,7 @@
 #include <cstring>
 #include <iterator>
 #include <unordered_map>
+#include <utility>
 
 #include "core/debug.h"
 #include "core/enhance.h"
@@ -18,6 +19,7 @@
 #include "i3d/material.h"
 #include "i3d/water.h"
 #include "i3d/loader.h"
+#include "i3d/lod_fade.h"
 #include "i3d/mesh.h"
 #include "i3d/render_helpers.h"
 #include "i3d/render_state.h"
@@ -410,16 +412,18 @@ void I3D_object::Prepare()
 
 namespace {
 
-// (LS3DF.ini LodFades.) An object's fade: the level it draws, the one that level took over from (-1: none) and
-// when, and when the object was last prepared. An entry not prepared for a while (out of view, or its object gone
-// and the address another's) starts again without a fade.
-struct S_lodFadeState {
+// (LS3DF.ini LodFades.) The objects' fades. An entry not prepared for a while (out of view, or its object gone and
+// the address another's) starts again without a fade.
+struct S_objectFade {
     const I3D_mesh *mesh;
-    int level, from;
-    int start, seen;
+    S_lodFade fade;
 };
-std::unordered_map<const I3D_object *, S_lodFadeState> s_lodFades;
+std::unordered_map<const I3D_object *, S_objectFade> s_lodFades;
 int s_lodFadesPruned;
+// The scenes' views (the game draws the menus' and the interface's scenes too), each with the number of its last cut
+// (no two cuts have the same), and that number for the scene being drawn.
+std::unordered_map<const I3D_scene *, std::pair<S_lodView, uint32_t>> s_lodViews;
+uint32_t s_lodCuts, s_lodViewCut;
 
 }  // namespace
 
@@ -440,31 +444,21 @@ int I3D_object::FadePartner(int level, float *newShare)
     if (now - s_lodFadesPruned > 5000 || now < s_lodFadesPruned) {
         s_lodFadesPruned = now;
         for (auto it = s_lodFades.begin(); it != s_lodFades.end();)
-            it = now - it->second.seen > 5000 || now < it->second.seen ? s_lodFades.erase(it) : std::next(it);
+            it = now - it->second.fade.seen > 5000 || now < it->second.fade.seen ? s_lodFades.erase(it) : std::next(it);
     }
-    const auto placed = s_lodFades.try_emplace(this, S_lodFadeState{mesh, level, -1, now, now});
-    S_lodFadeState &f = placed.first->second;
-    // Not prepared in the last quarter of a second (or another mesh): drawn as chosen from here on.
-    if (!placed.second && (f.mesh != mesh || now - f.seen > 250 || now < f.seen || f.level >= n || f.from >= n))
-        f = {mesh, level, -1, now, now};
-    f.seen = now;
-    if (level != f.level) {
-        const int elapsed = now - f.start;
-        // Back to the level it was fading from: back from where the fade got to.
-        f.start = f.from == level && elapsed >= 0 && elapsed < time ? now - (time - elapsed) : now;
-        f.from = f.level;
-        f.level = level;
-    }
-    if (f.from < 0)
+    S_objectFade &f = s_lodFades.try_emplace(this, S_objectFade{mesh, {}}).first->second;
+    if (f.mesh != mesh)
+        f = {mesh, {}};
+    const int from = f.fade.Step(level, n, now, time, s_lodViewCut, newShare);
+    if (from < 0)
         return -1;
-    const int elapsed = now - f.start;
-    const I3D_mesh_level *l = mesh->levels[f.from];
-    if (elapsed >= time || elapsed < 0 || !l || !l->faceGroups || !l->numVertices) {
-        f.from = -1;
+    const I3D_mesh_level *l = mesh->levels[from];
+    if (!l || !l->faceGroups || !l->numVertices) {
+        f.fade.from = -1;
+        *newShare = 1.0f;
         return -1;
     }
-    *newShare = static_cast<float>(elapsed) / static_cast<float>(time);
-    return f.from;
+    return from;
 }
 
 void I3D_object::MarkFadeItems(int first, int level, int partner, float newShare, bool chosen)
@@ -486,6 +480,16 @@ namespace ls3d::i3d {
 bool g_lodFadesHeld;
 
 bool LodFadesOn() { return Enhancements().lodFades && g_pGfx->LodFades(); }
+
+void LodFadesView(const I3D_scene *scene, const S_vector4 &position, float scale)
+{
+    if (!LodFadesOn())
+        return;
+    auto &[view, cut] = s_lodViews[scene];
+    if (view.Move(position.x, position.y, position.z, scale))
+        cut = ++s_lodCuts;
+    s_lodViewCut = cut;
+}
 
 }  // namespace ls3d::i3d
 
