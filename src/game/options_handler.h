@@ -159,6 +159,8 @@ private:
     // The settings.ini rows under the sound, controls and game pages' own controls (each a list of its own, as many
     // lines as fit above the port pages' lists' bottom).
     void BuildPageRows(S_ScreenDesc *desc, const S_PortTemplates &t);
+    // True while the MONITOR row shows another display than the file's (the RESOLUTION row then inactive, not written).
+    bool MonitorChanged() const;
     // The original sliders' number boxes (the volumes', the mouse's, the voice's): each at its title's line's right,
     // showing the slider's position and taking a typed one.
     void AddSliderBoxes(S_ScreenDesc *desc, const S_PortTemplates &t);

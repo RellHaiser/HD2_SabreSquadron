@@ -744,6 +744,7 @@ const S_PortLabel PORT_LABELS[] = {
     {"Port", "Resolution", 24051, "RESOLUTION"},
     {"Port", "WindowMode", 24052, "WINDOW MODE"},
     {"Port", "Widescreen", 24053, "WIDESCREEN"},
+    {"Port", "Monitor", 24076, "MONITOR"},
     {"Render", "Stretch", 24054, "STRETCH TO THE SCREEN"},
     {"Render", "PresentMode", 24055, "VSYNC"},
     {"Render", "LowLatency", 24056, "LOW LATENCY"},
@@ -822,7 +823,8 @@ constexpr settings_keys::S_SettingKey ChoiceLabel(const char *name)
             settings_keys::BACKEND_ANY, settings_keys::PAGE_DISPLAY, nullptr, settings_keys::kNoField, 0, false};
 }
 constexpr settings_keys::S_SettingKey RENDERER_KEY = ChoiceLabel("Renderer"), RESOLUTION_KEY = ChoiceLabel("Resolution"),
-                                      WINDOW_KEY = ChoiceLabel("WindowMode"), WIDESCREEN_KEY = ChoiceLabel("Widescreen");
+                                      WINDOW_KEY = ChoiceLabel("WindowMode"), WIDESCREEN_KEY = ChoiceLabel("Widescreen"),
+                                      MONITOR_KEY = ChoiceLabel("Monitor");
 
 // A profile row's value in the profile.
 long ProfileValue(int profile, int index)
@@ -1025,6 +1027,45 @@ long StoredChoice(const std::vector<C_OptionsHandler::S_PortChoice> &choices)
     return best;
 }
 
+// The displays when there are two or more (the engine's LS3DF_Displays; none with an engine without it): each writes its
+// adapter number and its desktop's size (the RESOLUTION row's, unless that changes too).
+std::vector<C_OptionsHandler::S_PortChoice> MonitorChoices()
+{
+    const settings_keys::S_SettingKey *adapter = settings_keys::Find("Display", "Adapter");
+    const settings_keys::S_SettingKey *width = settings_keys::Find("Display", "Width");
+    const settings_keys::S_SettingKey *height = settings_keys::Find("Display", "Height");
+    using T_displays = int (*)(char *, int, int);
+    using T_modesOf = int (*)(int, int *, int);
+    const auto displays = reinterpret_cast<T_displays>(EngineExport("LS3DF_Displays"));
+    const auto modesOf = reinterpret_cast<T_modesOf>(EngineExport("LS3DF_DisplayModesOf"));
+    std::vector<C_OptionsHandler::S_PortChoice> choices;
+    if (!adapter || !width || !height || !displays || !modesOf)
+        return choices;
+    constexpr int MAX_DISPLAYS = 8, NAME_SIZE = 64, NAME_SHOWN = 18;
+    char names[MAX_DISPLAYS][NAME_SIZE] = {};
+    const int count = std::min(displays(&names[0][0], NAME_SIZE, MAX_DISPLAYS), MAX_DISPLAYS);
+    if (count < 2)
+        return choices;
+    for (int i = 0; i < count; ++i) {
+        int size[2] = {};
+        if (modesOf(i, size, 1) < 1)
+            continue;
+        std::string name(names[i], strnlen(names[i], NAME_SIZE));
+        if (name.size() > NAME_SHOWN)
+            name.resize(NAME_SHOWN);
+        for (char &c : name)
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        const std::string text = name.empty() ? std::to_string(i + 1) : std::to_string(i + 1) + ": " + name;
+        choices.push_back({text,
+                           {{adapter, std::to_string(i), true},
+                            {width, std::to_string(size[0]), false},
+                            {height, std::to_string(size[1]), false}}});
+    }
+    if (choices.size() < 2)
+        choices.clear();
+    return choices;
+}
+
 // The languages: the folders of Text with the game's texts, english first (the game's when the file names none), the
 // others by name.
 std::vector<C_OptionsHandler::S_PortChoice> LanguageChoices()
@@ -1095,10 +1136,16 @@ std::vector<C_OptionsHandler::S_PortChoice> ResolutionChoices()
     const settings_keys::S_SettingKey *height = settings_keys::Find("Display", "Height");
     if (!width || !height)
         return {};
+    // (The file's display's sizes; an engine without LS3DF_DisplayModesOf: the first display's.)
     using T_modes = int (*)(int *, int);
+    using T_modesOf = int (*)(int, int *, int);
     const auto modes = reinterpret_cast<T_modes>(EngineExport("LS3DF_DisplayModes"));
+    const auto modesOf = reinterpret_cast<T_modesOf>(EngineExport("LS3DF_DisplayModesOf"));
+    const settings_keys::S_SettingKey *adapter = settings_keys::Find("Display", "Adapter");
     int sizes[2 * MAX_SIZES] = {};
-    int count = modes ? modes(sizes, MAX_SIZES) : 0;
+    int count = modesOf && adapter ? modesOf(static_cast<int>(StoredValue(*adapter)), sizes, MAX_SIZES)
+                : modes        ? modes(sizes, MAX_SIZES)
+                               : 0;
     count = count < 0 ? 0 : count > MAX_SIZES ? MAX_SIZES : count;
     const int storedWidth = static_cast<int>(StoredValue(*width)), storedHeight = static_cast<int>(StoredValue(*height));
     bool listed = false;
@@ -1633,6 +1680,8 @@ bool C_OptionsHandler::BuildDisplayPage(S_ScreenDesc *desc, S_ControlDesc *butto
     }
     // The renderer, the size, the window, the widescreen choice; the picture's and the window's keys.
     AddChoiceRow(list, RENDERER_KEY, RendererChoices(), t);
+    if (std::vector<S_PortChoice> monitors = MonitorChoices(); !monitors.empty())
+        AddChoiceRow(list, MONITOR_KEY, std::move(monitors), t);
     AddChoiceRow(list, RESOLUTION_KEY, ResolutionChoices(), t);
     AddChoiceRow(list, WINDOW_KEY, WindowChoices(), t);
     AddChoiceRow(list, WIDESCREEN_KEY, WidescreenChoices(), t);
@@ -1841,11 +1890,14 @@ bool C_OptionsHandler::SavePortRows()
     const bool windowChanged = std::any_of(m_rows.begin(), m_rows.end(), [](const S_PortRow &row) {
         return row.key == &WINDOW_KEY && row.value != row.stored;
     });
+    // Another display: its desktop's size, not the sizes the RESOLUTION row listed (the display before's).
+    const bool monitorChanged = MonitorChanged();
     for (const S_PortRow &row : m_rows) {
         const bool followsWindow = windowChanged && !row.choices.empty() &&
                                    settings::SameName(row.key->name, "PresentMode") && !HasWord(*row.key);
         // (The profile's rows are written as they change; the profile saves them.)
-        if ((row.value == row.stored && !followsWindow) || row.profile != PROFILE_NONE)
+        if ((row.value == row.stored && !followsWindow) || row.profile != PROFILE_NONE ||
+            (monitorChanged && row.key == &RESOLUTION_KEY))
             continue;
         if (row.choices.empty()) {
             put(*row.key, C_fstr("%ld", row.value).c_str());
@@ -1888,6 +1940,12 @@ long C_OptionsHandler::RowValue(const settings_keys::S_SettingKey &key) const
     return StoredValue(key);
 }
 
+bool C_OptionsHandler::MonitorChanged() const
+{
+    return std::any_of(m_rows.begin(), m_rows.end(),
+                       [](const S_PortRow &row) { return row.key == &MONITOR_KEY && row.value != row.stored; });
+}
+
 void C_OptionsHandler::RefreshPortRows()
 {
     const auto valueOf = [&](const settings_keys::S_SettingKey *key) { return RowValue(*key); };
@@ -1896,6 +1954,7 @@ void C_OptionsHandler::RefreshPortRows()
     // (Only full screen has a gamma ramp.)
     const bool fullScreen = (GetIGraph()->GetInfo()->flags & IGRAPH_FULLSCREEN) != 0;
     const long level = valueOf(&LEVEL_KEY);
+    const bool monitorChanged = MonitorChanged();
     std::vector<uint32_t> lists;
     for (S_PortRow &row : m_rows) {
         const settings_keys::S_SettingKey &key = *row.key;
@@ -1908,6 +1967,8 @@ void C_OptionsHandler::RefreshPortRows()
             active = active && valueOf(fov) != ORIGINAL_FOV;
         if (bars && std::strcmp(key.section, "Render") == 0 && std::strcmp(key.name, "Stretch") == 0)
             active = active && valueOf(bars) == 0;
+        if (&key == &RESOLUTION_KEY)
+            active = active && !monitorChanged;
         if (row.profile == PROFILE_GAMMA)
             active = fullScreen;
         else if (row.profile == PROFILE_SWITCH)

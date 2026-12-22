@@ -4,7 +4,7 @@
 // setup.exe:
 //
 //   [Display]                        [Sound]
-//   Adapter=0                        Disabled=0     ; no sound at all
+//   Adapter=0   ; the display        Disabled=0     ; no sound at all
 //   Width=1280                       NoEAX=0        ; plain DirectSound
 //   Height=720                       Software=0     ; software buffers only
 //   BitsPerPixel=32                  Speakers=4     ; 0 headphones, 1 stereo, 2 quad, 3 5.1, 4 the Windows setting
