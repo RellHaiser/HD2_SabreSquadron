@@ -538,7 +538,7 @@ void ScrollTest(I3D_scene *scene, int st)
         bar->Tick(1);
         WM(r.scBarHeld, bar->m_position == 3);
         // Up and down when the box is taller.
-        WmField<I3D_bbox>(frame, 0x170).max.y = 0.5f;
+        WmField<I3D_bbox>(frame, LS3D_OFFSET(0x170, 0x1AC)).max.y = 0.5f;
         g_csCursor.position = S_vector(0.0f, 0.5f, -1.0f);
         bar->m_repeatTime = 0;
         bar->Tick(1);
@@ -547,7 +547,7 @@ void ScrollTest(I3D_scene *scene, int st)
         bar->m_repeatTime = 0;
         bar->Tick(1);
         WM(r.scBarHeld, bar->m_position == 3);
-        WmField<I3D_bbox>(frame, 0x170).max.y = -0.125f;
+        WmField<I3D_bbox>(frame, LS3D_OFFSET(0x170, 0x1AC)).max.y = -0.125f;
         // To a place inside: one step, sent to the control the value names.
         bar->m_value = 0x10200000;
         g_csCursor.position = S_vector(0.5f, -0.3f, -1.0f);
@@ -567,18 +567,18 @@ void ScrollTest(I3D_scene *scene, int st)
         bar->Tick(1);
         WM(r.scBarHeld, bar->m_position == 4);
         // Taller: from the top.
-        WmField<I3D_bbox>(frame, 0x170).max.y = 0.5f;
+        WmField<I3D_bbox>(frame, LS3D_OFFSET(0x170, 0x1AC)).max.y = 0.5f;
         g_csCursor.position = S_vector(0.0f, 0.0f, -1.0f);
         bar->m_repeatTime = 0;
         bar->Tick(1);
         WM(r.scBarHeld, bar->m_position == 3);
         // As tall as wide: across.
-        WmField<I3D_bbox>(frame, 0x170).max.y = 0.0f;
+        WmField<I3D_bbox>(frame, LS3D_OFFSET(0x170, 0x1AC)).max.y = 0.0f;
         g_csCursor.position = S_vector(0.25f, -0.5f, -1.0f);
         bar->m_repeatTime = 0;
         bar->Tick(1);
         WM(r.scBarHeld, bar->m_position == 2);
-        WmField<I3D_bbox>(frame, 0x170).max.y = -0.125f;
+        WmField<I3D_bbox>(frame, LS3D_OFFSET(0x170, 0x1AC)).max.y = -0.125f;
         bar->m_value = 0;
         // No button down: stopped.
         g_csCursor.buttons = 0;

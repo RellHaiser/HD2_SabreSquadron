@@ -20,7 +20,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
-#include <windows.h>
+#include "common/win_shim.h"
 
 #include "common/chunk.h"
 #include "game/actor.h"
@@ -36,23 +36,24 @@
 #include "game/physics.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
+#include "ls3d/layout.h"
 
-static_assert(sizeof(C_HumanLocomotion) == 0x140, "C_HumanLocomotion layout");
+LS3D_LAYOUT32(sizeof(C_HumanLocomotion) == 0x140, "C_HumanLocomotion layout");
 static_assert(offsetof(C_HumanLocomotion, m_movement) == 0x40, "C_HumanLocomotion layout");
-static_assert(offsetof(C_HumanLocomotion, m_directionChanged) == 0x50, "C_HumanLocomotion layout");
-static_assert(offsetof(C_HumanLocomotion, m_push) == 0x70, "C_HumanLocomotion layout");
-static_assert(offsetof(C_HumanLocomotion, m_turning) == 0x88, "C_HumanLocomotion layout");
-static_assert(offsetof(C_HumanLocomotion, m_velocity) == 0xB0, "C_HumanLocomotion layout");
-static_assert(offsetof(C_HumanLocomotion, m_shiftTime) == 0xD0, "C_HumanLocomotion layout");
-static_assert(offsetof(C_HumanLocomotion, m_fallSpeed) == 0xF4, "C_HumanLocomotion layout");
-static_assert(offsetof(C_HumanLocomotion, m_waterDepth) == 0x108, "C_HumanLocomotion layout");
-static_assert(offsetof(C_HumanLocomotion, m_swimSound) == 0x11C, "C_HumanLocomotion layout");
-static_assert(offsetof(C_HumanLocomotion, m_steadyTurnTime) == 0x130, "C_HumanLocomotion layout");
-static_assert(sizeof(S_MoveContacts) == 0x1F4, "S_MoveContacts layout");
+LS3D_LAYOUT32(offsetof(C_HumanLocomotion, m_directionChanged) == 0x50, "C_HumanLocomotion layout");
+LS3D_LAYOUT32(offsetof(C_HumanLocomotion, m_push) == 0x70, "C_HumanLocomotion layout");
+LS3D_LAYOUT32(offsetof(C_HumanLocomotion, m_turning) == 0x88, "C_HumanLocomotion layout");
+LS3D_LAYOUT32(offsetof(C_HumanLocomotion, m_velocity) == 0xB0, "C_HumanLocomotion layout");
+LS3D_LAYOUT32(offsetof(C_HumanLocomotion, m_shiftTime) == 0xD0, "C_HumanLocomotion layout");
+LS3D_LAYOUT32(offsetof(C_HumanLocomotion, m_fallSpeed) == 0xF4, "C_HumanLocomotion layout");
+LS3D_LAYOUT32(offsetof(C_HumanLocomotion, m_waterDepth) == 0x108, "C_HumanLocomotion layout");
+LS3D_LAYOUT32(offsetof(C_HumanLocomotion, m_swimSound) == 0x11C, "C_HumanLocomotion layout");
+LS3D_LAYOUT32(offsetof(C_HumanLocomotion, m_steadyTurnTime) == 0x130, "C_HumanLocomotion layout");
+LS3D_LAYOUT32(sizeof(S_MoveContacts) == 0x1F4, "S_MoveContacts layout");
 static_assert(offsetof(S_MoveContacts, move) == 0xD0, "S_MoveContacts layout");
 static_assert(offsetof(S_MoveContacts, pos) == 0xF0, "S_MoveContacts layout");
 static_assert(offsetof(S_MoveContacts, sphere) == 0x1A0, "S_MoveContacts layout");
-static_assert(offsetof(S_MoveContacts, count) == 0x1F0, "S_MoveContacts layout");
+LS3D_LAYOUT32(offsetof(S_MoveContacts, count) == 0x1F0, "S_MoveContacts layout");
 
 namespace {
 
@@ -251,7 +252,7 @@ void MoveHitVolumes(C_HumanMovement *movement)
 }
 
 // An argument of the actor collision callbacks (the original passes pointers as ints).
-int PointerArg(const void *p) { return static_cast<int>(reinterpret_cast<intptr_t>(p)); }
+T_ActorArg PointerArg(const void *p) { return reinterpret_cast<T_ActorArg>(p); }
 
 }  // namespace
 

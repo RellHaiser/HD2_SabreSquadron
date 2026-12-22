@@ -15,6 +15,7 @@
 #include "game/game.h"
 #include "game/human.h"
 #include "game/human_movement.h"
+#include "game/improved_options.h"
 #include "game/interface.h"
 #include "game/item_defs.h"
 #include "game/particles.h"
@@ -466,7 +467,7 @@ void C_GEffectsModule::Update(int timeDelta)
                 const float c = static_cast<float>(
                     std::cos(static_cast<double>(static_cast<float>(time * static_cast<double>(0.002f)))) *
                     static_cast<double>(0.01f));
-                camera->SetFOV(s + c + m_waterCamera.fov * 0.017453292f);
+                camera->SetFOV(improved::ViewFov(s + c + m_waterCamera.fov * 0.017453292f, camera->GetAspectRatio()));
                 camera->Update();
             }
         }
@@ -484,7 +485,7 @@ void C_GEffectsModule::Update(int timeDelta)
                 TakeCamera(camera);
                 GetCameraModule()->SetSpecialMode(CAMERA_MODE_UNDERWATER, true, g_waterLevel);
                 m_waterCamera.underwaterNow = true;
-                camera->SetFOV(m_waterCamera.fov * 0.017453292f);
+                camera->SetFOV(improved::ViewFov(m_waterCamera.fov * 0.017453292f, camera->GetAspectRatio()));
                 camera->SetRange(m_waterCamera.nearRange, m_waterCamera.farRange);
                 camera->Update();
                 ShowAboveWater(false);
@@ -1491,19 +1492,25 @@ void C_GEffectsModule::ShatterGlass(I3D_frame *frame, float maxArea)
     auto *glass = static_cast<I3D_visual *>(frame);
     if (!(glass->VisualFlags() & VISFLAGS_OBJECT_PARAMS))
         return;
-    // (Quirk kept: neither the vertices nor the faces are unlocked; the faces are locked per face.)
+    // (The faces are locked per face, as the original.) Fix (1.12-improved): each face's lock is ended once its three
+    // indices are read, and the vertices' when the glass is done; the original left both buffers locked.
     I3D_mesh *mesh = glass->GetVisualMesh();
     I3D_face_group *group = mesh->GetLevel(0)->GetFaceGroup(0);
     const int count = group->numFaces;
     const auto *vertices = static_cast<const S_ShardVertex *>(mesh->GetLevel(0)->GetVertices(0));
     I3D_material *material = group->material;
     for (int i = count; i-- > 0;) {
-        const uint16_t *face = group->Lock(0) + i * 3;
+        const uint16_t *locked = group->Lock(0);
+        if (!locked)
+            break;
+        const uint16_t face[3] = {locked[i * 3], locked[i * 3 + 1], locked[i * 3 + 2]};
+        group->Unlock();
         const S_ShardVertex &a = vertices[face[0]];
         const S_ShardVertex &b = vertices[face[1]];
         const S_ShardVertex &c = vertices[face[2]];
         ShatterFace(a.pos, b.pos, c.pos, a.u, a.v, b.u, b.v, c.u, c.v, frame, material, maxArea);
     }
+    mesh->GetLevel(0)->UnlockVertices();
 }
 
 #else   // HD2_DEDICATED

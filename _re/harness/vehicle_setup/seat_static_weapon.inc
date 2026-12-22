@@ -37,7 +37,7 @@
         f->m_localMatrix(3) = S_vector(rnd(-20, 20), rnd(0, 2), rnd(-20, 20));
         f->m_scale = S_vector(1.0f, rnd(1.0f, 1.5f), rnd(0.5f, 1.0f));
         static const char *const gunFile = "gun.4ds";
-        *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(f) + 0x134) = gunFile;
+        *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(f) + LS3D_OFFSET(0x134, 0x178)) = gunFile;
         I3D_frame *seat0 = AnFrame(FRAME_DUMMY, "SEAT00", f);
         seat0->m_localMatrix(3) = S_vector(0.0f, 0.8f, -0.9f);
         seat0->m_localMatrix.m[2][2] = 0.8f;            // (a seat's z axis not unit: normalized)
@@ -191,7 +191,7 @@
             I3D_frame *bf = AnFrame(FRAME_MODEL, "se.gun2", nullptr);
             bf->m_localMatrix(3) = S_vector(3.0f, 1.0f, -2.0f);
             bf->m_localMatrix.m[2][0] = 0.5f;
-            *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(bf) + 0x134) = gunFile;
+            *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(bf) + LS3D_OFFSET(0x134, 0x178)) = gunFile;
             b->SetFrame(bf);
             b->m_containers = containers;
             g_gameRole = GAME_ROLE_LOCAL;
@@ -212,7 +212,7 @@
             // A network client: the store not to be sent; no item: nothing counted (fix).
             auto *c = static_cast<C_StaticWeapon *>(creator->Create());
             I3D_frame *cf = AnFrame(FRAME_MODEL, "se.gun3", nullptr);
-            *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(cf) + 0x134) = gunFile;
+            *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(cf) + LS3D_OFFSET(0x134, 0x178)) = gunFile;
             c->SetFrame(cf);
             c->m_containers = containers;
             g_gameRole = GAME_ROLE_CLIENT;
@@ -459,7 +459,7 @@
                     LinkUnder(part, model);
                     static uint8_t meshes[6][8];
                     uint8_t *mesh = meshes[(tag == "dead" ? 0 : 3) + n];
-                    *reinterpret_cast<void **>(reinterpret_cast<uint8_t *>(part) + 0x1E0) = mesh;
+                    *reinterpret_cast<void **>(reinterpret_cast<uint8_t *>(part) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
                     g_seMeshNames[mesh] = tag + "mesh." + name;
                     part->m_rot = S_quat(0.5f, name[0] == 'b' ? 0.5f : -0.5f, 0.5f, 0.5f);
                     part->m_frameFlags |= FRMFLAGS_ROT_DIRTY;
@@ -566,7 +566,8 @@
             g_readMismatch = false;
             g_created.clear();
             store.added.clear();
-            a->ReadState(nullptr);
+            C_BitStream in;                             // (the bits faked; a stream for 1.12-improved's IsValid)
+            a->ReadState(&in);
             SE(r.swNet, !g_readMismatch && g_readPos == g_readBits.size() && a->GetState() == 0 && g_created.size() == 2 &&
                             g_created[0].typeId == 5 && g_created[0].uid == 0x44 && g_created[1].typeId == 6 &&
                             g_created[1].uid == 0x55 && g_created[0].container == 0 && !g_created[0].owner && store.added.size() == 2 &&
@@ -577,15 +578,15 @@
                 g_readBits = {{0, 2}, {0x66, 16}, {8, 8}, {0xFFFF, 16}};
                 g_readPos = 0;
                 g_created.clear();
-                a->OnMessage(nullptr);
+                a->OnMessage(&in);
                 SE(r.swNet, g_readPos == 4 && g_created.size() == (role == GAME_ROLE_SERVER ? 0u : 1u));
             }
             g_readBits = {{1, 2}, {1, 2}};
             g_readPos = 0;
-            a->OnMessage(nullptr);
+            a->OnMessage(&in);
             g_readBits = {{2, 2}};
             g_readPos = 0;
-            a->OnMessage(nullptr);
+            a->OnMessage(&in);
             SE(r.swNet, a->GetState() == 1 && g_readPos == 1);
             g_gameRole = GAME_ROLE_SERVER;
             g_readBits.clear();

@@ -662,10 +662,10 @@ void C_RollMenu::BuildCommandMapActions()
             SetEntry(0, 0x1B89, 0x20);
             break;
         }
-        // Others: knock out, capture (with one of the three items), the belt's item 9, tie up.
+        // Others: knock out, capture (with a silenced weapon), the belt's item 9, tie up.
         SetEntry(0, 0x1B85, 0x19);
         SetEntry(1, 0x1B86,
-                 commanded->FindItem(0x16) || commanded->FindItem(7) || commanded->FindItem(0x104) ? 0x1A : ROLL_DISABLED);
+                 commanded->FindItemOfKind(IsSilencedType) ? 0x1A : ROLL_DISABLED);
         SetEntry(2, 0x1C42, commanded->FindBeltItem(9) ? 0x25 : ROLL_DISABLED);
         SetEntry(3, 0x1B7E, human->IsSurrendered() ? HUMAN_COMMAND_TIE_UP : ROLL_DISABLED);
         break;

@@ -3,6 +3,7 @@
 #include <cctype>
 #include <cmath>
 
+#include "game/improved_options.h"
 #include "game/pending.h"
 #include "game/profile.h"
 #include "ls3d/i3d.h"
@@ -534,6 +535,16 @@ void C_TextBox::AttachTo(I3D_scene *scene, I3D_frame *visual)
     if (!visual)
         return;
     const I3D_bbox box = static_cast<I3D_visual *>(visual)->GetWorldBound();
+    // (1.12-improved, HD2_Improved.ini [Graphics] MenuBars) A scene whose viewport is narrower than the screen and
+    // centred in it is the menus' or the loading screen's band: the box in that part, as wide as it (BandLeft places
+    // it). Any other scene, or MenuBars off: the whole screen, as the original. Set again on each attach.
+    m_screenWidth = static_cast<int16_t>(GetIGraph()->ScrnX());
+    if (scene && improved::MenuBars()) {
+        const int *viewport = scene->GetViewportRect();
+        const int part = viewport[2] - viewport[0];
+        if (viewport[0] > 0 && part > 0 && improved::BandLeft(part, GetIGraph()->ScrnX()) == viewport[0])
+            m_screenWidth = static_cast<int16_t>(part);
+    }
     const float width = static_cast<float>(m_screenWidth);
     const float height = static_cast<float>(m_screenHeight);
     const float margin = static_cast<float>(static_cast<int>(width * MARGIN_UNIT * static_cast<float>(m_margin)));
@@ -1203,7 +1214,8 @@ void C_TextBox::Render()
     if (m_background != 0) {
         const bool state = I3DGetDriver()->GetState(DRIVER_STATE_3) != 0;
         I3DGetDriver()->SetState(DRIVER_STATE_3, 0);
-        SetTextBoxQuad(m_left, m_bottom, m_right, m_top, m_background, m_background);
+        const auto band = static_cast<float>(improved::BandLeft(m_screenWidth, GetIGraph()->ScrnX()));   // (MenuBars)
+        SetTextBoxQuad(m_left + band, m_bottom, m_right + band, m_top, m_background, m_background);
 #ifndef HD2_DEDICATED   // no rendering in LS3DRF.dll
         GetIGraph()->SetTexture(nullptr, 0);
 #endif
@@ -1298,7 +1310,7 @@ bool C_TextBox::ClipViewport(S_IGraphViewport *viewport) const
         top = 0.0f;
     const float width = right - left;
     const float height = top - bottom;
-    viewport->x = static_cast<int>(left);
+    viewport->x = static_cast<int>(left) + improved::BandLeft(m_screenWidth, GetIGraph()->ScrnX());
     viewport->y = static_cast<int>(bottom);
     viewport->height = static_cast<int>(height + 1.0f);
     viewport->width = static_cast<int>(width + 1.0f);
@@ -1380,7 +1392,8 @@ void C_TextBox::DrawGlyph(int ch, const S_Glyph &glyph, int size, uint32_t colou
     }
     const int width = static_cast<int>(static_cast<float>(size) * glyph.aspect + 0.5f);
     if (m_batching) {
-        m_font->AddQuad(ch, colour, width, size, m_penX, m_penY, m_depth);
+        m_font->AddQuad(ch, colour, width, size, m_penX + improved::BandLeft(m_screenWidth, GetIGraph()->ScrnX()), m_penY,
+                        m_depth);   // (MenuBars: in its band)
     } else {
         // Two triangles: base left, top left, top right; base right, base left, top right.
         const float left = static_cast<float>(m_penX), right = static_cast<float>(m_penX + width);
@@ -1414,7 +1427,7 @@ void C_TextBox::DrawCaret(uint32_t colour)
 void C_TextBox::AddVertex(float x, float y, float u, float v, uint32_t colour)
 {
     S_FontVertex &vertex = g_textVertices[g_numTextVertices++];
-    vertex.x = x;
+    vertex.x = x + static_cast<float>(improved::BandLeft(m_screenWidth, GetIGraph()->ScrnX()));
     vertex.y = y;
     vertex.z = m_depth;
     vertex.rhw = 1.0f / m_depth;

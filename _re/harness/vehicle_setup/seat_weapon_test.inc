@@ -28,6 +28,9 @@ void SetFrameData(I3D_frame *frame, const S_FrameData &data)
 // amount is those rounds, as a loaded weapon's.
 class C_FakeWeaponItem : public C_FakeItem {
 public:
+    // First, straight after the item: C_WeaponItem's fields land here, not on the members below (on 64-bit
+    // they would reach the vectors).
+    alignas(16) uint8_t room[sizeof(C_WeaponItem)] = {};
     float GetAmount() override { return Rounds(); }
     float &Rounds() { return reinterpret_cast<C_WeaponItem *>(this)->m_rounds; }
     // (Part 3b.) Use spends the rounds; Reload answers `reloads` (each asked logged).
@@ -50,7 +53,6 @@ public:
     std::vector<float> uses;
     std::vector<S_ReloadAsk> reloadAsks;
     bool reloads = true;
-    alignas(16) uint8_t room[sizeof(C_WeaponItem)] = {};
 };
 static_assert(sizeof(C_FakeWeaponItem) >= sizeof(C_WeaponItem), "the fake item holds a weapon item's fields");
 // The free items made (each ask; g_failItemId gives none) of g_freeItemDef, and those destroyed
@@ -201,7 +203,7 @@ void __stdcall F_SwSetDir(I3D_frame *self, const S_vector &dir, float)
 // The camera module (the game's GetCameraModule): its place and direction.
 S_vector4 g_swCameraPos = {10.0f, 2.0f, -4.0f, 1.0f}, g_swCameraDir = {0.6f, 0.0f, 0.8f, 0.25f};
 int g_swCameraAsks;
-alignas(16) uint8_t g_swCameraModule[0x100];
+alignas(16) uint8_t g_swCameraModule[sizeof(C_CameraModule) > 0x100 ? sizeof(C_CameraModule) : 0x100];
 C_CameraModule *C_game::GetCameraModule()
 {
     return reinterpret_cast<C_CameraModule *>(g_swCameraModule);
@@ -567,7 +569,7 @@ void CheckSetUp(bool &init, bool &props, bool &barrels, C_SeatWeapon *w, C_Car *
                         b.animation == reinterpret_cast<I3D_animation_set *>(Anim(e.animations[k])));
         SW(barrels, g_callbacks.count(barrel) && g_callbacks[barrel].first == &C_SeatWeapon::OnBarrelNote &&
                         g_callbacks[barrel].second == I3DCALLBACK_ANIM_NOTE);
-        SW(barrels, barrel->m_data && barrel->m_data->unknown1C == static_cast<uint32_t>(reinterpret_cast<uintptr_t>(w)));
+        SW(barrels, barrel->m_data && barrel->m_data->unknown1C == reinterpret_cast<uintptr_t>(w));
     }
 }
 
@@ -1151,9 +1153,9 @@ void SeatWeapon3bTest(S_Sw3b &r, C_Car *car, I3D_frame *seatFrame, int seat, con
         // The spread: the item's dispersion, the same draws.
         w->m_barrel = 0;
         comp.dispersion = 40.0f;
-        std::srand(4321);
+        MsSrand(4321);
         const S_vector spread = SwSpread(dir, 40.0f);
-        std::srand(4321);
+        MsSrand(4321);
         fire();
         SW(r.fire, g_swShots.size() == 1 && SwNear(g_swShots[0].dir, spread, 1e-4f) && !SwNear(spread, dir, 1e-3f));
         comp.dispersion = 0.0f;
@@ -1405,10 +1407,10 @@ void SeatWeaponTest(const char *path)
     std::printf("== %s\n", g_modelFile.c_str());
     g_swBase = g_modelFile.substr(0, g_modelFile.rfind('.')) + ".v2";
     g_swFile = "MODELS.HD2\\" + g_swBase + g_modelFile.substr(g_modelFile.rfind('.'));
-    *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(g_model) + 0x134) = g_swFile.c_str();
+    *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(g_model) + LS3D_OFFSET(0x134, 0x178)) = g_swFile.c_str();
     g_frameVtable[0x28 / 4] = reinterpret_cast<void *>(&F_SetCallback);
     g_frameVtable[0x4C / 4] = reinterpret_cast<void *>(&F_Duplicate);
-    g_frameVtable[0x84 / 4] = reinterpret_cast<void *>(&F_SetAnimation);
+    g_frameVtable[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(&F_SetAnimation);
     g_frameVtable[0x1C / 4] = reinterpret_cast<void *>(&F_SwSetDir);
     FillTraps(g_animVtable, std::make_integer_sequence<int, SLOTS>());
     g_animVtable[0] = reinterpret_cast<void *>(&F_AnimRelease);
@@ -1740,11 +1742,11 @@ void SeatWeaponTest(const char *path)
             I3D_CALLBACK *note = g_callbacks.count(barrel) ? g_callbacks[barrel].first : nullptr;
             SW(shell, note != nullptr);
             if (note) {
-                std::srand(1000 + static_cast<unsigned>(seat));
+                MsSrand(1000 + static_cast<unsigned>(seat));
                 float r[4];
                 for (float &x : r)
                     x = RandFloat();
-                std::srand(1000 + static_cast<unsigned>(seat));
+                MsSrand(1000 + static_cast<unsigned>(seat));
                 // (The barrel's world matrix stretched and skewed: the directions are normalised.)
                 const S_matrix worldSaved = barrel->m_worldMatrix;
                 const uint32_t flagsSaved = barrel->m_frameFlags;

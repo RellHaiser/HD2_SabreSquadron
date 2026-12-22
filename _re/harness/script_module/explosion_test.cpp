@@ -1,8 +1,13 @@
 // An explosion's wave, the timed events and the periodic links (part 11f: game/explosion_wave.cpp, game/periodic_links.cpp). MinGW; build_explosion.bat;
 // run explosion_test.exe ("explosion: N checks, 0 failures").
+#if defined(_WIN32)
 #include <windows.h>
+#else
+#include "common/win_shim.h"
+#endif
 
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -114,7 +119,7 @@ S_FakeFrame *MakeFrame(const char *name, float x, float y, float z, E_I3D_FRAME_
     frame->m_type = type;
     frame->m_name = const_cast<char *>(fake->name.c_str());
     frame->m_refCount = 1;
-    float *const matrix = reinterpret_cast<float *>(fake->bytes + 0x40);
+    float *const matrix = reinterpret_cast<float *>(fake->bytes + offsetof(I3D_frame, m_worldMatrix));
     for (int i = 0; i < 4; ++i) matrix[i * 5] = 1.0f;
     matrix[12] = x; matrix[13] = y; matrix[14] = z;
     I3D_bbox box{};
@@ -219,6 +224,7 @@ S_MaterialDef *g_materials = g_materialTable;
 uint32_t g_gameRole = 1;
 
 C_game *GetGame() { return reinterpret_cast<C_game *>(g_gameBytes); }
+static_assert(sizeof(C_game) <= sizeof(g_gameBytes), "the game's fake bytes hold a C_game");
 C_CameraModule *C_game::GetCameraModule() { return g_noCamera ? nullptr : reinterpret_cast<C_CameraModule *>(g_cameraBytes); }
 void C_CameraModule::SetSpecialMode(int mode, const S_vector4 *vector, uint32_t value)
 {
@@ -467,7 +473,7 @@ void TestHumans()
         jointFrames[i] = MakeFrame(name, static_cast<float>(i) + 2.0f, 1.0f, 0);
         joints[i] = jointFrames[i]->frame();
     }
-    *reinterpret_cast<I3D_frame ***>(child->bytes + 0x214) = joints;
+    *reinterpret_cast<I3D_frame ***>(child->bytes + LS3D_OFFSET(0x214, 0x260)) = joints;   // (I3D_singlemesh_visual::GetJoints)
     g_inRadius.push_back(MakeVolume(frame));
     g_inRadius.push_back(MakeVolume(frame));
     S_Explosion boom = Boom();
@@ -627,7 +633,7 @@ void TestOrderQuirkAndRange()
     I3D_bbox own{};
     own.min = S_vector(-1, -1, -1);
     own.max = S_vector(1, 1, 1);
-    *reinterpret_cast<I3D_bbox *>(dummy->bytes + 0x120) = own;
+    *reinterpret_cast<I3D_bbox *>(dummy->bytes + LS3D_OFFSET(0x120, 0x158)) = own;   // (I3D_dummy::GetBBox)
     MakeActor(ACTOR_BARREL, dummy, 1);
     g_inRadius.push_back(MakeVolume(dummy));
     C_ExplosionWave wave8(boom);
@@ -1377,12 +1383,13 @@ int main()
     for (void *&slot : g_frameVt) slot = reinterpret_cast<void *>(F_Release);
     g_frameVt[0x48 / 4] = reinterpret_cast<void *>(F_FindChild);
     for (void *&slot : g_sceneVt) slot = nullptr;
-    g_sceneVt[0xE0 / 4] = reinterpret_cast<void *>(F_GetSectorFixed);
-    g_sceneVt[0x7C / 4] = reinterpret_cast<void *>(F_FindFrame);
+    // (Past the scene's destructor, 0x5C: one more slot where it has two, I3D_SLOT_INDEX.)
+    g_sceneVt[I3D_SLOT_INDEX(0xE0, 0x5C)] = reinterpret_cast<void *>(F_GetSectorFixed);
+    g_sceneVt[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(F_FindFrame);
     g_driverVt[0xA8 / 4] = reinterpret_cast<void *>(F_GetHierarchyBound);
     g_actorVt[0xD4 / 4 + 1] = reinterpret_cast<void *>(F_Hit);  // (g++: two destructor slots)
     g_actorVt[0xD8 / 4 + 1] = reinterpret_cast<void *>(F_GetMaterialId);
-    *reinterpret_cast<I3D_scene **>(g_gameBytes + 0x18) = reinterpret_cast<I3D_scene *>(&g_scene);
+    reinterpret_cast<C_game *>(g_gameBytes)->m_scene = reinterpret_cast<I3D_scene *>(&g_scene);
     TestWaveReachesInOrder();
     TestBlockedAndSource();
     TestAbsorptionAndMaster();

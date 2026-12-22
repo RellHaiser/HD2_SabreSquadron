@@ -9,6 +9,7 @@
 // passes (RenderProjectors), or once by Build.
 #pragma once
 
+#include "core/layout.h"
 #include "i3d/vb_manager.h"
 #include "i3d/visual.h"
 
@@ -94,7 +95,7 @@ public:
     int numReceivers;                       // +0x268 ... and the receivers then
     int receiverSum;                        // +0x26C ... and their change counts' sum
 };
-static_assert(sizeof(I3D_projector) == 0x270, "I3D_projector layout");
-static_assert(offsetof(I3D_projector, texture) == 0x204, "I3D_projector layout");
-static_assert(offsetof(I3D_projector, vb) == 0x228, "I3D_projector layout");
-static_assert(offsetof(I3D_projector, sector) == 0x264, "I3D_projector layout");
+LS3D_LAYOUT32(sizeof(I3D_projector) == 0x270, "I3D_projector layout");
+LS3D_LAYOUT32(offsetof(I3D_projector, texture) == 0x204, "I3D_projector layout");
+LS3D_LAYOUT32(offsetof(I3D_projector, vb) == 0x228, "I3D_projector layout");
+LS3D_LAYOUT32(offsetof(I3D_projector, sector) == 0x264, "I3D_projector layout");

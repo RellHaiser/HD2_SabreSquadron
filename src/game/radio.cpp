@@ -1,4 +1,5 @@
 // Radios (C_Radio; original 0x0060a6f0..0x0060b610).
+#include "common/crt.h"
 #include "game/radio.h"
 
 #include "common/chunk.h"

@@ -275,7 +275,7 @@ void SimpleActorsTest()
     const int slots[] = {0x24, 0x30, 0x38, 0x3C, 0x48};
     void *oldFrame[5];
     for (int i = 0; i < 5; ++i)
-        oldFrame[i] = g_frameVtable[slots[i] / 4];
+        oldFrame[i] = g_frameVtable[I3D_SLOT_INDEX(slots[i], 0x5C)];
     g_frameVtable[0x24 / 4] = reinterpret_cast<void *>(&F_ItUpdate);
     g_frameVtable[0x30 / 4] = reinterpret_cast<void *>(&F_ItSetOn);
     g_frameVtable[0x38 / 4] = reinterpret_cast<void *>(&F_ItLinkTo);
@@ -1319,7 +1319,7 @@ void SimpleActorsTest()
     g_gameRole = oldRole;
     g_textIds = false;
     for (int i = 0; i < 5; ++i)
-        g_frameVtable[slots[i] / 4] = oldFrame[i];
+        g_frameVtable[I3D_SLOT_INDEX(slots[i], 0x5C)] = oldFrame[i];
     reset();
     std::printf("simple: creators %d clock %d clockMission %d clockSave %d null %d wire %d wireMission %d wireNet %d "
                 "wireSave %d switchFrame %d switchState %d switchMission %d switchSave %d switchProps %d photo %d "

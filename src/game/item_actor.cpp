@@ -1,4 +1,5 @@
 // Items lying in the world (C_ItemActor; original 0x005b6710..0x005b7fd9).
+#include "common/crt.h"
 #include "game/item_actor.h"
 
 #include <cmath>
@@ -15,6 +16,7 @@
 #include "game/profile.h"                               // g_gameProfile
 #include "game/sound_module.h"
 #include "game/sound_table.h"                           // SOUND_CHAPTER_FALLING_HIT
+#include "game/improved_options.h"
 #include "ls3d/i3d.h"
 #include "net/bitstream.h"
 
@@ -256,8 +258,9 @@ void C_ItemActor::Tick(int timeDelta)                   // 0x005b7320 (DS 0x005c
     if (!m_item)
         return;
     m_age += timeDelta;
-    // Quirk kept: a dedicated server steps the body here and in Update.
-    if (!IsClient())
+    // Quirk kept: a dedicated server steps the body here and in Update. (1.12-improved, B1 of the server's list: only in
+    // Update, as on clients, with the simulation fixes on.)
+    if (!IsClient() && !improved::SimulationFixes())
         m_body.Tick(static_cast<uint32_t>(timeDelta));
     if (m_respawnTimer != -1) {
         m_respawnTimer -= timeDelta;
@@ -298,7 +301,7 @@ void C_ItemActor::Update(int frameTime)                 // 0x005b7480
 }
 
 void C_ItemActor::Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *,
-                      int)                              // 0x005b74d0
+                      T_ActorArg)                              // 0x005b74d0
 {
     if (m_age < PUSH_DELAY || IsPickUp(m_item))
         return;

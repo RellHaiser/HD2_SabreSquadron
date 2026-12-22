@@ -101,7 +101,7 @@ public:
     // Passed on to the gunner (seat 0): a bullet or melee hit missing him alarms him (if hostile
     // and alive); otherwise his hit, in its zone.
     void Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker,
-             int flags) override;                       // 0xD4 0x006057b0
+             T_ActorArg flags) override;                       // 0xD4 0x006057b0
     // The corners of the weapon's box (GetWeaponBox) in the world.
     void GetBoxCorners(S_vector4 corners[8]) override;  // 0xDC 0x00605e50
 

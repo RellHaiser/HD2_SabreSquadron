@@ -9,7 +9,7 @@
 
 #include <cstdint>
 #include <vector>
-#include <malloc.h>                                     // _aligned_malloc, _aligned_free
+#include "common/crt.h"
 
 #include "common/c_str.h"
 #include "game/actor.h"
@@ -63,7 +63,7 @@ public:
     // Damage adds up (with hit points over 0, not stopped); past the hit points it is destroyed
     // on the next step.
     void Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker,
-             int flags) override;                       // 0xD4 0x005b5eb0
+             T_ActorArg flags) override;                       // 0xD4 0x005b5eb0
     int GetMaterialId(I3D_frame *part) override;        // 0xD8 0x005b5f20
 
 private:
@@ -117,7 +117,7 @@ private:
     static uint32_t __stdcall ArmourProc(I3D_frame *frame, void *context);   // 0x005b45b0
     // The copy's animation notes: "$<file> <near> <far>" plays a sound file, "@<group>" an action
     // sound, at the frame.
-    static int __stdcall NoteProc(I3D_frame *frame, uint32_t message, uintptr_t note, uintptr_t);   // 0x005b4610
+    static int __stdcall NoteProc(I3D_frame *frame, uint32_t message, uintptr_t note, uint32_t);   // 0x005b4610
 
     C_str m_animName;                                   // +0x90 "Anim name"
     C_str m_collisionFrameName;                         // +0x94 "Collision frame name"

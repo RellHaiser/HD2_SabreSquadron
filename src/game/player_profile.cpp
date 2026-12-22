@@ -2,12 +2,13 @@
 // profile.sav (the old profile.pr), Options.bin with the options and the key bindings, the
 // options' effects, the campaign progress and the saves' bookkeeping. Original source file
 // 0x006ae7c0..0x006b4960 (see profile.h).
+#include "common/crt.h"
 #include "game/profile.h"
 
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
-#include <windows.h>
+#include "common/win_shim.h"
 
 #include "common/chunk.h"
 #include "common/config_file.h"
@@ -232,7 +233,7 @@ const char *FindProfileDirectory(const char *name)      // 0x006aefe0
     return it == g_profileDirectories.end() ? nullptr : it->second.c_str();
 }
 
-void ScanProfiles(void (*callback)(const char *name, int context), int context)   // 0x006af200
+void ScanProfiles(void (*callback)(const char *name, intptr_t context), intptr_t context)   // 0x006af200
 {
     g_profileDirectories.clear();
     _finddata_t data;

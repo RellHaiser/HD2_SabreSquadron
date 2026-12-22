@@ -9,6 +9,7 @@
 #include <ctime>
 
 #include "game/pending.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -147,7 +148,7 @@ void SendReply(char *data, int size, const sockaddr *to)
 void SendAuthRequest(const S_Product *product, S_Client *client, const char *challenge, const char *response)   // 0x00734a40
 {
     client->state = CLIENT_WAITING;
-    client->sessionKey = static_cast<int>((GetTickCount() ^ static_cast<uint32_t>(std::rand())) & 0x3FFF);
+    client->sessionKey = static_cast<int>((GetTickCount() ^ static_cast<uint32_t>(MsRand())) & 0x3FFF);
     client->sentTime = GetTickCount();
     client->tries = 1;
     char packet[0x200];
@@ -225,6 +226,13 @@ void ProcessIsOn(const char *packet, const sockaddr *from)   // 0x00734830
 // A packet of the validation server's (';' on qr2's socket too).
 void ProcessPacket(char *packet, int size, sockaddr *from)   // 0x007342a0
 {
+    // Fix (1.12-improved, N10): only the validation server's packets. The original took `uok`, `unok`, `ison` and
+    // `ucount` from any address, so with the 14-bit session key anyone could approve or refuse a player's key. (A
+    // check left unanswered still passes after its retries, as before.)
+    const auto *sender = reinterpret_cast<const sockaddr_in *>(from);
+    if (!sender || (g_validationServer.sin_addr.s_addr != 0 &&
+                    sender->sin_addr.s_addr != g_validationServer.sin_addr.s_addr))
+        return;
     XorKey(packet, size);
     if (packet[0] != '\\')
         return;
@@ -257,7 +265,7 @@ int AddProduct(int id)                                  // 0x00734530
     S_Product &product = g_products[g_productCount++];
     product.id = id;
     product.clients = S_Node{nullptr, nullptr, nullptr};
-    std::srand(GetTickCount());
+    MsSrand(GetTickCount());
     return 0;
 }
 
@@ -275,9 +283,9 @@ void gcd_compute_response(const char *cdKey, const char *challenge, char *respon
         std::strcpy(response, "CD Key or challenge too long");
         return;
     }
-    std::srand(static_cast<unsigned>(std::time(nullptr)) ^ 0x33333333u);
-    const int high = std::rand();
-    const uint32_t random = static_cast<uint32_t>(high) << 16 | static_cast<uint32_t>(std::rand());
+    MsSrand(static_cast<unsigned>(std::time(nullptr)) ^ 0x33333333u);
+    const int high = MsRand();
+    const uint32_t random = static_cast<uint32_t>(high) << 16 | static_cast<uint32_t>(MsRand());
     char randomText[16];
     std::sprintf(randomText, "%.8x", random);
     char text[0x200];
@@ -357,11 +365,15 @@ void gcd_think()
         FD_ZERO(&read);
         FD_SET(g_socket, &read);
         timeval zero = {0, 0};
+#if !LS3D_POSIX
         const int ready = select(0x40, &read, nullptr, nullptr, &zero);
+#else
+        const int ready = select(g_socket + 1, &read, nullptr, nullptr, &zero);   // (the highest descriptor + 1)
+#endif
         if (ready == SOCKET_ERROR || ready == 0)
             break;
         sockaddr_in from;
-        int fromSize = sizeof from;
+        socklen_t fromSize = sizeof from;
         const int size = recvfrom(g_socket, packet, sizeof packet - 1, 0, reinterpret_cast<sockaddr *>(&from), &fromSize);
         if (size != SOCKET_ERROR) {
             packet[size] = 0;
@@ -410,7 +422,12 @@ bool ValidateCDKey(const char *key)
     std::strncpy(hex + 9, key + 0xB, 3);
     hex[12] = 0;
     long long number = 0;
+#if defined(_WIN32)
     std::sscanf(hex, "%I64x", &number);
+#else
+    // (C's size: %I64x is Microsoft's, which glibc does not know: the number stayed 0 and every key was refused.)
+    std::sscanf(hex, "%llx", &number);
+#endif
     std::strncpy(hex + 2, key + 0xF, 4);
     hex[6] = 0;
     unsigned check = 0;

@@ -25,6 +25,7 @@
 #include "game/human.h"
 #include "game/human_internal.h"
 #include "game/human_movement.h"
+#include "game/improved_options.h"
 #include "game/interface.h"
 #include "game/item_defs.h"
 #include "game/items.h"
@@ -37,6 +38,8 @@
 #include "game/team.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
+#include "ls3d/layout.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -55,8 +58,43 @@ constexpr uint32_t ACTION_COMMAND_VTABLE = 0x00810528;
 constexpr int ACTION_COMMAND_SAVED_SIZE = 0x40;
 // Its fields, from category (+4) to member (+0x30); the vtable pointer is written as the
 // original's and never read back.
+#if LS3D_ABI32
 constexpr size_t ACTION_COMMAND_FIELDS_SIZE = sizeof(S_ActionCommand) - sizeof(void *);
-static_assert(sizeof(S_ActionCommand) == 0x34, "S_ActionCommand: the original's offsets");
+#endif
+LS3D_LAYOUT32(sizeof(S_ActionCommand) == 0x34, "S_ActionCommand: the original's offsets");
+
+#if !LS3D_ABI32
+// A 64-bit build has wider pointers and its own padding: its fields are placed at the original's offsets.
+// The two pointers are written as their low 32 bits (the original's are of the process that saved, too) and
+// read back as null: the squad, no actor.
+void PackActionCommand(uint8_t *image, const S_ActionCommand &command)
+{
+    std::memcpy(image + 0x04, &command.category, 4);
+    std::memcpy(image + 0x08, &command.unknown08, 4);
+    std::memcpy(image + 0x0C, &command.unknown0C, 4);
+    std::memcpy(image + 0x10, &command.dir, sizeof(command.dir));
+    std::memcpy(image + 0x20, &command.action, 4);
+    std::memcpy(image + 0x24, &command.command, 4);
+    const uint32_t actor = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(command.actor));
+    std::memcpy(image + 0x28, &actor, 4);
+    std::memcpy(image + 0x2C, &command.value, 4);
+    const uint32_t member = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(command.member));
+    std::memcpy(image + 0x30, &member, 4);
+}
+
+void UnpackActionCommand(S_ActionCommand &command, const uint8_t *image)
+{
+    std::memcpy(&command.category, image + 0x04, 4);
+    std::memcpy(&command.unknown08, image + 0x08, 4);
+    std::memcpy(&command.unknown0C, image + 0x0C, 4);
+    std::memcpy(&command.dir, image + 0x10, sizeof(command.dir));
+    std::memcpy(&command.action, image + 0x20, 4);
+    std::memcpy(&command.command, image + 0x24, 4);
+    command.actor = nullptr;
+    std::memcpy(&command.value, image + 0x2C, 4);
+    command.member = nullptr;
+}
+#endif
 
 // The controls HandleInput reads (E_ControlAxis / E_ControlButton indexes).
 enum : int {
@@ -75,6 +113,8 @@ enum : int {
 constexpr float MOUSE_SENSITIVITY = 0.3f;
 constexpr float MOUSE_SENSITIVITY_SIGHTS = 0.1f;
 constexpr float MOUSE_SENSITIVITY_ZOOM = 0.05f;
+constexpr float FOV_BINOCULARS = 0.17453294f;           // (first_person_view.cpp's: 10 degrees)
+constexpr float FOV_NORMAL_FALLBACK = 1.3962635f;       // (80 degrees: the item menu's zoom assumes it)
 constexpr float MAX_PITCH = 1.3962635f;                 // 0x3FB2B8C3
 constexpr float MAX_PITCH_2 = 1.5676548f;               // 0x3FC8A8EA
 constexpr float MAX_TURN_FROM_FRAME = 1.0471976f;
@@ -571,8 +611,22 @@ void C_PlayerController::HandleInput(float *held, float *pressed)
         // The mouse turns the view: slower through the sights, the scopes and the binoculars
         // (not while a reload keeps the scope away).
         float sensitivity = MOUSE_SENSITIVITY;
-        if (m_viewMode != VIEW_NORMAL && m_scopeDelay <= 0)
+        if (m_viewMode != VIEW_NORMAL && m_scopeDelay <= 0) {
             sensitivity = m_viewMode == VIEW_IRON_SIGHTS ? MOUSE_SENSITIVITY_SIGHTS : MOUSE_SENSITIVITY_ZOOM;
+            // (1.12-improved, HD2_Improved.ini [Mouse] ZoomMatched) Slowed by the view's zoom instead: across the
+            // screen as fast as without.
+            if (improved::MouseZoomMatched()) {
+                const float aimed = improved::SightsFov(m_viewMode == VIEW_BINOCULARS ? FOV_BINOCULARS
+                                                                                      : ScopeFovOf(m_handsItem));
+                float normal = GetGame()->GetCutsceneFOV();
+                if (!(normal > 0.0f && normal < PI))
+                    normal = FOV_NORMAL_FALLBACK;
+                if (aimed > 0.0f && aimed < PI)
+                    sensitivity = MOUSE_SENSITIVITY * static_cast<float>(std::tan(aimed * 0.5) / std::tan(normal * 0.5));
+            }
+        }
+        // (1.12-improved, HD2_Improved.ini [Mouse] SensitivityPercent)
+        sensitivity *= improved::MouseSensitivity();
         const float turn = dx * sensitivity;
         const float tilt = dy * sensitivity;
         float horizontal = std::sqrt(m_viewDir.x * m_viewDir.x + m_viewDir.z * m_viewDir.z);
@@ -993,7 +1047,7 @@ void C_PlayerController::OnHit(int type, int zone, int health, C_Actor *attacker
         C_ItemContainer *head = m_human->GetContainer(ITEM_CONTAINER_HEAD);
         if (C_Item *helmet = head ? head->GetItem() : nullptr)
             m_human->DropItem(helmet->GetUid(), away);
-    } else if (!seated && zone == HIT_ZONE_WEAPON && std::rand() % 20 == 0) {
+    } else if (!seated && zone == HIT_ZONE_WEAPON && MsRand() % 20 == 0) {
         // Sometimes the weapon falls out of the hands.
         UpdateHandsItem();
         if (m_handsItem) {
@@ -1063,7 +1117,11 @@ void C_PlayerController::SaveGame(C_chunk &chunk)
         uint8_t image[ACTION_COMMAND_SAVED_SIZE] = {};
         const uint32_t vtable = ACTION_COMMAND_VTABLE;
         std::memcpy(image, &vtable, sizeof(vtable));
+#if LS3D_ABI32
         std::memcpy(image + sizeof(vtable), &m_pendingCommand.category, ACTION_COMMAND_FIELDS_SIZE);
+#else
+        PackActionCommand(image, m_pendingCommand);
+#endif
         chunk.Write(image, ACTION_COMMAND_SAVED_SIZE);
         chunk.Write(m_commandDelay);
         chunk.Ascend();
@@ -1093,7 +1151,11 @@ void C_PlayerController::LoadGame(C_chunk &chunk)
         case CHUNK_PLAYER_COMMAND: {
             uint8_t image[ACTION_COMMAND_SAVED_SIZE];
             chunk.Read(image, ACTION_COMMAND_SAVED_SIZE);
+#if LS3D_ABI32
             std::memcpy(&m_pendingCommand.category, image + sizeof(uint32_t), ACTION_COMMAND_FIELDS_SIZE);
+#else
+            UnpackActionCommand(m_pendingCommand, image);
+#endif
             chunk.Read(m_commandDelay);
             break;
         }
@@ -1164,7 +1226,7 @@ void C_PlayerController::SetViewMode(int mode)
         // Dropped: a copy protection check: in single player, a failed check kept the view as
         // it was (no sights, no scope).
         game->ShowFirstPersonView(true);
-        game->GetFirstPersonView()->SetAimView(true, ScopeFovOf(m_handsItem));
+        game->GetFirstPersonView()->SetAimView(true, improved::SightsFov(ScopeFovOf(m_handsItem)));
         return;
     default:
         return;

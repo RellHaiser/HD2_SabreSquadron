@@ -1138,7 +1138,7 @@ void C_HumanAnimMixer::AddTrackEvent(int track, int event)
 
 // ------------------------------------------------------------------ the note keys
 
-int __stdcall C_HumanAnimMixer::NoteHook(I3D_frame *frame, uint32_t message, uintptr_t param1, uintptr_t param2)
+int __stdcall C_HumanAnimMixer::NoteHook(I3D_frame *frame, uint32_t message, uintptr_t param1, uint32_t param2)
 {
     const char *note = reinterpret_cast<const char *>(param1);
     const int time = static_cast<int>(param2);

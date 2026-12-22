@@ -18,6 +18,7 @@ S_DtaLeakCounter g_leaks;
 dtaErrorCallback g_errorCallback = nullptr;
 bool g_preferArchives = false;
 S_DtaFql g_fql;
+S_DtaMods g_mods;
 
 C_DtaLock::C_DtaLock()
 {
@@ -45,6 +46,9 @@ S_DtaLeakCounter::~S_DtaLeakCounter()
     char message[512];
     char line[124];
     message[0] = '\0';
+    // (port) The mod archives still mounted belong to the DLL: one object and one reference each.
+    const int references = this->references - modArchives;
+    const int objects = this->objects - modArchives;
     if (references != 0) {
         std::snprintf(line, sizeof(line), "Not released:  %d  reference(s) of Dta_read.\n", references);
         std::strcat(message, line);
@@ -78,6 +82,15 @@ RW_DATA_API dtaErrorCallback RW_DATA_CALL dtaSetCallbackERR(dtaErrorCallback cal
 RW_DATA_API void RW_DATA_CALL dtaDumpMemoryLeaks(bool enable)  // 0x100096b0
 {
     g_leaks.report = enable;
+}
+
+// (port only, ordinal 27) The number of mod archives mounted from the Mods folder now. The host's
+// first dtaCreate mounts them and its last archive releases them (dta_mods.cpp). A host can look the
+// export up to learn that the DLL mounts the mods itself.
+RW_DATA_API int RW_DATA_CALL dtaModsMounted()
+{
+    C_DtaLock lock;
+    return static_cast<int>(g_mods.archives.size());
 }
 
 } // extern "C"

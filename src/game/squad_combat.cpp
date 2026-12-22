@@ -29,6 +29,7 @@
 #include "game/team.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -70,7 +71,7 @@ const S_vector4 g_compass[8] = {
 // A random number in [-1, 1] (rand() / 32767 twice, less one).
 float RandSigned()
 {
-    float r = static_cast<float>(std::rand()) * (1.0f / 32767.0f);
+    float r = static_cast<float>(MsRand()) * (1.0f / 32767.0f);
     return r + r - 1.0f;
 }
 
@@ -87,7 +88,7 @@ bool PickCoverDir(uint32_t mask, S_vector4 &dir, const S_vector4 &pos)
             dirs.push_back(&g_compass[i]);
     }
     (void)pos;
-    std::rand();
+    MsRand();
     const S_vector4 &pick = *dirs[dirs.size() / 2];
     S_vector d(pick.x * -1.0f, pick.y * -1.0f, pick.z * -1.0f);
     d.Normalize();
@@ -397,7 +398,7 @@ bool C_SquadController::ReactToStimuli()
                     candidates.push_back(seen[i]);
             }
             if (!candidates.empty())
-                lookAt = candidates[static_cast<uint32_t>(std::rand()) % candidates.size()]->GetBodyFrame();
+                lookAt = candidates[static_cast<uint32_t>(MsRand()) % candidates.size()]->GetBodyFrame();
             if (!lookAt)
                 return false;
         }
@@ -454,7 +455,7 @@ void C_SquadController::TakeHit(int type, int zone, int health, C_Actor *attacke
         }
     } else if (zone == 3) {
         // A hit on the arm now and then drops the gun.
-        if (std::rand() % 20 == 0) {
+        if (MsRand() % 20 == 0) {
             UpdateHandsItem();
             if (m_handsItem) {
                 const int carryMode = m_handsItem->GetDef()->GetCarryMode();
@@ -641,7 +642,7 @@ void C_SquadController::UpdateCombat(int timeDelta, bool ordersDone)
                             m_move->unknown58 = true;
                             int stopMin, stopSpread, fireMin, fireSpread;
                             GetBurstDefaults(&stopMin, &stopSpread, &fireMin, &fireSpread);
-                            m_fireMoveTime = -(std::rand() % stopSpread + stopMin);
+                            m_fireMoveTime = -(MsRand() % stopSpread + stopMin);
                         } else {
                             m_fireMoveTime = -1;
                         }
@@ -656,7 +657,7 @@ void C_SquadController::UpdateCombat(int timeDelta, bool ordersDone)
                     m_move->unknown58 = false;
                     int stopMin, stopSpread, fireMin, fireSpread;
                     GetBurstDefaults(&stopMin, &stopSpread, &fireMin, &fireSpread);
-                    m_fireMoveTime = std::rand() % fireSpread + fireMin;
+                    m_fireMoveTime = MsRand() % fireSpread + fireMin;
                     if (m_handsItem && m_handsItem->GetDef()) {
                         const int b = BehaviourOf(m_handsItem);
                         if (b >= 0 && b < 2)
@@ -1701,7 +1702,7 @@ void C_SquadController::UpdateGunner(int timeDelta)
         return;
     // Nothing: now and then a look round, else ahead.
     S_vector4 look;
-    if (std::rand() % 3 == 0) {
+    if (MsRand() % 3 == 0) {
         S_matrix m;
         m.Identity();
         m.SetDir(S_vector(0.0f, 1.0f, 0.0f), RandFloat() * 6.2831855f);

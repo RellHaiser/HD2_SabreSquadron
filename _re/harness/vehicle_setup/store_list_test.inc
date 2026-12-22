@@ -300,8 +300,8 @@ void StoreListTest(I3D_scene *)
         g_driverVtable[0x54 / 4] = reinterpret_cast<void *>(&MrCreateFrame);
         g_msFrameVt[0x08 / 4] = reinterpret_cast<void *>(&MrFake<0x08, const S_vector *>);
         g_msFrameVt[0x18 / 4] = reinterpret_cast<void *>(&MrFake<0x18>);
-        g_msFrameVt[0x7C / 4] = reinterpret_cast<void *>(&MrFake<0x7C, void *>);
-        g_msFrameVt[0xA0 / 4] = reinterpret_cast<void *>(&MrFake<0xA0>);
+        g_msFrameVt[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x7C, void *>);
+        g_msFrameVt[I3D_SLOT_INDEX(0xA0, 0x5C)] = reinterpret_cast<void *>(&MrFake<0xA0>);
         d31.m_team = 0;
         d33.m_team = 3;
         g_slGroups = {{&d31, 2}, {&d33, 2}, {&d50, 2}, {&d40, 6}, {&d41, 6}, {&d42, 1}};
@@ -317,7 +317,7 @@ void StoreListTest(I3D_scene *)
         S_MrObj *dummy = MsFrame("pdummy"), *hlCopy = MsFrame("hlcopy"), *c31 = MsFrame("c31"), *c50 = MsFrame("c50"),
                 *ammo = MsFrame("cammo");
         for (S_MrObj *c : {c31, c50, ammo})
-            *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(c) + 0x1E0) = mesh;
+            *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(c) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
         g_msChildren[{c50, "ammo"}] = ammo;
         g_mrMade.clear();
         g_mrMade[FRAME_DUMMY] = {dummy};
@@ -364,7 +364,7 @@ void StoreListTest(I3D_scene *)
         _aligned_free(reinterpret_cast<void *>(top.children[1]->messages[3].value2));
         // Group 6: not its head gear; group 1: the page shown first.
         S_MrObj *dummy2 = MsFrame("pdummy2"), *hlCopy2 = MsFrame("hlcopy2"), *c41 = MsFrame("c41");
-        *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(c41) + 0x1E0) = mesh;
+        *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(c41) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
         g_mrMade[FRAME_DUMMY] = {dummy2};
         g_mrClones = {As<I3D_frame>(hlCopy2), As<I3D_frame>(c41)};
         g_gfLog.clear();
@@ -373,7 +373,7 @@ void StoreListTest(I3D_scene *)
               top.children[2]->children.size() == 1 && l.m_shownPage == 0;
         _aligned_free(reinterpret_cast<void *>(top.children[2]->messages[3].value2));
         S_MrObj *dummy3 = MsFrame("pdummy3"), *hlCopy3 = MsFrame("hlcopy3"), *c42 = MsFrame("c42");
-        *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(c42) + 0x1E0) = mesh;
+        *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(c42) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
         g_mrMade[FRAME_DUMMY] = {dummy3};
         g_mrClones = {As<I3D_frame>(hlCopy3), As<I3D_frame>(c42)};
         ok &= l.BuildPage(&top, As<I3D_frame>(model), C_str("page1"), 1) && l.m_shownPage == 0x08304000;
@@ -386,7 +386,7 @@ void StoreListTest(I3D_scene *)
         g_slGroups[&d46] = 3;
         S_MrObj *dummy4 = MsFrame("pdummy4"), *hlCopy4 = MsFrame("hlcopy4"), *c0 = MsFrame("c0"), *c46 = MsFrame("c46");
         for (S_MrObj *c : {c0, c46})
-            *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(c) + 0x1E0) = mesh;
+            *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(c) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
         g_mrMade[FRAME_DUMMY] = {dummy4};
         g_mrClones = {As<I3D_frame>(hlCopy4), As<I3D_frame>(c0), As<I3D_frame>(c46)};
         ok &= l.BuildPage(&top, As<I3D_frame>(model), C_str("page3"), 3) && top.children[4]->children.size() == 2 &&
@@ -399,7 +399,7 @@ void StoreListTest(I3D_scene *)
             g_msChildren.erase({model, "selitem08"});
             g_msChildren[{model, "itemselector"}] = hl;
             S_MrObj *dummy5 = MsFrame("pdummy5"), *hlCopy5 = MsFrame("hlcopy5"), *c42e = MsFrame("c42e");
-            *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(c42e) + 0x1E0) = mesh;
+            *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(c42e) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
             g_mrMade[FRAME_DUMMY] = {dummy5};
             g_mrClones = {As<I3D_frame>(hlCopy5), As<I3D_frame>(c42e)};
             C_EquipmentStoreList e;

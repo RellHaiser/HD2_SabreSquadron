@@ -7,7 +7,7 @@
 #include <list>
 #include <vector>
 
-#include <windows.h>
+#include "common/win_shim.h"
 
 // A fragment received (0x20 bytes): the message number, its index, its data (a pool buffer), the last mark, the
 // time it came.

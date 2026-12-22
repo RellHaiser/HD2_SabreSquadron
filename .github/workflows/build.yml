@@ -1,0 +1,275 @@
+# Builds the port with the shared toolchain (tools/build/toolchain.py, tools/build/targets.json).
+# Needs no game files: nothing here runs the game or reads the original's data.
+#
+# windows-x86 is the reference (32-bit MSVC, x87) and the only required job; it links the game and packages the
+# Windows release (hd2-port-windows-x86). windows-x64 builds and links the 64-bit
+# game, server and engines (only the portable backends); the others compile. Every job but the reference is allowed to
+# fail (continue-on-error) until the game is 64-bit clean and portable (docs/Cross_Platform_64bit_Plan.md, work streams
+# B and D): their logs are the backlog.
+name: Build
+
+on:
+  push:
+    branches: [main, devel32, devel64]
+  pull_request:
+  workflow_dispatch:
+  # release.yml runs this same build for a tag, then publishes the packages it uploads.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUNBUFFERED: "1"
+
+jobs:
+  # The 32-bit FFmpeg DLLs the Windows package brings along (MinGW-w64 i686, cross-compiled), kept in the cache until
+  # the script or the pinned tag changes.
+  ffmpeg-win32:
+    name: FFmpeg x86 DLLs (MinGW cross)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ffmpeg-win32
+          key: ffmpeg-win32-${{ hashFiles('tools/build/ffmpeg_win32.sh', 'tools/build/engine_headers.sh') }}
+      - name: MinGW-w64 i686
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-mingw-w64-i686 > /dev/null
+      - name: Build
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: sh tools/build/ffmpeg_win32.sh "$RUNNER_TEMP/ffmpeg-win32"
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-win32
+          path: ${{ runner.temp }}/ffmpeg-win32
+          retention-days: 1
+
+  windows-x86:
+    name: Windows x86 MSVC (reference)
+    runs-on: windows-2025
+    needs: ffmpeg-win32
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: rw_data.dll
+        run: python _re/tools/build_rw_data.py --test
+      - name: Engine headers (SDL3, OpenAL Soft, FFmpeg)
+        shell: bash
+        run: sh tools/build/engine_headers.sh "$RUNNER_TEMP/engine-headers" >> "$GITHUB_ENV"
+      # The import libraries LS3DF makes from its .def files (decorated __stdcall names, which lib.exe cannot
+      # keep) with the runner's LLVM dlltool: MSYS2's binutils (2.4x) writes libraries whose __head_ symbol
+      # MSVC's link cannot resolve. The DLL's imports are the same as with MinGW's dlltool 2.36.
+      - name: LS3DF.dll
+        env:
+          DLLTOOL: C:\Program Files\LLVM\bin\llvm-dlltool.exe
+        run: python ls3df/build.py dll
+      - name: Game
+        run: python _re/tools/build_game.py
+      - name: Dedicated server (compile)
+        if: ${{ !cancelled() }}
+        run: python hd2ds_sabresquadron/build.py --compile-only
+      - name: Compile check (default SSE2 flags)
+        if: ${{ !cancelled() }}
+        run: python _re/tools/build_check.py
+      - name: IJoy.dll
+        # (Needs a 32-bit MinGW dlltool on the PATH for DINPUT.dll's import library; the runner has none.)
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: python ijoy/build.py dll
+      # The Windows release: HD2_Port.exe and LS3DF.dll with their PDBs, and the DLLs LS3DF's optional backends load
+      # (SDL3, OpenAL Soft, FFmpeg) with their licences.
+      - name: FFmpeg x86 DLLs
+        uses: actions/download-artifact@v4
+        with:
+          name: ffmpeg-win32
+          path: ${{ runner.temp }}/ffmpeg-win32
+      - name: SDL3, OpenAL Soft and FFmpeg to bring along
+        run: python tools/build/windows_bundle.py --ffmpeg "${{ runner.temp }}\ffmpeg-win32" "${{ runner.temp }}\bundle"
+      - name: Package
+        run: python tools/build/package.py --bundle "${{ runner.temp }}\bundle" --out "${{ runner.temp }}\package"
+      - name: Upload the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: hd2-port-windows-x86
+          path: ${{ runner.temp }}/package/*.7z
+          retention-days: 14
+
+  windows-x64:
+    name: Windows x64 MSVC
+    runs-on: windows-2025
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: rw_data
+        run: python _re/tools/build_rw_data.py --arch x64 --test
+      - name: Engine headers (SDL3, OpenAL Soft, FFmpeg)
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: sh tools/build/engine_headers.sh "$RUNNER_TEMP/engine-headers" >> "$GITHUB_ENV"
+      - name: LS3DF
+        if: ${{ !cancelled() }}
+        run: python ls3df/build.py dll --arch x64
+      - name: LS3DRF
+        if: ${{ !cancelled() }}
+        run: python ls3drf/build.py dll --arch x64
+      - name: The game's engine mirror against the engines' layouts (x86 and x64)
+        if: ${{ !cancelled() }}
+        run: python _re/tools/engine_layout.py
+      - name: Game
+        if: ${{ !cancelled() }}
+        run: python _re/tools/build_game.py --arch x64
+      - name: Dedicated server
+        if: ${{ !cancelled() }}
+        run: python hd2ds_sabresquadron/build.py --arch x64
+      - name: Management protocol (JSON, requests, the listener over the loopback)
+        if: ${{ !cancelled() }}
+        run: python _re/tools/test_rpc.py --arch x64
+
+  portable:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu x86_64 GCC
+            os: ubuntu-24.04
+            toolchain: gcc
+            arch: x64
+          - name: Ubuntu x86_64 Clang
+            os: ubuntu-24.04
+            toolchain: clang
+            arch: x64
+          - name: Ubuntu arm64 GCC
+            os: ubuntu-24.04-arm
+            toolchain: gcc
+            arch: arm64
+          - name: macOS arm64 Apple Clang
+            os: macos-15
+            toolchain: apple-clang
+            arch: arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compiler
+        run: ${{ matrix.toolchain == 'gcc' && 'g++' || 'clang++' }} --version
+      - name: Syntax check of src/
+        run: python _re/tools/build_check.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }}
+      - name: rw_data
+        if: ${{ !cancelled() }}
+        run: |
+          python _re/tools/build_rw_data.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }} --test
+          python -c "import sys; sys.path.insert(0, 'tools/build'); import toolchain as t; print('RW_DATA_LIB=' + t.Toolchain.select('${{ matrix.toolchain }}', '${{ matrix.arch }}').gnu_lib('rw_data'))" >> "$GITHUB_ENV"
+      - name: Crash report (a child crashes; its report is checked)
+        if: ${{ !cancelled() }}
+        run: python _re/tools/test_crash_report.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }}
+      - name: Management protocol (JSON, requests, the listener over the loopback)
+        if: ${{ !cancelled() }}
+        run: python _re/tools/test_rpc.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }}
+      # The engines (build.py gcc: the POSIX platform and the portable backends) build and link their shared
+      # libraries. On Linux against rw_data's and the system's libvorbisfile, nothing left undefined; on macOS
+      # (no libvorbisfile here) rw_data's and vorbisfile's functions stay undefined, and the game is only compiled.
+      - name: Linux packages (libvorbis; SDL3's and FFmpeg's build)
+        if: ${{ runner.os == 'Linux' }}
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libvorbis-dev cmake nasm libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxi-dev libxss-dev libxfixes-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
+            libdecor-0-dev libegl-dev libgl-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev \
+            libudev-dev > /dev/null
+      - name: Engine headers (SDL3, OpenAL Soft, FFmpeg)
+        if: ${{ !cancelled() }}
+        run: sh tools/build/engine_headers.sh "$RUNNER_TEMP/engine-headers" >> "$GITHUB_ENV"
+      - name: LS3DF
+        if: ${{ !cancelled() }}
+        env:
+          CXX: ${{ matrix.toolchain == 'gcc' && 'g++' || 'clang++' }}
+          LDFLAGS: ${{ runner.os == 'macOS' && '-undefined dynamic_lookup' || '' }}
+        run: |
+          ${{ runner.os == 'macOS' && 'unset RW_DATA_LIB' || 'true' }}
+          python ls3df/build.py gcc
+      - name: LS3DRF
+        if: ${{ !cancelled() }}
+        env:
+          CXX: ${{ matrix.toolchain == 'gcc' && 'g++' || 'clang++' }}
+          LDFLAGS: ${{ runner.os == 'macOS' && '-undefined dynamic_lookup' || '' }}
+        run: |
+          ${{ runner.os == 'macOS' && 'unset RW_DATA_LIB' || 'true' }}
+          python ls3drf/build.py gcc
+      - name: Game
+        if: ${{ !cancelled() }}
+        run: python _re/tools/build_game.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }} ${{ runner.os == 'macOS' && '--compile-only' || '' }}
+      - name: Dedicated server
+        if: ${{ !cancelled() }}
+        run: python hd2ds_sabresquadron/build.py --toolchain ${{ matrix.toolchain }} --arch ${{ matrix.arch }} ${{ runner.os == 'macOS' && '--compile-only' || '' }}
+      # The tarball (GCC's): the game, the server, their libraries, and SDL3 and FFmpeg 7 built here.
+      - name: SDL3 and FFmpeg to bring along
+        if: ${{ runner.os == 'Linux' && matrix.toolchain == 'gcc' }}
+        run: sh tools/build/linux_bundle.sh "$RUNNER_TEMP/bundle"
+      - name: Package
+        if: ${{ runner.os == 'Linux' && matrix.toolchain == 'gcc' }}
+        run: python tools/build/package.py --toolchain gcc --arch ${{ matrix.arch }} --bundle "$RUNNER_TEMP/bundle" --out "$RUNNER_TEMP/package"
+      - name: Upload the package
+        if: ${{ runner.os == 'Linux' && matrix.toolchain == 'gcc' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: hd2-port-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/package/*.tar.gz
+          retention-days: 14
+
+  freebsd:
+    name: FreeBSD x86_64 Clang (compile only)
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build in a FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          prepare: pkg install -y python3 curl
+          run: |
+            c++ --version
+            status=0
+            eval "$(sh tools/build/engine_headers.sh /tmp/engine-headers | sed 's/^/export /')" || status=1
+            python3 _re/tools/build_check.py --toolchain clang --arch x64 || status=1
+            python3 _re/tools/build_rw_data.py --toolchain clang --arch x64 --test || status=1
+            python3 _re/tools/build_game.py --toolchain clang --arch x64 --compile-only || status=1
+            python3 _re/tools/test_crash_report.py --toolchain clang --arch x64 || status=1
+            python3 _re/tools/test_rpc.py --toolchain clang --arch x64 || status=1
+            CXX=c++ python3 ls3df/build.py gcc || status=1
+            CXX=c++ python3 ls3drf/build.py gcc || status=1
+            # The server linked: the platform phase 4 targets (the client is compiled only).
+            export LS3DRF_LIB=$PWD/ls3drf/build/gcc/libls3drf.so RW_DATA_LIB=/tmp/rw_data_build_clang_x64/librw_data.so
+            if python3 hd2ds_sabresquadron/build.py --toolchain clang --arch x64; then
+              # The server's tarball (the client has not been tried here): in the workspace, which the VM copies
+              # back for the upload below.
+              python3 tools/build/package.py --toolchain clang --arch x64 --server-only --out "$PWD/package" || status=1
+            else
+              status=1
+            fi
+            exit $status
+      - name: Upload the package
+        if: ${{ !cancelled() && hashFiles('package/*.tar.gz') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: hd2-port-server-freebsd-x64
+          path: package/*.tar.gz
+          retention-days: 14

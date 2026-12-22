@@ -123,11 +123,13 @@ S_Ellipsoid ProneEllipsoid(const C_HumanAIMemory &memory)
     return shape;
 }
 
-// The car's half sizes are 0.55 of its box's (C_Car +0x210, +0x220).
+// The car's half sizes are 0.55 of its body's box's (C_Car +0x210, +0x220: the vehicle's m_bodyMin, m_bodyMax).
+// (Fix: read by those offsets, the port's own C_Car (whose layout is not the original's) gave the centre of mass's.)
 S_vector CarHalfSize(const C_Car *car)
 {
-    const float *const box = reinterpret_cast<const float *>(reinterpret_cast<const uint8_t *>(car) + 0x210);
-    return S_vector((box[4] - box[0]) * 0.55f, (box[5] - box[1]) * 0.55f, (box[6] - box[2]) * 0.55f);
+    const S_vector4 &lo = car->GetVehicle()->GetBodyMin();
+    const S_vector4 &hi = car->GetVehicle()->GetBodyMax();
+    return S_vector((hi.x - lo.x) * 0.55f, (hi.y - lo.y) * 0.55f, (hi.z - lo.z) * 0.55f);
 }
 
 S_Ellipsoid CarEllipsoid(const C_Car *car, const S_vector &halfSize)

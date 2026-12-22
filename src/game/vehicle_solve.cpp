@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "game/pending.h"                               // g_tyreTypes
+#include "game/improved_options.h"
 #include "ls3d/i3d.h"
 
 namespace {
@@ -645,8 +646,8 @@ bool C_Vehicle::Solve(float timeDelta, float drag, float frontDownforce, float r
         }
         SetSteering(steering);
         // Quirk kept: the step in milliseconds (Step passes seconds), the steering eased 1000
-        // times as fast.
-        UpdateSteering(timeDelta * 1000.0f);
+        // times as fast. (1.12-improved, B4: in seconds with the simulation fixes on.)
+        UpdateSteering(improved::SimulationFixes() ? timeDelta : timeDelta * 1000.0f);
     }
 
     m_unknown8D0 = 0.0f;

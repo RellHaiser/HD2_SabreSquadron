@@ -63,7 +63,7 @@ I3D_frame *__stdcall F_CmCreateFrame(void *, int type)
 void __stdcall F_CmSetActive(void *scene, I3D_frame *camera)
 {
     GfLog("active %s", GfName(camera));
-    WmField<I3D_frame *>(scene, 0x15C) = camera;
+    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x15C, 0x1B8)) = camera;
 }
 void __stdcall F_CmSetPos(I3D_frame *self, const S_vector &pos)
 {
@@ -90,7 +90,7 @@ void __stdcall F_CmSetName(I3D_frame *self, const char *name) { GfLog("name %s %
 void __stdcall F_CmNearFov(I3D_frame *self, float fov)
 {
     GfLog("nearfov %s %.4f", GfName(self), fov);
-    WmField<float>(self, 0x12C) = fov;
+    WmField<float>(self, LS3D_OFFSET(0x12C, 0x164)) = fov;
 }
 void __stdcall F_CmNearRange(I3D_frame *self, float nearRange, float farRange)
 {
@@ -108,11 +108,11 @@ void CmInitVtables()
         vt[0x0C / 4] = reinterpret_cast<void *>(&F_CmSetDir);
         vt[0x34 / 4] = reinterpret_cast<void *>(&F_CmSetName);
     }
-    g_gfCameraVt[0x78 / 4] = reinterpret_cast<void *>(&F_CmNearFov);
-    g_gfCameraVt[0x80 / 4] = reinterpret_cast<void *>(&F_CmNearRange);
+    g_gfCameraVt[I3D_SLOT_INDEX(0x78, 0x5C)] = reinterpret_cast<void *>(&F_CmNearFov);
+    g_gfCameraVt[I3D_SLOT_INDEX(0x80, 0x5C)] = reinterpret_cast<void *>(&F_CmNearRange);
     g_driverVtable[0x54 / 4] = reinterpret_cast<void *>(&F_CmCreateFrame);
-    g_sceneVtable[0x90 / 4] = reinterpret_cast<void *>(&F_CmSetActive);
-    g_sceneVtable[0xE0 / 4] = reinterpret_cast<void *>(&F_CmNoSector);
+    g_sceneVtable[I3D_SLOT_INDEX(0x90, 0x5C)] = reinterpret_cast<void *>(&F_CmSetActive);
+    g_sceneVtable[I3D_SLOT_INDEX(0xE0, 0x5C)] = reinterpret_cast<void *>(&F_CmNoSector);
     // The first-person view (part 8e-iv's SelectView asks it): off.
     alignas(16) static uint8_t fpv[sizeof(C_FirstPersonView)];
     GetGame()->m_firstPersonView = reinterpret_cast<C_FirstPersonView *>(fpv);
@@ -126,7 +126,7 @@ I3D_frame *CmCamera(const char *name, const S_vector &pos)
 }
 I3D_frame *&CmActive()
 {
-    return WmField<I3D_frame *>(GetGame()->GetScene(), 0x15C);
+    return WmField<I3D_frame *>(GetGame()->GetScene(), LS3D_OFFSET(0x15C, 0x1B8));
 }
 
 // The sphere test: what it was asked, a hit at g_cmHitY when set.
@@ -137,7 +137,7 @@ struct S_CmSphere {
 };
 std::vector<S_CmSphere> g_cmSpheres;
 bool g_cmHit;
-alignas(16) uint8_t g_cmVolume[0x60];
+alignas(16) uint8_t g_cmVolume[sizeof(S_CollisionVolume) > 0x60 ? sizeof(S_CollisionVolume) : 0x60];
 S_CollisionVolume *CmSphereHook(const S_vector &from, const S_vector &dir, float radius, uint32_t types, uint32_t flags)
 {
     g_cmSpheres.push_back({from, dir, radius, types, flags});
@@ -404,7 +404,7 @@ void CameraModuleTest(S_CameraResults &r)
         C_Actor *car = &carObject;
         C_Actor *junkers = &junkersObject;
         g_upSeatCamera = nullptr;
-        g_sceneVtable[0xE0 / 4] = reinterpret_cast<void *>(&F_CmNoSector);  // (the tactical test's logs)
+        g_sceneVtable[I3D_SLOT_INDEX(0xE0, 0x5C)] = reinterpret_cast<void *>(&F_CmNoSector);  // (the tactical test's logs)
         // (SelectView on foot: the soldier's "camera3RD".)
         player->m_frame = GfFrame(FRAME_MODEL, "soldier");
         GfFrame(FRAME_DUMMY, "camera3RD", player->m_frame);
@@ -550,8 +550,8 @@ void CameraModuleTest(S_CameraResults &r)
                           cam->m_rot.v == rot.v && cam->m_frameFlags == (FRMFLAGS_CHANGED | 0x8u));
         WM(r.cmStart, CmVec4(m->m_pos, 1.0f, 2.0f, 3.0f, 0.75f) && CmVec4(m->m_wantedPos, 1.0f, 2.0f, 3.0f, 0.75f) &&
                           CmVec4(m->m_dir, 0.0f, 0.6f, 0.8f, 0.5f) && CmVec4(m->m_wantedDir, 0.0f, 0.6f, 0.8f, 0.5f));
-        WM(r.cmStart, WmField<float>(cam, 0x120) == 1.25f && WmField<float>(cam, 0x124) == 0.5f &&
-                          WmField<float>(cam, 0x128) == 500.0f && WmField<float>(cam, 0x12C) == 1.1344640f);
+        WM(r.cmStart, WmField<float>(cam, LS3D_OFFSET(0x120, 0x158)) == 1.25f && WmField<float>(cam, LS3D_OFFSET(0x124, 0x15C)) == 0.5f &&
+                          WmField<float>(cam, LS3D_OFFSET(0x128, 0x160)) == 500.0f && WmField<float>(cam, LS3D_OFFSET(0x12C, 0x164)) == 1.1344640f);
         WM(r.cmStart, m->m_unknown2AC == 3.0f && realFile.size() == 368 &&
                           std::memcmp(m->m_settings, realFile.data() + 16, sizeof m->m_settings) == 0);
         // The scene camera's rotation from its matrix; a locked position stays.
@@ -841,8 +841,8 @@ void CameraModuleTest(S_CameraResults &r)
         WM(r.cmFov, !m->SetFov(0.9f) && !m->SetNearSectorFov(0.7f) && m->GetFov() == 1.3962635f &&
                         m->GetNearSectorFov() == 1.3962635f && g_gfLog.empty());
         I3D_frame *cam = CmCamera("game", S_vector(0.0f, 0.0f, 0.0f));
-        WmField<float>(cam, 0x120) = 0.25f;
-        WmField<float>(cam, 0x12C) = 0.375f;
+        WmField<float>(cam, LS3D_OFFSET(0x120, 0x158)) = 0.25f;
+        WmField<float>(cam, LS3D_OFFSET(0x12C, 0x164)) = 0.375f;
         m->m_gameCamera = reinterpret_cast<I3D_camera *>(cam);
         WM(r.cmFov, m->GetFov() == 0.25f && m->GetNearSectorFov() == 0.375f);
         WM(r.cmFov, m->SetFov(0.9f) && GfLogIs({"fov game 0.9000", "update game"}) && m->GetFov() == 0.9f &&
@@ -852,8 +852,8 @@ void CameraModuleTest(S_CameraResults &r)
                         m->GetNearSectorFov() == 0.7f && m->GetFov() == 0.9f);
         m->m_gameCamera = nullptr;
         I3D_frame *scene = CmCamera("scene", S_vector(0.0f, 0.0f, 0.0f));
-        WmField<float>(scene, 0x124) = 2.0f;
-        WmField<float>(scene, 0x128) = 321.5f;
+        WmField<float>(scene, LS3D_OFFSET(0x124, 0x15C)) = 2.0f;
+        WmField<float>(scene, LS3D_OFFSET(0x128, 0x160)) = 321.5f;
         CmActive() = scene;
         WM(r.cmFov, m->GetViewDistance() == 321.5f);
     }

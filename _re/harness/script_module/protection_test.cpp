@@ -1,6 +1,10 @@
 // The copy protection's pass-through and a frame's game data (part 11d: game/copy_protection.cpp). MinGW; build_protection.bat; run
 // protection_test.exe ("protection: N checks, 0 failures").
+#if defined(_WIN32)
 #include <windows.h>
+#else
+#include "common/win_shim.h"
+#endif
 
 #include <cstdio>
 #include <cstdlib>

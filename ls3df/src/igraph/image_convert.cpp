@@ -3,7 +3,6 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
-#include <malloc.h>
 #include <vector>
 
 #include "igraph/itexture.h"

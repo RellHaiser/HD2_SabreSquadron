@@ -22,6 +22,7 @@
 #include "game/world.h"
 #include "ls3d/i3d.h"
 #include "script/script_module.h"
+#include "common/ms_rand.h"
 
 // (0x0047ab90..0x0047ac30, 0x0047e0c0 and 0x00480360: the file's static initialization.)
 C_Decorators *g_decorators;                             // 0x0089bbb0
@@ -408,7 +409,15 @@ float C_Decorators::SampleLight(float x, float z)
     const int row = Ftol(inv * v);
     const float fu = (u - static_cast<float>(column) * m_lightCellSize) * inv;
     const float fv = (v - static_cast<float>(row) * m_lightCellSize) * inv;
-    // (Quirk kept: off the map reads outside it.)
+    // Fix (1.12-improved, B11): a decorator off the light map is lit as its nearest edge (the original read outside the
+    // buffer). On the map the sample is the original's.
+    if (column < 0 || row < 0 || column + 1 >= m_lightWidth || row + 1 >= m_lightHeight) {
+        if (m_lightWidth < 1 || m_lightHeight < 1)
+            return 0.0f;
+        const int c = column < 0 ? 0 : column >= m_lightWidth ? m_lightWidth - 1 : column;
+        const int r = row < 0 ? 0 : row >= m_lightHeight ? m_lightHeight - 1 : row;
+        return static_cast<float>(m_light[r * m_lightWidth + c]) * 0.00390625f;
+    }
     const uint8_t *first = m_light + row * m_lightWidth + column;
     const uint8_t *second = m_light + (row + 1) * m_lightWidth + column;
     const float b = Lerp(second[0], second[1], fu);
@@ -515,7 +524,7 @@ void S_Decorator::PrepareAnimated(I3D_frame *model)
     }
     visual->Update();
     mesh = visualMesh;
-    ++*reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(visualMesh) + 0x40);   // (its reference count)
+    visualMesh->AddRef();
 }
 
 // 0x0047e240
@@ -554,7 +563,7 @@ void C_DecoratorGrid::Refill(int z, int x)
         hash = static_cast<float>(std::sin(static_cast<double>(baseZ - x + z)) * static_cast<double>(baseX - z + x));
     const float angle = hash + m_cellSize;
     const int seed = Ftol(static_cast<float>(std::cos(static_cast<double>(angle)) * 10000.0) + 123456.0f);
-    std::srand(static_cast<unsigned>(seed));
+    MsSrand(static_cast<unsigned>(seed));
     const float placeZ = ((RandomFloat(1.0f) - 0.5f) * 0.75f + static_cast<float>(baseZ + z)) * m_cellSize;
     const float placeX = ((RandomFloat(1.0f) - 0.5f) * 0.75f + static_cast<float>(worldX)) * m_cellSize;
     int column = x + m_shiftX;

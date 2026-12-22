@@ -1,0 +1,194 @@
+{
+  "notes": [
+    "What each target is built from: sources, include directories, defines, flags, dependencies and outputs.",
+    "tools/build/toolchain.py reads it; tools/build/gen_cmake.py turns it into a CMakeLists.txt (see tools/build/README.md).",
+    "Paths are relative to the repository root, with forward slashes.",
+    "Flag lists are templates, per compiler family ('msvc': cl and clang-cl; 'gnu': GCC, Clang and Apple Clang). An item that is exactly",
+    "'{name}' is replaced by a list: {defines}, {late_defines} and {config_defines} are rendered as /D or -D, {includes} as /I\"...\" or -I,",
+    "{arch} is the family's arch flags below, {common} the family's common flags, {options} what the script adds (e.g. --coverage),",
+    "and any other name comes from the chosen configuration or the family's per-arch 'values'. '{name}' inside a longer item is a single",
+    "value: {machine}, {def_file}, or a per-arch value ({os_version}).",
+    "The order of the msvc templates is the order of the command lines the 32-bit reference build has always used: keep it.",
+    "A library's gnu_lib is the shared library its own script's gnu build makes: in 'dir' (x86_dir for x86) of the library's folder,",
+    "or in the work folder of the 'work_target' for the same toolchain and arch; '<os>_name' replaces 'name' on windows (MinGW, the",
+    "LS3D_FORCE_POSIX check) or darwin; the variable named by 'env' names another file; 'build' is the command that makes it.",
+    "A target's gnu link_libs are added after the libraries, per system: windows (MinGW), darwin, or other (Linux, FreeBSD)."
+  ],
+  "families": {
+    "msvc": {
+      "arch": {"x86": ["/arch:IA32"], "x64": []},
+      "machine": {"x86": "X86", "x64": "X64"},
+      "values": {
+        "x86": {"os_version": ",5.01", "arch_link": ["/SAFESEH:NO"]},
+        "x64": {"os_version": "", "arch_link": []}
+      },
+      "values_notes": "x86's exe runs on Windows XP (subsystem 5.01) and has no SafeSEH table; x64 has neither: its default subsystem, and table-based unwinding.",
+      "common": []
+    },
+    "gnu": {
+      "arch": {"x86": ["-m32"], "x64": ["-m64"], "arm64": []},
+      "common": ["-fno-strict-aliasing", "-fsigned-char", "-ffp-contract=off", "-fwrapv"],
+      "common_notes": [
+        "-fno-strict-aliasing: the port reads floats' bits through other types, as the original did; MSVC never optimises on aliasing.",
+        "-fsigned-char: ARM Linux makes char unsigned; the original's char is signed.",
+        "-ffp-contract=off: GCC on arm64 would fuse multiply-adds and change results.",
+        "-fwrapv: the original relies on signed wrap-around in places."
+      ]
+    }
+  },
+  "libraries": {
+    "ls3df": {"kind": "external", "dir": "ls3df", "sibling": "LS3DF", "msvc_import_lib": "build/msvc/LS3DF.lib",
+              "build": "python ls3df/build.py", "notes": "Built by its own script (needs SDL3, OpenAL Soft and FFmpeg).",
+              "gnu_lib": {"dir": "build/gcc", "x86_dir": "build/gcc32", "name": "libls3df.so", "windows_name": "LS3DF.dll",
+                          "env": "LS3DF_LIB", "build": "python ls3df/build.py gcc (MinGW x64: gcc --arch x64)"}},
+    "ls3drf": {"kind": "external", "dir": "ls3drf", "msvc_import_lib": "build/msvc/LS3DRF.lib",
+               "build": "python ls3drf/build.py",
+               "gnu_lib": {"dir": "build/gcc", "x86_dir": "build/gcc32", "name": "libls3drf.so", "windows_name": "LS3DRF.dll",
+                           "env": "LS3DRF_LIB", "build": "python ls3drf/build.py gcc (MinGW x64: gcc --arch x64)"}},
+    "rw_data": {"kind": "target", "dir": "rw_data", "sibling": "RW_DATA", "msvc_import_lib": "build/msvc/rw_data.lib",
+                "build": "python _re/tools/build_rw_data.py",
+                "gnu_lib": {"work_target": "rw_data", "name": "librw_data.so", "darwin_name": "librw_data.dylib",
+                            "windows_name": "rw_data.dll", "env": "RW_DATA_LIB",
+                            "build": "python _re/tools/build_rw_data.py --toolchain <gcc|clang> --arch <arch>"}},
+    "ijoy": {"kind": "target", "dir": "ijoy", "sibling": "IJOY", "msvc_import_lib": "build/IJoy.lib",
+             "build": "python ijoy/build.py"}
+  },
+  "targets": {
+    "src_check": {
+      "description": "Compile check of every src/ file (build_check.py), and the trial link of its objects (link_check.py).",
+      "kind": "objects",
+      "sources": {"walk": ["src"], "exclude_dirs": ["tier1"]},
+      "include_dirs": ["src"],
+      "defines": ["_CRT_SECURE_NO_WARNINGS", "WIN32_LEAN_AND_MEAN", "NOMINMAX"],
+      "deps": ["ls3df", "rw_data", "ijoy"],
+      "outputs": {"work": "hd2_build_check"},
+      "msvc": {
+        "compile": ["/nologo", "/c", "/std:c++17", "/EHsc", "/W3", "/permissive-", "/Zc:__cplusplus", "{defines}", "{includes}"],
+        "link": ["/nologo", "/SUBSYSTEM:WINDOWS", "/MACHINE:{machine}"],
+        "libs": ["kernel32.lib", "advapi32.lib", "gdi32.lib", "imagehlp.lib", "mpr.lib", "ole32.lib", "oleaut32.lib", "user32.lib",
+                 "winmm.lib", "wsock32.lib", "shell32.lib"]
+      },
+      "gnu": {
+        "compile": ["-std=gnu++17", "{arch}", "-fsyntax-only", "-Wall", "-Wno-unknown-pragmas", "-Wno-comment", "-Wno-invalid-offsetof",
+                    "{defines}", "{includes}", "{common}"]
+      }
+    },
+    "game": {
+      "description": "The game, HD2_Port.exe (build_game.py): x87 floats, symbols, a PDB and a map.",
+      "kind": "executable",
+      "sources": {"walk": ["src"], "exclude_dirs": ["tier1"]},
+      "include_dirs": ["src"],
+      "defines": ["_CRT_SECURE_NO_WARNINGS", "WIN32_LEAN_AND_MEAN", "NOMINMAX"],
+      "late_defines": [],
+      "deps": ["ls3df", "rw_data"],
+      "outputs": {"work": "hd2_game", "binary": "HD2_Port.exe", "stack": "0x100000"},
+      "options": {"coverage": {"msvc": ["/Gh"], "gnu": ["-finstrument-functions"], "extra_sources": ["_re/coverage/penter.cpp"]}},
+      "msvc": {
+        "compile": ["/nologo", "/c", "/std:c++17", "/EHsc", "/W3", "/permissive-", "/Zc:__cplusplus", "{defines}", "{arch}", "/Z7", "/MP",
+                    "{includes}", "{config}", "{late_defines}", "{options}"],
+        "configs": {
+          "release": {"config": ["/O2", "/Oy-", "/MT", "/GS-"]},
+          "checked": {"config": ["/Od", "/Oy-", "/MTd", "/RTC1", "/D_ITERATOR_DEBUG_LEVEL=0"],
+                      "notes": "The checked iterators change sizes, which the layout assertions see."}
+        },
+        "link": ["/nologo", "/SUBSYSTEM:WINDOWS{os_version}", "/MACHINE:{machine}", "/DEBUG:FULL", "/INCREMENTAL:NO", "/DYNAMICBASE:NO",
+                 "/NXCOMPAT:NO", "{arch_link}"],
+        "link_laa": "/LARGEADDRESSAWARE",
+        "link_no_laa": "/LARGEADDRESSAWARE:NO",
+        "libs": ["kernel32.lib", "advapi32.lib", "gdi32.lib", "imagehlp.lib", "mpr.lib", "ole32.lib", "oleaut32.lib", "user32.lib",
+                 "winmm.lib", "wsock32.lib", "shell32.lib"]
+      },
+      "gnu": {
+        "compile": ["-c", "-std=c++17", "-g", "{config}", "{arch}", "{common}", "-Wall", "-Wno-unknown-pragmas", "-Wno-invalid-offsetof",
+                    "{defines}", "{includes}", "{late_defines}", "{options}"],
+        "configs": {"release": {"config": ["-O2"]}, "checked": {"config": ["-O0"]}},
+        "link": ["{arch}", "-g"],
+        "link_libs": {
+          "windows": ["-lws2_32", "-static-libgcc", "-static-libstdc++"],
+          "darwin": ["-Wl,-rpath,@executable_path"],
+          "other": ["-pthread", "-Wl,-rpath,$ORIGIN"]
+        },
+        "link_notes": "The engine and rw_data are found beside the executable (rpath), as the DLLs are on Windows."
+      }
+    },
+    "dedicated_server": {
+      "description": "The dedicated server, HD2DS_Port.exe (hd2ds_sabresquadron/build.py): the game's src/ with HD2_DEDICATED, LS3DRF for the engine, stubs for the client-only files.",
+      "inherits": "game",
+      "sources": {
+        "walk": ["src"], "exclude_dirs": ["tier1"],
+        "exclude_files": [
+          "src/game/car_effects.cpp",
+          "src/game/human_pose_body.cpp", "src/game/human_pose_dead.cpp", "src/game/human_pose_hold.cpp",
+          "src/game/human_pose_ragdoll.cpp", "src/game/human_pose_seats.cpp", "src/game/human_pose_weapon.cpp",
+          "src/game/human_stains.cpp", "src/game/human_weapon_pose.cpp",
+          "src/game/interface.cpp", "src/game/interface_inventory.cpp", "src/game/interface_map.cpp", "src/game/interface_overlays.cpp",
+          "src/game/interface_selectors.cpp", "src/game/interface_signals.cpp",
+          "src/game/vehicle_effects.cpp", "src/game/vehicle_lamps.cpp", "src/game/vehicle_sounds.cpp"
+        ],
+        "glob": ["hd2ds_sabresquadron/src/*.cpp"],
+        "notes": [
+          "exclude_files: the game's .cpp files with no counterpart in HD2DS_SabreSquadron.exe (CLIENT_ONLY in hd2ds_sabresquadron/build.py",
+          "explains how they were chosen); hd2ds_sabresquadron/src/*_ds.cpp stand in for them."
+        ]
+      },
+      "late_defines": ["HD2_DEDICATED"],
+      "deps": ["ls3drf", "rw_data"],
+      "outputs": {"work": "hd2ds_game", "binary": "HD2DS_Port.exe", "stack": "0x100000"},
+      "options": {}
+    },
+    "rw_data": {
+      "description": "rw_data.dll and its import library (build_rw_data.py); rw_data.def pins the original's 26 exports and ordinals (and the port's 27th, dtaModsMounted).",
+      "kind": "shared_library",
+      "sources": {"glob": ["rw_data/src/*.cpp"]},
+      "include_dirs": ["rw_data/include"],
+      "defines": ["RW_DATA_BUILD", "_CRT_SECURE_NO_WARNINGS"],
+      "def_file": "rw_data/rw_data.def",
+      "deps": [],
+      "outputs": {"work": "rw_data_build", "dir": "rw_data/build/msvc", "binary": "rw_data.dll"},
+      "msvc": {
+        "compile": ["/nologo", "/c", "/std:c++17", "/EHsc", "/W3", "/O2", "/MT", "{arch}", "/Z7", "/MP", "{defines}", "{includes}"],
+        "link": ["/nologo", "/DLL", "/MACHINE:{machine}", "/DEBUG", "/DEF:\"{def_file}\""],
+        "libs": ["kernel32.lib", "user32.lib", "advapi32.lib"]
+      },
+      "gnu": {
+        "compile": ["-c", "-std=c++17", "-g", "-O2", "{arch}", "-fPIC", "{common}", "-Wall", "{defines}", "{includes}"]
+      }
+    },
+    "ijoy": {
+      "description": "IJoy.dll (ijoy/build.py dll). MSVC only: the interfaces are MSVC vtables, and it is built on DirectInput 7.",
+      "kind": "shared_library",
+      "families": ["msvc"],
+      "sources": {"glob": ["ijoy/src/*.cpp"]},
+      "include_dirs": ["ijoy/include"],
+      "defines": ["IJOY_EXPORTS"],
+      "def_file": "ijoy/ijoy.def",
+      "deps": [],
+      "outputs": {"work": "ijoy_build/dll", "dir": "ijoy/build", "binary": "IJoy.dll"},
+      "msvc": {
+        "compile": ["/nologo", "/LD", "/EHsc", "/std:c++17", "/W4", "/permissive-", "{crt}", "{defines}", "/Zi", "{opt}", "{config_defines}",
+                    "{includes}"],
+        "configs": {
+          "release": {"crt": ["/MT"], "opt": ["/O2"], "config_defines": ["NDEBUG"]},
+          "debug": {"crt": ["/MTd"], "opt": ["/Od"], "config_defines": ["_DEBUG"]}
+        },
+        "link": ["/DEF:\"{def_file}\"", "/DEBUG", "/INCREMENTAL:NO"],
+        "libs": ["dxguid.lib", "user32.lib"],
+        "notes": "DINPUT.dll's import library (DirectInputCreateEx) is made by ijoy/build.py with MinGW's dlltool from ijoy/lib/dinput.def, and goes first."
+      }
+    },
+    "ijoy_compare": {
+      "description": "ijoy/tests/compare.cpp: the differential test against the original IJoy.dll (ijoy/build.py compare).",
+      "kind": "executable",
+      "families": ["msvc"],
+      "sources": {"glob": ["ijoy/tests/compare.cpp"]},
+      "include_dirs": ["ijoy/include"],
+      "defines": ["_CRT_SECURE_NO_WARNINGS"],
+      "deps": [],
+      "outputs": {"work": "ijoy_build/compare", "dir": "ijoy/build", "binary": "compare.exe"},
+      "msvc": {
+        "compile": ["/nologo", "/EHsc", "/std:c++17", "/W4", "/O2", "{defines}", "{includes}"],
+        "libs": ["dxguid.lib"]
+      }
+    }
+  }
+}

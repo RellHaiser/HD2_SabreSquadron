@@ -7,8 +7,11 @@
 
 #include "game/game.h"
 #include "game/human.h"
+#include "game/improved_options.h"
+#include "game/model_lighting.h"
 #include "game/pending.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -22,7 +25,7 @@ void C_HumanLighting::Init()
     m_level = 1.0f;
     m_shownLevel = 1.0f;
     // The first samples of the humans are spread over a second.
-    m_time = std::rand() % 1000 + 250;
+    m_time = MsRand() % 1000 + 250;
 }
 
 void C_HumanLighting::Update(I3D_frame *model, int time, int mode)
@@ -44,6 +47,13 @@ void C_HumanLighting::Update(I3D_frame *model, int time, int mode)
     default:
         interval = 1000;
         break;
+    }
+    // 1.12-improved (graphics, [Graphics] SoldierLighting): measured twice as often (at least 100 ms
+    // apart), so the shade follows a moving soldier.
+    if (improved::SoldierLighting() && mode != 3) {
+        interval /= 2;
+        if (interval < 100)
+            interval = 100;
     }
     if (GetLevel() != m_shownLevel) {
         Approach(time);
@@ -85,6 +95,14 @@ void C_HumanLighting::Sample(I3D_sector *sector, I3D_frame *model, const S_vecto
         m_intensity = GetGame()->GetLightIntensity(at, sector, true);
     }
     m_level = reference != 0.0f ? m_intensity / reference : 1.0f;
+    if (measure && improved::SoldierLighting()) {
+        // 1.12-improved (graphics, [Graphics] SoldierLighting): also 0.5 m above and 0.4 m below the
+        // point, averaged, so partial shade (a low wall, a doorway) shows and the level fades as the
+        // body moves into or out of shade. (m_intensity, which the footprints read, stays the point's.)
+        m_level = (m_level + model_lighting::LightAt(S_vector(at.x, at.y + 0.5f, at.z), sector) +
+                   model_lighting::LightAt(S_vector(at.x, at.y - 0.4f, at.z), sector)) *
+                  (1.0f / 3.0f);
+    }
     // The climate raises the dark levels.
     m_level = (1.0f - m_level) * m_climate + m_level;
     if (m_level > 1.0f)

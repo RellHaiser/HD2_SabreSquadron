@@ -1,0 +1,424 @@
+// Unit test of the settings store (src/common/settings_store.h), its registry calls (common/registry.h) and the user
+// data directory (common/user_data.h). Built and run by test_settings_store.py; exit code 0 = passed.
+//
+// A portable build only: 64-bit MSVC on Windows (the store over the registry: its first run imports a test key made
+// under HKCU\Software\HD2SettingsStoreTest, deleted again at the end), or any POSIX build (MinGW g++ with
+// LS3D_FORCE_POSIX here: no registry). argv[1] is a scratch folder.
+#include "common/win_shim.h"
+
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#if !LS3D_PORTABLE
+#error "the settings store is the portable builds' (x64, or LS3D_FORCE_POSIX)"
+#endif
+
+namespace {
+
+int g_failures = 0;
+int g_checks = 0;
+
+void Check(bool ok, const char *what, const std::string &detail = std::string())
+{
+    ++g_checks;
+    if (!ok) {
+        ++g_failures;
+        std::printf("FAILED: %s %s\n", what, detail.c_str());
+    }
+}
+
+void CheckEqual(const std::string &got, const std::string &expected, const char *what)
+{
+    Check(got == expected, what, "got \"" + got + "\", expected \"" + expected + "\"");
+}
+
+std::string ReadFile(const std::string &path)
+{
+    std::string text;
+    if (FILE *file = std::fopen(path.c_str(), "rb")) {
+        char buffer[4096];
+        for (size_t n; (n = std::fread(buffer, 1, sizeof buffer, file)) > 0;)
+            text.append(buffer, n);
+        std::fclose(file);
+    }
+    return text;
+}
+
+void WriteFile(const std::string &path, const std::string &text)
+{
+    FILE *file = std::fopen(path.c_str(), "wb");
+    std::fwrite(text.data(), 1, text.size(), file);
+    std::fclose(file);
+}
+
+std::string Value(settings::C_Store &store, const char *section, const char *name, uint32_t *type = nullptr)
+{
+    settings::S_Value value;
+    if (!store.Get(section, name, value))
+        return "<missing>";
+    if (type)
+        *type = value.type;
+    return value.data;
+}
+
+void RemoveFolder(const std::string &dir)
+{
+#if defined(_WIN32)
+    _rmdir(dir.c_str());
+#else
+    rmdir(dir.c_str());
+#endif
+}
+
+const char kGame[] = "HKEY_LOCAL_MACHINE\\Software\\Illusion Softworks\\Hidden & Dangerous 2";
+
+// ---------------------------------------------------------------- the file's text
+
+void TestText()
+{
+    const std::string text =
+        "; a comment\r\n"
+        "[HKEY_LOCAL_MACHINE\\Software\\Illusion Softworks\\Hidden & Dangerous 2]\r\n"
+        "key=ABCD-EFGH-IJKL-MNOP\r\n"
+        "language=english\r\n"
+        "LS3D_setup=hex:0c,00,ff,\\\n"
+        "  10\n"
+        "Number=hex(4):01,00,00,00\n"
+        "@=the default\n"
+        "# another comment\n"
+        "\n"
+        "[HKEY_CURRENT_USER\\Software\\GameSpy\\GameSpy 3D\\Registration]\n"
+        "Crypt=abcd-efgh-ijkl-mnop\n"
+        "Crypt=ABCD-EFGH-IJKL-MNOP\n"
+        "no equals sign\n"
+        "[hkey_local_machine\\software\\Illusion Softworks\\Hidden & Dangerous 2]\n"
+        "language=czech\n";
+    const std::vector<settings::S_Section> sections = settings::Parse(text);
+    Check(sections.size() == 2, "Parse: two sections");
+    if (sections.size() != 2)
+        return;
+    CheckEqual(sections[0].name, kGame, "Parse: the section's name");
+    Check(sections[0].values.size() == 5, "Parse: five values (a section named again merged, the continued hex line is one)");
+    CheckEqual(sections[0].values[1].data, "czech", "Parse: a section named again: its values merged");
+    CheckEqual(sections[0].values[0].data, "ABCD-EFGH-IJKL-MNOP", "Parse: a string (CR LF line)");
+    Check(sections[0].values[0].type == settings::TYPE_TEXT, "Parse: a string's type");
+    CheckEqual(sections[0].values[2].data, std::string("\x0c\x00\xff", 3), "Parse: hex: (a continuation line is not read)");
+    Check(sections[0].values[2].type == settings::TYPE_BINARY, "Parse: hex: is REG_BINARY");
+    CheckEqual(sections[0].values[3].data, std::string("\x01\x00\x00\x00", 4), "Parse: hex(4):");
+    Check(sections[0].values[3].type == 4, "Parse: hex(4): is REG_DWORD");
+    CheckEqual(sections[0].values[4].name, "", "Parse: @ is the default value");
+    Check(sections[1].values.size() == 1, "Parse: a name twice is one value");
+    CheckEqual(sections[1].values[0].data, "ABCD-EFGH-IJKL-MNOP", "Parse: the last one wins");
+
+    // Round trips: every type, and strings a line cannot hold.
+    std::vector<settings::S_Section> written = {{"[odd] name", {}}};
+    written[0].values = {{"text", settings::TYPE_TEXT, "a = b ; c"},
+                         {"", settings::TYPE_TEXT, "default"},
+                         {"lines", settings::TYPE_TEXT, "one\r\ntwo"},
+                         {"looks like hex", settings::TYPE_TEXT, "hex:01"},
+                         {"expand", settings::TYPE_EXPAND_TEXT, "%HOME%"},
+                         {"bytes", settings::TYPE_BINARY, std::string("\0\x01\x80\xff", 4)},
+                         {"empty bytes", settings::TYPE_BINARY, ""},
+                         {"dword", 4, std::string("\x2a\0\0\0", 4)},
+                         {"empty text", settings::TYPE_TEXT, ""}};
+    const std::string formatted = settings::Format(written);
+    const std::vector<settings::S_Section> read = settings::Parse(formatted);
+    Check(read.size() == 1 && read[0].values.size() == written[0].values.size(), "Format/Parse: all values", formatted);
+    if (read.size() == 1 && read[0].values.size() == written[0].values.size()) {
+        CheckEqual(read[0].name, "[odd] name", "Format/Parse: a section name with brackets");
+        for (size_t i = 0; i < written[0].values.size(); ++i) {
+            const settings::S_Value &a = written[0].values[i], &b = read[0].values[i];
+            Check(a.name == b.name && a.type == b.type && a.data == b.data, "Format/Parse: round trip", a.name);
+        }
+    }
+    Check(formatted.find("text=a = b ; c\n") != std::string::npos, "Format: a string is written as text");
+    Check(formatted.find("lines=hex(1):6f,6e,65,0d,0a,74,77,6f\n") != std::string::npos, "Format: a string with a line break as hex(1)");
+    Check(formatted.find("bytes=hex:00,01,80,ff\n") != std::string::npos, "Format: REG_BINARY as hex:");
+    Check(formatted.find("@=default\n") != std::string::npos, "Format: the default value as @");
+}
+
+// ---------------------------------------------------------------- the store over a file
+
+void TestStore(const std::string &dir)
+{
+    const std::string path = dir + "store.ini";
+    std::remove(path.c_str());
+    {
+        settings::C_Store store(path, {});
+        Check(!store.HasSection(kGame), "Store: no file, no section");
+        CheckEqual(Value(store, kGame, "key"), "<missing>", "Store: no file, no value");
+        Check(ReadFile(path).empty(), "Store: reading makes no file");
+        Check(store.AddSection("HKEY_CURRENT_USER\\Empty"), "Store: AddSection makes a section");
+        Check(!store.AddSection("hkey_current_user\\EMPTY"), "Store: AddSection finds it again, ignoring case");
+        Check(store.Set(kGame, "key", settings::TYPE_TEXT, std::string("ABCD-EFGH\0junk", 14)), "Store: Set");
+        Check(store.Set(kGame, "LS3D_setup", settings::TYPE_BINARY, std::string("\x0c\0\x01", 3)), "Store: Set bytes");
+        CheckEqual(Value(store, "hkey_local_machine\\SOFTWARE\\illusion softworks\\hidden & dangerous 2", "KEY"), "ABCD-EFGH",
+                   "Store: Get ignores case; a string ends at its NUL");
+        Check(store.Set(kGame, "Key", settings::TYPE_TEXT, "WXYZ"), "Store: Set again");
+    }
+    const std::string text = ReadFile(path);
+    Check(text.find("key=WXYZ\n") != std::string::npos, "Store: the file has the value, set once (its first name kept)", text);
+    Check(text.find("LS3D_setup=hex:0c,00,01\n") != std::string::npos, "Store: the file has the bytes", text);
+    {
+        settings::C_Store store(path, {});
+        uint32_t type = 0;
+        CheckEqual(Value(store, kGame, "key", &type), "WXYZ", "Store: another store reads the file");
+        Check(type == settings::TYPE_TEXT, "Store: the type read back");
+        CheckEqual(Value(store, kGame, "ls3d_setup", &type), std::string("\x0c\0\x01", 3), "Store: bytes read back");
+        Check(type == settings::TYPE_BINARY, "Store: REG_BINARY read back");
+        Check(store.HasSection("HKEY_CURRENT_USER\\Empty"), "Store: an empty section is kept");
+        // Edited by hand, then reloaded.
+        WriteFile(path, "[" + std::string(kGame) + "]\nkey=HAND\n");
+        CheckEqual(Value(store, kGame, "key"), "WXYZ", "Store: read once");
+        store.Reload();
+        CheckEqual(Value(store, kGame, "key"), "HAND", "Store: Reload reads it again");
+    }
+    {
+        settings::C_Store store(dir + "no such folder" + user_data::kSeparator + "store.ini", {});
+        Check(!store.Set(kGame, "key", settings::TYPE_TEXT, "x"), "Store: Set fails when the file cannot be written");
+        CheckEqual(Value(store, kGame, "key"), "x", "Store: the value is kept in memory still");
+    }
+    std::remove(path.c_str());
+}
+
+// ---------------------------------------------------------------- the user data directory
+
+void TestUserData()
+{
+    using user_data::E_Platform;
+    using user_data::FallbackDirectory;
+    CheckEqual(FallbackDirectory(E_Platform::UNIX, "/data", "/home/u", nullptr), "/data/HD2SabreSquadron/", "XDG_DATA_HOME");
+    CheckEqual(FallbackDirectory(E_Platform::UNIX, "/data/", "/home/u", nullptr), "/data/HD2SabreSquadron/", "XDG_DATA_HOME/");
+    CheckEqual(FallbackDirectory(E_Platform::UNIX, nullptr, "/home/u", nullptr), "/home/u/.local/share/HD2SabreSquadron/",
+               "no XDG_DATA_HOME: ~/.local/share");
+    CheckEqual(FallbackDirectory(E_Platform::UNIX, "", "/home/u/", nullptr), "/home/u/.local/share/HD2SabreSquadron/",
+               "an empty XDG_DATA_HOME: ~/.local/share");
+    CheckEqual(FallbackDirectory(E_Platform::UNIX, "relative", "/home/u", nullptr), "/home/u/.local/share/HD2SabreSquadron/",
+               "a relative XDG_DATA_HOME is ignored");
+    CheckEqual(FallbackDirectory(E_Platform::UNIX, nullptr, nullptr, nullptr), "", "no HOME: none");
+    CheckEqual(FallbackDirectory(E_Platform::MACOS, "/data", "/Users/u", nullptr),
+               "/Users/u/Library/Application Support/HD2SabreSquadron/", "macOS: Application Support (no XDG)");
+    CheckEqual(FallbackDirectory(E_Platform::WINDOWS, nullptr, nullptr, "C:\\Users\\u\\AppData\\Roaming"),
+               "C:\\Users\\u\\AppData\\Roaming\\HD2SabreSquadron\\", "Windows: %APPDATA%");
+
+    // Here the executable's folder (the scratch folder) can be written: it is the directory.
+    const std::string game = user_data::GameDirectory();
+    const std::string &dir = user_data::Directory();
+#if defined(_WIN32) && LS3D_POSIX
+    // (MinGW's LS3D_FORCE_POSIX check build: win_shim's GetModuleFileNameA knows no path there.)
+    CheckEqual(game, "", "GameDirectory: unknown in a LS3D_FORCE_POSIX build");
+#else
+    Check(!game.empty() && game.back() == user_data::kSeparator, "GameDirectory: ends in the separator", game);
+    CheckEqual(dir, game, "Directory: the game's folder when it is writable");
+#endif
+    CheckEqual(user_data::Path("settings.ini"), dir + "settings.ini", "Path");
+    Check(user_data::IsWritable(dir), "Directory: writable");
+
+    // MakeDirectories makes the parents.
+    const std::string nested = dir + "user_data_test" + user_data::kSeparator + "a" + user_data::kSeparator + "b" +
+                               user_data::kSeparator;
+    Check(user_data::MakeDirectories(nested), "MakeDirectories", nested);
+    RemoveFolder(nested);
+    RemoveFolder(dir + "user_data_test" + user_data::kSeparator + "a");
+    RemoveFolder(dir + "user_data_test");
+}
+
+// ---------------------------------------------------------------- the game's registry calls (common/registry.h)
+
+// The calls as the game makes them (net_console.cpp's GetCDKey, gamespy_util.cpp's GetUniqueId, app.cpp's LS3D_setup).
+void TestRegistryCalls()
+{
+    const char *const sub = "Software\\HD2SettingsStoreTest\\Calls";
+    HKEY key;
+    Check(RegOpenKeyExA(HKEY_CURRENT_USER, sub, 0, KEY_ALL_ACCESS, &key) == ERROR_FILE_NOT_FOUND, "Reg: no key yet");
+    DWORD disposition = 0;
+    Check(RegCreateKeyExA(HKEY_CURRENT_USER, sub, 0, nullptr, 0, KEY_ALL_ACCESS, nullptr, &key, &disposition) == ERROR_SUCCESS &&
+              disposition == REG_CREATED_NEW_KEY,
+          "Reg: RegCreateKeyExA makes it");
+    const char crypt[] = "abcd-efgh-ijkl-mnop";
+    Check(RegSetValueExA(key, "Crypt", 0, REG_SZ, reinterpret_cast<const BYTE *>(crypt), sizeof crypt) == ERROR_SUCCESS,
+          "Reg: RegSetValueExA");
+    const unsigned char setup[4] = {0x0c, 0, 0, 1};
+    Check(RegSetValueExA(key, "LS3D_setup", 0, REG_BINARY, setup, sizeof setup) == ERROR_SUCCESS, "Reg: RegSetValueExA bytes");
+    RegCloseKey(key);
+
+    Check(RegCreateKeyExA(HKEY_CURRENT_USER, sub, 0, nullptr, 0, KEY_ALL_ACCESS, nullptr, &key, &disposition) == ERROR_SUCCESS &&
+              disposition == REG_OPENED_EXISTING_KEY,
+          "Reg: RegCreateKeyExA opens it");
+    RegCloseKey(key);
+    Check(RegOpenKeyA(HKEY_CURRENT_USER, sub, &key) == ERROR_SUCCESS, "Reg: RegOpenKeyA");
+    char text[0x40] = {};
+    DWORD size = sizeof text - 1, type = REG_NONE;
+    Check(RegQueryValueExA(key, "crypt", nullptr, &type, reinterpret_cast<BYTE *>(text), &size) == ERROR_SUCCESS &&
+              type == REG_SZ && size == sizeof crypt && std::strcmp(text, crypt) == 0,
+          "Reg: RegQueryValueExA, its size counting the terminator");
+    size = 4;
+    Check(RegQueryValueExA(key, "Crypt", nullptr, &type, reinterpret_cast<BYTE *>(text), &size) == ERROR_MORE_DATA &&
+              size == sizeof crypt,
+          "Reg: a buffer too small: ERROR_MORE_DATA and the size");
+    size = 0;
+    Check(RegQueryValueExA(key, "Crypt", nullptr, nullptr, nullptr, &size) == ERROR_SUCCESS && size == sizeof crypt,
+          "Reg: no buffer: the size");
+    unsigned char read[8] = {};
+    size = sizeof read;
+    Check(RegQueryValueExA(key, "LS3D_setup", nullptr, &type, read, &size) == ERROR_SUCCESS && type == REG_BINARY &&
+              size == sizeof setup && std::memcmp(read, setup, sizeof setup) == 0,
+          "Reg: bytes");
+    Check(RegQueryValueExA(key, "missing", nullptr, &type, read, &size) == ERROR_FILE_NOT_FOUND, "Reg: a missing value");
+    RegCloseKey(key);
+
+    // In the store's file, under the key's full path.
+    const std::string text2 = ReadFile(settings::Store().FilePath());
+    Check(text2.find("[HKEY_CURRENT_USER\\Software\\HD2SettingsStoreTest\\Calls]\nCrypt=abcd-efgh-ijkl-mnop\nLS3D_setup=hex:0c,00,00,01\n") !=
+              std::string::npos,
+          "Reg: written to settings.ini", text2);
+    CheckEqual(settings::Store().FilePath(), user_data::Path("settings.ini"), "Reg: the store is settings.ini in the user data directory");
+#if !LS3D_POSIX
+    // Not written to the registry.
+    HKEY real;
+    Check((::RegOpenKeyExA)(HKEY_CURRENT_USER, sub, 0, KEY_READ, &real) == ERROR_FILE_NOT_FOUND,
+          "Reg: the registry is not written");
+#endif
+}
+
+#if !LS3D_POSIX
+// ---------------------------------------------------------------- the registry's import (Windows)
+
+const char kTestRoot[] = "Software\\HD2SettingsStoreTest";
+const char kTestKey[] = "HKEY_CURRENT_USER\\Software\\HD2SettingsStoreTest\\Game";
+
+void SetRegistry(const char *sub, const char *name, DWORD type, const void *data, DWORD size)
+{
+    HKEY key;
+    if ((::RegCreateKeyExA)(HKEY_CURRENT_USER, sub, 0, nullptr, 0, KEY_ALL_ACCESS | KEY_WOW64_32KEY, nullptr, &key,
+                            nullptr) != ERROR_SUCCESS) {
+        Check(false, "registry: making the test key", sub);
+        return;
+    }
+    (::RegSetValueExA)(key, name, 0, type, static_cast<const BYTE *>(data), size);
+    (::RegCloseKey)(key);
+}
+
+void TestImport(const std::string &dir)
+{
+    RegDeleteTreeA(HKEY_CURRENT_USER, kTestRoot);
+    const char *const sub = "Software\\HD2SettingsStoreTest\\Game";
+    SetRegistry(sub, "key", REG_SZ, "ABCD-EFGH-IJKL-MNOP", 20);
+    SetRegistry(sub, "language", REG_SZ, "czech\0junk", 11);   // (a string's bytes after its NUL are dropped)
+    const unsigned char setup[5] = {0x0c, 0, 0x80, 0xff, 7};
+    SetRegistry(sub, "LS3D_setup", REG_BINARY, setup, sizeof setup);
+    const DWORD number = 0x2a;
+    SetRegistry(sub, "Number", REG_DWORD, &number, sizeof number);
+    SetRegistry(sub, "", REG_SZ, "default", 8);
+    SetRegistry(sub, "Path", REG_EXPAND_SZ, "%TEMP%\\x", 9);
+
+    const std::string path = dir + "import.ini";
+    std::remove(path.c_str());
+    const std::vector<std::string> imported = {kTestKey, "HKEY_CURRENT_USER\\Software\\HD2SettingsStoreTest\\Missing"};
+    {
+        settings::C_Store store(path, imported);
+        uint32_t type = 0;
+        CheckEqual(Value(store, kTestKey, "key", &type), "ABCD-EFGH-IJKL-MNOP", "import: a string");
+        Check(type == settings::TYPE_TEXT, "import: REG_SZ");
+        CheckEqual(Value(store, kTestKey, "language"), "czech", "import: a string ends at its NUL");
+        CheckEqual(Value(store, kTestKey, "LS3D_setup", &type), std::string(reinterpret_cast<const char *>(setup), sizeof setup),
+                   "import: bytes");
+        Check(type == settings::TYPE_BINARY, "import: REG_BINARY");
+        CheckEqual(Value(store, kTestKey, "Number", &type), std::string("\x2a\0\0\0", 4), "import: a DWORD's bytes");
+        Check(type == REG_DWORD, "import: REG_DWORD");
+        CheckEqual(Value(store, kTestKey, ""), "default", "import: the default value");
+        CheckEqual(Value(store, kTestKey, "Path", &type), "%TEMP%\\x", "import: REG_EXPAND_SZ, unexpanded");
+        Check(type == settings::TYPE_EXPAND_TEXT, "import: REG_EXPAND_SZ's type");
+    }
+    // The first run wrote the file, with every value (and nothing for the key the registry has not).
+    const std::string text = ReadFile(path);
+    Check(text.find("[HKEY_CURRENT_USER\\Software\\HD2SettingsStoreTest\\Game]\n") == 0, "import: the file's section", text);
+    Check(text.find("key=ABCD-EFGH-IJKL-MNOP\n") != std::string::npos, "import: the file's string", text);
+    Check(text.find("LS3D_setup=hex:0c,00,80,ff,07\n") != std::string::npos, "import: the file's bytes", text);
+    Check(text.find("Number=hex(4):2a,00,00,00\n") != std::string::npos, "import: the file's DWORD", text);
+    Check(text.find("@=default\n") != std::string::npos, "import: the file's default value", text);
+    Check(text.find("Missing") == std::string::npos, "import: no section for a missing key", text);
+
+    // Later runs: the file wins, and is not imported again...
+    WriteFile(path, text + "[HKEY_CURRENT_USER\\Software\\HD2SettingsStoreTest\\Game]\nkey=FROM-THE-FILE\n");
+    SetRegistry(sub, "key", REG_SZ, "CHANGED", 8);
+    SetRegistry(sub, "Added", REG_SZ, "added later", 12);
+    SetRegistry("Software\\HD2SettingsStoreTest\\Later", "Crypt", REG_SZ, "made later", 11);
+    {
+        settings::C_Store store(path, imported);
+        CheckEqual(Value(store, kTestKey, "key"), "FROM-THE-FILE", "later: the file's value wins");
+        // ...but a value or key it does not have is looked for in the registry (setup.exe's LS3D_setup after the first
+        // run), and kept.
+        CheckEqual(Value(store, kTestKey, "Added"), "added later", "later: a missing value read from the registry");
+        Check(store.HasSection("HKEY_CURRENT_USER\\Software\\HD2SettingsStoreTest\\Later"), "later: a missing key read from it");
+        CheckEqual(Value(store, "HKEY_CURRENT_USER\\Software\\HD2SettingsStoreTest\\Later", "Crypt"), "made later",
+                   "later: its value");
+        CheckEqual(Value(store, kTestKey, "nowhere"), "<missing>", "later: missing in both");
+        Check(!store.HasSection("HKEY_CURRENT_USER\\Software\\HD2SettingsStoreTest\\Nowhere"), "later: a key missing in both");
+        Check(!store.HasSection("HKEY_CLASSES_ROOT\\Software"), "later: a root the store does not import from");
+    }
+    const std::string later = ReadFile(path);
+    Check(later.find("Added=added later\n") != std::string::npos, "later: the value found is written", later);
+    Check(later.find("[HKEY_CURRENT_USER\\Software\\HD2SettingsStoreTest\\Later]\nCrypt=made later\n") != std::string::npos,
+          "later: the key found is written", later);
+
+    // A store that imports nothing never reads the registry.
+    std::remove(path.c_str());
+    {
+        settings::C_Store store(path, {});
+        Check(!store.HasSection(kTestKey), "no import: the registry is not read");
+    }
+    Check(ReadFile(path).empty(), "no import: no file");
+
+    // A first run with nothing to import writes no file (a later run imports then).
+    {
+        settings::C_Store store(path, {"HKEY_CURRENT_USER\\Software\\HD2SettingsStoreTest\\Missing"});
+        CheckEqual(Value(store, "HKEY_CURRENT_USER\\Software\\HD2SettingsStoreTest\\Missing", "x"), "<missing>",
+                   "nothing to import: nothing");
+    }
+    Check(ReadFile(path).empty(), "nothing to import: no file");
+
+    // The game's own keys: where the 32-bit view has them, read only (the test's settings.ini is deleted after).
+    HKEY real;
+    if ((::RegOpenKeyExA)(HKEY_LOCAL_MACHINE, "Software\\Illusion Softworks\\Hidden & Dangerous 2", 0,
+                          KEY_QUERY_VALUE | KEY_WOW64_32KEY, &real) == ERROR_SUCCESS) {
+        DWORD size = 0;
+        const bool hasKey = (::RegQueryValueExA)(real, "key", nullptr, nullptr, nullptr, &size) == ERROR_SUCCESS;
+        (::RegCloseKey)(real);
+        settings::S_Value value;
+        Check(settings::Store().Get(kGame, "key", value) == hasKey, "import: the game's CD key, as the registry has it");
+        std::printf("the game's key: in the registry's 32-bit view (%s CD key)\n", hasKey ? "with its" : "without a");
+    } else {
+        std::printf("the game's key: not in this registry (not installed)\n");
+    }
+
+    RegDeleteTreeA(HKEY_CURRENT_USER, kTestRoot);
+    Check((::RegOpenKeyExA)(HKEY_CURRENT_USER, kTestRoot, 0, KEY_READ, &real) == ERROR_FILE_NOT_FOUND,
+          "registry: the test key deleted");
+}
+#endif
+
+}  // namespace
+
+int main(int argc, char **argv)
+{
+    std::string dir = argc > 1 ? argv[1] : ".";
+    if (dir.back() != '/' && dir.back() != '\\')
+        dir += user_data::kSeparator;
+    // The game's store lives beside this executable: start without one.
+    std::remove(user_data::Path(settings::kFileName).c_str());
+
+    TestText();
+    TestStore(dir);
+    TestUserData();
+#if !LS3D_POSIX
+    TestImport(dir);
+#endif
+    TestRegistryCalls();
+
+    std::remove(user_data::Path(settings::kFileName).c_str());
+    std::printf("%d checks, %d failed\n", g_checks, g_failures);
+    return g_failures ? 1 : 0;
+}

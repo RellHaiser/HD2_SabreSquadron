@@ -55,7 +55,7 @@ public:
     // Raising or up: 0, else 1.
     void WriteState(C_BitStream *msg) override;         // 0x50 0x005ba000
     void ReadState(C_BitStream *msg) override;          // 0x54 0x005ba070
-    void Hit(E_HitType, float, const S_vector &, const S_vector &, C_Actor *, int) override {}   // 0xD4 0x005b8980
+    void Hit(E_HitType, float, const S_vector &, const S_vector &, C_Actor *, T_ActorArg) override {}   // 0xD4 0x005b8980
 
 private:
     // The clients told: 0 raising, 1 lowering.

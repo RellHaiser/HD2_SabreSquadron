@@ -523,9 +523,9 @@ void TestTempSaveLoad()
     CHECK(static_cast<C_ItemActor *>(i1)->GetItem()->GetUid() == 40 && static_cast<C_ItemActor *>(i3)->GetItem()->GetTypeId() == TYPE_RIFLE &&
           static_cast<C_Mine *>(m)->GetItemId() == TYPE_MINE && !static_cast<C_Mine *>(m)->GetOwner());
     CHECK(Lines("actor load") == std::vector<std::string>({"actor load 0 7", "actor load 1 17", "actor load 2 27", "actor load 3 37"}));
-    // (The mine was saved inactive, but the debris chunk after it activates it again: the original keeps the previous
-    // chunk's actor, 0x00477f50.)
-    CHECK(fence->GetActiveIndex() >= 0 && i1->GetActiveIndex() >= 0 && m->GetActiveIndex() >= 0 && i3->GetActiveIndex() == -1);
+    // (The branch's fix: the mine saved inactive stays inactive; the original's debris chunk after it would activate
+    // it again, 0x00477f50.)
+    CHECK(fence->GetActiveIndex() >= 0 && i1->GetActiveIndex() >= 0 && m->GetActiveIndex() == -1 && i3->GetActiveIndex() == -1);
     CHECK(Count("loaditem 4 40 1 0 0 none") == 1 && Count("setupitem 1 40 vel 0 0 0") == 1);
     // A fence that is not there: its data skipped. Chunks without the active byte: active. Unknown chunks skipped.
     {
@@ -638,12 +638,13 @@ void TestTempState()
     T().ReadState(&odd);
     CHECK(T().m_actors.empty() && !Logged("actor readstate"));
 
-    // Messages: an actor message (2-bit command 0, a 10-bit id) to that actor (none: nothing); a create-mine command.
+    // Messages: an actor message (2-bit command 0, a 10-bit id) to that actor (none: nothing, and false: the rest of
+    // the datagram is dropped, 1.12-improved C11); a create-mine command.
     Fresh(GAME_ROLE_CLIENT);
     C_Actor *d = Temp(ACTOR_DEBRIS, "d", S_vector(), 12);
     g_log.clear();
     CHECK(T().OnMessage(Msg({{0, 2}, {12, 10}, {91, 8}})) && Count("actor message 12 91") == 1);
-    CHECK(T().OnMessage(Msg({{0, 2}, {13, 10}, {92, 8}})) && !Logged("actor message 13"));
+    CHECK(!T().OnMessage(Msg({{0, 2}, {13, 10}, {92, 8}})) && !Logged("actor message 13"));
     {
         C_NetMessage *cmd = new C_NetMessage();
         cmd->WriteBits(1, 2);

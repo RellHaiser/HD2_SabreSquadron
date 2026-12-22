@@ -126,11 +126,15 @@ HRESULT ISND_3Dlistener::GetEaxData(uint32_t property, void *data, uint32_t size
 
 HRESULT ISND_3Dlistener::Apply()
 {
+    if (!g_sndDriver->listener)     // (Port: no sound device, as on x64 and POSIX without OpenAL Soft)
+        return I3DERR_NOTINITIALIZED;
     const HRESULT hr = audio::g_pAudio->SetAllParameters(g_sndDriver->listener, &params, DS3D_IMMEDIATE);
     return SUCCEEDED(hr) ? I3D_OK : I3DERR_GENERIC;
 }
 
 HRESULT ISND_3Dlistener::Commit()
 {
+    if (!g_sndDriver->listener)
+        return I3DERR_NOTINITIALIZED;
     return SUCCEEDED(audio::g_pAudio->CommitDeferredSettings(g_sndDriver->listener)) ? I3D_OK : I3DERR_GENERIC;
 }

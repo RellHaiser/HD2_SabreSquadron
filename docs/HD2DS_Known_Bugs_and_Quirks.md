@@ -28,7 +28,7 @@ The most urgent problems are in network trust: six original bugs (N1-N6) let any
 | Area | IDs | High | Medium | Low | Default action |
 | --- | --- | ---: | ---: | ---: | --- |
 | Network trust | N1-N12 | 6 | 4 | 2 | Fix first; wire format unchanged |
-| Server process and administration | S1-S8 | 1 | 5 | 2 | Fix |
+| Server process and administration | S1-S9 | 1 | 6 | 2 | Fix |
 | Simulation and game logic | B1-B20 | 0 | 9 | 11 | Fix behind a server option |
 | Port gaps | G1-G11 | 0 | 6 | 5 | Finish verification |
 | Behaviour-defining quirks | Q1-Q24 | | | | Preserve; gate changes |
@@ -71,6 +71,7 @@ Server messages carry no length prefix, so any handler that reads too much or to
 | S6 | `net/net_console_commands.cpp:228`, `:348`; `net/net_session.cpp:198` | The console tokenizer steps past the end of a string after an unclosed `"` and copies tokens unbounded into a 0x200-byte buffer. `sessionname` and session entries longer than 50 characters overflow with `strcpy`. | Medium |
 | S7 | `game/app.cpp:707` | The server turns off the user's system-wide Sticky Keys hotkey and restores it only on a clean exit; a crash leaves it off. | Low |
 | S8 | `net/net_create.cpp:26`; `net/net_firewall.cpp:258` | `NetFirewallAvailable` tests `major == 5 \|\| minor == 1`, true on Windows 7 too, and uses the XP firewall API, which does nothing on Windows 8 and later. Ports above 32767 are never unmapped; removal covers only the first connection. | Low |
+| S9 | `net/net_messages.cpp:391-433`; `net/net_search.cpp:446-532` | An internet game admits only players whose CD key GameSpy validated. The validation server is gone (Q23), and Steam and GOG copies share keys, so two such players are refused as "CD Key in use". | Medium |
 
 ### Simulation and game-logic bugs
 
@@ -151,7 +152,7 @@ The port's server hosts and has been played on by one remote client, but about 1
 | G10 | `net/net_console_commands.cpp:193` | Config file lines are cut at 99 characters and the rest becomes the next command; the original overran its buffer instead. | Low |
 | G11 | `ls3drf/` | LS3DRF's loaders and most of its scene and driver are not compared with the original. `PickFrame`, `TestRay` and `IntersectFrame` ignore `I3DCOL_FILTER`, as the original does, so server hit tests can differ from the client's. LS3DF fixes are carried over by hand (`LS3DF_CARRIED` in `build.py`). | Low |
 
-**Not yet run on the port's server:** a public GameSpy qr2 listing, the CD-key gate, voice, `-autorestart` end to end, and hosting several players at once.
+**Not yet run on the port's server:** a public GameSpy qr2 listing, voice, `-autorestart` end to end, and hosting several players at once.
 
 **Documentation drift.** `hd2ds_sabresquadron/README.md` says 19 client-only files; `build.py`'s `CLIENT_ONLY` has 18, because `vehicle_damage.cpp` is built on purpose. Some header comments are out of date: `human_body.cpp:3` ("not ported yet"), `shots.h:100` (`LoadMaterialTables` is in `speech_slots.cpp`) and `human_controller.h:7` (the derived controllers are ported).
 
@@ -187,12 +188,12 @@ These shape how admins run the server. Changing them is low risk for players but
 | Q15 | `game/app.cpp:681`; `game/game_app.cpp:150-193` | Switches are found with `strstr` anywhere in the command line, folder names included. ` -cmd ` needs a trailing space, or ` -c` matches and runs `exec md...`. With no switches the server waits at an empty console; a `-cmd` line with an unknown keyword quits silently. |
 | Q16 | `game/app.cpp:678` | The process runs at `HIGH_PRIORITY_CLASS` with a `THREAD_PRIORITY_TIME_CRITICAL` main thread. |
 | Q17 | `game/app.cpp:645`; `game/crash_report.cpp:360` | Exit code is 1 on a normal close, on `quit` and on a crash, so supervisors cannot tell them apart. A crash also leaves the `XDServer` file and firewall mappings behind. |
-| Q18 | `game/console.cpp` | The console is a 480x360 window, not stdin and stdout, with no log file; old lines are lost when the history is trimmed. With `-cmd`, typed commands wait until hosting starts. |
+| Q18 | `game/console.cpp` | The console is a 480x360 window, not stdin and stdout, with no log file; old lines are lost when the history is trimmed. With `-cmd`, typed commands wait until hosting starts. *(Port: the console is standard input and output instead, `-window` for this one; see HD2_1.12_Improved_Fixes.md.)* |
 | Q19 | `net/net_console_commands.cpp:184-202` | In a config file a last line without a newline is not run, and a file starting with an empty line runs nothing. |
 | Q20 | `game/mp_settings.cpp:277-316` | `XDServer_<port>.txt` is written to the working directory with the session password in plain text. It omits `adminpass` and `floodprotect`, so a restarted server loses its admin password. A `"` in the session name breaks the file. Ports under 10000 are space-padded in the name. |
-| Q21 | `net/net_console_commands.cpp:466`; `net/net_session.cpp:194` | The `port` command also switches the domain to internet, which turns on GameSpy reporting and the CD-key gate. On LAN the port setting is ignored (fixed 31567), so one LAN server per machine. The server always uses four UDP ports: the port and the next three. |
+| Q21 | `net/net_console_commands.cpp:466`; `net/net_session.cpp:194` | The `port` command also switches the domain to internet, which turns on GameSpy reporting and the CD-key gate *(1.12-improved: no gate, S9)*. On LAN the port setting is ignored (fixed 31567), so one LAN server per machine. The server always uses four UDP ports: the port and the next three. |
 | Q22 | `net/net_autorestart.cpp` | Liveness is a named mutex per session name: two sessions with one name collide, a hung server keeps its mutex and is never restarted. The pipe has one instance with a 3 s wait; one failed read ends the pipe thread. The watchdog stops after 100 s with no sessions. |
-| Q23 | `net/gamespy_qr2.cpp:178`; `net/gamespy_gcd.cpp:376` | The master server is fixed to `<game>.master.gamespy.com`, which no longer exists. A key check with no answer passes after its retries ("Validation Timeout"). Two players sharing a key are refused as "CD Key in use". |
+| Q23 | `net/gamespy_qr2.cpp:178`; `net/gamespy_gcd.cpp:376` | The master server is fixed to `<game>.master.gamespy.com`, which no longer exists. A key check with no answer passes after its retries ("Validation Timeout"). Two players sharing a key are refused as "CD Key in use". *(1.12-improved: keys are not checked, S9.)* |
 | Q24 | `net/net_session.cpp:164-175`, `:266` | Addresses are IPv4 only (`inet_addr`). The port adds `DPNSESSION_NODPNSVR` when hosting, because DirectPlay forced to IPv4 fails without it. |
 
 ### Port fixes that already change behaviour
@@ -220,7 +221,7 @@ Fix the network trust bugs first: they need no protocol change, because the serv
 2. **Harden the rest of the input surface (N7-N10, S6).** No admin until `adminpass` is set, with a login attempt limit. Size and terminate join, enum and CD-key packets; rate-limit the key socket per address; check the gcd sender. Bound the console tokenizer and session-name copies.
 3. **Make the server process dependable (S1-S5, G1, G6).** One shared builder for the `XDServer` path and the session's port in the autorestart message; launch the running executable's own path. Null-guard console commands, act on a failed `Host`, reset `highPings` per window, clamp `maxfreq`, `maxping` and `maxinactivity`. Replace the modal message box with a log line.
 4. **Finish verifying the port's server (G2-G5).** Review part 4b (the server weapon pose), the open crash clusters, groups B, C and E of the inventory, and the empty stand-ins.
-5. **Modernize operations (Q15-Q24, S7, S8).** A log file and stdio console, distinct exit codes, proper argument parsing, a configurable master server and an option to turn off the CD-key gate, IPv6, and the current Windows firewall API or documented manual rules. Stop writing the session password in plain text, and leave Sticky Keys alone.
+5. **Modernize operations (Q15-Q24, S7, S8).** A log file and stdio console, distinct exit codes, proper argument parsing, a configurable master server, no CD-key gate (done: S9), IPv6, and the current Windows firewall API or documented manual rules. Stop writing the session password in plain text, and leave Sticky Keys alone.
 6. **Fix simulation bugs behind a server option (B1-B20).** Several run on clients too (B2, B3, B11, B14), so fixing only the server can make it disagree with original clients; ship those with matching client fixes or leave them off by default.
 7. **Leave the quirks (Q1-Q14) as they are** unless a mod asks for a change, and then gate it per server.
 

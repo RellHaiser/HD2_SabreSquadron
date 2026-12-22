@@ -428,7 +428,7 @@ void TestState()
     g_physicsModule.StartMission(true);
     // An empty module writes nothing.
     {
-        C_PhysicsModule empty(99, "empty");
+        C_PhysicsModule empty(MODULE_18, "empty");   // (a free slot of g_modules: 99 wrote past its end)
         C_NetMessage msg;
         empty.WriteState(&msg);
         CHECK(msg.BitPosition() == 0);

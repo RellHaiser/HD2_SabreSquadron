@@ -811,6 +811,8 @@ public:
     // recoil).
     float GetCurrentMass() const { return m_currentMass; }
     const S_vector4 &GetUnknown1B0() const { return m_unknown1B0; }
+    const S_vector4 &GetBodyMin() const { return m_bodyMin; }
+    const S_vector4 &GetBodyMax() const { return m_bodyMax; }
     // Adds `force` at the world point `point` to the next steps' own force (+0x270, unless `flags`
     // bit 0) and its torque (the force about the lever arm, in the body's space times `factors`,
     // unless bit 1) to +0x280. Then VEHICLE_CALLBACK_IMPULSE. (The car's collision with a human:

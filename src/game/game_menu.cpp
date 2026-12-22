@@ -11,7 +11,7 @@
 #include <climits>
 #include <cmath>
 #include <cstring>
-#include <malloc.h>
+#include "common/crt.h"
 
 #include "common/c_str.h"
 #include "game/campaign.h"
@@ -81,9 +81,8 @@ constexpr uint32_t BACKPACK_SLOT = 8;
 // presets' lines (after the header).
 constexpr uint32_t SAVE_PRESET_BUTTON = 0x0C600000, RENAME_PRESET_BUTTON = 0x0C700000;
 constexpr int USER_PRESET_LINES = 6;
-// The substitutes' scoring: the items whose ids pair up (7, 0x16, 0x104), the behaviour never
+// The substitutes' scoring (the silenced weapons pair up): the behaviour never
 // matched, the scope's kind and its reticles' aim modes (below 4).
-constexpr int PAIRED_ITEMS[] = {0x16, 7, 0x104};
 constexpr int UNMATCHED_BEHAVIOUR = 0x13, RETICLE_MODES = 4, SMALL_BEHAVIOURS = 7, BEHAVIOUR_12 = 12;
 constexpr float DRAG_HEIGHT = 0.1f;
 // The item hovered's information (C_ItemInfo::ShowStats' lines again): its name's and its lines'
@@ -105,9 +104,9 @@ constexpr uint32_t SKILLS_PANEL = 0x0C400000;
 constexpr uint32_t SKILL_VALUE_STYLE = 0x17;
 constexpr int DEFAULT_STATS[12] = {800, 80, 80, 80, 80, 80, 50, 30, 20, 50, 0, 80};
 // The stocks: the item types, an unset count, the inventory group counted by ten, the item type a
-// weapon's ammunition is not counted for (0x26), the uniforms' behaviour, the items of no team.
+// weapon's ammunition is not counted for (a single-use launcher), the uniforms' behaviour, the items of no team.
 constexpr int STOCK_TYPES = 500;
-constexpr int STOCK_GROUP_BY_TEN = 5, STOCK_NO_AMMO_TYPE = 0x26, BEHAVIOUR_UNIFORM = 15, ITEM_TEAM_NONE = 3;
+constexpr int STOCK_GROUP_BY_TEN = 5, BEHAVIOUR_UNIFORM = 15, ITEM_TEAM_NONE = 3;
 // A user preset's name as the menu writes it (29 characters), its belt's and backpack's item types
 // as the menu stores them (13 and 31: one less than the preset holds).
 constexpr size_t PRESET_NAME_LENGTH = 0x1D;
@@ -632,12 +631,12 @@ bool C_GameMenu::BuildPlayerScreen(S_ScreenDesc *desc, I3D_frame *model)
     return true;
 }
 
-bool C_GameMenu::OnPlayerScreenHidden(void *, void *, C_Control *, uint32_t, uint32_t)
+bool C_GameMenu::OnPlayerScreenHidden(void *, void *, C_Control *, uint32_t, uintptr_t)
 {
     return true;
 }
 
-bool C_GameMenu::OnGameInfo(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_GameMenu::OnGameInfo(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
 #ifndef HD2_DEDICATED   // the server shows no info screen
     static_cast<C_GameMenu *>(menu)->m_infoScreen->Show(true);
@@ -647,9 +646,9 @@ bool C_GameMenu::OnGameInfo(void *menu, void *, C_Control *, uint32_t, uint32_t)
     return true;
 }
 
-bool C_GameMenu::OnChat(void *, void *, C_Control *, uint32_t, uint32_t value)
+bool C_GameMenu::OnChat(void *, void *, C_Control *, uint32_t, uintptr_t value)
 {
-    const char *line = reinterpret_cast<const char *>(static_cast<uintptr_t>(value));
+    const char *line = reinterpret_cast<const char *>(value);
     bool team = false;
     if (std::strstr(line, "/t") == line) {
         team = true;
@@ -910,7 +909,7 @@ void C_GameMenu::StorePreset(int index)
     count(preset->backpackItems, preset->backpackCount, PRESET_BACKPACK_TYPES, soldier->backpackContents);
 }
 
-bool C_GameMenu::OnSoldierType(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_GameMenu::OnSoldierType(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_GameMenu *>(menu);
     S_ControlMessage text;
@@ -933,7 +932,7 @@ bool C_GameMenu::OnSoldierType(void *menu, void *, C_Control *control, uint32_t,
     return true;
 }
 
-bool C_GameMenu::OnSavePreset(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_GameMenu::OnSavePreset(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_GameMenu *>(menu);
     if (self->m_userPreset >= 0) {
@@ -1003,7 +1002,7 @@ bool C_GameMenu::SetupStocks()
         if (def->GetInventoryGroup() == STOCK_GROUP_BY_TEN) {
             count = 10;
             secondCount = 0;
-        } else if (def->GetRecordType() == ITEM_ANIMATED && type != STOCK_NO_AMMO_TYPE) {
+        } else if (def->GetRecordType() == ITEM_ANIMATED && !def->IsSingleUseLauncher()) {
             second = def->GetAmmoItemId();
             secondCount = 10;
         } else if (def->GetBehaviour() == BEHAVIOUR_UNIFORM) {
@@ -1034,11 +1033,11 @@ void C_GameMenu::SetTeam(int team)
     if (team == 2)
         return;
     ShowMessage(-1, -1);
-    // (Quirk kept: the first soldier read unchecked.)
+    // Fix (1.12-improved, U5): an empty squad has no first soldier to compare (the original read it unchecked).
     S_MissionSquad *squad = g_gameProfile.m_missionSquad;
     if (m_teamChangePosted) {
-        S_SquadSoldier *first = squad->states.empty() ? nullptr : squad->states[0];
-        if (team == first->team) {
+        S_SquadSoldier *first = !squad || squad->states.empty() ? nullptr : squad->states[0];
+        if (first && team == first->team) {
             m_teamChangePosted = false;
             Post(0, MENU_MSG_ESCAPE, 0);
         }
@@ -1127,7 +1126,7 @@ void C_GameMenu::TakeSoldierItems()
     soldier->UpdateLoad();
 }
 
-bool C_GameMenu::OnPlayerScreenShown(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_GameMenu::OnPlayerScreenShown(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_GameMenu *>(menu);
     S_MissionSquad *squad = g_gameProfile.m_missionSquad;
@@ -1264,14 +1263,16 @@ bool C_GameMenu::OnItemNotify60(void *, C_Control *control, uint32_t, uint32_t)
 
 bool C_GameMenu::FindSubstitute(int &type, int ammo)
 {
-    // (Quirk kept: the type's definition read unchecked.)
     C_ItemDef *def = type >= 0 && type < STOCK_TYPES ? GetItemDef(type) : nullptr;
+    // Fix (1.12-improved, U5): no definition, no substitute (the original read it unchecked).
+    if (!def)
+        return false;
     const int behaviour = def->GetBehaviour();
     C_ItemStock *stock = m_storeList.GetStock();
     if (def->GetRecordType() == ITEM_AMMO)
         return false;
     const auto paired = [](const C_ItemDef *d) {
-        return std::find(std::begin(PAIRED_ITEMS), std::end(PAIRED_ITEMS), d->GetId()) != std::end(PAIRED_ITEMS);
+        return d->IsSilenced();
     };
     const auto reticle = [](C_ItemDef *d) {
         const C_ItemComponent *scope = d->GetSecondaryComponent();
@@ -1604,7 +1605,7 @@ void C_GameMenu::AddChatLine(int, const char *name, const char *text)
     PostControlMessage(message);
 }
 
-bool C_GameMenu::OnStatsToggle(void *, void *, C_Control *, uint32_t, uint32_t)
+bool C_GameMenu::OnStatsToggle(void *, void *, C_Control *, uint32_t, uintptr_t)
 {
     g_soldierStatsShown = !g_soldierStatsShown;
     if (g_soldierStatsShown) {
@@ -1619,7 +1620,7 @@ bool C_GameMenu::OnStatsToggle(void *, void *, C_Control *, uint32_t, uint32_t)
     return true;
 }
 
-bool C_GameMenu::OnSoldierPicked(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_GameMenu::OnSoldierPicked(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_GameMenu *>(menu);
     S_ControlMessage index;
@@ -1639,7 +1640,7 @@ bool C_GameMenu::OnSoldierPicked(void *menu, void *, C_Control *control, uint32_
     return true;
 }
 
-bool C_GameMenu::OnSide(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_GameMenu::OnSide(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     if (g_gameProfile.IsCooperativeGame())
         return false;

@@ -33,8 +33,7 @@ enum : int {
                                 // secondary component the same way, then 0x20 reserved bytes
 };
 
-// Item 231 is the diving gear; its model has these parts.
-constexpr int ITEM_DIVING_GEAR = 231;
+// The diving gear's model (C_ItemDef::IsAqualung) has these parts.
 const char *const DIVING_GEAR_PARTS[4] = {"mask", "finL", "finR", "tank"};
 
 // Driver states switched off while an inventory picture loads (not identified).
@@ -459,6 +458,64 @@ bool C_ItemDef::IsBackpack() const
            static_cast<const C_BackpackComp *>(m_component)->GetSubtype() == 0;
 }
 
+namespace {
+
+// Backpack subtypes (C_BackpackComp::GetSubtype); the attachment of a silenced weapon.
+constexpr int BACKPACK_SUBTYPE_RADIO = 1, BACKPACK_SUBTYPE_AQUALUNG = 2;
+constexpr int ATTACHMENT_SILENCER = 2;
+
+bool HasBackpackSubtype(const C_ItemComponent *comp, int subtype)
+{
+    return comp && comp->GetKind() == ICK_BACKPACK && static_cast<const C_BackpackComp *>(comp)->GetSubtype() == subtype;
+}
+
+} // namespace
+
+bool C_ItemDef::IsSilenced() const
+{
+    return m_recordType == ITEM_ANIMATED &&
+           static_cast<const C_AnimatedItemDef *>(this)->GetAttachment() == ATTACHMENT_SILENCER;
+}
+
+bool C_ItemDef::IsSupportRadio() const
+{
+    return HasBackpackSubtype(m_component, BACKPACK_SUBTYPE_RADIO);
+}
+
+bool C_ItemDef::IsAqualung() const
+{
+    return HasBackpackSubtype(m_component, BACKPACK_SUBTYPE_AQUALUNG);
+}
+
+bool C_ItemDef::IsSingleUseLauncher()
+{
+    return GetBehaviour() == ITEM_BEHAVIOUR_LAUNCHER && GetAmmoItemId() == -1;
+}
+
+bool IsSilencedType(int typeId)
+{
+    const C_ItemDef *def = GetItemDef(typeId);
+    return def && def->IsSilenced();
+}
+
+bool IsSupportRadioType(int typeId)
+{
+    const C_ItemDef *def = GetItemDef(typeId);
+    return def && def->IsSupportRadio();
+}
+
+bool IsAqualungType(int typeId)
+{
+    const C_ItemDef *def = GetItemDef(typeId);
+    return def && def->IsAqualung();
+}
+
+bool IsSingleUseLauncherType(int typeId)
+{
+    C_ItemDef *def = GetItemDef(typeId);
+    return def && def->IsSingleUseLauncher();
+}
+
 void C_ItemDef::Save(int *ioSize, void *buffer)
 {
     const bool write = *ioSize != 0;
@@ -574,7 +631,7 @@ I3D_frame **C_ItemDef::GetDivingGear()
 {
     if (m_divingGear)
         return m_divingGear;
-    if (m_id != ITEM_DIVING_GEAR || !m_modelName)
+    if (!IsAqualung() || !m_modelName)
         return nullptr;
     I3D_frame *model = OpenModelFile(m_modelName);
     if (!model)

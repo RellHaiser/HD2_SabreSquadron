@@ -41,9 +41,35 @@ void C_BitStream::WriteBits(uint32_t value, int bitCount)
     }
 }
 
+// Fix (1.12-improved): reads are bounded by the stream's capacity. The original never checked how much data was
+// received, so a count or index from the other side could read past the packet. Past the end a read gives 0 and
+// still moves the position, so IsValid() turns false and the callers' loops end; the last partial word is read a
+// byte at a time, so nothing past the capacity's bytes is touched. The bits read inside the capacity are the
+// original's.
+uint32_t C_BitStream::LoadWord(uint32_t index) const
+{
+    const uint32_t bytes = (m_capacityBits + 7) >> 3;
+    const uint32_t first = index * 4;
+    if (first + 4 <= bytes)
+        return m_data[index];
+    uint32_t word = 0;
+    if (first < bytes)
+        std::memcpy(&word, reinterpret_cast<const uint8_t *>(m_data) + first, bytes - first);
+    return word;
+}
+
 uint32_t C_BitStream::ReadBits(int bitCount)
 {
-    uint32_t result = (m_data[m_wordIndex] >> m_bitIndex) & BitMask(bitCount);
+    if (bitCount <= 0)
+        return 0;
+    if (!m_data || BitPosition() + static_cast<uint32_t>(bitCount) > m_capacityBits) {
+        // Past the end: nothing read; the position moves on (and stays past the end).
+        SetBitPosition(m_capacityBits + 1 > BitPosition() + static_cast<uint32_t>(bitCount) ?
+                           m_capacityBits + 1 : BitPosition() + static_cast<uint32_t>(bitCount));
+        return 0;
+    }
+
+    uint32_t result = (LoadWord(m_wordIndex) >> m_bitIndex) & BitMask(bitCount);
 
     const uint32_t end = m_bitIndex + bitCount;
     if (end < 32) {
@@ -54,7 +80,7 @@ uint32_t C_BitStream::ReadBits(int bitCount)
     m_bitIndex = end & 31;
     if (m_bitIndex != 0) {
         const int alreadyRead = bitCount - static_cast<int>(m_bitIndex);
-        result |= (m_data[m_wordIndex] << alreadyRead) & BitMask(bitCount);
+        result |= (LoadWord(m_wordIndex) << alreadyRead) & BitMask(bitCount);
     }
     return result;
 }
@@ -90,7 +116,16 @@ void C_BitStream::WriteRawBytes(const void *bytes, uint32_t count)
 
 void C_BitStream::ReadRawBytes(void *bytes, uint32_t count)
 {
-    std::memcpy(bytes, reinterpret_cast<const uint8_t *>(m_data) + m_wordIndex * 4 + (m_bitIndex >> 3), count);
+    const uint32_t at = m_wordIndex * 4 + (m_bitIndex >> 3);
+    // Fix (1.12-improved): a count past the data (or a negative size made large) copies nothing; the destination is
+    // zeroed and the stream marked as read past its end. The original copied whatever followed.
+    if (!m_data || static_cast<uint64_t>(at) + count > static_cast<uint64_t>(m_capacityBits >> 3)) {
+        if (bytes && count)
+            std::memset(bytes, 0, count);
+        SetBitPosition(m_capacityBits + 1);
+        return;
+    }
+    std::memcpy(bytes, reinterpret_cast<const uint8_t *>(m_data) + at, count);
     const uint32_t bit = m_bitIndex + (count & 3) * 8;
     m_bitIndex = bit & 0x1F;
     m_wordIndex += (bit >> 5) + (count >> 2);

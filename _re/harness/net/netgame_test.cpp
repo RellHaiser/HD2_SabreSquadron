@@ -2,15 +2,26 @@
 // commands recorded), the game, the module manager, the console, the command processor, the profile, DirectPlay's
 // server. MinGW; build_game.bat; run netgame_test.exe ("netgame: N checks, 0 failures"). Mutations:
 // mutations/mutate_10d1.py with the scratchpad's mutnet.py (--build build_game.bat).
+#if defined(_WIN32)
 #include <winsock2.h>
+typedef int socklen_t;
+#else
+#include "net/sockets.h"
+#include <unistd.h>
+#define GetCurrentProcessId() static_cast<DWORD>(getpid())
+#endif
 
 #include <cmath>
+#include <cstdarg>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <map>
 #include <string>
 #include <vector>
+
+#include "common/ms_rand.h"
 
 #define protected public
 #define private public
@@ -43,6 +54,7 @@
 #include "net/net_game.h"
 #include "net/net_object.h"
 #include "net/net_transport.h"
+#include "net/transport_dplay8.h"
 #ifdef HD2_DEDICATED
 #include "game/sound_module.h"
 #include "net/net_autorestart.h"
@@ -98,7 +110,14 @@ bool Logged(const char *line)
 
 uint32_t g_gameRole = GAME_ROLE_LOCAL;
 int g_localPlayerSlot;
-char g_votableCommands[4][0x204] = {"maxclients", "kick", "map", "timelimit"};
+// (The votable ones, 1.12-improved's S_NetVote::IsVotable: 0x29 to 0x2B.)
+char g_votableCommands[0x2C][0x204] = {"maxclients", "kick", "map", "timelimit"};
+static const bool g_votableNamed = [] {
+    std::strcpy(g_votableCommands[0x29], "kickplayer");
+    std::strcpy(g_votableCommands[0x2A], "nextmap");
+    std::strcpy(g_votableCommands[0x2B], "restart");
+    return true;
+}();
 void *g_netQueryThread;
 char g_netDefaultSessionText[] = "session";
 S_NetPlayer *g_netPlayerTable;

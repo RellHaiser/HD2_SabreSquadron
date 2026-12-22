@@ -12,7 +12,11 @@
 // frames and their user properties, the opening doors sent to joining clients and read back, the volumes and the
 // frames' sync. Checked against my own reading of the rules.
 // Part 2 (motion_test.inc): every object's step against the original executable's.
+#if defined(_WIN32)
 #include <windows.h>
+#else
+#include "common/win_shim.h"
+#endif
 
 #include <algorithm>
 #include <cfloat>
@@ -46,7 +50,9 @@
 #undef private
 #undef protected
 
+#if defined(_WIN32)
 extern "C" unsigned int __cdecl _controlfp(unsigned int, unsigned int);
+#endif
 
 namespace {
 int checks, failures;
@@ -183,8 +189,10 @@ int main(int argc, char **argv)
     if (RunReservingOriginalBase(childExit))
         return childExit;
     std::setvbuf(stdout, nullptr, _IONBF, 0);
+#if defined(_WIN32)
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     _controlfp(0x00020000u, 0x00030000u);                       // _PC_24, _MCW_PC: the game's precision
+#endif
     LoadOriginalExe();
     InstallFakeEngine();
     // The player table the messages quantise with (2 km around the origin in 1 cm steps).

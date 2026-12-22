@@ -92,12 +92,23 @@ minute.
   on the x87 floats.
 - `--checked` builds `/Od /MTd /RTC1` in `%TEMP%\hd2_game_checked`. It stops at wrong call conventions and
   stack overruns, and is the first thing to try when something goes wrong.
-- The window title and the icon are added at link time, the icon read from an installed copy of the game
-  (`ICON_SOURCE` in `build_game.py`, a path on the author's machine). Without it the executable builds with
-  neither, and works.
+- The window title and the icon are added at link time. The icon, `src/resources/hd2.ico`, is the port's own,
+  not the original game's. The dedicated server has the same icon.
 
 `python _re/tools/build_check.py` and `python _re/tools/link_check.py` are the quick checks: every source
 compiled with diagnostics, then the link.
+
+### Toolchains and CI
+
+The build scripts share one toolchain module, `tools/build/toolchain.py`, and one data file,
+`tools/build/targets.json`, which holds every target's sources, flags and dependencies. The default is still
+the 32-bit MSVC x87 build above, with the same command lines as before. `--toolchain`
+(`msvc`, `clang-cl`, `gcc`, `clang`, `apple-clang`) and `--arch` (`x86`, `x64`, `arm64`) pick another compiler
+for `build_game.py`, `hd2ds_sabresquadron/build.py`, `build_rw_data.py` and `build_check.py`. Those builds
+only compile, for now, into a folder of their own. `.github/workflows/build.yml` runs the reference build as
+the required job, and the x64, Linux, macOS and FreeBSD compiles as jobs that may fail. See
+[tools/build/README.md](tools/build/README.md), which also explains how to generate a `CMakeLists.txt`
+from the data file.
 
 ## Approach
 

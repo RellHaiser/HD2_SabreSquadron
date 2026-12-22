@@ -5,7 +5,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
-#include <windows.h>
+#include "common/win_shim.h"
 
 #include "common/chunk.h"
 #include "game/collision.h"
@@ -18,6 +18,7 @@
 #include "game/resource_cache.h"
 #include "game/world.h"
 #include "net/bitstream.h"
+#include "common/ms_rand.h"
 
 C_ActorsModule g_actorsModule(MODULE_ACTORS, "Actors");  // constructed by 0x00475150 (DS 0x00491290)
 C_TemporaryActorsList g_temporaryActors(MODULE_TEMP_ACTORS, "Temp. Actors");
@@ -289,7 +290,7 @@ C_Actor *C_ActorsModule::FindRandomSpawnPoint(int team, int kind) const
     for (const C_Actor *actor : m_actors)
         count += matches(actor);
     // (rand() == RAND_MAX picks one past the last match: no spawn point.)
-    const int pick = static_cast<int>(std::rand() * (1.0f / 32767.0f) * count);
+    const int pick = static_cast<int>(MsRand() * (1.0f / 32767.0f) * count);
     int n = 0;
     for (C_Actor *actor : m_actors) {
         if (matches(actor) && n++ == pick)
@@ -750,11 +751,11 @@ bool C_TemporaryActorsList::SaveGame(C_chunk &chunk)
 bool C_TemporaryActorsList::LoadGame(C_chunk &chunk)
 {
     uint16_t id;
-    // Kept from chunk to chunk, as in the original (0x00477f50): the item, mine and
-    // fence chunks set it (a fence not found: null), the others keep the previous
-    // one, which they then activate (their active flag is 1).
-    C_Actor *actor = nullptr;
     while (chunk.RemainingSize() > 0 && chunk.Descend(id)) {
+        // Fix: each chunk starts without an actor. (The original 0x00477f50 keeps the
+        // previous chunk's, so a following next-id, debris or unknown chunk activates it
+        // again: an inactive item, mine or fence before a debris chunk comes back active.)
+        C_Actor *actor = nullptr;
         uint8_t active = 1;
         switch (id) {
         case CHUNK_TEMP_NEXT_ID:
@@ -875,8 +876,13 @@ bool C_TemporaryActorsList::OnMessage(C_BitStream *stream)
     auto *msg = static_cast<C_NetMessage *>(stream);
     const uint32_t command = msg->ReadBits(TEMP_COMMAND_BITS);
     if (command == TEMP_ACTOR_MESSAGE) {
-        if (C_Actor *actor = FindActor(static_cast<int>(msg->ReadBits(ACTOR_ID_BITS))))
-            actor->OnMessage(msg);
+        C_Actor *actor = FindActor(static_cast<int>(msg->ReadBits(ACTOR_ID_BITS)));
+        // Fix (1.12-improved, C11): a message for an actor this machine does not have cannot be read past (messages
+        // carry no length), so the rest of the datagram is dropped, as the server does (Unknown28). The original
+        // left it unread, and the bits that followed were taken as the next messages.
+        if (!actor)
+            return false;
+        actor->OnMessage(msg);
     } else if (command == TEMP_COMMAND && msg->ReadBits(TEMP_COMMAND_BITS) == TEMP_COMMAND_CREATE_MINE) {
         const int id = static_cast<int16_t>(msg->ReadBits(16));
         const int ownerId = static_cast<int16_t>(msg->ReadBits(16));

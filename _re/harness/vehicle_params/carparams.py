@@ -5,7 +5,10 @@ import os
 import struct
 import sys
 
-ROOT = r"H:\HD2_Unpacked\MISSIONS"
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "common"))
+import ci_path  # noqa: E402
+
+ROOT = os.path.join(os.environ.get("HD2_UNPACKED", r"H:\HD2_Unpacked"), "MISSIONS")
 
 
 def chunks(data, pos, end):
@@ -89,7 +92,9 @@ def encode(data):
 
 
 found = []
-for f in sorted(glob.glob(os.path.join(ROOT, "*", "actors.bin"))):
+# (Each mission's actors.bin, its name in any case: some are ACTORS.BIN.)
+for f in sorted(p for p in (ci_path.resolve(os.path.join(d, "actors.bin")) for d in glob.glob(os.path.join(ROOT, "*")))
+               if os.path.isfile(p)):
     data = open(f, "rb").read()
     out = []
     walk(data, 0, len(data), [], out)

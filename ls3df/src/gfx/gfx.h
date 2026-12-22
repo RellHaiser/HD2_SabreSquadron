@@ -26,6 +26,44 @@ struct Surface;
 struct VertexBuffer;
 struct IndexBuffer;
 
+// Still water (Device::MarkStillWater; LS3DF.ini WaterMotion, WaterGlint): the time it moves by, and the sun that
+// glints on it.
+struct S_stillWater {
+    int32_t time;                           // the driver's time, in milliseconds
+    float sun[3];                           // where the sun's light goes, in world space (unit length; 0, 0, 0: no sun)
+    float sunColor[3];                      // its colour (its Direct3D light's diffuse)
+};
+
+// Triangles of a sun shadow's caster cut out by a texture's alpha, as the alpha test cuts the surface out when it is
+// drawn (LS3DF.ini DetailedShadows: a grille, a wheel's spokes): a texel of alpha below one half casts no shadow.
+struct S_sunCutout {
+    Texture *texture;
+    const uint16_t *indices;        // a triangle list of the caster's vertices
+    uint32_t numIndices;
+};
+
+// A shadow that the sun casts (LS3DF.ini SunShadows; Device::SetSunShadows): the engine's projected
+// shadow (i3d/shadow.h), its casters' mesh in world space (simplified, the shadow file's; LS3DF.ini
+// DetailedShadows: the model's own), and its volume along the light.
+struct S_sunCaster {
+    const float *vertices;          // x, y, z of each, 4 floats apart (the engine's S_vector4)
+    uint32_t numVertices;
+    const uint16_t *indices;        // a triangle list (of what casts whatever its texture)
+    uint32_t numIndices;
+    float start;                    // where the volume starts, as light-space z (along the light)
+    float depth;                    // its length (the shadow fades to nothing over it)
+    float intensity;                // how dark the shadow is at the start (0 - 1)
+    float opacity;                  // the engine's opacity: a surface facing away from the light this
+                                    // much (its cosine squared above it) takes no shadow
+    // (LS3DF.ini DetailedShadows.) The triangles cut out by a texture, and the vertices' texture coordinates
+    // (u, v of each, 2 floats apart) they need; none: null, 0.
+    const S_sunCutout *cutouts;
+    uint32_t numCutouts;
+    const float *uvs;
+};
+// The most casters a frame (the rest keep the engine's own projected shadows).
+constexpr int kMaxSunCasters = 64;
+
 class Device {
 public:
     virtual ~Device() = default;
@@ -55,6 +93,56 @@ public:
     virtual void ReleaseDevice() = 0;
     virtual HRESULT Reset(D3DPRESENT_PARAMETERS *params) = 0;
     virtual HRESULT TestCooperativeLevel() = 0;
+    // True when full screen is only a window over the display: nothing like Direct3D's exclusive mode
+    // takes it away when the focus goes to another program.
+    virtual bool BorderlessFullScreen() { return false; }
+    // True when full screen keeps the desktop's display mode and scales the back buffer into it, so any
+    // back buffer size can be shown (known before the device is made).
+    virtual bool DesktopFullScreen() { return false; }
+    // Port enhancement (LS3DF.ini BicubicLightmaps): true when the backend draws the textures marked
+    // with MarkLightmap through a cubic filter (SDL_GPU and OpenGL with the option). The lightmap atlas
+    // then gives each patch a border of its edge texels, which that filter reads past the patch.
+    virtual bool CubicLightmaps() { return false; }
+    // `texture` is a lightmap atlas (each draw of a lightmapped mesh says so; marking again is cheap).
+    virtual void MarkLightmap(Texture *) {}
+    // Port enhancement (LS3DF.ini SoftParticles): true when the backend fades particles where they come
+    // near what is behind them (SDL_GPU and OpenGL with the option).
+    virtual bool SoftParticles() { return false; }
+    // The draws that follow, until MarkParticles(false), are particles: camera-facing quads, two triangles
+    // each, in world space (an emitter's draw says so; the device sizes each draw's fade from its quads).
+    virtual void MarkParticles(bool) {}
+    // Port enhancement (LS3DF.ini SunShadows): true when the backend draws the shadows the sun casts from a
+    // map of its own (SDL_GPU and OpenGL with the option), which SetSunShadows fills each frame.
+    virtual bool SunShadows() { return false; }
+    // The frame's sun shadows (its first call counts; at most kMaxSunCasters): `light` turns world space
+    // into the light's (rows as the engine's matrices, z along the light; a rotation). False: not taken (no
+    // such shadows, or the frame has its casters already), and no draw takes them.
+    virtual bool SetSunShadows(const D3DMATRIX &, const S_sunCaster *, int) { return false; }
+    // The draws that follow take the shadows of the casters whose bits are set (bit i of `low`, then of
+    // `high`: SetSunShadows' caster i, then 32 + i); none set: they take none, as before.
+    virtual void MarkShadowReceiver(uint32_t /*low*/, uint32_t /*high*/) {}
+    // Port enhancement (LS3DF.ini WaterReflections, WaterShoreline, WaterMotion, WaterGlint, WaterFrameBlend): true
+    // when the backend draws water surfaces with reflections, a soft shore, motion, the sun's glint or animations
+    // that fade between their frames (SDL_GPU and OpenGL with any of the options).
+    virtual bool WaterSurfaces() { return false; }
+    // The draws that follow, until MarkWater(false), are a water surface: an animated material's (a river, a lake,
+    // the sea). The device finds its plane from the vertices; a draw that is not flat is drawn as before.
+    virtual void MarkWater(bool) {}
+    // (LS3DF.ini WaterMotion, WaterGlint.) The water surface MarkWater(true) is about to begin is still water: a
+    // plain mesh on the level's collision water (no animated material), horizontal, which the device moves and on
+    // which the sun glints. Until MarkWater(false).
+    virtual void MarkStillWater(const S_stillWater &) {}
+    // (LS3DF.ini WaterFrameBlend.) The water surface MarkWater(true) is about to begin is an animated material's
+    // that shows `current`, a frame of its animation: `next` follows it, `fraction` (0 - 1) of the way there. The
+    // device fades between the two. Until MarkWater(false).
+    virtual void MarkWaterFrame(Texture * /*current*/, Texture * /*next*/, float /*fraction*/) {}
+    // Port enhancement (LS3DF.ini LodFades): true when the backend can keep a share of a draw's pixels through a
+    // screen pattern (SDL_GPU and OpenGL with the option), so two levels of detail can cross-fade.
+    virtual bool LodFades() { return false; }
+    // The draws that follow keep only the pixels whose place in the pattern (0 - 1, the same for every draw) is at
+    // least `from` and below `to`: draws given complementary ranges cover each pixel once between them. (0, 1):
+    // all of them, as before.
+    virtual void MarkDither(float /*from*/, float /*to*/) {}
     // Shows the whole back buffer in the device window.
     virtual HRESULT Present() = 0;
     virtual void SetGammaRamp(DWORD flags, const D3DGAMMARAMP *ramp) = 0;
@@ -129,5 +217,9 @@ public:
 
 // The device in use (the Direct3D 8 backend's, gfx/d3d8).
 extern Device *g_pGfx;
+
+// Puts in the devices LS3DF.ini asks for (gfx/gfx.cpp): the frame recorder in front of the backend
+// ([Render] CaptureFrames). IGraph calls it before it opens the API.
+void ChooseDevice();
 
 }  // namespace ls3d::gfx

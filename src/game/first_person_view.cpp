@@ -14,6 +14,7 @@
 #include "game/game_internal.h"
 #include "game/human.h"
 #include "game/human_controller.h"
+#include "game/improved_options.h"
 #include "game/interface.h"
 #include "game/item_defs.h"
 #include "game/items.h"
@@ -27,6 +28,7 @@
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"
 #include "ls3d/math.h"
+#include "ls3d/layout.h"
 
 namespace {
 
@@ -54,9 +56,6 @@ constexpr float SWAY_SCALE_AIM = 0.0005f;
 // The animations blend in / out at 5 weight per second; the muzzle flash stays 50 ms.
 constexpr float BLEND_SPEED = 5.0f;
 constexpr float FLASH_TIME = 50.0f;
-
-// The Panzerfaust (item type 38): its "ammo" frame is the warhead.
-constexpr int ITEM_TYPE_PANZERFAUST = 0x26;
 
 const char *const ANIM_TABLE_FILE = "tables\\FpvAnims.sav";
 const char *const DEFAULT_HANDS = "FPV_hands";
@@ -121,11 +120,11 @@ S_FpvAnim::~S_FpvAnim()
 
 C_FirstPersonView::C_FirstPersonView()
 {
-    static_assert(offsetof(C_FirstPersonView, m_itemType) == 0x54, "C_FirstPersonView layout");
-    static_assert(offsetof(C_FirstPersonView, m_aimView) == 0x5A, "C_FirstPersonView layout");
-    static_assert(offsetof(C_FirstPersonView, m_pose) == 0x60, "C_FirstPersonView layout");
-    static_assert(offsetof(C_FirstPersonView, m_current) == 0x70, "C_FirstPersonView layout");
-    static_assert(offsetof(C_FirstPersonView, m_fading) == 0x80, "C_FirstPersonView layout");
+    LS3D_LAYOUT32(offsetof(C_FirstPersonView, m_itemType) == 0x54, "C_FirstPersonView layout");
+    LS3D_LAYOUT32(offsetof(C_FirstPersonView, m_aimView) == 0x5A, "C_FirstPersonView layout");
+    LS3D_LAYOUT32(offsetof(C_FirstPersonView, m_pose) == 0x60, "C_FirstPersonView layout");
+    LS3D_LAYOUT32(offsetof(C_FirstPersonView, m_current) == 0x70, "C_FirstPersonView layout");
+    LS3D_LAYOUT32(offsetof(C_FirstPersonView, m_fading) == 0x80, "C_FirstPersonView layout");
     // (Past the vector the offsets are the original's only with MSVC6's 16-byte std::vector.)
 }
 
@@ -412,7 +411,7 @@ void C_FirstPersonView::Refresh()
         // (First the model: loading it finds the magazine.)
         I3D_frame *model = def->GetFpvModel();
         SetWeaponView(static_cast<I3D_model *>(model), def->GetFpvMagazine(), weapon->GetTypeId());
-        if (weapon->GetTypeId() == ITEM_TYPE_PANZERFAUST)
+        if (weapon->GetDef()->IsSingleUseLauncher())
             ShowWarhead(weapon);
         OnInventoryEvent(FPV_EVENT_IDLE, FPV_EVENT_IDLE);
     }
@@ -445,7 +444,7 @@ void C_FirstPersonView::RefreshWeapon()
     // (First the model: loading it finds the magazine.)
     I3D_frame *model = def->GetFpvModel();
     SetWeaponView(static_cast<I3D_model *>(model), def->GetFpvMagazine(), weapon->GetTypeId());
-    if (weapon->GetTypeId() == ITEM_TYPE_PANZERFAUST)
+    if (weapon->GetDef()->IsSingleUseLauncher())
         ShowWarhead(weapon);
     if (m_model) {
         C_Actor *vehicle = m_human->GetVehicle();
@@ -518,7 +517,7 @@ void C_FirstPersonView::ShowBinoculars(bool on)
         return;
     m_binoculars = on;
     if (on) {
-        GetCameraModule()->SetFov(FOV_BINOCULARS);
+        GetCameraModule()->SetFov(improved::SightsFov(FOV_BINOCULARS));     // (HD2_Improved.ini OriginalSightsFov)
         if (m_model) {
             m_model->SetOn(false);
             m_model->Update();
@@ -891,7 +890,7 @@ void C_FirstPersonView::PlayAnim(int event)
     PlayEventSound(event);
     if (event == FPV_EVENT_FIRE || event == FPV_EVENT_AIM_FIRE || event == FPV_EVENT_FIRE_LAST ||
         event == FPV_EVENT_AIM_FIRE_LAST) {
-        if (m_itemType == ITEM_TYPE_PANZERFAUST)
+        if (IsSingleUseLauncherType(m_itemType))
             ShowWarhead(false);
         if (m_flash) {
             // The muzzle flash: 50 ms, 0.7..1.1 of its size, a random roll.

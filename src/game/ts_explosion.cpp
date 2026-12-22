@@ -1,4 +1,5 @@
 // Timed scripted explosions (C_TSExplosion; original 0x0060ed90..0x00610010).
+#include "common/crt.h"
 #include "game/ts_explosion.h"
 
 #include "common/chunk.h"

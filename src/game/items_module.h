@@ -11,6 +11,7 @@
 // actors when the mission starts.
 #pragma once
 
+#include "common/crt.h"
 #include <cstddef>
 #include <cstdint>
 #include <deque>

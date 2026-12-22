@@ -392,7 +392,7 @@ void EquipmentScreenTest(I3D_scene *scene)
             // (Under the cursor the panel's uniform: put there, taken.)
             S_MrObj *hit = MsFrame("esdhit");
             As<I3D_frame>(hit)->SetData(reinterpret_cast<S_FrameData *>(static_cast<uintptr_t>(uniform)));
-            g_mrRet[{world.scene, 0x104}] = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(hit));
+            g_mrRet[{world.scene, 0x104}] = reinterpret_cast<uintptr_t>(hit);
             g_epAllowed[&light] = 2;
             g_slCounts[11] = 1;
             C_GmBasePeek::DragType(m) = 0;
@@ -925,7 +925,7 @@ void EquipmentScreenTest(I3D_scene *scene)
         // A frame logging its own mesh made ("<name> a0", "<name>.mesh 18").
         void **const ownVt = new void *[MR_SLOTS];
         std::copy(g_msFrameVt, g_msFrameVt + MR_SLOTS, ownVt);
-        ownVt[0xA0 / 4] = reinterpret_cast<void *>(&MrFake<0xA0>);
+        ownVt[I3D_SLOT_INDEX(0xA0, 0x5C)] = reinterpret_cast<void *>(&MrFake<0xA0>);
         const auto visual = [&](const char *name) {
             S_MrObj *v = MsFrame(name);
             v->vtable = ownVt;
@@ -933,7 +933,7 @@ void EquipmentScreenTest(I3D_scene *scene)
             mesh->vtable = new void *[MR_SLOTS];
             std::copy(g_mrModelVt, g_mrModelVt + MR_SLOTS, mesh->vtable);
             mesh->vtable[0x18 / 4] = reinterpret_cast<void *>(&MrFake<0x18>);
-            *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(v) + 0x1E0) = mesh;
+            *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(v) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
             return v;
         };
         const auto msg = [](uint32_t id, uint32_t value, uintptr_t value2 = 0, uintptr_t value3 = 0) {
@@ -1279,7 +1279,7 @@ void EquipmentScreenTest(I3D_scene *scene)
                 mesh->vtable = new void *[MR_SLOTS];
                 std::copy(g_mrModelVt, g_mrModelVt + MR_SLOTS, mesh->vtable);
                 mesh->vtable[0x18 / 4] = reinterpret_cast<void *>(&MrFake<0x18>);
-                *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(v) + 0x1E0) = mesh;
+                *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(v) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
                 g_msChildren[{panel, name}] = v;
             };
             // (No "drop", no "item02".)

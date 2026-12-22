@@ -15,6 +15,7 @@
 #include "ls3d/igraph.h"
 
 #include "game/stain_images.inc"
+#include "common/ms_rand.h"
 
 extern int g_missionVariant;                           // 0x0098a6b0
 
@@ -41,8 +42,8 @@ void SetMaterialImage(I3D_material *material, IImage *image)
     reinterpret_cast<MaterialModeSlot>(VTable(material)[0x34 / 4])(material, 5);
 }
 // On the mesh level: makes the UV array of +0x4C and readies the level's use of it (0x3C, 0x38).
-float *LevelUVs(I3D_mesh_level *level) { return *reinterpret_cast<float **>(reinterpret_cast<uint8_t *>(level) + 0x4C); }
-uint32_t &LevelFlags(I3D_mesh_level *level) { return *reinterpret_cast<uint32_t *>(reinterpret_cast<uint8_t *>(level) + 100); }
+float *LevelUVs(I3D_mesh_level *level) { return level->UVs(); }
+uint32_t &LevelFlags(I3D_mesh_level *level) { return level->Flags(); }
 void LevelMakeUVs(I3D_mesh_level *level, int sets)
 {
     reinterpret_cast<void(__stdcall *)(I3D_mesh_level *, int)>(VTable(level)[0x3C / 4])(level, sets);
@@ -52,13 +53,15 @@ void LevelSetDetail(I3D_mesh_level *level)
     reinterpret_cast<void(__stdcall *)(I3D_mesh_level *, int, int, int)>(VTable(level)[0x38 / 4])(level, 0, 0, 0);
 }
 // On the visual: its own copy of the mesh (0xA0, the mesh's 0x18), the mesh's positions in the current pose (0xBC), done with changing it (0xC4).
+// (Past the frame's destructor, 0x5C: I3D_SLOT_INDEX gives the Itanium ABI's index. The material's slots and the mesh
+// level's come before any destructor.)
 const float *VisualPositions(I3D_singlemesh_visual *visual)
 {
-    return reinterpret_cast<const float *(__stdcall *)(I3D_singlemesh_visual *, int)>(VTable(visual)[0xBC / 4])(visual, 0);
+    return reinterpret_cast<const float *(__stdcall *)(I3D_singlemesh_visual *, int)>(VTable(visual)[I3D_SLOT_INDEX(0xBC, 0x5C)])(visual, 0);
 }
 void VisualRefresh(I3D_singlemesh_visual *visual)
 {
-    reinterpret_cast<void(__stdcall *)(I3D_singlemesh_visual *)>(VTable(visual)[0xC4 / 4])(visual);
+    reinterpret_cast<void(__stdcall *)(I3D_singlemesh_visual *)>(VTable(visual)[I3D_SLOT_INDEX(0xC4, 0x5C)])(visual);
 }
 
 I3D_mesh_level *LevelOfVisual(I3D_frame *visual)
@@ -86,6 +89,27 @@ void BlendOverlay(uint16_t *buffer, const uint16_t *overlay)
 {
     for (int i = 0; i < OVERLAY_TEXELS; ++i)
         buffer[i] = BlendTexels(overlay[i], buffer[i]);
+}
+
+// Fix: a buffer (A4R4G4B4) into a locked texture by rows. The original copies height * pitch bytes, right only for
+// a 16-bit texture: a 32-bit one (LS3DF.ini's TrueColorTextures, or a card without A4R4G4B4) read past the
+// buffer's end, so the texels are widened to A8R8G8B8 there. (The texture's format is told by its pitch, as
+// PaintHit's check does.)
+void CopyToTexture(void *pixels, int pitch, const uint16_t *buffer, int width, int height)
+{
+    uint8_t *row = static_cast<uint8_t *>(pixels);
+    for (int y = 0; y < height; ++y, row += pitch, buffer += width) {
+        if (pitch < width * 4) {
+            std::memcpy(row, buffer, static_cast<size_t>(pitch < width * 2 ? pitch : width * 2));
+            continue;
+        }
+        uint32_t *const out = reinterpret_cast<uint32_t *>(row);
+        for (int x = 0; x < width; ++x) {
+            const uint32_t p = buffer[x];
+            out[x] = ((p >> 12) & 0xF) * 0x11u << 24 | ((p >> 8) & 0xF) * 0x11u << 16 | ((p >> 4) & 0xF) * 0x11u << 8 |
+                     (p & 0xF) * 0x11u;
+        }
+    }
 }
 
 // (Summed as the original's: (z² + y²) + x² in the walks and searches; NearestByWalks's own (z² + x²) + y².)
@@ -218,7 +242,7 @@ const S_StainVertex *WalkToNearest(const float *point, const float *positions, c
 {
     const S_StainVertex *current = start;
     if (!current)
-        current = group.vertices[static_cast<unsigned>(std::rand()) % group.vertices.size()];
+        current = group.vertices[static_cast<unsigned>(MsRand()) % group.vertices.size()];
     ++visited[current->index];
     float best = SquaredDistance(positions + current->index * 4u, point);
     for (;;) {
@@ -612,9 +636,9 @@ void C_HumanStains::PrepareBuffers()
     IImage *const null = g_stainManager.NullTexture();
     if (!m_level || !null)
         return;
-    const uint8_t *const image = reinterpret_cast<const uint8_t *>(null);
-    const unsigned width = *reinterpret_cast<const uint16_t *>(image + 0x20);
-    const unsigned height = *reinterpret_cast<const uint16_t *>(image + 0x22);
+    const auto *const image = reinterpret_cast<const I3D_texture *>(null);
+    const unsigned width = image->GetWidth();
+    const unsigned height = image->GetHeight();
     m_width = static_cast<int>(width);
     m_height = static_cast<int>(height);
     m_maskX = m_width - 1;
@@ -666,7 +690,7 @@ void C_HumanStains::TakeTextures()
         m_textures[g] = lent[g];
         int pitch = 0;
         if (void *const pixels = m_textures[g]->Lock(0, &pitch, 0)) {
-            std::memcpy(pixels, m_buffers[g], static_cast<size_t>(m_height) * static_cast<size_t>(pitch));
+            CopyToTexture(pixels, pitch, m_buffers[g], m_width, m_height);
             m_textures[g]->Unlock();
         }
         SetMaterialImage(faceGroup->material, m_textures[g]);
@@ -708,7 +732,7 @@ void C_HumanStains::ShowBuffer0(IImage *base)
     } else if (m_textures[0]) {
         int pitch = 0;
         if (void *const pixels = m_textures[0]->Lock(0, &pitch, 0)) {
-            std::memcpy(pixels, m_buffers[0], static_cast<size_t>(m_height) * static_cast<size_t>(pitch));
+            CopyToTexture(pixels, pitch, m_buffers[0], m_width, m_height);
             m_textures[0]->Unlock();
         }
     }
@@ -873,17 +897,23 @@ void C_HumanStains::PaintHit(const S_StainVertex &vertex, const S_vector &point,
         TakeTextures();
     IImage *const texture = m_textures[group];
     uint16_t *pixels = nullptr;
+    void *wide = nullptr;                   // a 32-bit texture's pixels (see CopyToTexture)
+    int pitch = 0;
     if (texture) {
-        int pitch = 0;
-        pixels = static_cast<uint16_t *>(texture->Lock(0, &pitch, 0));
-        // (Kept: another pitch leaves it locked and paints nothing.)
-        if (pitch != m_width * 2)
-            return;
+        void *const locked = texture->Lock(0, &pitch, 0);
+        if (pitch == m_width * 2)
+            pixels = static_cast<uint16_t *>(locked);
+        else if (locked && pitch >= m_width * 4)
+            wide = locked;                  // Fix: the original paints nothing on a 32-bit texture
+        else
+            return;                         // (Kept: another pitch leaves it locked and paints nothing.)
     }
-    const uint16_t *const splat = STAIN_SPLATS[std::rand() % 11];
+    const uint16_t *const splat = STAIN_SPLATS[MsRand() % 11];
     const int16_t y = static_cast<int16_t>(static_cast<int>(static_cast<float>(m_height) * v));
     const int16_t x = static_cast<int16_t>(static_cast<int>(static_cast<float>(m_width) * u));
     PaintSplat(m_buffers[group], pixels, x, y, splat, 16, 16);
+    if (wide)
+        CopyToTexture(wide, pitch, m_buffers[group], m_width, m_height);
     if (group == 0)
         PaintSplat(m_clean, nullptr, x, y, splat, 16, 16);
     if (texture)

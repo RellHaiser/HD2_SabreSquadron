@@ -83,12 +83,12 @@ public:
     // ammunition). The panel, the store. True.
     bool AutoEquip(void *argument, C_Control *control, uint32_t notification, uint32_t value);   // 0x00678000
     static bool CallAutoEquip(void *menu, void *argument, C_Control *control, uint32_t notification,
-                              uint32_t value);
+                              uintptr_t value);
     // The controls' callbacks for the slots 0x74 and 0x78 (thunks 0x00677880, 0x00677890).
     static bool CallStatsToggle(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                uint32_t value);
+                                uintptr_t value);
     static bool CallSelectionPicked(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                    uint32_t value);
+                                    uintptr_t value);
 
 private:
     // The dragged item dropped on the control `target` (0: none): from the panel onto another of its
@@ -103,7 +103,7 @@ private:
     // The squad list's soldier picked: its selector moved onto the picture (its own depth kept), the
     // soldier shown (the picture's index; the panel refreshed, the stats). True.
     static bool OnSoldierPicked(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                uint32_t value);        // 0x00677490 (__thiscall)
+                                uintptr_t value);        // 0x00677490 (__thiscall)
     // The store's stock: not a single mission, the profile's first (kind 3) or second (kind 4); a
     // single mission, the first, and the squad's items taken from it (TakeSquadItems).
     void SetupStore();                                  // 0x00675c00 (__fastcall)

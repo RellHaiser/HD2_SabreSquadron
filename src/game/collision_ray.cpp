@@ -12,6 +12,7 @@
 #include "game/collision.h"
 #include "game/collision_internal.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -666,7 +667,7 @@ S_CollisionVolume *C_CollisionWorld::RayTestStatic(const S_vector &from, const S
     if (!m_mesh)
         return nullptr;
     S_CollisionRay ray = MakeCollisionRay(from, dir, 0, excludeFlags);
-    if ((excludeFlags & COLLISION_FLAG_BULLETS_PASS) && (std::rand() & 8))
+    if ((excludeFlags & COLLISION_FLAG_BULLETS_PASS) && (MsRand() & 8))
         ray.excludeFlags ^= COLLISION_FLAG_BULLETS_PASS;
     const S_CellRange range = GetCellRange(ray);
     WalkCells(*m_mesh, ray, range.x0, range.x1, range.z0, range.z1, true, [&](int x, int z) {

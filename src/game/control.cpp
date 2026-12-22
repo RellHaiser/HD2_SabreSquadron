@@ -322,7 +322,7 @@ bool C_Control::HandleMessageCopy(const S_ControlMessage &message)
     return HandleMessage(&copy);
 }
 
-void C_Control::Notify(uint32_t notification, uint32_t value)
+void C_Control::Notify(uint32_t notification, uintptr_t value)
 {
     CallCallbacks(notification, value);
     for (size_t i = 0; i < m_routes.size(); ++i) {
@@ -356,7 +356,7 @@ C_Control *C_Control::FindControl(uint32_t id, bool up)
     return nullptr;
 }
 
-bool C_Control::CallCallbacks(uint32_t notification, uint32_t value)
+bool C_Control::CallCallbacks(uint32_t notification, uintptr_t value)
 {
     if (m_anyCallback.notification == CONTROL_NOTIFY_ANY)
         return m_anyCallback.function(m_anyCallback.object, nullptr, this, notification, value);

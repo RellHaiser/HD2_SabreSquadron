@@ -40,7 +40,7 @@ public:
     void RequestFill() { m_fillOnOpen = true; }
     // The screen shown: the player's name (none: its text) on the screen's third control.
     static bool OnShown(void *handler, void *argument, C_Control *control, uint32_t notification,
-                        uint32_t value);                // 0x00620530 (__thiscall)
+                        uintptr_t value);                // 0x00620530 (__thiscall)
 
 private:
     // The controls of the screen's pages from the player's options.
@@ -70,25 +70,25 @@ private:
     // The pages' callbacks (their controls' CONTROL_NOTIFY_CHANGED; false: not theirs). The sliders:
     // the gamma, the volumes (the sound's with a click; the music's below 1 off), the mouse, the voice.
     static bool OnSlider(void *handler, void *argument, C_Control *control, uint32_t notification,
-                         uint32_t value);               // 0x00620300 (__thiscall)
+                         uintptr_t value);               // 0x00620300 (__thiscall)
     // The detail level (the switches shown by it, active at level 3 only) and the switches.
     static bool OnDetail(void *handler, void *argument, C_Control *control, uint32_t notification,
-                         uint32_t value);               // 0x0061fd00 (__thiscall)
+                         uintptr_t value);               // 0x0061fd00 (__thiscall)
     // The check boxes: the mouse's inversion, the subtitles, the crosshair.
     static bool OnCheck(void *handler, void *argument, C_Control *control, uint32_t notification,
-                        uint32_t value);                // 0x006204a0 (DS 0x0064df60) (__thiscall)
+                        uintptr_t value);                // 0x006204a0 (DS 0x0064df60) (__thiscall)
     // The voice chat (its volume active with it).
     static bool OnVoiceChat(void *handler, void *argument, C_Control *control, uint32_t notification,
-                            uint32_t value);            // 0x00620780 (__thiscall)
+                            uintptr_t value);            // 0x00620780 (__thiscall)
     // The groups' list: the chosen group's list shown, the scroll bar's, refreshed; the others hidden.
     static bool OnKeyGroup(void *handler, void *argument, C_Control *control, uint32_t notification,
-                           uint32_t value);             // 0x006209c0 (__thiscall)
+                           uintptr_t value);             // 0x006209c0 (__thiscall)
     // A binding changed: the groups refreshed.
     static bool OnKeyChanged(void *handler, void *argument, C_Control *control, uint32_t notification,
-                             uint32_t value);           // 0x006209b0 (DS 0x0064e5e0) (__thiscall)
+                             uintptr_t value);           // 0x006209b0 (DS 0x0064e5e0) (__thiscall)
     // The layouts' buttons: the player's key layout (0 the defaults', 1 the other's), the groups refreshed.
     static bool OnKeyLayout(void *handler, void *argument, C_Control *control, uint32_t notification,
-                            uint32_t value);            // 0x0061fcb0 (__thiscall)
+                            uintptr_t value);            // 0x0061fcb0 (__thiscall)
     // A page's group: hidden; when shown, the other pages hidden.
     S_ControlDesc *AddPage(S_ScreenDesc *desc, const char *name, uint32_t page);
     // The id of the options screen's control (the screen's index in the top 6 bits).

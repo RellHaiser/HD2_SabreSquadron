@@ -415,9 +415,11 @@ bool LoadMaterialTables();                          // 0x0071fd80
 
 // ---- misc ---------------------------------------------------------------------
 class IGraph;
-#include <windows.h>
+#include "common/win_shim.h"
 extern uint32_t g_graphFlags;                       // 0x00981e6c IGraph info flags after init
+#if !LS3D_POSIX
 LRESULT CALLBACK GameWindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
+#endif
 void InitControls(C_Controls &controls);            // 0x006c7340
 void BindControls(C_Controls &controls, IGraph *graph, C_FrameListener **listeners, unsigned count);  // 0x006c7010
 void RunExitSequence();                             // object 0x007426a0 at 0x0098c0fc

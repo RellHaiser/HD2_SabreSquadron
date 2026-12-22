@@ -5,10 +5,11 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <malloc.h>
+#include "common/crt.h"
 
 #include "common/msvc_sort.h"
 #include "game/cursor.h"
+#include "game/improved_options.h"
 #include "game/item_defs.h"
 #include "game/key_bindings.h"
 #include "game/mp_game_setup.h"
@@ -2056,7 +2057,7 @@ void C_SideIndicator::Tick(int time)
         return;
     m_timer = SIDE_PERIOD;
     // (The index is the zone's address: the menus'.)
-    const int side = reinterpret_cast<const C_MPZone *>(static_cast<uintptr_t>(static_cast<uint32_t>(m_index)))->GetTeam();
+    const int side = reinterpret_cast<const C_MPZone *>(m_index)->GetTeam();
     if (m_side != side)
         SetSide(side);
 }
@@ -3067,7 +3068,7 @@ bool C_ComboBox::Create(I3D_frame *frame, I3D_frame *root, const S_ControlDesc *
     return true;
 }
 
-bool C_ComboBox::HeaderEdited(void *object, void *, C_Control *, uint32_t, uint32_t)
+bool C_ComboBox::HeaderEdited(void *object, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *combo = static_cast<C_ComboBox *>(object);
     if (combo->m_picked >= 0) {
@@ -3318,7 +3319,7 @@ bool C_ChatInput::Create(I3D_frame *frame, I3D_frame *root, const S_ControlDesc 
     return true;
 }
 
-bool C_ChatInput::LineEntered(void *object, void *, C_Control *control, uint32_t, uint32_t)
+bool C_ChatInput::LineEntered(void *object, void *, C_Control *control, uint32_t, uintptr_t)
 {
     if (!control)
         return true;
@@ -3335,7 +3336,7 @@ bool C_ChatInput::LineEntered(void *object, void *, C_Control *control, uint32_t
             line = C_str(text);
         else
             line = C_fstr(chat->m_team ? "/t%s" : "/a%s", text);
-        chat->Notify(CONTROL_NOTIFY_SEND, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(line.c_str())));
+        chat->Notify(CONTROL_NOTIFY_SEND, reinterpret_cast<uintptr_t>(line.c_str()));
     }
     S_ControlMessage prompt = ValueMessage(CONTROL_MSG_SET_TEXT_ID, CHAT_PROMPT_STYLE);
     prompt.value2 = CHAT_PROMPT_TEXT;
@@ -4686,7 +4687,7 @@ bool C_ServerRow::HandleMessage(S_ControlMessage *message)
         return true;
     case CONTROL_MSG_ADD_ENTRY: {
         auto *entry = reinterpret_cast<S_ServerEntry *>(message->value2);
-        m_index = static_cast<int>(reinterpret_cast<uintptr_t>(entry));
+        m_index = reinterpret_cast<intptr_t>(entry);
         // (The box checked: the fix, the original's without one crashes.)
         if (m_box)
             m_box->SetColour(0);
@@ -4778,7 +4779,7 @@ int C_ServerList::ScrollRange() const
     return EntryCount() - m_visible + 1;
 }
 
-bool C_ServerList::RowClicked(void *object, void *, C_Control *control, uint32_t, uint32_t)
+bool C_ServerList::RowClicked(void *object, void *, C_Control *control, uint32_t, uintptr_t)
 {
     auto *list = static_cast<C_ServerList *>(object);
     list->m_selectedEntry = static_cast<C_ServerRow *>(control)->GetEntry();
@@ -4787,7 +4788,7 @@ bool C_ServerList::RowClicked(void *object, void *, C_Control *control, uint32_t
     return true;
 }
 
-bool C_ServerList::RowNotified(void *object, void *, C_Control *, uint32_t, uint32_t)
+bool C_ServerList::RowNotified(void *object, void *, C_Control *, uint32_t, uintptr_t)
 {
     static_cast<C_ServerList *>(object)->Notify(CONTROL_NOTIFY_13, 0);
     return true;
@@ -5495,11 +5496,12 @@ bool C_MovieControl::FindArea()
     if (!m_frame)
         return false;
     const I3D_bbox bound = static_cast<I3D_visual *>(m_frame)->GetWorldBound();
-    const auto width = static_cast<float>(GetIGraph()->ScrnX());
+    // (1.12-improved, HD2_Improved.ini [Graphics] MenuBars: across the menus' band.)
+    const auto width = static_cast<float>(improved::MenuWidth(GetIGraph()->ScrnX()));
     const auto height = static_cast<float>(GetIGraph()->ScrnY());
-    m_left = bound.min.x * width;
+    m_left = bound.min.x * width + static_cast<float>(improved::MenuLeft());
     m_bottom = bound.min.y * height * MOVIE_Y_SCALE;
-    m_right = width * bound.max.x;
+    m_right = width * bound.max.x + static_cast<float>(improved::MenuLeft());
     m_top = height * bound.max.y * MOVIE_Y_SCALE;
     m_width = m_right - m_left;
     m_height = m_bottom - m_top;

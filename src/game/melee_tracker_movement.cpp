@@ -6,7 +6,7 @@
 // file further down.
 #include "game/melee_tracker_movement.h"
 
-#include <malloc.h>
+#include "common/crt.h"
 
 #include <cfloat>
 #include <cmath>
@@ -29,6 +29,7 @@
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"                              // the mouse (the player's tracker)
 #include "ls3d/math.h"
+#include "common/ms_rand.h"
 
 // Shared math helpers (game/human_movement.cpp).
 float AngleBetween2D(const float *a, const float *b);   // 0x00788a10
@@ -170,9 +171,9 @@ float SafeLength(float sq)
 // internals: clears frame flags 0x120, sets 0x40000000).
 void ResetAnimFrame(I3D_frame *frame)
 {
-    uint32_t &flags = *reinterpret_cast<uint32_t *>(reinterpret_cast<char *>(frame) + 0xE0);
+    uint32_t &flags = frame->MutableFrameFlags();                  // +0xE0
     if ((flags & 0x80) == 0) {
-        float *row3 = reinterpret_cast<float *>(reinterpret_cast<char *>(frame) + 0xB0);
+        float *row3 = &frame->MutableLocalMatrix()(3).x;            // +0xB0
         row3[0] = 0.0f;
         row3[1] = 0.0f;
         row3[2] = 0.0f;
@@ -480,9 +481,10 @@ void C_MeleeTrackerMovement::QueuePopBack()
         m_35c = -1;
     else
         --m_360;
-    // Quirk kept: the original sets m_35c (not m_360) to 4 when the write index goes negative.
+    // Fix (1.12-improved, B9): the write index wraps to the ring's last slot. The original set m_35c (not m_360) to 4,
+    // leaving the write index at -1, and GetSeqAnimA/B/C then read m_queue[-1].
     if (m_360 < 0)
-        m_35c = 4;
+        m_360 = 4;
 }
 
 // ---------------------------------------------------------------------------
@@ -839,7 +841,12 @@ bool C_MeleeTrackerMovement::SaveGame(C_chunk &chunk)
 {
     if (!chunk.IsOpen() || !chunk.Begin(0x2F59))
         return false;
+#if LS3D_ABI32
     chunk.WriteChunk(0, m_168);
+#else
+    // (The original's 4 bytes: the low half of the pointer, which only a load reads back.)
+    chunk.WriteChunk(0, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(m_168)));
+#endif
     chunk.WriteChunk(1, &m_moveDir, 3 * sizeof(float));
     chunk.WriteChunk(2, &m_facing, 3 * sizeof(float));
     chunk.WriteChunk(3, m_material);
@@ -920,7 +927,16 @@ bool C_MeleeTrackerMovement::LoadGame(C_chunk &chunk)
     while (chunk.HasMore()) {
         chunk.Descend(id);
         switch (id) {
+#if LS3D_ABI32
         case 0: chunk.Read(m_168); break;
+#else
+        case 0: {
+            uint32_t low = 0;
+            chunk.Read(low);
+            m_168 = reinterpret_cast<void *>(static_cast<uintptr_t>(low));
+            break;
+        }
+#endif
         case 1: readVec3(m_moveDir); break;
         case 2: readVec3(m_facing); break;
         case 3: chunk.Read(m_material); break;
@@ -1932,12 +1948,12 @@ void C_MeleeTrackerMovement::BuildSequence()
             break;
         case 5: {
             if (GetSeqAnimC() == 7) {
-                int r = std::rand() & static_cast<int>(0x80000001);
+                int r = MsRand() & static_cast<int>(0x80000001);
                 if (r < 0)
                     r = ((r - 1) | static_cast<int>(0xFFFFFFFE)) + 1;
                 SeqPush(slot, r + 0xD);
             } else {
-                SeqPush(slot, std::rand() % 3 + 0xF);
+                SeqPush(slot, MsRand() % 3 + 0xF);
             }
             mouthSound(1, 2);
             chosen = 0xD;

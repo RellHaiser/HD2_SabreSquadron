@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include "common/ci_path.h"
 #include "game/car_tables.h"
 #include "game/shots.h"
 #include "ls3d/rw_data.h"
@@ -28,7 +29,7 @@ int __stdcall dtaOpen(const char *fileName, bool)
     ++g_opens;
     if (std::strcmp(fileName, "tables\\tyres.bin") != 0)
         return -1;
-    FILE *f = std::fopen(g_tyresPath.c_str(), "rb");
+    FILE *f = std::fopen(ci_path::Resolve(g_tyresPath.c_str()).c_str(), "rb");
     if (!f)
         return -1;
     g_open[g_nextHandle] = f;
@@ -89,7 +90,7 @@ void PrintSurfaces(const char *label)
 // A synthetic tyres.bin: a type without entries, one with a short entry (two floats), one of 13.
 void WriteSynthetic(const std::string &path, int version)
 {
-    FILE *f = std::fopen(path.c_str(), "wb");
+    FILE *f = std::fopen(ci_path::Resolve(path.c_str()).c_str(), "wb");
     const auto put = [&](const void *p, size_t n) { std::fwrite(p, 1, n, f); };
     const auto putInt = [&](int v) { put(&v, 4); };
     putInt(version);
@@ -163,7 +164,7 @@ int main(int argc, char **argv)
     std::printf("init none: %d\n", InitCarSurfaces());
     PrintSurfaces("none");
     std::vector<S_MaterialDef> materials;
-    if (FILE *f = std::fopen((game + "\\tables\\hdmaterials.def").c_str(), "rb")) {
+    if (FILE *f = std::fopen(ci_path::Resolve((game + "\\tables\\hdmaterials.def").c_str()).c_str(), "rb")) {
         S_MaterialDef m;
         while (std::fread(&m, sizeof m, 1, f) == 1)
             materials.push_back(m);

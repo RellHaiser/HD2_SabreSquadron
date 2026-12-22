@@ -55,6 +55,7 @@
 #include "net/dplay8.h"
 #include "net/net_game.h"
 #include "net/net_transport.h"
+#include "net/transport_dplay8.h"
 #undef private
 #undef protected
 
@@ -232,7 +233,7 @@ void S_ServerStatus::Write(C_BitStream *stream)
     Log("S_ServerStatus::Write " + N(maxClients));
     stream->WriteBits(0x5A, 8);
 }
-void C_NetGame::QueueReceived(const void *data, int size, uint32_t flags)
+void C_NetGame::QueueReceived(const void *data, int size, uint32_t flags, int)   // (1.12-improved: + the sender)
 {
     Log("QueueReceived " + N(reinterpret_cast<uintptr_t>(data)) + " " + N(size) + " " + Hex(flags));
 }
@@ -1370,7 +1371,7 @@ long CallHandle(uint32_t type, void *portMessage, void *origMessage, const std::
         g_freshSlot = static_cast<int>(players.size());
     }
     long result[2] = {};
-    Run(what, [&] { return result[0] = C_NetGame::HandleServerMessage(&PNet(), nullptr, type, portMessage); },
+    Run(what, [&] { return result[0] = net::DirectPlay8ServerMessage(&PNet(), nullptr, type, portMessage); },
         [&] {
             return result[1] = reinterpret_cast<long(__stdcall *)(void *, void *, uint32_t, void *)>(O_HANDLE)(ONet(), nullptr, type, origMessage);
         });
@@ -1445,7 +1446,13 @@ void RunServerMessage()
                           static_cast<uint32_t>(P(0.95) ? 0x54 : 0x50), 0, 0, 0, 0, static_cast<uint32_t>(I(1, 9999))};
         uint32_t om[8];
         std::memcpy(om, pm, sizeof pm);
+        // (1.12-improved, S9: the port has no CD-key gate, so the original's on GameSpy's listing is not compared.)
+        S_MultiplayerSettings &mp = *reinterpret_cast<S_MultiplayerSettings *>(g_mp);
+        const int listing = mp.unknown174;
+        if (listing == 1)
+            mp.unknown174 = 0;
         CallHandle(0xFFFF000E, pm, om, "INDICATE_CONNECT " + Str(req.name) + " " + Str(req.password));
+        mp.unknown174 = listing;
         Check(pm[4] == om[4] && pm[6] == om[6], "the reply's size / the context " + N(om[6]) + " / " + N(pm[6]));
         const uint8_t *pr = reinterpret_cast<const uint8_t *>(static_cast<uintptr_t>(pm[3]));
         const uint8_t *orr = reinterpret_cast<const uint8_t *>(static_cast<uintptr_t>(om[3]));

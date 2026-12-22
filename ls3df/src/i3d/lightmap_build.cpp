@@ -22,7 +22,7 @@
 // std::vector (an allocation failure reports I3DERR_OUTOFMEM, as the original's checks do).
 #include "i3d/litobject.h"
 
-#include <windows.h>
+#include "platform/win_types.h"
 
 #include <algorithm>
 #include <cmath>

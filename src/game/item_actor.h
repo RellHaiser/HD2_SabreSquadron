@@ -48,7 +48,7 @@ public:
     void ReadState(C_BitStream *) override {}           // 0x54 0x005b7100
     // A hit pushes the item (not the pick-ups, nor in its first 300 ms).
     void Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker,
-             int flags) override;                       // 0xD4 0x005b74d0
+             T_ActorArg flags) override;                       // 0xD4 0x005b74d0
     int GetMaterialId(I3D_frame *) override { return 11; }   // 0xD8 0x005b74c0 (the default's value) (DS 0x005c9e60)
 
 private:

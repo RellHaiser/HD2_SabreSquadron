@@ -1,4 +1,5 @@
 // Document places (C_DocumentPlace; original 0x0060dab0..0x0060ed90).
+#include "common/crt.h"
 #include "game/document_place.h"
 
 #include "common/chunk.h"

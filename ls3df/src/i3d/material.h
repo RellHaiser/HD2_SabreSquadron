@@ -9,6 +9,7 @@
 #pragma once
 
 #include "core/c_vector.h"
+#include "core/layout.h"
 #include "i3d/i3d.h"
 
 class ITexture;
@@ -25,7 +26,7 @@ enum : uint32_t {
     MATF_ENV_TEXTURE = 0x00080000,          // has the second texture (the files' environment map)
     MATF_ANIMATED = 0x04000000,             // I3D_anim_material: the textures follow the time
     MATF_COLORS = 0x08000000,               // drawn with its own colors (else IGraph's default material)
-    MATF_TWO_SIDED = 0x10000000,            // SetTwoSided: drawn without culling
+    MATF_TWO_SIDED = 0x10000000,            // Set2Sided: drawn without culling
     MATF_COLORKEY = 0x20000000,             // the texture's 1-bit alpha (ITC_ALPHA_1BIT)
     MATF_ALPHA = 0x40000000,                // a texture has alpha
     MATF_ADDITIVE = 0x80000000,             // (file flag) drawn additively (one + source alpha)
@@ -49,7 +50,7 @@ public:
     virtual I3D_RESULT __stdcall SetTexture(ITexture *newTexture);
     // 0x20 0x1002b350: the colors, flags and textures of another material.
     virtual I3D_RESULT __stdcall CopyFrom(const I3D_material *source);
-    virtual I3D_RESULT __stdcall SetTwoSided();                    // 0x24 0x1002b3b0
+    virtual I3D_RESULT __stdcall Set2Sided();                    // 0x24 0x1002b3b0
     // 0x28 0x1002b300: SetEnvTexture, SetBits8, SetBits12 and SetAlpha in turn (the first
     // failure's result; else 0).
     virtual I3D_RESULT __stdcall SetEnvironment(ITexture *env, uint32_t bits8, uint32_t bits12, float alpha);
@@ -91,10 +92,15 @@ public:
 protected:
     // The texture flags (ITC_*) the material's flags and the driver states ask for.
     uint32_t TextureFlags();
+#if !LS3D_ABI32
+    // (64-bit: the 4 bytes MSVC leaves after the last member, named. The Itanium C++ ABI, GCC's and Clang's,
+    // would put a subclass's first member in them, not where the game reads it: _re/tools/engine_layout.py.)
+    uint32_t paddingTail;
+#endif
 };
-static_assert(sizeof(I3D_material) == 0x60, "I3D_material layout");
-static_assert(offsetof(I3D_material, diffuse) == 0x14, "I3D_material layout");
-static_assert(offsetof(I3D_material, alpha) == 0x5C, "I3D_material layout");
+LS3D_LAYOUT32(sizeof(I3D_material) == 0x60, "I3D_material layout");
+LS3D_LAYOUT32(offsetof(I3D_material, diffuse) == 0x14, "I3D_material layout");
+LS3D_LAYOUT32(offsetof(I3D_material, alpha) == 0x5C, "I3D_material layout");
 
 class I3D_anim_material final : public I3D_material {
 public:
@@ -136,13 +142,21 @@ private:
     // The original's two copies, one per sequence.
     void UpdateSequence(Sequence &seq, ITexture *&current, int start, int period, bool alwaysStamp);
 };
-static_assert(sizeof(I3D_anim_material) == 0xA8, "I3D_anim_material layout");
-static_assert(offsetof(I3D_anim_material, envTextures) == 0x7C, "I3D_anim_material layout");
-static_assert(offsetof(I3D_anim_material, loopStart) == 0x98, "I3D_anim_material layout");
+LS3D_LAYOUT32(sizeof(I3D_anim_material) == 0xA8, "I3D_anim_material layout");
+LS3D_LAYOUT32(offsetof(I3D_anim_material, envTextures) == 0x7C, "I3D_anim_material layout");
+LS3D_LAYOUT32(offsetof(I3D_anim_material, loopStart) == 0x98, "I3D_anim_material layout");
 
 namespace ls3d::i3d {
 
 // The driver's time in ms (0x100be394; I3D_driver::Tick advances it).
 extern int g_driverTime;
+
+// (Port: LS3DF.ini WaterReflections, WaterShoreline.) A water surface's material: animated and textured (the
+// game's rivers, lakes and sea), neither colour-keyed (fire, explosions, the waterfall) nor additive.
+inline bool IsWaterMaterial(const I3D_material *m)
+{
+    return m && (m->matFlags & (MATF_ANIMATED | MATF_TEXTURE)) == (MATF_ANIMATED | MATF_TEXTURE) &&
+           !(m->matFlags & (MATF_COLORKEY | MATF_ADDITIVE | MATF_ADDITIVE_LOW));
+}
 
 }  // namespace ls3d::i3d

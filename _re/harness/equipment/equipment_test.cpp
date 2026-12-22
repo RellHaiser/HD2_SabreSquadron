@@ -12,7 +12,11 @@
 // %TEMP%\eq_saves\original_SMCAM_quick.sav): every equipment chunk (0x309) of it is loaded into an equipment
 // whose owner has the saved items, saved again, and compared byte for byte (but for the fields the original
 // fills from its stack when a model is missing).
+#if defined(_WIN32)
 #include <windows.h>
+#else
+#include "common/win_shim.h"
+#endif
 
 #include <cfloat>
 #include <cmath>
@@ -70,7 +74,23 @@ std::string Vec(const S_vector &v)
 std::string g_file;
 int g_at;
 }  // namespace
+#if defined(_WIN32)
 extern "C" unsigned int __cdecl _controlfp(unsigned int newValue, unsigned int mask);
+#else
+#include <fpu_control.h>
+// POSIX: _controlfp's precision control (_MCW_PC) alone, on the x87 (the LS3DF math is built for it).
+static unsigned int _controlfp(unsigned int newValue, unsigned int mask)
+{
+    fpu_control_t cw;
+    _FPU_GETCW(cw);
+    if (mask & 0x00030000u) {
+        const unsigned int pc = newValue & 0x00030000u;
+        cw = (cw & ~_FPU_EXTENDED) | (pc == 0x00020000u ? _FPU_SINGLE : pc == 0x00010000u ? _FPU_DOUBLE : _FPU_EXTENDED);
+        _FPU_SETCW(cw);
+    }
+    return 0;
+}
+#endif
 int RW_DATA_CALL dtaOpen(const char *, bool) { g_at = 0; return 1; }
 int RW_DATA_CALL dtaOpenWrite(const char *, int) { g_file.clear(); g_at = 0; return 1; }
 bool RW_DATA_CALL dtaClose(int) { return true; }
@@ -269,6 +289,8 @@ void GiveVtable(C_Item *item)
 
 // ============================================================ fake frames
 void *g_frameVt[128];
+// A slot of a fake engine frame's table at x86 byte offset `off` (the destructor's at 0x5C: two slots in g++'s ABI).
+constexpr int EngineSlot(int off) { return I3D_SLOT_INDEX(off, 0x5C); }
 bool g_exiting;
 struct S_FakeFrame {
     alignas(16) unsigned char bytes[0x400];
@@ -504,7 +526,7 @@ S_TestHuman *MakeHuman(const char *modelFile)
     std::memset(bytes, 0, size);
     h->human = reinterpret_cast<C_Human *>(bytes);
     h->body = MakeFrame(FRAME_MODEL, "body");
-    *reinterpret_cast<const char **>(reinterpret_cast<unsigned char *>(h->body) + 0x134) = modelFile;
+    *reinterpret_cast<const char **>(reinterpret_cast<unsigned char *>(h->body) + LS3D_OFFSET(0x134, 0x178)) = modelFile;
     h->human->m_frame = h->body;
     h->human->m_type = ACTOR_HUMAN;
     h->human->m_stats[STAT_HEALTH] = 100;
@@ -1912,8 +1934,8 @@ void TestDetachSpecial()
     for (int place : {4, 8}) {
         S_Rig r = Rig();
         I3D_frame *sector = MakeFrame(FRAME_SECTOR, "primary");
-        *reinterpret_cast<I3D_frame **>(g_sceneObject.fields + 0x1D8 - 4) = sector;
-        *reinterpret_cast<I3D_frame **>(g_sceneObject.fields + 0x1F8 - 4) = sector;
+        *reinterpret_cast<I3D_frame **>(g_sceneObject.fields + LS3D_OFFSET(0x1D8, 0x228) - sizeof(void *)) = sector;
+        *reinterpret_cast<I3D_frame **>(g_sceneObject.fields + LS3D_OFFSET(0x1F8, 0x258) - sizeof(void *)) = sector;
         I3D_frame *box = Special("box");
         box->m_bound.bbox.min.y = -0.25f;
         r.eq->m_specialModel = box;
@@ -1935,8 +1957,8 @@ void TestDetachSpecial()
     {
         S_Rig r = Rig();
         I3D_frame *sector = MakeFrame(FRAME_SECTOR, "primary");
-        *reinterpret_cast<I3D_frame **>(g_sceneObject.fields + 0x1D8 - 4) = sector;
-        *reinterpret_cast<I3D_frame **>(g_sceneObject.fields + 0x1F8 - 4) = sector;
+        *reinterpret_cast<I3D_frame **>(g_sceneObject.fields + LS3D_OFFSET(0x1D8, 0x228) - sizeof(void *)) = sector;
+        *reinterpret_cast<I3D_frame **>(g_sceneObject.fields + LS3D_OFFSET(0x1F8, 0x258) - sizeof(void *)) = sector;
         I3D_frame *lamp = Special("lamp");
         r.eq->m_specialModel = lamp;
         r.eq->m_specialPlace = 5;
@@ -2316,8 +2338,8 @@ void TestUpdate()
         static I3D_frame *sectors[2];
         sectors[0] = MakeFrame(FRAME_SECTOR, "sec0");
         sectors[1] = MakeFrame(FRAME_SECTOR, "sec1");
-        *reinterpret_cast<I3D_frame ***>(reinterpret_cast<unsigned char *>(light) + 0x120) = sectors;
-        *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(light) + 0x128) = 2;
+        *reinterpret_cast<I3D_frame ***>(reinterpret_cast<unsigned char *>(light) + LS3D_OFFSET(0x120, 0x158)) = sectors;
+        *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(light) + LS3D_OFFSET(0x128, 0x164)) = 2;
         r.eq->m_flashlight = light;
         r.eq->m_flashlightTime = 20;
         r.eq->m_lensFlareTime = 30;
@@ -2568,13 +2590,13 @@ void *g_sectorVt[128];
 I3D_frame *Light(const char *name)
 {
     std::memcpy(g_lightVt, g_frameVt, sizeof g_lightVt);
-    g_lightVt[0x74 / 4] = reinterpret_cast<void *>(F_LightType);
-    g_lightVt[0x7C / 4] = reinterpret_cast<void *>(F_LightColor);
-    g_lightVt[0x88 / 4] = reinterpret_cast<void *>(F_LightPower);
-    g_lightVt[0x8C / 4] = reinterpret_cast<void *>(F_LightSpecular);
-    g_lightVt[0x90 / 4] = reinterpret_cast<void *>(F_LightAmbient);
-    g_lightVt[0x98 / 4] = reinterpret_cast<void *>(F_LightRange);
-    g_lightVt[0x9C / 4] = reinterpret_cast<void *>(F_LightAttenuation);
+    g_lightVt[EngineSlot(0x74)] = reinterpret_cast<void *>(F_LightType);
+    g_lightVt[EngineSlot(0x7C)] = reinterpret_cast<void *>(F_LightColor);
+    g_lightVt[EngineSlot(0x88)] = reinterpret_cast<void *>(F_LightPower);
+    g_lightVt[EngineSlot(0x8C)] = reinterpret_cast<void *>(F_LightSpecular);
+    g_lightVt[EngineSlot(0x90)] = reinterpret_cast<void *>(F_LightAmbient);
+    g_lightVt[EngineSlot(0x98)] = reinterpret_cast<void *>(F_LightRange);
+    g_lightVt[EngineSlot(0x9C)] = reinterpret_cast<void *>(F_LightAttenuation);
     I3D_frame *f = MakeFrame(FRAME_LIGHT, name);
     *reinterpret_cast<void ***>(f) = g_lightVt;
     return f;
@@ -2582,8 +2604,8 @@ I3D_frame *Light(const char *name)
 I3D_frame *Sector(const char *name)
 {
     std::memcpy(g_sectorVt, g_frameVt, sizeof g_sectorVt);
-    g_sectorVt[0x74 / 4] = reinterpret_cast<void *>(F_AddLight);
-    g_sectorVt[0x78 / 4] = reinterpret_cast<void *>(F_RemoveLight);
+    g_sectorVt[EngineSlot(0x74)] = reinterpret_cast<void *>(F_AddLight);
+    g_sectorVt[EngineSlot(0x78)] = reinterpret_cast<void *>(F_RemoveLight);
     I3D_frame *f = MakeFrame(FRAME_SECTOR, name);
     *reinterpret_cast<void ***>(f) = g_sectorVt;
     return f;
@@ -3021,15 +3043,15 @@ void TestFlashlight()
         // (two references released).
         static I3D_frame *sectors[1];
         sectors[0] = Sector("room");
-        *reinterpret_cast<I3D_frame ***>(reinterpret_cast<unsigned char *>(r.eq->m_flashlight) + 0x120) = sectors;
-        *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(r.eq->m_flashlight) + 0x128) = 1;
+        *reinterpret_cast<I3D_frame ***>(reinterpret_cast<unsigned char *>(r.eq->m_flashlight) + LS3D_OFFSET(0x120, 0x158)) = sectors;
+        *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(r.eq->m_flashlight) + LS3D_OFFSET(0x128, 0x164)) = 1;
         g_log.clear();
         r.eq->SetFlashlight(false);
         CHECK(Count("link smoke null 0") == 1 && Count("release smoke") == 1 && r.eq->m_flashlightTime == C_HumanEquipment::NO_TIME &&
               Count("removelight room light") == 1);
         CHECK(Count("update lensf") == 1 && r.eq->m_lensFlareTime == C_HumanEquipment::NO_TIME && Count("link lamp null 0") == 1 &&
               Count("release lamp") == 2 && r.eq->m_specialModel == nullptr && !Logged("off lensf"));
-        *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(r.eq->m_flashlight) + 0x128) = 0;
+        *reinterpret_cast<int *>(reinterpret_cast<unsigned char *>(r.eq->m_flashlight) + LS3D_OFFSET(0x128, 0x164)) = 0;
     }
     {
         // No smoke: the rest the same.
@@ -3063,8 +3085,8 @@ void TestFlashlight()
         I3D_frame *lamp = rig(r);
         unsigned char *flare = reinterpret_cast<unsigned char *>(g_children[{lamp, "lensf"}]);
         auto params = [&](float a, float b, float c, float d) {
-            return *reinterpret_cast<float *>(flare + 0x1E0) == a && *reinterpret_cast<float *>(flare + 0x1E4) == b &&
-                   *reinterpret_cast<float *>(flare + 0x240) == c && *reinterpret_cast<float *>(flare + 0x244) == d;
+            return *reinterpret_cast<float *>(flare + LS3D_OFFSET(0x1E0, 0x220)) == a && *reinterpret_cast<float *>(flare + LS3D_OFFSET(0x1E4, 0x224)) == b &&
+                   *reinterpret_cast<float *>(flare + LS3D_OFFSET(0x240, 0x288)) == c && *reinterpret_cast<float *>(flare + LS3D_OFFSET(0x244, 0x28C)) == d;
         };
         r.eq->UpdateLensFlare(true);
         CHECK(r.eq->m_lensFlareTime == 1071 && params(0.75f, 0.13f, 100.0f, 0.22f) && Count("on lensf") == 1 && Count("update lensf") == 1);
@@ -3400,39 +3422,39 @@ int main()
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     // The game's x87 precision (Direct3D's single-precision mode) for the LS3DF math built for x87 (build.bat).
     _controlfp(0x00020000u, 0x00030000u);                       // _PC_24, _MCW_PC
-    g_frameVt[0x00 / 4] = reinterpret_cast<void *>(F_Release);
-    g_frameVt[0x04 / 4] = reinterpret_cast<void *>(F_GetVisualType);
-    g_frameVt[0x08 / 4] = reinterpret_cast<void *>(F_SetPos);
-    g_frameVt[0x0C / 4] = reinterpret_cast<void *>(F_SetDir);
-    g_frameVt[0x1C / 4] = reinterpret_cast<void *>(F_SetWorldDir);
-    g_frameVt[0x20 / 4] = reinterpret_cast<void *>(F_Tick);
-    g_frameVt[0x24 / 4] = reinterpret_cast<void *>(F_Update);
-    g_frameVt[0x30 / 4] = reinterpret_cast<void *>(F_SetOn);
-    g_frameVt[0x34 / 4] = reinterpret_cast<void *>(F_SetName);
-    g_frameVt[0x38 / 4] = reinterpret_cast<void *>(F_LinkTo);
-    g_frameVt[0x48 / 4] = reinterpret_cast<void *>(F_FindChild);
-    g_frameVt[0x4C / 4] = reinterpret_cast<void *>(F_Duplicate);
-    g_frameVt[0x80 / 4] = reinterpret_cast<void *>(F_RemoveModelFrame);
-    g_frameVt[0x84 / 4] = reinterpret_cast<void *>(F_SetAnimation);
-    g_frameVt[0x88 / 4] = reinterpret_cast<void *>(F_GetAnimation);
-    g_frameVt[0x8C / 4] = reinterpret_cast<void *>(F_StopAnimation);
-    g_frameVt[0x94 / 4] = reinterpret_cast<void *>(F_SetAnimWeight);
-    g_frameVt[0x98 / 4] = reinterpret_cast<void *>(F_GetAnimWeight);
-    g_frameVt[0x9C / 4] = reinterpret_cast<void *>(F_SetAnimTime);
-    g_frameVt[0xA0 / 4] = reinterpret_cast<void *>(F_GetAnimTime);
-    g_frameVt[0xA8 / 4] = reinterpret_cast<void *>(F_GetAnimFlags);
-    g_frameVt[0xAC / 4] = reinterpret_cast<void *>(F_IsAnimActive);
-    g_frameVt[0xB0 / 4] = reinterpret_cast<void *>(F_AdvanceStages);
+    g_frameVt[EngineSlot(0x00)] = reinterpret_cast<void *>(F_Release);
+    g_frameVt[EngineSlot(0x04)] = reinterpret_cast<void *>(F_GetVisualType);
+    g_frameVt[EngineSlot(0x08)] = reinterpret_cast<void *>(F_SetPos);
+    g_frameVt[EngineSlot(0x0C)] = reinterpret_cast<void *>(F_SetDir);
+    g_frameVt[EngineSlot(0x1C)] = reinterpret_cast<void *>(F_SetWorldDir);
+    g_frameVt[EngineSlot(0x20)] = reinterpret_cast<void *>(F_Tick);
+    g_frameVt[EngineSlot(0x24)] = reinterpret_cast<void *>(F_Update);
+    g_frameVt[EngineSlot(0x30)] = reinterpret_cast<void *>(F_SetOn);
+    g_frameVt[EngineSlot(0x34)] = reinterpret_cast<void *>(F_SetName);
+    g_frameVt[EngineSlot(0x38)] = reinterpret_cast<void *>(F_LinkTo);
+    g_frameVt[EngineSlot(0x48)] = reinterpret_cast<void *>(F_FindChild);
+    g_frameVt[EngineSlot(0x4C)] = reinterpret_cast<void *>(F_Duplicate);
+    g_frameVt[EngineSlot(0x80)] = reinterpret_cast<void *>(F_RemoveModelFrame);
+    g_frameVt[EngineSlot(0x84)] = reinterpret_cast<void *>(F_SetAnimation);
+    g_frameVt[EngineSlot(0x88)] = reinterpret_cast<void *>(F_GetAnimation);
+    g_frameVt[EngineSlot(0x8C)] = reinterpret_cast<void *>(F_StopAnimation);
+    g_frameVt[EngineSlot(0x94)] = reinterpret_cast<void *>(F_SetAnimWeight);
+    g_frameVt[EngineSlot(0x98)] = reinterpret_cast<void *>(F_GetAnimWeight);
+    g_frameVt[EngineSlot(0x9C)] = reinterpret_cast<void *>(F_SetAnimTime);
+    g_frameVt[EngineSlot(0xA0)] = reinterpret_cast<void *>(F_GetAnimTime);
+    g_frameVt[EngineSlot(0xA8)] = reinterpret_cast<void *>(F_GetAnimFlags);
+    g_frameVt[EngineSlot(0xAC)] = reinterpret_cast<void *>(F_IsAnimActive);
+    g_frameVt[EngineSlot(0xB0)] = reinterpret_cast<void *>(F_AdvanceStages);
     g_driverVt[0x54 / 4] = reinterpret_cast<void *>(F_CreateFrame);
-    g_frameVt[0xA4 / 4] = reinterpret_cast<void *>(F_SetLightLevel);
-    g_sceneVt[0x7C / 4] = reinterpret_cast<void *>(F_SceneFindFrame);
-    g_sceneVt[0xEC / 4] = reinterpret_cast<void *>(F_UpdateFrameSector);
-    g_sceneVt[0x144 / 4] = reinterpret_cast<void *>(F_MarkTracked);
-    g_sceneVt[0xE0 / 4] = reinterpret_cast<void *>(F_SceneGetSector);
+    g_frameVt[EngineSlot(0xA4)] = reinterpret_cast<void *>(F_SetLightLevel);
+    g_sceneVt[EngineSlot(0x7C)] = reinterpret_cast<void *>(F_SceneFindFrame);
+    g_sceneVt[EngineSlot(0xEC)] = reinterpret_cast<void *>(F_UpdateFrameSector);
+    g_sceneVt[EngineSlot(0x144)] = reinterpret_cast<void *>(F_MarkTracked);
+    g_sceneVt[EngineSlot(0xE0)] = reinterpret_cast<void *>(F_SceneGetSector);
     static unsigned char fpv[0x100];
     GetGame()->m_firstPersonView = reinterpret_cast<C_FirstPersonView *>(fpv);
-    g_frameVt[0x58 / 4] = reinterpret_cast<void *>(F_UpdateBound);
-    g_frameVt[0x78 / 4] = reinterpret_cast<void *>(F_RemoveLight);
+    g_frameVt[EngineSlot(0x58)] = reinterpret_cast<void *>(F_UpdateBound);
+    g_frameVt[EngineSlot(0x78)] = reinterpret_cast<void *>(F_RemoveLight);
     GetGame()->m_scene = reinterpret_cast<I3D_scene *>(&g_sceneObject);
 
     TestHolsterSetup();

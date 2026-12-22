@@ -236,7 +236,7 @@ struct S_MsvcGridCell {
     uint32_t allocator;
     S_CollisionVolume **first, **last, **end;
 };
-static_assert(sizeof(S_MsvcGridCell) == 0x18, "the original's grid cell");
+LS3D_LAYOUT32(sizeof(S_MsvcGridCell) == 0x18, "the original's grid cell");
 template <class F> auto WithOriginalGrid(F f) -> decltype(f())
 {
     S_CollisionGrid *const saved = g_collisionWorld.m_grid;

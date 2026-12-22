@@ -3,7 +3,7 @@
 
 #include <cstdlib>
 #include <cstring>
-#include <malloc.h>
+#include "common/crt.h"
 #include <utility>
 #include <vector>
 
@@ -15,6 +15,7 @@
 #include "game/screen.h"
 #include "game/soldier.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 const int g_operationMedalSoldiers[8][10] = {
     {-1},
@@ -215,7 +216,7 @@ int C_SquadMenu::FirstFreeSpeechSet()
     return -1;
 }
 
-bool C_SquadMenu::SyncSquad(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_SquadMenu::SyncSquad(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_SquadMenu *>(menu);
     std::vector<S_SquadSoldier *> &squad = Squad();
@@ -455,7 +456,7 @@ bool C_SquadMenu::DescribeSelectionScreen(S_ScreenDesc *desc, I3D_frame *model)
     return true;
 }
 
-bool C_SquadMenu::OnSelectionPicked(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_SquadMenu::OnSelectionPicked(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_SquadMenu *>(menu);
     const S_vector &at = control->GetFrame()->GetWorldPos();
@@ -467,7 +468,7 @@ bool C_SquadMenu::OnSelectionPicked(void *menu, void *, C_Control *control, uint
     return true;
 }
 
-bool C_SquadMenu::OnSelectionShown(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_SquadMenu::OnSelectionShown(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_SquadMenu *>(menu);
     // The slots' faces on their pictures; an empty slot's hidden.
@@ -622,7 +623,7 @@ void C_SquadMenu::DescribeMedals(S_ScreenDesc *desc, I3D_frame *model)
     }
 }
 
-bool C_SquadMenu::OnMedalHover(void *menu, void *, C_Control *control, uint32_t notification, uint32_t)
+bool C_SquadMenu::OnMedalHover(void *menu, void *, C_Control *control, uint32_t notification, uintptr_t)
 {
     auto *self = static_cast<C_SquadMenu *>(menu);
     if (!self->m_popup || !control)
@@ -790,7 +791,7 @@ bool C_SquadMenu::DescribeButtons(S_ScreenDesc *desc, I3D_frame *)
     return true;
 }
 
-bool C_SquadMenu::OnSoldierInfo(void *, void *, C_Control *, uint32_t, uint32_t)
+bool C_SquadMenu::OnSoldierInfo(void *, void *, C_Control *, uint32_t, uintptr_t)
 {
     // The stats or the other panel, the button's and the title's texts.
     if (!g_squadInfoShown) {
@@ -808,7 +809,7 @@ bool C_SquadMenu::OnSoldierInfo(void *, void *, C_Control *, uint32_t, uint32_t)
     return true;
 }
 
-bool C_SquadMenu::OnSoldierControl(void *menu, void *argument, C_Control *control, uint32_t, uint32_t)
+bool C_SquadMenu::OnSoldierControl(void *menu, void *argument, C_Control *control, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_SquadMenu *>(menu);
     self->m_selectedSoldier = control ? control->GetIndex() : -1;
@@ -835,7 +836,7 @@ bool C_SquadMenu::OnSoldierControl(void *menu, void *argument, C_Control *contro
     return true;
 }
 
-bool C_SquadMenu::PlaceRosterSelector(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_SquadMenu::PlaceRosterSelector(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     I3D_frame *selector = static_cast<C_SquadMenu *>(menu)->m_rosterSelector;
     if (!selector)
@@ -859,7 +860,7 @@ uint32_t RosterPicture(int profile) { return ROSTER_CONTROLS | (static_cast<uint
 
 }   // namespace
 
-bool C_SquadMenu::OnAssign(void *menu, void *argument, C_Control *control, uint32_t, uint32_t)
+bool C_SquadMenu::OnAssign(void *menu, void *argument, C_Control *control, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_SquadMenu *>(menu);
     const int selected = self->m_selectedSoldier;
@@ -966,7 +967,7 @@ float CursorX(C_Cursor *cursor)
 
 }   // namespace
 
-bool C_SquadMenu::OnDragStart(void *menu, void *argument, C_Control *control, uint32_t notification, uint32_t value)
+bool C_SquadMenu::OnDragStart(void *menu, void *argument, C_Control *control, uint32_t notification, uintptr_t value)
 {
     auto *self = static_cast<C_SquadMenu *>(menu);
     if (!control)
@@ -1010,7 +1011,7 @@ bool C_SquadMenu::OnDragStart(void *menu, void *argument, C_Control *control, ui
     return true;
 }
 
-bool C_SquadMenu::OnDragMove(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_SquadMenu::OnDragMove(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_SquadMenu *>(menu);
     if (self->m_selectedSoldier < 0)
@@ -1024,7 +1025,7 @@ bool C_SquadMenu::OnDragMove(void *menu, void *, C_Control *, uint32_t, uint32_t
     return true;
 }
 
-bool C_SquadMenu::OnDrop(void *menu, void *argument, C_Control *control, uint32_t notification, uint32_t value)
+bool C_SquadMenu::OnDrop(void *menu, void *argument, C_Control *control, uint32_t notification, uintptr_t value)
 {
     auto *self = static_cast<C_SquadMenu *>(menu);
     if (self->m_selectedSoldier < 0)
@@ -1097,7 +1098,7 @@ bool C_SquadMenu::OnDrop(void *menu, void *argument, C_Control *control, uint32_
     return true;
 }
 
-bool C_SquadMenu::OnSoldierNotify13(void *menu, void *argument, C_Control *control, uint32_t notification, uint32_t value)
+bool C_SquadMenu::OnSoldierNotify13(void *menu, void *argument, C_Control *control, uint32_t notification, uintptr_t value)
 {
     auto *self = static_cast<C_SquadMenu *>(menu);
     if (self->m_selectedSoldier == -1)
@@ -1148,19 +1149,26 @@ void C_SquadMenu::KeepBest(int *ids, int *scores, int *count, int id, int score)
     }
 }
 
-bool C_SquadMenu::OnAutoSelect(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_SquadMenu::OnAutoSelect(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_SquadMenu *>(menu);
     C_HumanStore *store = g_gameProfile.m_humanStore;
     S_SquadSlot *slots = self->m_slots;
     if (IsOneSoldier()) {
-        // One soldier: a living one of the first 30 at random. (Quirk kept: the roster not checked.)
-        if (slots[0].profile < 0) {
+        // One soldier: a living one of the first 30 at random.
+        // Fix (1.12-improved, U4): only when the roster has one, living and not already in a slot. The original
+        // looped for ever when it had none.
+        bool any = false;
+        for (int i = 0; i < store->GetCount() && i < ROSTER_LIMIT && !any; ++i) {
+            const auto *soldier = store->Get(i);
+            any = soldier && !soldier->dead && !self->IsInSlots(i);
+        }
+        if (slots[0].profile < 0 && any) {
             int pick;
             do {
                 do
-                    pick = std::rand() % ROSTER_LIMIT;
-                while (store->Get(pick)->dead);
+                    pick = MsRand() % ROSTER_LIMIT;
+                while (!store->Get(pick) || store->Get(pick)->dead);   // (Fix: and a short roster's gaps.)
             } while (self->IsInSlots(pick));
             Post(ROSTER_CONTROLS, CONTROL_MSG_HIDE_ITEM, RosterPicture(pick));
             slots[0].SetSoldier(pick, true);
@@ -1191,7 +1199,7 @@ bool C_SquadMenu::OnAutoSelect(void *menu, void *, C_Control *, uint32_t, uint32
         }
         if (count <= 0)
             continue;
-        const int pick = ids[std::rand() % count];
+        const int pick = ids[MsRand() % count];
         Post(ROSTER_CONTROLS, CONTROL_MSG_HIDE_ITEM, RosterPicture(pick));
         slots[slot].SetSoldier(pick, true);
     }
@@ -1315,7 +1323,7 @@ void C_SquadMenu::ShowMedals(const S_SoldierProfile *profile)
     }
 }
 
-bool C_SquadMenu::OnNameEdited(void *menu, void *, C_Control *control, uint32_t, uint32_t)
+bool C_SquadMenu::OnNameEdited(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
 {
     auto *self = static_cast<C_SquadMenu *>(menu);
     // The box's text the selected soldier's own name; his slots' texts and his stats again.
@@ -1330,14 +1338,14 @@ bool C_SquadMenu::OnNameEdited(void *menu, void *, C_Control *control, uint32_t,
     return true;
 }
 
-bool C_SquadMenu::OnScreenTick(void *menu, void *, C_Control *, uint32_t, uint32_t)
+bool C_SquadMenu::OnScreenTick(void *menu, void *, C_Control *, uint32_t, uintptr_t)
 {
     // Continuing only with the first slot taken.
     Post(CONTINUE_BUTTON, static_cast<C_SquadMenu *>(menu)->m_slots[0].profile == -1 ? CONTROL_MSG_DEACTIVATE : CONTROL_MSG_ACTIVATE, 0);
     return true;
 }
 
-bool C_SquadMenu::OnScreenHidden(void *, void *, C_Control *, uint32_t, uint32_t)
+bool C_SquadMenu::OnScreenHidden(void *, void *, C_Control *, uint32_t, uintptr_t)
 {
     // The names the player gave kept.
     g_gameProfile.m_humanStore->SaveCustomNames();

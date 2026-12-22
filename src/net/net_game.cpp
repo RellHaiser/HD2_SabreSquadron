@@ -1,7 +1,11 @@
 // The network game (part 10d-i): C_NetGame's construction, its message streams and queues, the frame's sending and
 // receiving, the votes, closing, the player table's basics. See net_game.h.
-#include <winsock2.h>
+#include "common/win_shim.h"
+#include "net/sockets.h"
+#include "common/os_files.h"
+#if !LS3D_POSIX
 #include <mmsystem.h>
+#endif
 
 #include "net/net_game.h"
 
@@ -22,7 +26,6 @@
 #include "game/profile.h"
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"
-#include "net/dplay8.h"
 #include "net/net_autorestart.h"
 #include "net/net_channel.h"
 #include "net/net_object.h"
@@ -85,20 +88,32 @@ S_NetPlayerState::S_NetPlayerState()
 
 S_NetVote::S_NetVote() = default;
 
+// (1.12-improved) Who has voted yes in the running vote (bit 63: the machine's own): one yes per player. Kept out of
+// S_NetVote, so C_NetGame keeps the original's layout. (There is one vote, g_netGame's.)
+static uint64_t g_voteVoters = 0;
+
 void S_NetVote::Start(int kind_, int arg_)
 {
     if (kind != 0x42)
+        return;
+    // Fix (1.12-improved): only the votable commands (the original took any 7-bit keyword a client sent, and read
+    // past the keyword table for values over its end).
+    if (!IsVotable(kind_))
         return;
     kind = kind_;
     time = 0;
     voted = false;
     yes = 0;
+    g_voteVoters = 0;
     arg = arg_;
     GetGameApp()->SendGameMessage(0x16, 0, kind_, arg_, false);
 }
 
 void S_NetVote::Begin(int kind_, int arg_)
 {
+    // Fix (1.12-improved): a kind past the keyword table (7 bits from the server) is not shown or kept.
+    if (!IsVotable(kind_) || !GetGame())
+        return;
     kind = kind_;
     arg = arg_;
     time = 0;
@@ -121,6 +136,18 @@ void S_NetVote::CountYes()
 {
     if (kind == 0x42)
         return;
+    // Fix (1.12-improved): one yes per player. The original added one for each message, so one client could pass
+    // any vote by sending the command again.
+    const int sender = g_netGame.m_commandSender;
+    int bit = 63;
+    if (sender != NET_SENDER_LOCAL) {
+        bit = g_netGame.SenderSlot();
+        if (bit < 0 || bit >= 63)
+            return;
+    }
+    if (g_voteVoters & (uint64_t(1) << bit))
+        return;
+    g_voteVoters |= uint64_t(1) << bit;
     const int count = ++yes;
     if (static_cast<float>(g_netGame.CountPlayers()) * 0.5f < static_cast<float>(count)) {
         char command[100];
@@ -235,7 +262,11 @@ void C_NetGame::Close(bool now)
     // (DS 0x007886fc) The file the session wrote gone; the watchdog told it has ended.
     char file[52];
     std::sprintf(file, "XDServer_%5d.txt", g_gameProfile.m_mpSettings->port);
+#if !LS3D_POSIX
     DeleteFileA(file);
+#else
+    DeleteFileAt(file);
+#endif
     if (g_gameProfile.m_mpSettings->autoRestart)
         UnwatchSession(g_gameProfile.m_mpSettings->sessionName);
 #endif
@@ -257,22 +288,10 @@ void C_NetGame::Close(bool now)
         CloseHandle(g_netQueryThread);
         g_netQueryThread = nullptr;
     }
-    if (m_server) {
-        m_server->CancelAsyncOperation(0, DPNCANCEL_ALL_OPERATIONS);
-        m_server->Close(0);
-        if (m_server) {
-            m_server->Release();
-            m_server = nullptr;
-        }
-    }
-    if (m_client) {
-        m_client->CancelAsyncOperation(0, DPNCANCEL_ALL_OPERATIONS);
-        m_client->Close(0);
-        if (m_client) {
-            m_client->Release();
-            m_client = nullptr;
-        }
-    }
+    // (The session transport's host and client closed: DirectPlay's server and client cancelled, closed and
+    // released.)
+    SessionTransport().CloseHost();
+    SessionTransport().CloseClient();
     m_reporting = false;
     m_joinStatus = 0;
     g_gameRole = GAME_ROLE_LOCAL;
@@ -349,13 +368,14 @@ void C_NetGame::SendNetMessage(C_BitStream *stream)
     msg->ResetPosition();
 }
 
-void C_NetGame::QueueReceived(const void *data, int size, uint32_t flags)
+void C_NetGame::QueueReceived(const void *data, int size, uint32_t flags, int sender)
 {
     void *copy = g_netPool.AllocBuffer(static_cast<size_t>(size));
     const int time = static_cast<int>(clock());
     std::memcpy(copy, data, static_cast<size_t>(size));
     m_queueLock.Enter();
-    m_received.push_back({time, flags, size, copy});
+    const uint32_t from = sender < NET_SENDER_LOCAL || sender > 0xFFFD ? 0u : static_cast<uint32_t>(sender + 2);
+    m_received.push_back({time, (flags & 0xFFFFu) | from << NET_SENDER_SHIFT, size, copy});
     m_queueLock.Leave();
 }
 
@@ -369,10 +389,12 @@ void C_NetGame::QueueOutgoing(const void *data, int size, uint32_t flags)
     m_queueLock.Leave();
 }
 
-void __fastcall TransportCallback(int, void *data, int size, int kind, uint32_t flags)
+void __fastcall TransportCallback(int connection, void *data, int size, int kind, uint32_t flags)
 {
+    // (1.12-improved: the connection's id, the player's slot on the server, kept with the data; the original
+    // dropped it, so the commands could not tell who sent them.)
     if (g_gameRole & GAME_ROLE_SERVER)
-        g_netGame.QueueReceived(data, size, static_cast<uint32_t>(kind) << 5 | flags);
+        g_netGame.QueueReceived(data, size, static_cast<uint32_t>(kind) << 5 | flags, connection);
     else
         g_netGame.QueueOutgoing(data, size, static_cast<uint32_t>(kind) << 5 | flags);
 }
@@ -436,11 +458,13 @@ void C_NetGame::ReceiveMessages(int, bool beforeUpdate)
         const S_NetQueued queued = queue->front();
         queue->pop_front();
         m_queueLock.Leave();
+        m_commandSender = beforeUpdate ? static_cast<int>(queued.flags >> NET_SENDER_SHIFT) - 2 : NET_SENDER_LOCAL;
         if (!(queued.flags & 0x20)) {
             C_NetMessage msg;
             msg.Attach(queued.data, static_cast<uint32_t>(queued.size) * 8);
+            // (1.12-improved: a message read past the datagram's end ends it; the rest cannot be trusted.)
             while (msg.BitPosition() < msg.CapacityBits()) {
-                if (!DispatchNetMessage(&msg, !beforeUpdate))
+                if (!DispatchNetMessage(&msg, !beforeUpdate) || !msg.IsValid())
                     break;
             }
         } else if (GetGame() && g_netReplication && queued.data && queued.size) {
@@ -449,8 +473,46 @@ void C_NetGame::ReceiveMessages(int, bool beforeUpdate)
             msg.Attach(queued.data, static_cast<uint32_t>(queued.size) * 8);
             g_netReplication->Read(&msg, 1, (queued.flags >> 1) & 1);
         }
+        m_commandSender = NET_SENDER_LOCAL;
         g_netPool.FreeBuffer(queued.data, queued.size);
     }
+}
+
+// ---- 1.12-improved: the sender of a command ------------------------------------------------------------------------
+
+int C_NetGame::SenderSlot() const
+{
+    const int sender = m_commandSender;
+    if (sender < 0 || static_cast<size_t>(sender) >= m_players.size() || !m_players[sender].name[0])
+        return -1;
+    return sender;
+}
+
+bool C_NetGame::SenderIs(int slot) const
+{
+    // (The local machine's own commands are trusted, as in the original.)
+    if (m_commandSender == NET_SENDER_LOCAL)
+        return true;
+    if (slot < 0 || static_cast<size_t>(slot) >= m_players.size())
+        return false;
+    return SenderSlot() == slot;
+}
+
+void C_NetGame::PadPlayersToLocalSlot()
+{
+    // (The connect reply's slot is 7 bits: 127 at most.)
+    if (g_localPlayerSlot < 0 || g_localPlayerSlot > 0x7F)
+        return;
+    while (m_players.size() <= static_cast<size_t>(g_localPlayerSlot))
+        m_players.push_back(S_NetPlayerState());
+}
+
+bool C_NetGame::SenderIsAdmin() const
+{
+    if (m_commandSender == NET_SENDER_LOCAL)
+        return true;
+    const int slot = SenderSlot();
+    return slot >= 0 && m_players[slot].admin;
 }
 
 // ---- the frame -----------------------------------------------------------------------------------------------------
@@ -511,7 +573,7 @@ void C_NetGame::Process(int timeDelta, bool replicate)
             }
         }
     }
-    if (m_server || m_client)
+    if (SessionTransport().HostOpen() || SessionTransport().ClientOpen())
         m_transport->FlushAll(false);
 }
 
@@ -521,9 +583,9 @@ void C_NetGame::UpdateLags(int)
     timer.running = true;
     if (!timer.Fire() || g_gameRole == GAME_ROLE_LOCAL || g_gameRole == 0x12)
         return;
-    if (!(g_gameRole & GAME_ROLE_SERVER) && !m_client)
+    if (!(g_gameRole & GAME_ROLE_SERVER) && !SessionTransport().ClientOpen())
         return;
-    if ((g_gameRole & GAME_ROLE_SERVER) && !m_server)
+    if ((g_gameRole & GAME_ROLE_SERVER) && !SessionTransport().HostOpen())
         return;
     LockPlayers();
     if (!(g_gameRole & GAME_ROLE_SERVER)) {
@@ -548,7 +610,7 @@ void C_NetGame::UpdateLags(int)
         for (size_t i = 0; i < m_players.size(); ++i) {
             S_NetPlayerState &player = m_players[i];
             if (player.link && static_cast<int>(GetPerfTimeMs()) - player.link->m_lastReceive > 5000)
-                m_server->DestroyClient(static_cast<DPNID>(player.connection), nullptr, 0, 0);
+                SessionTransport().Disconnect(static_cast<net::ConnectionId>(player.connection));
             if (!player.human || !player.name[0])
                 continue;
             C_NetConnection *link = m_transport->FindById(static_cast<int>(i));
@@ -560,10 +622,16 @@ void C_NetGame::UpdateLags(int)
             if (!object)
                 continue;
             object->SetLag(static_cast<float>(static_cast<int>(link->m_roundTrip >> 1) + 5) * 0.001f);
+            // Fix (1.12-improved, S4): three samples over the limit in a row kick the player, once. The original never
+            // reset the count, so any three in a session kicked, and KickPlayer was repeated every 3 s afterwards.
             if (g_netMaxPing != 0 && g_netMaxPing < static_cast<int>(link->m_roundTrip))
                 ++player.highPings;
-            if (player.highPings > 2)
+            else
+                player.highPings = 0;
+            if (player.highPings > 2) {
+                player.highPings = 0;
                 KickPlayer(static_cast<int>(i), 2);
+            }
             if (g_netMaxInactivity != 0 && g_netMaxInactivity <= static_cast<int>(now - player.activityTime) && player.human &&
                 !player.human->GetController()->IsSpectating()) {
                 player.activityTime = now;
@@ -652,7 +720,7 @@ bool C_NetGame::Command(int command, const char *arg, int)
         if (slot > 0 && static_cast<size_t>(slot) < m_players.size()) {
             const int connection = m_players[static_cast<size_t>(slot)].connection;
             UnlockPlayers();
-            return m_server->DestroyClient(static_cast<DPNID>(connection), nullptr, 0, 0) == 0;
+            return SessionTransport().Disconnect(static_cast<net::ConnectionId>(connection)) == 0;
         }
     } else if (command == NET_COMMAND_SCAN_LEVEL) {
         for (int i = 0; i < 3; ++i) {

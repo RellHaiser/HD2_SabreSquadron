@@ -352,7 +352,7 @@ void ItemTest(const char *path)
                               g_frameVtable[0x1C / 4], g_frameVtable[0x24 / 4], g_frameVtable[0x30 / 4],
                               g_frameVtable[0x38 / 4], g_frameVtable[0x54 / 4]};
     g_frameVtable[0x04 / 4] = reinterpret_cast<void *>(&F_RbVisualType);
-    g_frameVtable[0x90 / 4] = reinterpret_cast<void *>(&F_RbUpdateLocalBound);
+    g_frameVtable[I3D_SLOT_INDEX(0x90, 0x5C)] = reinterpret_cast<void *>(&F_RbUpdateLocalBound);
     g_frameVtable[0x58 / 4] = reinterpret_cast<void *>(&F_RbUpdateBound);
     g_frameVtable[0x10 / 4] = reinterpret_cast<void *>(&F_RbSetWorldPosDir3);
     g_frameVtable[0x08 / 4] = reinterpret_cast<void *>(&F_RbSetPos);
@@ -363,10 +363,10 @@ void ItemTest(const char *path)
     g_frameVtable[0x30 / 4] = reinterpret_cast<void *>(&F_ItSetOn);
     g_frameVtable[0x38 / 4] = reinterpret_cast<void *>(&F_ItLinkTo);
     g_frameVtable[0x54 / 4] = reinterpret_cast<void *>(&F_ItSetHierarchyAlpha);
-    void *const oldScene[] = {g_sceneVtable[0x7C / 4], g_sceneVtable[0xE0 / 4], g_sceneVtable[0xEC / 4]};
-    g_sceneVtable[0x7C / 4] = reinterpret_cast<void *>(&F_ItFindFrame);
-    g_sceneVtable[0xE0 / 4] = reinterpret_cast<void *>(&F_ItGetSector);
-    g_sceneVtable[0xEC / 4] = reinterpret_cast<void *>(&F_ItUpdateFrameSector);
+    void *const oldScene[] = {g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)], g_sceneVtable[I3D_SLOT_INDEX(0xE0, 0x5C)], g_sceneVtable[I3D_SLOT_INDEX(0xEC, 0x5C)]};
+    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_ItFindFrame);
+    g_sceneVtable[I3D_SLOT_INDEX(0xE0, 0x5C)] = reinterpret_cast<void *>(&F_ItGetSector);
+    g_sceneVtable[I3D_SLOT_INDEX(0xEC, 0x5C)] = reinterpret_cast<void *>(&F_ItUpdateFrameSector);
     g_rayTestHook = &RbRayTest;
     g_rbFaces.clear();
     GetGame()->m_scene = g_carScene;
@@ -560,14 +560,14 @@ void ItemTest(const char *path)
             g_coop = c.coop;
             def.behaviour = c.behaviour;
             const unsigned s = 1000u + static_cast<unsigned>(seed & 0xFFF) + static_cast<unsigned>(n++);
-            std::srand(s);
+            MsSrand(s);
             const int expected = static_cast<int>(RandFloat() * 10000.0f + 30000.0f);
-            std::srand(s);
+            MsSrand(s);
             C_RigidBody twin;
             S_ItSet set = newActor(n, S_vector(0, 3, 0), v, twin);
-            const int next = std::rand();
-            std::srand(s);
-            const int first = std::rand();
+            const int next = MsRand();
+            MsSrand(s);
+            const int first = MsRand();
             IT(r.life, c.lives ? set.actor->m_lifeTime == expected && expected >= 30000 && expected <= 40000 && next != first
                                : set.actor->m_lifeTime == -1 && next == first);
             done(set);
@@ -880,7 +880,7 @@ void ItemTest(const char *path)
                 e.flags = SOUND_SILENT_TO_AI;
                 e.chapter = SOUND_CHAPTER_FALLING_HIT;
                 e.group = c.category;
-                IT(r.sound, g_soundRequests.size() == 1 && std::memcmp(&q, &e, sizeof q) == 0 &&
+                IT(r.sound, g_soundRequests.size() == 1 && SrSame(q, e) &&
                                 s.actor->m_soundTimer == 2000);
             } else {
                 IT(r.sound, g_soundRequests.empty() && s.actor->m_soundTimer == c.timer);
@@ -1348,9 +1348,9 @@ void ItemTest(const char *path)
         p.unknown41 = seed & 1;
         for (bool fadeOut : {true, false}) {
             const unsigned sd = 500u + static_cast<unsigned>(seed & 0xFF) + fadeOut;
-            std::srand(sd);
+            MsSrand(sd);
             const int expected = static_cast<int>(RandFloat() * 10000.0f + 30000.0f);
-            std::srand(sd);
+            MsSrand(sd);
             g_itLog.clear();
             d->Setup(p, fadeOut);
             C_RigidBody twin;
@@ -1383,9 +1383,9 @@ void ItemTest(const char *path)
             wp.moveCollision = seed & 2;
             w->m_fadeOut = true;
             const unsigned sd = 900u + static_cast<unsigned>(seed & 0xFF);
-            std::srand(sd);
+            MsSrand(sd);
             const int expected = static_cast<int>(RandFloat() * 10000.0f + 30000.0f);
-            std::srand(sd);
+            MsSrand(sd);
             w->SetupWheel(wp);
             C_RigidBody twin;
             twin.SetFrame(wtf);
@@ -1469,9 +1469,9 @@ void ItemTest(const char *path)
     g_frameVtable[0x30 / 4] = oldFrame[5];
     g_frameVtable[0x38 / 4] = oldFrame[6];
     g_frameVtable[0x54 / 4] = oldFrame[7];
-    g_sceneVtable[0x7C / 4] = oldScene[0];
-    g_sceneVtable[0xE0 / 4] = oldScene[1];
-    g_sceneVtable[0xEC / 4] = oldScene[2];
+    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = oldScene[0];
+    g_sceneVtable[I3D_SLOT_INDEX(0xE0, 0x5C)] = oldScene[1];
+    g_sceneVtable[I3D_SLOT_INDEX(0xEC, 0x5C)] = oldScene[2];
     ClearStreams();
     g_itTemps.clear();
     std::printf("items: creator %d frame %d setup %d life %d update %d tick %d hit %d push %d contact %d sound %d "

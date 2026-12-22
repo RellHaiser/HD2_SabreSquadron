@@ -219,6 +219,12 @@ const char *C_NetGame::GetPlayerName(int slot)
 void C_NetGame::KickPlayer(int slot, int reason) { Log("KickPlayer " + N(slot) + " " + N(reason)); }
 void C_NetGame::ReadScores(C_BitStream *stream) { Log("ReadScores " + ReadSome(stream, 9)); }
 void C_NetGame::OnConnected() { Log("OnConnected"); }
+// (1.12-improved: the sender checks. The harness's commands come from the local machine, as in the original,
+// so every check passes and the original's behaviour is compared.)
+bool C_NetGame::SenderIs(int) const { return true; }
+int C_NetGame::SenderSlot() const { return -2; }
+bool C_NetGame::SenderIsAdmin() const { return true; }
+void C_NetGame::PadPlayersToLocalSlot() {}
 void S_NetStats::Read(C_BitStream *stream) { Log("S_NetStats::Read " + ReadSome(stream, 11)); }
 void S_NetVote::Start(int kind_, int arg_) { Log("S_NetVote::Start " + N(kind_) + " " + N(arg_)); }
 void S_NetVote::Begin(int kind_, int arg_) { Log("S_NetVote::Begin " + N(kind_) + " " + N(arg_)); }

@@ -39,18 +39,6 @@ enum : int {
 constexpr float HUMAN_BELT_SPACE = 12.0f;               // 0x00863868
 constexpr float HUMAN_LONG_GUN_SPACE = 8.0f;            // 0x0086386c
 
-// Item types of silenced weapons (the squad's _ALT combat orders want one; the member panels
-// show a mark).
-enum : int {
-    ITEM_SILENCED_7 = 7,
-    ITEM_SILENCED_16 = 0x16,
-    ITEM_SILENCED_104 = 0x104,
-};
-inline bool IsSilencedType(int typeId)
-{
-    return typeId == ITEM_SILENCED_16 || typeId == ITEM_SILENCED_7 || typeId == ITEM_SILENCED_104;
-}
-
 // Results of C_ItemContainer::AddItem / RemoveItem and the items module's checks.
 enum : int {
     ITEM_RESULT_OK = 1,

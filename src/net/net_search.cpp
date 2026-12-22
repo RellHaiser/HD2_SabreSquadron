@@ -1,13 +1,18 @@
 // The network game's LAN search, its GameSpy reporting and the CD-key checks (part 10d-iii): GameSpy's browser
 // finding servers for the main menu, the server's qr2 keys, the key socket's exchange (the server's hundred checks,
-// the client's own). See net_game.h, net/gamespy.h.
-#include <winsock2.h>
+// the client's own). (1.12-improved, S9, X4: CD keys are not checked; only the exchange an original client or server
+// needs is kept.) See net_game.h, net/gamespy.h.
+#include "common/crt.h"
+#include "common/win_shim.h"
+#include "net/sockets.h"
 
 #include "net/net_game.h"
 
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
+#include <random>
 
 #include "game/controls.h"
 #include "game/game.h"
@@ -17,6 +22,7 @@
 #include "game/perf_timer.h"
 #include "game/profile.h"
 #include "net/gamespy.h"
+#include "common/ms_rand.h"
 
 char g_randomName[33];                               // 0x0097d048
 
@@ -38,6 +44,27 @@ void RegisterGameKeys()
 // A key check's time-outs (ms).
 constexpr int kKeyExpiry = 15000;
 constexpr int kKeyResend = 200;
+
+// (1.12-improved, X4) The CD key the client answers an original server's challenge with: made once per run, random,
+// in the installer's form ("XXXX-XXXX-XXXX-XXXX", hex, its last four the check ValidateCDKey reads). The registry's
+// key is not used: Steam and GOG copies share one, and an original server refuses a key already in use.
+const char *SessionCDKey()
+{
+    static char key[20];
+    if (key[0])
+        return key;
+    std::random_device device;
+    std::seed_seq seed{device(), device(), static_cast<unsigned>(std::time(nullptr)),
+                       static_cast<unsigned>(GetPerfTimeMs())};
+    std::mt19937_64 random(seed);
+    // Ten digits checked (key[0..2], key[5..8], key[11..13]); key[3], key[10] free.
+    const unsigned long long number = random() % 0x10000000000ULL;
+    const unsigned check = static_cast<unsigned>(number % 0xFFFF) ^ 0x1DEA;
+    const unsigned spare = random() & 0xFF;
+    std::snprintf(key, sizeof key, "%03llX%X-%04llX-%X%03llX-%04X", number >> 28, spare >> 4, (number >> 12) & 0xFFFF,
+                  spare & 0xF, number & 0xFFF, check & 0xFFFF);
+    return key;
+}
 
 // The checksum the key packets carry: each byte (signed) as (b << 16 | b), summed.
 int KeyChecksum(const char *data, int size)
@@ -274,7 +301,7 @@ void C_NetGame::StartReporting()
     RegisterGameKeys();
     qr2_init(nullptr, nullptr, g_gameProfile.m_mpSettings->port + 3, kGameSpyName, kGameSpyKey, 1, 0, ReportServerKey,
              ReportPlayerKey, ReportTeamKey, ReportKeyList, ReportCount, ReportError, nullptr);
-    gcd_init(nullptr, kGameSpyGameId);
+    // (1.12-improved, S9: GameSpy's CD-key validation (gcd_init) not started: keys are not checked.)
     OpenKeyServer();
     m_reporting = true;
 }
@@ -284,9 +311,7 @@ void C_NetGame::AnswerQueries()
     if (!m_reporting)
         return;
     qr2_think(nullptr);
-    m_playersLock.Enter();
-    gcd_think();
-    m_playersLock.Leave();
+    // (1.12-improved, S9: no gcd_think: GameSpy's CD-key validation is not started.)
     ProcessKeyQueries();
 }
 
@@ -307,6 +332,11 @@ void C_NetGame::OpenKeyServer()
 
 bool C_NetGame::ReceiveKeyPacket(char *data, int *size, uint32_t *address, uint32_t *port)
 {
+#if LS3D_POSIX && !defined(_WIN32)
+    // (No socket (-1): FD_SET of it is undefined off Windows. Winsock's select and recvfrom fail on it: nothing read.)
+    if (static_cast<SOCKET>(m_keySocket) < 0 || static_cast<SOCKET>(m_keySocket) >= FD_SETSIZE)
+        return false;
+#endif
     fd_set readable;
     FD_ZERO(&readable);
     FD_SET(m_keySocket, &readable);
@@ -319,9 +349,11 @@ bool C_NetGame::ReceiveKeyPacket(char *data, int *size, uint32_t *address, uint3
         !FD_ISSET(m_keySocket, &readable))
         return false;
     sockaddr_in from = {};
-    int fromSize = sizeof from;
+    socklen_t fromSize = sizeof from;
     const int got = recvfrom(m_keySocket, data, *size, 0, reinterpret_cast<sockaddr *>(&from), &fromSize);
-    if (got == 0 || got == -1)
+    // Fix (1.12-improved, C14, N9): a datagram under the checksum's 4 bytes is not a packet (the original's length
+    // went negative and the checksum was read before the buffer).
+    if (got < 4)
         return false;
     const int length = got - 4;
     const int sum = KeyChecksum(data, length);
@@ -331,6 +363,8 @@ bool C_NetGame::ReceiveKeyPacket(char *data, int *size, uint32_t *address, uint3
     std::memcpy(&sent, data + length, sizeof sent);
     if (sent != sum)
         return false;
+    // Fix (1.12-improved, C14, N9): the text is ended (the original's strstr / strcpy ran past an unterminated one).
+    std::memset(data + length, 0, static_cast<size_t>(*size - length));
     *address = from.sin_addr.s_addr;
     *port = ntohs(from.sin_port);
     *size = length;
@@ -358,7 +392,7 @@ const char *RandomName(int length)
         length = 32;
     g_randomName[length] = 0;
     for (; length != 0; --length)
-        g_randomName[length - 1] = static_cast<char>(std::rand() % 26 + 'a');
+        g_randomName[length - 1] = static_cast<char>(MsRand() % 26 + 'a');
     return g_randomName;
 }
 
@@ -389,104 +423,19 @@ int C_NetGame::FindFreeNameNumber(const char *name, int number)
 
 void C_NetGame::ProcessKeyQueries()
 {
-    const int now = static_cast<int>(GetPerfTimeMs());
-    for (int i = 0; i < 100; ++i) {
-        S_KeyQuery &query = m_keyQueries[i];
-        if (query.expiry < now && query.state != KEY_GOOD && query.state != KEY_KEPT) {
-            query.state = KEY_FREE;
-            query.name[0] = 0;
-            continue;
-        }
-        if (query.expiry + kKeyExpiry < now && query.state == KEY_GOOD) {
-            // A good key: GameSpy told it is gone 15 s after.
-            m_playersLock.Enter();
-            gcd_disconnect_user(kGameSpyGameId, i);
-            m_playersLock.Leave();
-            query.state = KEY_FREE;
-            query.name[0] = 0;
-            continue;
-        }
-        if (now <= query.lastSend + kKeyResend)
-            continue;
-        query.lastSend = now;
-        char packet[256];
-        switch (query.state) {
-        case KEY_CHALLENGED: {
-            const int length = std::sprintf(packet, "c:%s", query.challenge);
-            SendKeyPacket(packet, length + 1, query.address, static_cast<uint16_t>(query.port));
-            break;
-        }
-        case KEY_GOOD:
-        case KEY_BAD:
-        case KEY_IN_USE:
-            packet[0] = query.state == KEY_GOOD ? 'm' : query.state == KEY_BAD ? 'e' : 'u';
-            SendKeyPacket(packet, 1, query.address, static_cast<uint16_t>(query.port));
-            break;
-        default:
-            break;
-        }
-    }
+    // (1.12-improved, S9: no CD keys.) A client asking ("c:<name>") is told at once that its key is good ("m"): an
+    // original client joins only after hearing that. The original challenged it, had GameSpy check its response
+    // ("r:<response>:<name>") and resent the verdict every 200 ms until the check expired; no check is kept now, so
+    // nothing is resent (the client asks again until answered) and a response is ignored.
     char packet[256];
     int size = sizeof packet;
     uint32_t address;
     uint32_t port;
     if (!ReceiveKeyPacket(packet, &size, &address, &port))
         return;
-    char name[0x34] = {};
-    // A player's name made unique as the join will (the players' table); (Fix: within the name's room).
-    auto takeName = [&](const char *from) {
-        std::strncpy(name, from, sizeof name - 1);
-        name[sizeof name - 1] = 0;
-        LockPlayers();
-        const int number = FindFreeNameNumber(name, 1);
-        UnlockPlayers();
-        if (number > 1) {
-            const C_str suffix = C_fstr("%i", number);
-            std::strncat(name, suffix.c_str(), sizeof name - 1 - std::strlen(name));
-        }
-    };
-    if (packet[0] == 'c') {
-        // Asked: an existing check refreshed; else a new one challenged.
-        takeName(packet + 2);
-        for (S_KeyQuery &query : m_keyQueries) {
-            if (std::strcmp(query.name, name) == 0 && query.address == address &&
-                static_cast<uint32_t>(query.port) == port) {
-                query.expiry = static_cast<int>(GetPerfTimeMs()) + kKeyExpiry;
-                query.lastSend = static_cast<int>(GetPerfTimeMs());
-                return;
-            }
-        }
-        for (S_KeyQuery &query : m_keyQueries) {
-            if (query.state != KEY_FREE)
-                continue;
-            query.state = KEY_CHALLENGED;
-            std::strcpy(query.name, name);
-            query.port = static_cast<int>(port);
-            query.address = address;
-            query.expiry = static_cast<int>(GetPerfTimeMs()) + kKeyExpiry;
-            query.lastSend = static_cast<int>(GetPerfTimeMs());
-            std::strcpy(query.challenge, RandomName(8));
-            query.answered = 0;
-            break;
-        }
-    }
-    if (packet[0] == 'r') {
-        // The response ("r:<response>:<name>"): handed to GameSpy for the challenged check of that name.
-        const char *separator = std::strstr(packet + 3, ":");
-        if (separator)
-            takeName(separator + 1);
-        for (int i = 0; i < 100; ++i) {
-            S_KeyQuery &query = m_keyQueries[i];
-            if (std::strcmp(query.name, name) == 0 && query.address == address && query.state == KEY_CHALLENGED) {
-                query.answered = 1;
-                query.state = KEY_CHECKING;
-                m_playersLock.Enter();
-                gcd_authenticate_user(kGameSpyGameId, i, address, query.challenge, packet + 2, OnKeyChecked,
-                                      m_keyQueries);
-                m_playersLock.Leave();
-            }
-        }
-    }
+    // (1.12-improved: a packet too short for its kind's ':' is ignored.)
+    if (size >= 2 && packet[0] == 'c')
+        SendKeyPacket("m", 1, address, static_cast<uint16_t>(port));
 }
 
 void C_NetGame::StartKeyQuery(const S_ServerEntry *server)
@@ -535,8 +484,13 @@ bool C_NetGame::RunKeyQuery()
             Sleep(50);
             continue;
         }
+        // Fix (1.12-improved, C14): only the server's answers (the original took any host's, so anyone could pass or
+        // fail the key check).
+        if (address != m_keyClient.address || size < 1)
+            continue;
         if (packet[0] == 'c') {
-            gcd_compute_response(GetCDKey(), packet + 2, m_keyClient.response);
+            // (1.12-improved, X4: the run's own random key, not the registry's.)
+            gcd_compute_response(SessionCDKey(), packet + 2, m_keyClient.response);
             m_keyClient.state = KEY_CHALLENGED;
         }
         if (packet[0] == 'm')

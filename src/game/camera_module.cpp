@@ -19,6 +19,7 @@
 #include "game/human.h"
 #include "game/human_movement.h"
 #include "game/human_pose_internal.h"
+#include "game/improved_options.h"
 #include "game/junkers88.h"
 #include "game/pending.h"
 #include "game/profile.h"
@@ -26,6 +27,8 @@
 #include "game/team.h"
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"
+#include "ls3d/layout.h"
+#include "common/ms_rand.h"
 
 C_CameraModule g_cameraModule(MODULE_CAMERA, "CameraModule");   // 0x0089afb0 (static init 0x00464dc0)
 
@@ -86,14 +89,14 @@ C_CameraModule *GetCameraModule()
 // C_Module's here.)
 C_CameraModule::C_CameraModule(int id, const char *name) : C_Module(id, name)
 {
-    static_assert(sizeof(C_CameraModule) == 0x2C0, "C_CameraModule layout");
-    static_assert(offsetof(C_CameraModule, m_humanEffects) == 0x00C, "C_CameraModule layout");
-    static_assert(offsetof(C_CameraModule, m_unknown0D0) == 0x0D0, "C_CameraModule layout");
-    static_assert(offsetof(C_CameraModule, m_settings) == 0x0E0, "C_CameraModule layout");
-    static_assert(offsetof(C_CameraModule, m_gameCamera) == 0x240, "C_CameraModule layout");
-    static_assert(offsetof(C_CameraModule, m_underwater) == 0x270, "C_CameraModule layout");
-    static_assert(offsetof(C_CameraModule, m_spectator) == 0x274, "C_CameraModule layout");
-    static_assert(offsetof(C_CameraModule, m_scriptedView) == 0x2B4, "C_CameraModule layout");
+    LS3D_LAYOUT32(sizeof(C_CameraModule) == 0x2C0, "C_CameraModule layout");
+    LS3D_LAYOUT32(offsetof(C_CameraModule, m_humanEffects) == 0x00C, "C_CameraModule layout");
+    LS3D_LAYOUT32(offsetof(C_CameraModule, m_unknown0D0) == 0x0D0, "C_CameraModule layout");
+    LS3D_LAYOUT32(offsetof(C_CameraModule, m_settings) == 0x0E0, "C_CameraModule layout");
+    LS3D_LAYOUT32(offsetof(C_CameraModule, m_gameCamera) == 0x240, "C_CameraModule layout");
+    LS3D_LAYOUT32(offsetof(C_CameraModule, m_underwater) == 0x270, "C_CameraModule layout");
+    LS3D_LAYOUT32(offsetof(C_CameraModule, m_spectator) == 0x274, "C_CameraModule layout");
+    LS3D_LAYOUT32(offsetof(C_CameraModule, m_scriptedView) == 0x2B4, "C_CameraModule layout");
     static_assert(sizeof(S_CameraSettings) == 0x20, "S_CameraSettings layout");
     m_humanEffects = new C_CameraHumanEffects;
 }
@@ -177,7 +180,7 @@ void C_CameraModule::StartMission(bool server)
     if (!m_sceneCamera || !m_gameCamera) {
         dbgPrintf(C_fstr("###### (MO) Game camera not created."));
     } else {
-        m_gameCamera->SetFOV(game->GetCutsceneFOV());
+        m_gameCamera->SetFOV(improved::ViewFov(game->GetCutsceneFOV(), m_gameCamera->GetAspectRatio()));
         m_gameCamera->SetRange(game->GetNearClip(), game->GetFarClip());
         game->GetScene()->SetActiveCamera(m_gameCamera);
         // In the scene camera's place.
@@ -344,32 +347,52 @@ float C_CameraModule::GetViewDistance()
     return farRange;
 }
 
+namespace {
+// (1.12-improved, HD2_Improved.ini [Graphics] HorPlus: the angles are widened for the screen, and those asked for are
+// kept, so the Get functions answer what the Set ones were given and the eased fields of view settle. An angle set
+// another way, such as a cutscene's or a script's, is answered as it is, as the original does.)
+float s_fovAsked = -1.0f;
+float s_fovSet = -1.0f;
+float s_nearFovAsked = -1.0f;
+float s_nearFovSet = -1.0f;
+}  // namespace
+
 bool C_CameraModule::SetNearSectorFov(float fov)
 {
     if (!m_gameCamera)
         return false;
-    m_gameCamera->SetNearSectorFOV(fov);
+    s_nearFovAsked = fov;
+    s_nearFovSet = improved::WeaponViewFov(fov, m_gameCamera->GetAspectRatio());
+    m_gameCamera->SetNearSectorFOV(s_nearFovSet);
     m_gameCamera->Update();
     return true;
 }
 
 float C_CameraModule::GetNearSectorFov()
 {
-    return m_gameCamera ? m_gameCamera->GetNearSectorFOV() : 1.3962635f;
+    if (!m_gameCamera)
+        return 1.3962635f;
+    const float fov = m_gameCamera->GetNearSectorFOV();
+    return fov == s_nearFovSet ? s_nearFovAsked : fov;
 }
 
 bool C_CameraModule::SetFov(float fov)
 {
     if (!m_gameCamera)
         return false;
-    m_gameCamera->SetFOV(fov);
+    s_fovAsked = fov;
+    s_fovSet = improved::ViewFov(fov, m_gameCamera->GetAspectRatio());
+    m_gameCamera->SetFOV(s_fovSet);
     m_gameCamera->Update();
     return true;
 }
 
 float C_CameraModule::GetFov()
 {
-    return m_gameCamera ? m_gameCamera->GetFOV() : 1.3962635f;   // 80 degrees
+    if (!m_gameCamera)
+        return 1.3962635f;   // 80 degrees
+    const float fov = m_gameCamera->GetFOV();
+    return fov == s_fovSet ? s_fovAsked : fov;
 }
 
 void C_CameraModule::SetViewDir(const S_vector4 &dir)
@@ -387,7 +410,7 @@ bool C_CameraModule::IsGameCamera(I3D_frame *camera)
 
 C_CameraFrameKeeper::C_CameraFrameKeeper(C_Actor *owner, I3D_frame *frame) : m_frame(frame), m_owner(owner)
 {
-    static_assert(sizeof(C_CameraFrameKeeper) == 0x50, "C_CameraFrameKeeper layout");
+    LS3D_LAYOUT32(sizeof(C_CameraFrameKeeper) == 0x50, "C_CameraFrameKeeper layout");
     static_assert(offsetof(C_CameraFrameKeeper, m_frame) == 0x40, "C_CameraFrameKeeper layout");
     if (!frame)
         return;
@@ -487,10 +510,10 @@ bool C_CameraFrameKeeper::Update(int)
 
 C_CameraHumanEffects::C_CameraHumanEffects()
 {
-    static_assert(sizeof(C_CameraHumanEffects) == 0xA0, "C_CameraHumanEffects layout");
+    LS3D_LAYOUT32(sizeof(C_CameraHumanEffects) == 0xA0, "C_CameraHumanEffects layout");
     static_assert(offsetof(C_CameraHumanEffects, m_tactical) == 0x48, "C_CameraHumanEffects layout");
     static_assert(offsetof(C_CameraHumanEffects, m_camera) == 0x80, "C_CameraHumanEffects layout");
-    static_assert(offsetof(C_CameraHumanEffects, m_humans) == 0x8C, "C_CameraHumanEffects layout");
+    LS3D_LAYOUT32(offsetof(C_CameraHumanEffects, m_humans) == 0x8C, "C_CameraHumanEffects layout");
     m_camera = static_cast<I3D_camera *>(I3DGetDriver()->CreateFrame(FRAME_CAMERA));
 }
 
@@ -631,7 +654,7 @@ void C_CameraHumanEffects::SetTactical(bool on)
     m_flightSpeed = 0.0f;
     m_gameCamera = GetGame()->GetScene()->GetActiveCamera();
     m_camera->Duplicate(m_gameCamera);
-    m_camera->SetFOV(GetGame()->GetCutsceneFOV());
+    m_camera->SetFOV(improved::ViewFov(GetGame()->GetCutsceneFOV(), m_gameCamera->GetAspectRatio()));
     m_camera->SetRange(GetGame()->GetNearClip(), GetGame()->GetFarClip());
     m_camera->SetAspectRatio(m_gameCamera->GetAspectRatio());
 
@@ -1813,10 +1836,11 @@ void C_CameraModule::SelectView(int)
                 if (vehicle->GetType() == ACTOR_JUNKERS88) {
                     if (!firstPerson) {
                         m_view = 10;
-                        m_gameCamera->SetFOV(GetGame()->GetCutsceneFOV());
+                        m_gameCamera->SetFOV(improved::ViewFov(GetGame()->GetCutsceneFOV(), m_gameCamera->GetAspectRatio()));
                     } else {
                         m_view = 8;
-                        m_gameCamera->SetFOV(static_cast<C_Junkers88 *>(vehicle)->GetGunFov());
+                        m_gameCamera->SetFOV(improved::ViewFov(static_cast<C_Junkers88 *>(vehicle)->GetGunFov(),
+                                                               m_gameCamera->GetAspectRatio()));
                     }
                 } else {
                     m_view = 8;
@@ -1989,7 +2013,7 @@ void C_CameraModule::SpecialMode(int mode, bool on, bool value, I3D_frame *frame
         int count = 0;
         while (GetGame()->GetScene()->FindFrame(C_fstr("spectator%d", count), FRAME_MASK_CAMERA))
             ++count;
-        const int roll = std::rand();
+        const int roll = MsRand();
         m_spectator = static_cast<int>(std::floor(static_cast<double>(static_cast<float>(
             static_cast<float>(roll) * 3.051851e-05f * static_cast<float>(count)))));
         if (I3D_frame *spectator = GetGame()->GetScene()->FindFrame(C_fstr("spectator%d", m_spectator), FRAME_MASK_CAMERA))

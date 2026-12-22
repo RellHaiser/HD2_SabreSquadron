@@ -1,4 +1,5 @@
 // C_Door: see door.h.
+#include "common/crt.h"
 #include "game/door.h"
 
 #include <cctype>

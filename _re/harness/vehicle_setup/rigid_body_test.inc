@@ -35,8 +35,8 @@ int g_rbLocalBounds;
 void __stdcall F_RbUpdateLocalBound(I3D_frame *self)
 {
     ++g_rbLocalBounds;
-    *reinterpret_cast<I3D_bbox *>(reinterpret_cast<uint8_t *>(self) + 0x1A0) = RbVertexBox(self);
-    *reinterpret_cast<uint32_t *>(reinterpret_cast<uint8_t *>(self) + 0x1D0) |= VISFLAGS_BOUND_VALID;
+    *reinterpret_cast<I3D_bbox *>(reinterpret_cast<uint8_t *>(self) + LS3D_OFFSET(0x1A0, 0x1DC)) = RbVertexBox(self);
+    *reinterpret_cast<uint32_t *>(reinterpret_cast<uint8_t *>(self) + LS3D_OFFSET(0x1D0, 0x20C)) |= VISFLAGS_BOUND_VALID;
 }
 
 int g_rbBounds;
@@ -261,7 +261,7 @@ void RigidBodyTest(const char *path)
         return;
     std::printf("== %s\n", g_modelFile.c_str());
     g_frameVtable[0x04 / 4] = reinterpret_cast<void *>(&F_RbVisualType);
-    g_frameVtable[0x90 / 4] = reinterpret_cast<void *>(&F_RbUpdateLocalBound);
+    g_frameVtable[I3D_SLOT_INDEX(0x90, 0x5C)] = reinterpret_cast<void *>(&F_RbUpdateLocalBound);
     g_frameVtable[0x58 / 4] = reinterpret_cast<void *>(&F_RbUpdateBound);
     g_countUpdates = true;
     GetGame()->m_scene = g_carScene;
@@ -1056,7 +1056,7 @@ void RigidBodyTest(const char *path)
                                         (c & 4 ? h[2] : -h[2]) + h[2] * tc.offset, 0, 0, 0, 0, 0};
                     v.insert(v.end(), p, p + 8);
                 }
-                *reinterpret_cast<uint32_t *>(reinterpret_cast<uint8_t *>(tall) + 0x1D0) &= ~VISFLAGS_BOUND_VALID;
+                *reinterpret_cast<uint32_t *>(reinterpret_cast<uint8_t *>(tall) + LS3D_OFFSET(0x1D0, 0x20C)) &= ~VISFLAGS_BOUND_VALID;
                 tall->m_localMatrix.Identity();
                 tall->m_localMatrix(3) = tie ? S_vector(0, 0, 0) : S_vector(1.5f, 3.0f, -2.0f);
                 RbTurn(tall, up);

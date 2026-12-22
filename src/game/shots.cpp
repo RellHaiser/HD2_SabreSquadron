@@ -28,6 +28,7 @@
 #include "ls3d/igraph.h"
 #include "net/bitstream.h"
 #include "script/script.h"
+#include "common/ms_rand.h"
 
 C_ShotManager g_shotManager(MODULE_SHOTS, "ShotMgr");
 C_HitZones g_hitZones;
@@ -657,7 +658,7 @@ bool C_BulletShot::Tick(int timeDelta)
                     // (The hit part is passed as the frame for actors other than humans.)
                     if (absorption < power)
                         actor->Hit(HIT_BULLET, power - absorption, hit.pos, dir, m_shooter,
-                                   static_cast<int>(reinterpret_cast<intptr_t>(hitFrame)));
+                                   reinterpret_cast<T_ActorArg>(hitFrame));
                 }
             }
         }
@@ -822,7 +823,7 @@ void C_ProjectileShot::Init(C_Actor *shooter, const S_vector &pos, const S_vecto
     // Whistle of an incoming shell, moving with the projectile.
     m_flySound = static_cast<I3D_sound *>(I3DGetDriver()->CreateFrame(FRAME_SOUND));
     char fileName[32];
-    std::sprintf(fileName, "e_incm%d.wav", std::rand() % 3 + 1);
+    std::sprintf(fileName, "e_incm%d.wav", MsRand() % 3 + 1);
     if (g_soundCache.OpenInto(m_flySound, fileName) != I3D_OK) {
         m_flySound->Release();
         m_flySound = nullptr;
@@ -2057,7 +2058,7 @@ bool C_ShotManager::OnMessage(C_BitStream *msg)
         S_vector pos;
         static_cast<C_NetMessage *>(msg)->ReadPosition(pos);
         const int material = static_cast<int>(msg->ReadBits(8));
-        PlayExplosion(pos, S_vector(0.0f, 1.0f, 0.0f), g_messageExplosionEffects[std::rand() % 3], material,
+        PlayExplosion(pos, S_vector(0.0f, 1.0f, 0.0f), g_messageExplosionEffects[MsRand() % 3], material,
                       MESSAGE_EXPLOSION_SOUND);
     }
     return true;
@@ -2431,7 +2432,7 @@ void C_ShotManager::SprayBlood(const S_vector &pos, const S_vector &dir)
 void C_ShotManager::SprayBloodRandom(const S_vector &pos, const S_vector &dir)
 {
 #ifndef HD2_DEDICATED   // the server's copy is empty (DS 0x0046a770): no draw from rand()
-    AddBloodDrop(pos, dir, m_splatTextures[1 + 1 + std::rand() % 3]);
+    AddBloodDrop(pos, dir, m_splatTextures[1 + 1 + MsRand() % 3]);
 #endif
 }
 

@@ -524,7 +524,7 @@ void CheckTest(I3D_scene *scene)
         alignas(16) static unsigned char zoneMemory[sizeof(C_MPZone)];
         auto *zone = reinterpret_cast<C_MPZone *>(zoneMemory);
         zone->m_team = 1;
-        s->m_index = static_cast<int>(reinterpret_cast<uintptr_t>(zone));
+        s->m_index = reinterpret_cast<intptr_t>(zone);
         s->m_anyCallback = {CONTROL_NOTIFY_ANY, nullptr, CsNotified};
         g_gfLog.clear();
         s->Tick(5);

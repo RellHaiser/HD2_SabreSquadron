@@ -2,7 +2,7 @@
 #include "game/hero_stats_menu.h"
 
 #include <cstring>
-#include <malloc.h>
+#include "common/crt.h"
 
 #include "game/control.h"
 #include "game/items_module.h"

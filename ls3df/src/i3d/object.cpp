@@ -1,16 +1,22 @@
 // I3D_object (0x10035fc0 - 0x10038410) and the mesh visuals' level selection (0x1005eb90).
 #include "i3d/object.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
+#include <iterator>
+#include <unordered_map>
 
 #include "core/debug.h"
+#include "core/enhance.h"
 #include "core/fpu.h"
 #include "i3d/billboard.h"
 #include "i3d/camera.h"
 #include "i3d/driver.h"
 #include "i3d/i3d_hooks.h"
 #include "i3d/material.h"
+#include "i3d/water.h"
 #include "i3d/loader.h"
 #include "i3d/mesh.h"
 #include "i3d/render_helpers.h"
@@ -376,8 +382,112 @@ void I3D_object::Prepare()
     }
     SetLightSector(g_rc.sector);
     SelectLights(this, lights, 1);
+    const int first = g_rc.items.Size();
     QueueFaceGroups(level, (visualFlags & VISF_TEXTURE_LOD) ? mesh->levels[textureLevel]->faceGroups : nullptr);
+    // (Port enhancement, LS3DF.ini LodFades.) Just after the level changed, the one before it too, each with its
+    // share of the pixels. (Plain objects: a morph changes one level's vertices, a lightmapped object draws its own
+    // way.)
+    if (GetVisualType() != FourCC("OBJ_") || !LodFadesOn())
+        return;
+    float share = 1.0f;
+    int partner = FadePartner(levelIndex, &share);
+    I3D_mesh_level *other = partner >= 0 ? mesh->levels[partner] : nullptr;
+    if (other) {
+        if (!other->renderVertices.vb)
+            other->CreateRenderVB(1, &GetMatrix(), nullptr);
+        else if (other->flags & MLF_RENDER_STALE)
+            other->FillRenderVB(false, &GetMatrix(), nullptr);
+        if (!other->renderVertices.vb)
+            partner = -1;
+    }
+    MarkFadeItems(first, levelIndex, partner, share, true);
+    if (partner >= 0) {
+        const int second = g_rc.items.Size();
+        QueueFaceGroups(other, nullptr);
+        MarkFadeItems(second, partner, levelIndex, share, false);
+    }
 }
+
+namespace {
+
+// (LS3DF.ini LodFades.) An object's fade: the level it draws, the one that level took over from (-1: none) and
+// when, and when the object was last prepared. An entry not prepared for a while (out of view, or its object gone
+// and the address another's) starts again without a fade.
+struct S_lodFadeState {
+    const I3D_mesh *mesh;
+    int level, from;
+    int start, seen;
+};
+std::unordered_map<const I3D_object *, S_lodFadeState> s_lodFades;
+int s_lodFadesPruned;
+
+}  // namespace
+
+int I3D_object::FadePartner(int level, float *newShare)
+{
+    *newShare = 1.0f;
+    if (!mesh || (visualFlags & VISF_TEXTURE_LOD) || !LodFadesOn() || g_lodFadesHeld || g_inRenderCallback)
+        return -1;
+    const int n = static_cast<int>(mesh->numLevels);
+    const int time = std::min(std::max(Enhancements().lodFadeTime, 0), 2000);
+    if (level < 0 || level >= n || time <= 0)
+        return -1;
+    // (A steady clock rather than the driver's time, which only moves as far as the game ticks it.)
+    static const std::chrono::steady_clock::time_point base = std::chrono::steady_clock::now();
+    const int now = static_cast<int>(
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - base).count());
+    // Now and then, the entries not prepared for five seconds dropped.
+    if (now - s_lodFadesPruned > 5000 || now < s_lodFadesPruned) {
+        s_lodFadesPruned = now;
+        for (auto it = s_lodFades.begin(); it != s_lodFades.end();)
+            it = now - it->second.seen > 5000 || now < it->second.seen ? s_lodFades.erase(it) : std::next(it);
+    }
+    const auto placed = s_lodFades.try_emplace(this, S_lodFadeState{mesh, level, -1, now, now});
+    S_lodFadeState &f = placed.first->second;
+    // Not prepared in the last quarter of a second (or another mesh): drawn as chosen from here on.
+    if (!placed.second && (f.mesh != mesh || now - f.seen > 250 || now < f.seen || f.level >= n || f.from >= n))
+        f = {mesh, level, -1, now, now};
+    f.seen = now;
+    if (level != f.level) {
+        const int elapsed = now - f.start;
+        // Back to the level it was fading from: back from where the fade got to.
+        f.start = f.from == level && elapsed >= 0 && elapsed < time ? now - (time - elapsed) : now;
+        f.from = f.level;
+        f.level = level;
+    }
+    if (f.from < 0)
+        return -1;
+    const int elapsed = now - f.start;
+    const I3D_mesh_level *l = mesh->levels[f.from];
+    if (elapsed >= time || elapsed < 0 || !l || !l->faceGroups || !l->numVertices) {
+        f.from = -1;
+        return -1;
+    }
+    *newShare = static_cast<float>(elapsed) / static_cast<float>(time);
+    return f.from;
+}
+
+void I3D_object::MarkFadeItems(int first, int level, int partner, float newShare, bool chosen)
+{
+    uint32_t mark = 0;
+    if (partner >= 0) {
+        // The new level keeps the pattern's places below its share, the old one those from it up: between them,
+        // each pixel once. (The same rounding for both, so they meet exactly.)
+        const uint32_t split = static_cast<uint32_t>(std::min(std::max(newShare, 0.0f), 1.0f) * 255.0f + 0.5f);
+        const uint32_t from = chosen ? 0 : split, to = chosen ? split : 255;
+        mark = LODFADE_ITEM | (static_cast<uint32_t>(level) & 0xFF) | from << 8 | to << 16;
+    }
+    for (int i = first; i < g_rc.items.Size(); ++i)
+        g_rc.items[i].data08 = mark;
+}
+
+namespace ls3d::i3d {
+
+bool g_lodFadesHeld;
+
+bool LodFadesOn() { return Enhancements().lodFades && g_pGfx->LodFades(); }
+
+}  // namespace ls3d::i3d
 
 bool I3D_object::PrepareMirrored()
 {
@@ -500,12 +610,17 @@ void DrawMeshItem(I3D_object *v, const S_renderItem *item)
     auto levelOf = [](I3D_object *o, int i) { return o->mesh->levels[i]; };
     const bool mirrored = (v->visualFlags & VISF_MIRRORED) != 0;
     I3D_object *original = mirrored ? static_cast<I3D_object *>(v->data) : v;
-    switch (v->GetVisualType()) {
+    const uint32_t visualType = v->GetVisualType();
+    // (Port enhancement, LS3DF.ini LodFades.) An item drawn as part of a cross-fade: its own level, not the
+    // visual's, and its share of the pixels (an object's or a single mesh's, whose Prepare marked it).
+    const bool fadeItem = (visualType == FourCC("OBJ_") || visualType == FourCC("SNGM")) &&
+                          (item->data08 & LODFADE_ITEM) != 0 && LodFadesOn();
+    switch (visualType) {
     case FourCC("SNGM"):
     case FourCC("SMMR"): {
         // The skinned visuals' level buffers.
         matrix = &DrawMatrix(v);
-        const int lvl = original->textureLevel;
+        const int lvl = fadeItem ? static_cast<int>(item->data08 & 0xFF) : original->textureLevel;
         vb = &static_cast<I3D_singlemesh *>(original)->levels[lvl]->vb;
         numVertices = levelOf(v, lvl)->numVertices;
         break;
@@ -547,7 +662,9 @@ void DrawMeshItem(I3D_object *v, const S_renderItem *item)
     }
     case FourCC("OBJ_"): {
         matrix = &DrawMatrix(v);
-        const int lvl = (v->visualFlags & VISF_TEXTURE_LOD) ? 0 : original->textureLevel;
+        const int lvl = fadeItem                               ? static_cast<int>(item->data08 & 0xFF)
+                        : (v->visualFlags & VISF_TEXTURE_LOD) ? 0
+                                                              : original->textureLevel;
         vb = &levelOf(original, lvl)->renderVertices;
         numVertices = levelOf(v, lvl)->numVertices;
         break;
@@ -814,7 +931,16 @@ void DrawMeshItem(I3D_object *v, const S_renderItem *item)
     SetVertexFormat(static_cast<int>(vb->buffer->format));
     g_pGfx->SetStreamSource(0, vb->vb, vb->buffer->stride);
     g_pGfx->SetIndices(fg->faces.ib, vb->offset);
+    // (Port: LS3DF.ini WaterReflections, WaterShoreline, WaterMotion, WaterGlint.) The backend told it is water.
+    const bool water = g_pGfx->WaterSurfaces() && BeginWaterDraw(fg->material, v, item->texture);
+    if (fadeItem)
+        g_pGfx->MarkDither(static_cast<float>(item->data08 >> 8 & 0xFF) / 255.0f,
+                           static_cast<float>(item->data08 >> 16 & 0xFF) / 255.0f);
     g_pGfx->DrawIndexedPrimitive(D3DPT_TRIANGLELIST, 0, numVertices, fg->faces.offset, fg->numFaces);
+    if (fadeItem)
+        g_pGfx->MarkDither(0.0f, 1.0f);
+    if (water)
+        g_pGfx->MarkWater(false);
 
     if (restore & RESTORE_CLAMP_U)
         g_pGfx->SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);

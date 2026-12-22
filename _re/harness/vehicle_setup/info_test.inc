@@ -48,8 +48,8 @@ struct C_IfWeapon : C_WeaponComp {
 C_ScopeComp *IfScope(int mode, float fov)
 {
     auto *scope = new C_ScopeComp();
-    WmField<int>(scope, 0x0C) = mode;
-    WmField<float>(scope, 0x10) = fov;
+    scope->m_aimMode = mode;                            // (+0x0C)
+    scope->m_aimedFovFactor = fov;                      // (+0x10)
     return scope;
 }
 // A picture's visual: its mesh's face groups textured "other.bmp" and "X_SQUARE.BMP".
@@ -77,7 +77,7 @@ I3D_frame *IfPicture(const char *name, I3D_frame *parent, S_IfMesh &m)
     m.mesh.vtable = g_csMeshVt;
     m.mesh.level = &m.level;
     I3D_frame *frame = CsVisual(name, parent);
-    WmField<void *>(frame, 0x1E0) = &m.mesh;
+    WmField<void *>(frame, LS3D_OFFSET(0x1E0, 0x220)) = &m.mesh;
     return frame;
 }
 
@@ -413,8 +413,8 @@ void InfoTest(I3D_scene *scene)
         m = CsMessage(CONTROL_MSG_SET_ITEM, 311);
         handled &= f->HandleMessage(&m);
         WM(r.ifStats, CbRuns(f->m_stats) == "text 411/16 text 2730 : 4.00 kg/17 text 2731 : 5/17 text 2732 : 740.50 m/s/17 ");
-        WmField<int>(scoped.GetSecondaryComponent(), 0x0C) = 3;
-        WmField<float>(scoped.GetSecondaryComponent(), 0x10) = 0.5f;
+        binoculars->m_aimMode = 3;                      // (+0x0C: the secondary component)
+        binoculars->m_aimedFovFactor = 0.5f;            // (+0x10)
         m = CsMessage(CONTROL_MSG_SET_ITEM, 310);
         handled &= f->HandleMessage(&m);
         WM(r.ifStats, CbRuns(f->m_stats) == CmText("text 410/16 text 2730 : 4.00 kg/17 text 2731 : 5/17 text 2732 : 740.50 m/s/17 "

@@ -14,9 +14,11 @@
 #include "game/collision.h"
 #include "game/game.h"
 #include "game/human.h"
+#include "game/improved_options.h"
 #include "game/item_defs.h"
 #include "game/items.h"
 #include "game/items_module.h"
+#include "game/model_lighting.h"
 #include "game/pending.h"
 #include "game/profile.h"                               // g_gameProfile, g_mpSettings
 #include "game/seat_weapon.h"
@@ -293,6 +295,13 @@ void C_Car::Update(int frameTime)                       // 0x004d3110
             m_seatWeapons[i]->Update(static_cast<int>(time));
     }
     UpdateVehicle(static_cast<int>(time));
+#ifndef HD2_DEDICATED   // 1.12-improved (graphics): the car darkens in shade ([Graphics] VehicleLighting)
+    if (improved::VehicleLighting()) {
+        model_lighting::UpdateCar(this, m_vehicle.m_model ? m_vehicle.m_model : GetFrame(),
+                                  S_vector(m_vehicle.m_unknown1E0.x, m_vehicle.m_unknown1E0.y, m_vehicle.m_unknown1E0.z),
+                                  &m_vehicle.m_volume490, m_vehicle.m_unknown2292 != 0, static_cast<int>(time));
+    }
+#endif
     if (!IsLocalGame()) {
         ReadMessages();
         // On deadly ground without a driver (but in co-op), or with a player at the wheel.

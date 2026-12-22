@@ -23,6 +23,7 @@
 #include "game/world.h"
 #include "ls3d/i3d.h"
 #include "ls3d/math.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -48,9 +49,6 @@ const S_vector4 PLACES[16] = {
 };
 const S_vector4 *const COVER_SLOTS = PLACES + 11;       // 0x0089ace0
 constexpr int COVER_SLOT_COUNT = 5;
-
-// The item the wire cut command needs (inferred: wire cutters).
-constexpr int ITEM_WIRE_CUTTERS = 0x3B;
 
 const S_vector UP(0.0f, 1.0f, 0.0f);
 
@@ -93,10 +91,11 @@ bool IsAxisUniform(const C_Item *uniform)
 // `member` carries a silenced weapon with rounds in it or ammunition for it.
 bool HasSilencedWeapon(const C_Human *member)
 {
-    // (The three types looked up first, then checked in this order.)
-    C_Item *const weapons[3] = {member->FindItem(ITEM_SILENCED_16), member->FindItem(ITEM_SILENCED_7),
-                                member->FindItem(ITEM_SILENCED_104)};
-    for (C_Item *weapon : weapons) {
+    // (The first item of each silenced type.)
+    for (int typeId = 0; typeId < MAX_ITEM_TYPES; ++typeId) {
+        if (!IsSilencedType(typeId))
+            continue;
+        C_Item *weapon = member->FindItem(typeId);
         if (!weapon)
             continue;
         if (weapon->GetAmount() != 0.0f)
@@ -829,7 +828,7 @@ void C_SquadCommander::TakeCover(const S_ActionCommand &command, bool quiet)   /
         const S_vector4 pos = WorldPos4Of(members[m]->GetFrame());
         S_vector face(aim.x - pos.x, aim.y - pos.y, aim.z - pos.z);
         face.Normalize();
-        SquadOf(members[m])->MoveTo(pos, ToVector4(face, 0.0f), quiet, std::rand() % 3 ? MOVE_STANDING : MOVE_CROUCHING);
+        SquadOf(members[m])->MoveTo(pos, ToVector4(face, 0.0f), quiet, MsRand() % 3 ? MOVE_STANDING : MOVE_CROUCHING);
     }
 }
 
@@ -1127,7 +1126,8 @@ C_Human *C_SquadCommander::PickMember(std::vector<C_Human *> &members, int comma
         return nullptr;
     case HUMAN_COMMAND_CUT_WIRE:
         for (C_Human *member : members) {
-            if (member->FindItem(ITEM_WIRE_CUTTERS))
+            int container;
+            if (member->FindItemByBehaviour(ITEM_BEHAVIOUR_WIRE_CUTTER, &container))
                 return member;
         }
         return nullptr;

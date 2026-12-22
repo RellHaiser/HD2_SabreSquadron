@@ -145,7 +145,7 @@ void WorldActorsTest()
     const int frameSlots[] = {0x00, 0x08, 0x0C, 0x1C, 0x24, 0x30, 0x34, 0x38, 0x3C, 0x58, 0xD8};
     void *oldFrame[11];
     for (int i = 0; i < 11; ++i)
-        oldFrame[i] = g_frameVtable[frameSlots[i] / 4];
+        oldFrame[i] = g_frameVtable[I3D_SLOT_INDEX(frameSlots[i], 0x5C)];
     g_frameVtable[0x00 / 4] = reinterpret_cast<void *>(&F_ItRelease);
     g_frameVtable[0x08 / 4] = reinterpret_cast<void *>(&F_ObSetPos);
     g_frameVtable[0x0C / 4] = reinterpret_cast<void *>(&F_ObSetDir);
@@ -156,15 +156,15 @@ void WorldActorsTest()
     g_frameVtable[0x38 / 4] = reinterpret_cast<void *>(&F_ItLinkTo);
     g_frameVtable[0x3C / 4] = reinterpret_cast<void *>(&F_AnNumChildren);
     g_frameVtable[0x58 / 4] = reinterpret_cast<void *>(&F_WaUpdateBound);
-    g_frameVtable[0xD8 / 4] = reinterpret_cast<void *>(&F_WaDuplicateModel);
+    g_frameVtable[I3D_SLOT_INDEX(0xD8, 0x5C)] = reinterpret_cast<void *>(&F_WaDuplicateModel);
     const int sceneSlots[] = {0x80, 0x84, 0xE0, 0xEC};
     void *oldScene[4];
     for (int i = 0; i < 4; ++i)
-        oldScene[i] = g_sceneVtable[sceneSlots[i] / 4];
-    g_sceneVtable[0x80 / 4] = reinterpret_cast<void *>(&F_ObAddFrame);
-    g_sceneVtable[0x84 / 4] = reinterpret_cast<void *>(&F_ObRemoveFrame);
-    g_sceneVtable[0xE0 / 4] = reinterpret_cast<void *>(&F_ItGetSector);
-    g_sceneVtable[0xEC / 4] = reinterpret_cast<void *>(&F_ItUpdateFrameSector);
+        oldScene[i] = g_sceneVtable[I3D_SLOT_INDEX(sceneSlots[i], 0x5C)];
+    g_sceneVtable[I3D_SLOT_INDEX(0x80, 0x5C)] = reinterpret_cast<void *>(&F_ObAddFrame);
+    g_sceneVtable[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(&F_ObRemoveFrame);
+    g_sceneVtable[I3D_SLOT_INDEX(0xE0, 0x5C)] = reinterpret_cast<void *>(&F_ItGetSector);
+    g_sceneVtable[I3D_SLOT_INDEX(0xEC, 0x5C)] = reinterpret_cast<void *>(&F_ItUpdateFrameSector);
     void *const oldCreateFrame = g_driverVtable[0x54 / 4];
     g_driverVtable[0x54 / 4] = reinterpret_cast<void *>(&F_ObCreateFrame);
     I3D_scene *const oldScenePtr = GetGame()->m_scene;
@@ -261,9 +261,9 @@ void WorldActorsTest()
     g_rayTestHook = nullptr;
     GetGame()->m_scene = oldScenePtr;
     for (int i = 0; i < 11; ++i)
-        g_frameVtable[frameSlots[i] / 4] = oldFrame[i];
+        g_frameVtable[I3D_SLOT_INDEX(frameSlots[i], 0x5C)] = oldFrame[i];
     for (int i = 0; i < 4; ++i)
-        g_sceneVtable[sceneSlots[i] / 4] = oldScene[i];
+        g_sceneVtable[I3D_SLOT_INDEX(sceneSlots[i], 0x5C)] = oldScene[i];
     g_driverVtable[0x54 / 4] = oldCreateFrame;
     reset();
     std::printf("world: explosive %d explosiveState %d explosiveNet %d explosiveSave %d ladder %d ladderUse %d "

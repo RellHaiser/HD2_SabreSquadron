@@ -4,8 +4,12 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <deque>
+#include <unordered_map>
+#include <vector>
 
 #include "core/debug.h"
+#include "core/enhance.h"
 #include "core/fpu.h"
 #include "core/i3d_result.h"
 #include "external/rw_data.h"
@@ -172,7 +176,126 @@ private:
     IShow *show;
 };
 
+// (Port: LS3DF.ini WaterFrameBlend.) What a movie tile a water draw asked about keeps. A movie can hold a picture
+// for several of its frames, unevenly (Normandy 3's sea, 25 frames a second, changes about 10 times, held two
+// frames and three by turns), so its pictures are played again on a clock of their own: each new picture waits in
+// `queue`, and the clock walks through them at their average spacing (the frames between changes; a slow average,
+// the holds' unevenness not in it), about kVideoLag pictures behind the newest (the loop's start holds one picture
+// for five frames), a little faster or slower to stay so (kVideoPull of the error a picture, at most a quarter).
+// The tile holds the picture the clock walks toward (number `tileIndex`), `previous` the one before it. (Simulated
+// on Normandy3.bik's changes at 37 to 144 frames a second: the playing's speed within about 4% of its mean, never
+// waiting for a picture.)
+constexpr double kVideoLag = 2.0, kVideoPull = 0.1;
+constexpr float kSpacingAverage = 0.05f;
+
+struct S_videoPictures {
+    std::vector<uint8_t> latest, decoded;   // the newest picture (rows of width x bytes), the frame decoded aside
+    std::vector<uint8_t> tileBytes, previousBytes;
+    std::deque<std::vector<uint8_t>> queue; // the pictures after the tile's, oldest first
+    ITexture *previous = nullptr;
+    uint32_t createFlags = 0;
+    int width = 0, height = 0, rowBytes = 0;
+    bool valid = false, havePrevious = false, clockStarted = false;
+    int framesSince = 0;                    // the movie's frames since the newest picture
+    int changes = 0;
+    float spacing = 0;                      // ms between pictures, averaged
+    uint32_t arrival = 0;                   // platform::Milliseconds at the newest picture
+    double tileIndex = 0;                   // the tile's picture's number (the newest's: tileIndex + queue.size())
+    double clock = 0;                       // in pictures: tileIndex - 1 the previous picture .. tileIndex the tile's
+    double rate = 1;
+    uint32_t clockTime = 0;
+};
+std::unordered_map<const ITexture *, S_videoPictures> g_videoPictures;
+
+void ForgetVideoPictures(const ITexture *tile)
+{
+    const auto found = g_videoPictures.find(tile);
+    if (found == g_videoPictures.end())
+        return;
+    if (found->second.previous)
+        found->second.previous->Release();
+    g_videoPictures.erase(found);
+}
+
+// The rows of `bytes` into the texture (its level 0, `width` x `height`, `rowBytes` each).
+void WriteRows(ITexture *texture, const uint8_t *bytes, int rowBytes, int height)
+{
+    int pitch;
+    auto *bits = static_cast<uint8_t *>(texture->Lock(nullptr, &pitch, 0));
+    if (!bits)
+        return;
+    for (int y = 0; y < height; ++y)
+        std::memcpy(bits + static_cast<size_t>(y) * pitch, bytes + static_cast<size_t>(y) * rowBytes, rowBytes);
+    texture->Unlock();
+}
+
+// The clock moved on to `now`; when it passes the tile's picture, the next waiting goes into the tile and the
+// tile's into `previous` (a long gap, the movie not drawn: the clock starts again behind the newest).
+void AdvancePictures(S_videoPictures &p, ITexture *tile, uint32_t now)
+{
+    if (!p.valid || p.spacing <= 0)
+        return;
+    const double newest = p.tileIndex + static_cast<double>(p.queue.size());
+    double since = static_cast<double>(static_cast<int32_t>(now - p.arrival)) / p.spacing;
+    since = since < 0 ? 0 : since > 1 ? 1 : since;
+    const double target = newest + since - kVideoLag;
+    if (!p.clockStarted) {
+        p.clock = target, p.rate = 1, p.clockStarted = true;
+    } else {
+        const double error = target - p.clock;
+        if (error > 3 || error < -3) {
+            p.clock = target, p.rate = 1;
+        } else {
+            const double pull = kVideoPull * error;
+            p.rate = 1 + (pull < -0.25 ? -0.25 : pull > 0.25 ? 0.25 : pull);
+            p.clock += static_cast<double>(static_cast<int32_t>(now - p.clockTime)) / p.spacing * p.rate;
+        }
+    }
+    p.clockTime = now;
+    if (p.clock > newest)
+        p.clock = newest;
+    bool moved = false;
+    while (p.clock >= p.tileIndex && !p.queue.empty()) {
+        p.previousBytes.swap(p.tileBytes);
+        p.tileBytes.swap(p.queue.front());
+        p.queue.pop_front();
+        p.tileIndex += 1;
+        moved = true;
+    }
+    if (p.clock < p.tileIndex - 1)
+        p.clock = p.tileIndex - 1;
+    if (!moved)
+        return;
+    if (!p.previous) {
+        p.previous = g_pIGraph->CreateITexture();
+        p.previous->Create(nullptr, nullptr, p.createFlags | ITC_EMPTY, p.width, p.height, 0);
+        if (p.previous->format != tile->format) {
+            p.previous->Release();
+            p.previous = nullptr;
+        }
+    }
+    if (p.previous) {
+        WriteRows(p.previous, p.previousBytes.data(), p.rowBytes, p.height);
+        p.havePrevious = true;
+    }
+    WriteRows(tile, p.tileBytes.data(), p.rowBytes, p.height);
+}
+
 }  // namespace
+
+bool ls3d::ig::VideoPictures(const ITexture *tile, const ITexture **previous, float *progress)
+{
+    S_videoPictures &p = g_videoPictures[tile];
+    if (!p.havePrevious || !p.previous || p.spacing <= 0)
+        return false;
+    *previous = p.previous;
+    // (The clock as the last update left it, gone on since at its rate.)
+    const double clock = p.clock + static_cast<double>(static_cast<int32_t>(platform::Milliseconds() - p.clockTime)) /
+                                       p.spacing * p.rate;
+    const double t = clock - (p.tileIndex - 1);
+    *progress = static_cast<float>(t < 0 ? 0 : t > 1 ? 1 : t);
+    return true;
+}
 
 // 0x10070d30
 IShow::IShow()
@@ -307,12 +430,62 @@ DWORD WINAPI IShow::StreamThread(void *param)
     }
 }
 
+// (Port: LS3DF.ini WaterFrameBlend.) A tile water asked about: the movie's frame decoded aside; a new picture
+// waits for the pictures' clock (AdvancePictures), so the tile is written once a picture, when the clock gets to it.
+bool IShow::KeepPictures(S_showTile &tile)
+{
+    const auto found = g_videoPictures.find(tile.texture);
+    if (found == g_videoPictures.end() || !movie)
+        return false;
+    S_videoPictures &p = found->second;
+    uint32_t surface, bytes;
+    switch (tile.texture->format) {
+    case D3DFMT_A8R8G8B8:
+    case D3DFMT_X8R8G8B8: surface = video::MOVIE_RGB32, bytes = 4; break;
+    case D3DFMT_R5G6B5: surface = video::MOVIE_RGB565, bytes = 2; break;
+    case D3DFMT_X1R5G5B5:
+    case D3DFMT_A1R5G5B5: surface = video::MOVIE_RGB555, bytes = 2; break;
+    default: return false;
+    }
+    const int rowBytes = tile.width * static_cast<int>(bytes);
+    p.decoded.resize(static_cast<size_t>(rowBytes) * tile.height);
+    video::g_pVideo->CopyFrame(movie, p.decoded.data(), rowBytes, tile.height, tile.x, tile.y, tile.width, tile.height,
+                               video::MOVIE_COPY_ALL | surface);
+    ++p.framesSince;
+    if (p.valid && p.decoded == p.latest)
+        return true;                            // the same picture
+    const uint32_t now = platform::Milliseconds();
+    if (!p.valid) {                             // the first: into the tile now
+        p.createFlags = flags & ISHOW_TRUECOLOR;
+        p.width = tile.width, p.height = tile.height, p.rowBytes = rowBytes;
+        p.latest = p.decoded;
+        p.tileBytes = p.decoded;
+        WriteRows(tile.texture, p.tileBytes.data(), rowBytes, tile.height);
+        p.valid = true;
+    } else {
+        const video::S_movieInfo info = video::g_pVideo->Info(movie);
+        const float frameMs = info.rate ? 1000.0f * info.rateDivisor / info.rate : 40.0f;
+        // (The mean of the first, then a slow average.)
+        const float spacing = p.framesSince * frameMs, weight = 1.0f / static_cast<float>(++p.changes);
+        p.spacing += (spacing - p.spacing) * (weight > kSpacingAverage ? weight : kSpacingAverage);
+        p.arrival = now;
+        p.latest = p.decoded;
+        p.queue.push_back(p.decoded);
+        AdvancePictures(p, tile.texture, now);
+    }
+    p.framesSince = 0;
+    return true;
+}
+
 // 0x10071330: copies the movie's current frame into the tiles.
 void IShow::CopyFrameToTiles(bool all)
 {
     const uint32_t copyAll = all ? video::MOVIE_COPY_ALL : 0;
     for (int i = tiles.Size(); i--;) {
         S_showTile &tile = tiles[i];
+        // (Port: LS3DF.ini WaterFrameBlend.) A tile water shows keeps its picture back when the picture changes.
+        if (Enhancements().waterFrameBlend && !g_videoPictures.empty() && KeepPictures(tile))
+            continue;
         int pitch;
         void *bits = tile.texture->Lock(nullptr, &pitch, 0);
         uint32_t surface = 0;
@@ -373,6 +546,7 @@ D3DFORMAT ls3d::ig::CreateShowTiles(int width, int height, IShow *show)
 // 0x10071630
 HRESULT __stdcall IShow::Open(const char *fileName, uint32_t openFlags)
 {
+    video::ChooseDevice();          // (Port: the video backend, LS3DF.ini [Video] FFmpeg)
     Close();
     flags = openFlags;
     if (std::strstr(fileName, ".ogg") || std::strstr(fileName, ".OGG")) {
@@ -441,6 +615,8 @@ HRESULT __stdcall IShow::Open(const char *fileName, uint32_t openFlags)
         const video::S_movieInfo info = video::g_pVideo->Info(movie);
         CreateShowTiles(static_cast<int>(info.width), static_cast<int>(info.height), this);
     } else {
+        // (Port: a graph's sound; the original's DirectShow had a sound renderer of its own.)
+        video::g_pVideo->UseGraphSound(g_sndDriver->IsInitialized() ? g_sndDriver->dsound : nullptr);
         if (!graph) {
             graph = video::g_pVideo->CreateGraph();
             if (!graph)
@@ -470,8 +646,10 @@ HRESULT __stdcall IShow::Open(const char *fileName, uint32_t openFlags)
 HRESULT __stdcall IShow::Close()
 {
     Stop();
-    for (int i = tiles.Size(); i--;)
+    for (int i = tiles.Size(); i--;) {
+        ForgetVideoPictures(tiles[i].texture);  // (Port: LS3DF.ini WaterFrameBlend.)
         tiles[i].texture->Release();
+    }
     tiles.Free();
     if (movie) {
         video::g_pVideo->CloseMovie(movie);
@@ -830,6 +1008,15 @@ HRESULT __stdcall IShow::UpdateVideo(bool force)
                     return 0;
                 }
                 video::g_pVideo->NextFrame(movie);
+            }
+        }
+        // (Port: LS3DF.ini WaterFrameBlend.) The pictures' clock goes on at every update, not only at a frame.
+        if (Enhancements().waterFrameBlend && movie && !g_videoPictures.empty()) {
+            const uint32_t now = platform::Milliseconds();
+            for (int i = tiles.Size(); i--;) {
+                const auto found = g_videoPictures.find(tiles[i].texture);
+                if (found != g_videoPictures.end())
+                    AdvancePictures(found->second, tiles[i].texture, now);
             }
         }
     }

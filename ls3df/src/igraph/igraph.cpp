@@ -6,10 +6,18 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#if !LS3D_POSIX
 #include <direct.h>
+#else
+#include <filesystem>
+#endif
 
 #include "core/cpu.h"
 #include "core/debug.h"
+#include "core/text.h"
+#include "core/enhance.h"
+#include "diag/events.h"
+#include "gfx/trace/recorder.h"
 #include "dx/dxerr8.h"
 #include "i3d/i3d_links.h"
 #include "i3d/vb_manager.h"
@@ -42,6 +50,7 @@ uint32_t g_caps = 0;
 uint32_t g_quirks = 0;
 int g_maxTextureWidth = 0;
 int g_maxTextureHeight = 0;
+int g_anisotropy = 0;
 
 D3DFORMAT g_fmt16Bit = D3DFMT_UNKNOWN;
 D3DFORMAT g_fmt1BitAlpha = D3DFMT_UNKNOWN;
@@ -245,10 +254,10 @@ HRESULT __stdcall IGraph::LoadTexture(const char *fileName, const char *alphaFil
             ITexture *texture = g_cachedTextures[i];
             if (texture->requestedFlags != flags && texture->flags != flags)
                 continue;
-            if (_stricmp(texture->fileName ? texture->fileName : "", fileName))
+            if (ls3d::StrICmp(texture->fileName ? texture->fileName : "", fileName))
                 continue;
             if ((flags & ITC_USE_ALPHA) &&
-                _stricmp(texture->alphaFileName ? texture->alphaFileName : "", alphaFileName))
+                ls3d::StrICmp(texture->alphaFileName ? texture->alphaFileName : "", alphaFileName))
                 continue;
             ++texture->refCount;
             *out = texture;
@@ -343,13 +352,23 @@ const char *__stdcall IGraph::GetAppName()
 // 0x1006a340
 bool __stdcall IGraph::AddDlg(HWND dialog)
 {
+#if !LS3D_POSIX
     return platform::AddDialog(dialog);
+#else
+    (void)dialog;               // (the editors' dialogs are Windows')
+    return false;
+#endif
 }
 
 // 0x1006a3d0
 bool __stdcall IGraph::DelDlg(HWND dialog)
 {
+#if !LS3D_POSIX
     return platform::RemoveDialog(dialog);
+#else
+    (void)dialog;
+    return false;
+#endif
 }
 
 // 0x1006a470
@@ -641,6 +660,13 @@ HRESULT __stdcall IGraph::EndScene()
 // 0x1006b3e0
 HRESULT __stdcall IGraph::Flip()
 {
+    // (Diagnostics: the flip's begin and end, whichever way it returns.)
+    static uint32_t flips;
+    struct S_marks {
+        uint32_t id;
+        explicit S_marks(uint32_t flip) : id(flip) { diag::Mark(diag::EV_FLIP_BEGIN, id); }
+        ~S_marks() { diag::Mark(diag::EV_FLIP_END, id); }
+    } marks(++flips);
     snd::UpdateVoices();
     if (g_showFps) {
         ++g_fpsFrames;
@@ -763,7 +789,15 @@ bool IGraphWindowEvents::OnClose(int code)
     if (!g_initialized)
         return false;
     g_pIGraph->Close();
+#if LS3D_POSIX
+    // Close has released the textures the game still holds (its soldiers' faces among them): the game's
+    // static destructors, which std::exit runs, would release them again. Windows' heap let the original
+    // get away with it; glibc's faults. They only free memory: the streams flushed, then out without them.
+    std::fflush(nullptr);
+    std::_Exit(code);
+#else
     std::exit(code);
+#endif
 }
 
 bool IGraphWindowEvents::OnDestroy()
@@ -795,9 +829,20 @@ void IGraphWindowEvents::OnActivate(bool active, bool minimized)
                 platform::Suspend(g_textureThread);
         }
         g_inactive = true;
+        // Direct3D's exclusive full screen leaves by itself; a window over the display would stay on top.
+        // (Port enhancement, LS3DF.ini [Render] MinimizeOnFocusLoss=0: it stays on the display, under the
+        // program that took the focus, as borderless windows do.)
+        if (gfx::g_pGfx->HasDevice() && gfx::g_pGfx->BorderlessFullScreen()) {
+            if (Enhancements().minimizeOnFocusLoss)
+                platform::Minimize(g_mainWnd);
+            else
+                platform::SetOnTop(g_mainWnd, false);
+        }
     } else if (reactivate) {
         g_pIGraph->SetAppName(g_savedAppName);
         g_inactive = false;
+        if (gfx::g_pGfx->HasDevice() && gfx::g_pGfx->BorderlessFullScreen() && !Enhancements().minimizeOnFocusLoss)
+            platform::SetOnTop(g_mainWnd, true);
         if (gfx::g_pGfx->HasDevice())
             i3d::ReapplyDriverStates();
         // The players' volume is lost with the focus.
@@ -1045,6 +1090,7 @@ static bool Find16BitTextureFormat(D3DFORMAT display)
 // 0x1006c2d0
 HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
 {
+#if !LS3D_POSIX
     CoInitialize(nullptr);
     // dpnhpast.dll comes with DirectX 8.1.
     if (HMODULE probe = LoadLibraryA("dpnhpast.dll")) {
@@ -1053,6 +1099,14 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
         dbgPrintf("ERROR! DirectX version is lower than 8.1 !");
         return I3DERR_UNSUPPORTED;
     }
+#else
+    // (No COM here. What every window and render device needs, in place of DirectX 8.1: SDL3.)
+    const char *missing = "";
+    if (!platform::SystemReady(&missing)) {
+        dbgPrintf("ERROR! %s is missing !", missing);
+        return I3DERR_UNSUPPORTED;
+    }
+#endif
     if (!init)
         return I3DERR_INVALIDPARAMS;
     g_init = *init;
@@ -1066,10 +1120,20 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
         return I3DERR_GENERIC;
     }
 
+#if LS3D_POSIX
+    // The editors' windows (a menu, a child window to draw in) are Windows' only.
+    if (g_init.flags & (IG_MENU | IG_CHILD_WINDOW)) {
+        dbgPrintf("IGraph::Init() - IG_MENU and IG_CHILD_WINDOW are Windows only, ignored");
+        g_init.flags &= ~(IG_MENU | IG_CHILD_WINDOW);
+        g_init.menu = nullptr;
+    }
+#endif
     if (!(g_init.flags & IG_FULLSCREEN)) {
         const bool withMenu = (g_init.flags & IG_MENU) != 0;
+#if !LS3D_POSIX
         if (withMenu && !g_init.menu)
             g_init.menu = platform::LoadDefaultMenu();
+#endif
         g_mainWnd = platform::CreateMainWindow(g_init.instance, false, g_init.x, g_init.y, g_init.width,
                                                g_init.height, withMenu, g_init.menu);
         if (!g_mainWnd) {
@@ -1077,6 +1141,7 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
             return I3DERR_GENERIC;
         }
         platform::Refresh(g_mainWnd);
+#if !LS3D_POSIX
         if (g_init.flags & IG_CHILD_WINDOW) {
             g_childWnd = platform::CreateChildWindow(g_init.instance, g_mainWnd, g_init.childX, g_init.childY,
                                                      g_init.childWidth, g_init.childHeight);
@@ -1086,6 +1151,7 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
             }
             platform::Refresh(g_childWnd);
         }
+#endif
     } else {
         g_init.flags &= ~IG_CHILD_WINDOW;
         SetRect(reinterpret_cast<RECT *>(&g_init.childX), 0, 0, 0, 0);
@@ -1101,6 +1167,7 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
     }
     platform::Focus(g_mainWnd);
 
+    gfx::ChooseDevice();            // (Port: the frame recorder, LS3DF.ini [Render] CaptureFrames)
     if (!gfx::g_pGfx->Open()) {
         dbgPrintf("IGraph::Init() - Error create D3D8 object !!");
         return I3DERR_GENERIC;
@@ -1135,7 +1202,20 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
     std::qsort(g_displayModes.Data(), g_displayModes.Size(), sizeof(D3DDISPLAYMODE), CompareModes);
 
     S_cpuInfo cpu = {};
-    DetectCpu(&cpu);
+    _cpuid(&cpu);
+#if LS3D_POSIX
+    // (The system's name only: the log's line keeps its form.)
+#if defined(__linux__)
+    const char *osName = "Linux";
+#elif defined(__APPLE__)
+    const char *osName = "macOS";
+#elif defined(__FreeBSD__)
+    const char *osName = "FreeBSD";
+#else
+    const char *osName = "POSIX";
+#endif
+    dbgPrintf("\nDetected OS: %s ver. %i.%i.%i %s", osName, 0, 0, 0, "");
+#else
     OSVERSIONINFOA os = {};
     os.dwOSVersionInfoSize = sizeof os;
 #pragma warning(suppress : 4996)  // GetVersionExA is deprecated (and lies about newer Windows)
@@ -1156,7 +1236,8 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
     }
     dbgPrintf("\nDetected OS: %s ver. %i.%i.%i %s", osName, os.dwMajorVersion, os.dwMinorVersion,
               os.dwBuildNumber & 0xffff, os.szCSDVersion);
-    const uint32_t mhz = MeasureCpuMhz();
+#endif
+    const uint32_t mhz = GetCpuSpeed();
     dbgPrintf("Detected CPU: %s, %s %iMHz, family:%i, model:%i, stepping:%i", cpu.vendor, cpu.name, mhz,
               cpu.family, cpu.model, cpu.stepping);
     if (g_init.flags & IG_VERBOSE) {
@@ -1272,6 +1353,15 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
                 break;
             }
         }
+        // (Port: SDL_GPU and OpenGL keep the desktop's mode in full screen and scale the back buffer into it,
+        // with its aspect kept or stretched (gfx/fixed FitWindow, PictureRectangle, LS3DF.ini Stretch); off
+        // Windows there is no setup program to choose another size. A size the display does not list, such as
+        // 1440x1080 for a 4:3 picture on a 16:9 display, is drawn at that size all the same.)
+        if (!g_presentParams.BackBufferFormat && gfx::g_pGfx->DesktopFullScreen()) {
+            dbgPrintf("IGraph::Init() - %ix%i is not a display mode: drawn at that size, scaled to the desktop's",
+                      g_init.width, g_init.height);
+            g_presentParams.BackBufferFormat = g_bitDepth == 16 ? D3DFMT_R5G6B5 : D3DFMT_X8R8G8B8;
+        }
         if (!g_presentParams.BackBufferFormat) {
             dbgPrintf("IGraph::Init() - Error. Useful BackBuffer format not found !!");
             return I3DERR_GENERIC;
@@ -1346,6 +1436,21 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
     if (!(g_caps & IGCAPS_HW_TNL))
         gfx::g_pGfx->SetRenderState(D3DRS_SOFTWAREVERTEXPROCESSING, TRUE);
     gfx::g_pGfx->SetTextureStageState(0, D3DTSS_MAXANISOTROPY, 0);
+    // (Port enhancement, LS3DF.ini AnisotropicFiltering: linear minification is anisotropic, up to
+    // the option's degree or the device's. I3D_driver::SetState(0) applies it after a reset.)
+    g_anisotropy = 0;
+    if (const int want = Enhancements().anisotropy) {
+        const int most = static_cast<int>(caps.MaxAnisotropy);
+        if ((caps.TextureFilterCaps & D3DPTFILTERCAPS_MINFANISOTROPIC) && most > 1)
+            g_anisotropy = want < most ? want : most;
+        if (g_anisotropy) {
+            for (DWORD stage = 0; stage < 3; ++stage) {
+                gfx::g_pGfx->SetTextureStageState(stage, D3DTSS_MAXANISOTROPY, static_cast<DWORD>(g_anisotropy));
+                if (stage < 2)
+                    gfx::g_pGfx->SetTextureStageState(stage, D3DTSS_MINFILTER, D3DTEXF_ANISOTROPIC);
+            }
+        }
+    }
     gfx::g_pGfx->SetRenderState(D3DRS_ALPHAREF, g_rs.alphaRef);
     RestoreDevice(false);
 
@@ -1417,6 +1522,29 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
     dbgPrintf("   DXT5 textures: %s", nameOrNone(g_fmtDxt5));
     dbgPrintf("   Bump-maps: %s", nameOrNone(g_fmtBump));
     dbgPrintf("\n");
+    {
+        const S_enhancements &e = Enhancements();
+        if (e.anisotropy || e.trilinear || e.mipmaps || e.trueColorTextures || e.trueColorLightmaps ||
+                    e.nearPortalDistance > 0.0f) {
+            EnhancementLog("Port enhancements (LS3DF.ini):");
+            if (e.anisotropy)
+                EnhancementLog("   Anisotropic filtering: %ix asked, %ix used (device maximum %lu%s)", e.anisotropy,
+                               g_anisotropy, caps.MaxAnisotropy,
+                               (caps.TextureFilterCaps & D3DPTFILTERCAPS_MINFANISOTROPIC) ? "" : ", not supported");
+            if (e.trilinear)
+                EnhancementLog("   Trilinear filtering: always");
+            if (e.mipmaps)
+                EnhancementLog("   Mip maps: gamma-correct, alpha-weighted, coverage kept%s",
+                               e.colorKeyMipmaps ? ", colour-keyed textures given them too" : "");
+            if (e.trueColorTextures)
+                EnhancementLog("   Textures from image files: %s", g_fmtTrueColor ? "A8R8G8B8" : "unchanged (no A8R8G8B8)");
+            if (e.trueColorLightmaps)
+                EnhancementLog("   Lightmaps: %s", g_fmtTrueColor ? "32-bit" : "unchanged (no A8R8G8B8)");
+            if (e.nearPortalDistance > 0.0f)
+                EnhancementLog("   Portals behind the camera: looked through within %.2f m", e.nearPortalDistance);
+            EnhancementLog("");
+        }
+    }
 
     hr = InitDirectInput(g_init.instance);
     if (hr < 0) {
@@ -1447,13 +1575,36 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
         g_textureThread = platform::StartThread(tex::StreamThread, nullptr);
         platform::SetPriority(g_textureThread, THREAD_PRIORITY_NORMAL);
     }
+    // LS3DF.ini [Diagnostics] Events: the engine's markers from here on, on this (the window's) thread.
+    diag::Start(diag::ConfiguredCapacity());
+    diag::S_hitchConfig hitches;
+    if (diag::Enabled() && diag::ConfiguredHitches(&hitches)) {
+        // The hitch recorder (E02): the settings that change what a frame costs. (The backend is the one
+        // asked for; the events show the one drawing: gl_swap OpenGL, acquire/submit SDL_GPU, no present D3D8.)
+        const S_enhancements &o = Enhancements();
+        char metadata[512];
+        std::snprintf(metadata, sizeof metadata,
+                      "\"backend_asked\":\"%s\",\"sdlgpu_driver\":\"%s\",\"present_mode\":\"%s\",\"low_latency\":%s,\"msaa\":%d,"
+                      "\"alpha_to_coverage\":%s,\"ambient_occlusion\":%s,\"capture_frames\":%s,\"screen\":[%d,%d],\"windowed\":%s,\"game_vsync\":%s",
+                      o.sdlGpu ? "sdlgpu" : o.openGl ? "opengl" : "d3d8", o.sdlGpuDriver, o.presentMode[0] ? o.presentMode : "game",
+                      o.lowLatency ? "true" : "false", o.msaa, o.alphaToCoverage ? "true" : "false", o.occlusion ? "true" : "false", o.captureFrames ? "true" : "false",
+                      ScrnX(), ScrnY(), (g_init.flags & IG_FULLSCREEN) ? "false" : "true",
+                      (g_init.flags & IG_VSYNC) ? "true" : "false");
+        diag::StartHitches(hitches, "engine", diag::EV_FLIP_BEGIN, "LS3DF_hitches.jsonl", metadata,
+                           o.captureFrames ? &gfx::RequestFrameCapture : nullptr);
+    }
     Clear(0, 1.0f, 3);
     Flip();
     Clear(0, 1.0f, 3);
     Flip();
     g_inScene = false;
     g_initialized = true;
+#if !LS3D_POSIX
     if (!_mkdir("Maps"))
+#else
+    std::error_code error;
+    if (std::filesystem::create_directory("Maps", error))
+#endif
         dbgPrintf("Directory '\\Maps' was successfully created.\n");
 
     g_defaultTexture = CreateITexture();
@@ -1477,6 +1628,12 @@ const S_IGraphInit *__stdcall IGraph::GetInitData()
 // 0x1006da40
 HRESULT __stdcall IGraph::Close()
 {
+    if (diag::Enabled()) {
+        char path[MAX_PATH];
+        if (diag::ModuleFilePath("LS3DF_events.csv", path, sizeof path))
+            diag::WriteCsv(path, "engine");
+        diag::Stop();
+    }
     if (g_defaultTexture) {
         g_defaultTexture->Release();
         g_defaultTexture = nullptr;
@@ -1492,6 +1649,11 @@ HRESULT __stdcall IGraph::Close()
         g_textureThreadRun = false;
         platform::Join(g_textureThread);
         platform::Release(g_textureThread);
+#if LS3D_PORTABLE
+        // (The standard library's thread is gone with its handle: the Terminate below must not see it.
+        // Windows' TerminateThread fails on the closed handle.)
+        g_textureThread = nullptr;
+#endif
     }
     SetSwapMouseButtons(false);
     platform::RestoreAccessibilityKeys();
@@ -1561,7 +1723,9 @@ HRESULT __stdcall IGraph::Close()
     }
     if (gfx::g_pGfx->IsOpen()) {
         gfx::g_pGfx->Close();
+#if !LS3D_POSIX
         CoUninitialize();
+#endif
     }
     g_initialized = false;
     return 0;

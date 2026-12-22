@@ -14,6 +14,7 @@
 #include "game/human.h"
 #include "game/pending.h"
 #include "ls3d/i3d.h"
+#include "common/ms_rand.h"
 
 namespace {
 
@@ -33,10 +34,10 @@ int IdleTime()
 // A bell-shaped random number 0..1: four quarter rand()s summed.
 float RandBell()
 {
-    int sum = std::rand() >> 2;
-    sum += std::rand() >> 2;
-    sum += std::rand() >> 2;
-    sum += std::rand() >> 2;
+    int sum = MsRand() >> 2;
+    sum += MsRand() >> 2;
+    sum += MsRand() >> 2;
+    sum += MsRand() >> 2;
     return static_cast<float>(sum) * (1.0f / 32767.0f);
 }
 
@@ -897,7 +898,7 @@ int C_EnemyController::FindSearchPoint()
         return nearest;
     if (points.size() == 1)
         return points[0];
-    return points[static_cast<unsigned>(std::rand()) % points.size()];
+    return points[static_cast<unsigned>(MsRand()) % points.size()];
 }
 
 int C_EnemyController::FindSearchAround()
@@ -930,7 +931,7 @@ int C_EnemyController::FindSearchAround()
         return CHECKPOINT_NONE;
     if (points.size() == 1)
         return points[0];
-    return points[static_cast<unsigned>(std::rand()) % points.size()];
+    return points[static_cast<unsigned>(MsRand()) % points.size()];
 }
 
 int C_EnemyController::FindCoverToward(const S_vector4 &pos)

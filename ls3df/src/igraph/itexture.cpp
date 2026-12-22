@@ -9,10 +9,13 @@
 #include <new>
 
 #include "core/debug.h"
+#include "core/enhance.h"
+#include "core/text.h"
 #include "core/i3d_result.h"
 #include "external/rw_data.h"
 #include "igraph/igraph.h"
 #include "igraph/igraph_state.h"
+#include "igraph/mip_filter.h"
 
 using namespace ls3d;
 using namespace ls3d::ig;
@@ -95,7 +98,8 @@ void FitTextureSize(uint16_t width, uint16_t height, uint32_t flags, uint16_t *o
 }
 
 // The name of a texture's cache file: the source path without its extension, the opacity map's
-// name (DXT3), the level count, 'L' for ITC_HALF and ".DX<kind>" / ".565" / ".555".
+// name (DXT3), the level count, 'L' for ITC_HALF, 'A' and 'G' for the port's improved mip levels of a colour
+// key that blends, 'G' for those of any other, 'K' after it for ITC_KEY_MIPS, and ".DX<kind>" / ".565" / ".555".
 void CacheFileName(const ITexture *texture, const char *fileName, const char *alphaFileName, int kind,
                    bool dxt, char *out)
 {
@@ -106,11 +110,21 @@ void CacheFileName(const ITexture *texture, const char *fileName, const char *al
         std::strncat(buf, alphaFileName, std::strlen(alphaFileName) - 4);
     }
     char levels[0x20];
-    _itoa(texture->levels, levels, 10);
+    ls3d::IntToText(texture->levels, levels);
     std::strcat(buf, "_");
     std::strcat(buf, levels);
     if (texture->flags & ITC_HALF)
         std::strcat(buf, "L");
+    // (Port enhancement: levels from tex::DownsampleMip are cached apart from the original's.)
+    // ('A': such levels once had their alpha scaled down, which made them fade with distance; the old
+    // files are not read.)
+    if (Enhancements().mipmaps && texture->levels > 1 && (texture->flags & ITC_ALPHA_1BIT) &&
+        !(texture->flags & ITC_KEY_MIPS))
+        std::strcat(buf, "A");
+    if (Enhancements().mipmaps && texture->levels > 1)
+        std::strcat(buf, "G");
+    if ((texture->flags & ITC_KEY_MIPS) && texture->levels > 1)
+        std::strcat(buf, "K");
     std::strcat(buf, ".");
     const size_t n = std::strlen(buf);
     if (dxt) {
@@ -989,6 +1003,11 @@ HRESULT ITexture::CreateFromImage(const char *name, const char *alphaName, int w
         }
     }
 
+    // (Port enhancement, LS3DF.ini TrueColorTextures: a texture from an image file in A8R8G8B8.
+    // Not empty or memory textures: their owners may write pixels in the format they asked for.)
+    if (Enhancements().trueColorTextures && name && !(flags & ITC_FROM_MEMORY))
+        flags |= ITC_TRUECOLOR;
+
     // ---- the texture format; `kind`: 0 uncompressed, 1 DXT1, 2 DXT1 with 1-bit alpha, 3 DXT3
     D3DFORMAT staging = D3DFMT_UNKNOWN;         // the uncompressed format compressed from
     int kind = 0;
@@ -1220,6 +1239,28 @@ HRESULT ITexture::CreateFromImage(const char *name, const char *alphaName, int w
         }
         std::memset(next, 0, static_cast<size_t>(width) * height * 2);
     }
+    // (Port enhancement, LS3DF.ini ImprovedMipmaps: the levels from tex::DownsampleMip.
+    // A colour key with mip levels is drawn blended (I3D_material::TextureFlags), so its levels keep the
+    // averaged alpha: the alpha is how opaque it is drawn. Scaled to keep the coverage of an alpha test,
+    // they faded as the camera went away: a flag drawn opaque was a quarter opaque one level down.
+    // LS3DF.ini ColorKeyMipmaps: those drawn alpha-tested instead are uploaded on or off with level 0's
+    // coverage, from a copy: the next level is made from the unscaled one. Level 0's alpha is on or off,
+    // so any reference gives its coverage, and the levels do the same: a mission's reference is set
+    // after its textures load.)
+    const bool improvedMips = Enhancements().mipmaps && cur;
+    const bool keyMips = improvedMips && (flags & ITC_KEY_MIPS) && (flags & ITC_ALPHA_1BIT);
+    const int coverageRef = keyMips ? 128 : 0;
+    const double coverage = coverageRef ? tex::AlphaCoverage(pixels, width, height, coverageRef) : 0.0;
+    uint8_t *scaled = nullptr;
+    if (coverageRef) {
+        scaled = static_cast<uint8_t *>(::operator new(static_cast<size_t>(width) * height * 2, std::nothrow));
+        if (!scaled) {
+            Close();
+            ::operator delete(cur);
+            ::operator delete(next);
+            return I3DERR_OUTOFMEM;
+        }
+    }
     gfx::Texture *stage = nullptr;
     auto fail = [&](HRESULT hr) {
         if (stage)
@@ -1227,6 +1268,7 @@ HRESULT ITexture::CreateFromImage(const char *name, const char *alphaName, int w
         Close();
         ::operator delete(cur);
         ::operator delete(next);
+        ::operator delete(scaled);
         return hr;
     };
     if (!(flags & ITC_EMPTY) && staging) {
@@ -1246,11 +1288,19 @@ HRESULT ITexture::CreateFromImage(const char *name, const char *alphaName, int w
         if (!(flags & ITC_EMPTY)) {
             const uint8_t *image = pixels;
             if (level) {
-                Downsample(cur, levelW, levelH, rowBytes, next);
+                if (improvedMips)
+                    tex::DownsampleMip(cur, levelW, levelH, next);
+                else
+                    Downsample(cur, levelW, levelH, rowBytes, next);
                 levelW = levelW >> 1 ? levelW >> 1 : 1;
                 levelH = levelH >> 1 ? levelH >> 1 : 1;
                 rowBytes >>= 1;
                 image = next;
+                if (scaled) {
+                    std::memcpy(scaled, next, static_cast<size_t>(levelW) * levelH * 4);
+                    tex::BinaryAlphaToCoverage(scaled, levelW, levelH, coverage);
+                    image = scaled;
+                }
             }
             bool ok;
             if (stage) {
@@ -1293,6 +1343,7 @@ HRESULT ITexture::CreateFromImage(const char *name, const char *alphaName, int w
         gfx::g_pGfx->Release(stage);
     ::operator delete(cur);
     ::operator delete(next);
+    ::operator delete(scaled);
     AddToList((flags & ITC_NOCACHE) ? g_uncachedTextures : g_cachedTextures, this);
     loaded = true;
     Preload();

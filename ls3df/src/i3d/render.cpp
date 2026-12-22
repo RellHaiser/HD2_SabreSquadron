@@ -1,6 +1,6 @@
 // I3D_driver::Render (0x1005edc0) and the render core: the queue's sorts (0x1005e770, 0x10062620),
 // RenderVisual (0x100632a0) and the device reset pass (0x100633b0, 0x10063560).
-#include <windows.h>
+#include "platform/win_types.h"
 
 #include <cmath>
 #include <cstring>
@@ -193,7 +193,16 @@ void DrawItem(S_renderItem &item)
     SetItemFog(item);
     ig::SetZWrite(~item.visual->visualFlags >> 1 & 1);
     SetZBias(item.visual->visualFlags >> 7 & 2);
+    // (Port: LS3DF.ini SunShadows.) A mesh the sun's shadows fall on says whose; the backdrop, drawn around the
+    // camera, takes none.
+    uint32_t low = 0, high = 0;
+    const bool receiver = !g_inRenderCallback && g_renderScene && item.sector != g_renderScene->backdropSector &&
+                          SunShadowReceiver(item, &low, &high);
+    if (receiver)
+        g_pGfx->MarkShadowReceiver(low, high);
     item.visual->Draw(&item);
+    if (receiver)
+        g_pGfx->MarkShadowReceiver(0, 0);
 }
 
 // The sorted queue drawn: the opaque items by key, the weather (main pass), the blended ones
@@ -586,10 +595,12 @@ I3D_RESULT I3D_driver::ResetDevice(I3D_scene *scene)
     g_rc.scene = scene;
     g_rc.camera = scene->activeCamera;
     g_rc.sector = static_cast<I3D_sector *>(temp);
+    g_lodFadesHeld = true;              // (Port: LS3DF.ini LodFades; every level, not the view's.)
     PrepareHierarchy(scene->primarySector->firstChild);
     PrepareHierarchy(scene->omniSector->firstChild);
     PrepareHierarchy(scene->backdropSector->firstChild);
     PrepareHierarchy(scene->nearSector->firstChild);
+    g_lodFadesHeld = false;
     temp->Release();
     g_rc.ResetQueue();
     return I3D_OK;
@@ -866,9 +877,13 @@ I3D_RESULT I3D_driver::Render(I3D_scene *scene, bool keepScene)
     g_rc.scene = scene;
     g_rc.sector = nullptr;
     if (g_driverStates[DRVSTATE_SHADOWS]) {
+        // (Port: LS3DF.ini SunShadows, the shadows the sun casts drawn from the device's map.)
+        const bool sun = !g_inRenderCallback && g_pGfx->SunShadows();
         for (int i = 0; i < scene->shadows.Size(); ++i)
-            PrepareShadow(scene->shadows[i]);
+            PrepareShadow(scene->shadows[i], sun);
     }
+    if (!g_inRenderCallback)
+        SubmitSunShadows();
     g_viewProjection = &cam->viewProjection;
     TraverseSectors(scene);
     OccludeSectors(scene);

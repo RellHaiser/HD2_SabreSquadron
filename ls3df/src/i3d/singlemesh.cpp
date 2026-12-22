@@ -362,7 +362,7 @@ void I3D_singlemesh::ComputeBound()
                     continue;
                 const S_matrix &m = joint->GetModelMatrix();
                 for (int c = 0; c < 8; ++c)
-                    box.Expand(jb.Corner(c) * m);
+                    box.Absorb(jb.Corner(c) * m);
             }
         }
         localBound.bbox = box;
@@ -546,12 +546,37 @@ void I3D_singlemesh::Prepare()
     I3D_mesh_level *level = mesh->levels[levelIndex];
     if (!level || !level->faceGroups || !level->numVertices)
         return;
+    if (!SkinForDrawing(levelIndex, level))
+        return;
+    SetLodFade(levelIndex, level, distance2);
+    SetLightSector(g_rc.sector);
+    SelectLights(this, lights, 1);
+    const int first = g_rc.items.Size();
+    QueueFaceGroups(level, nullptr);
+    // (Port enhancement, LS3DF.ini LodFades.) Just after the level changed, the one before it too, skinned as
+    // well, each with its share of the pixels.
+    if (GetVisualType() != FourCC("SNGM") || !LodFadesOn())
+        return;
+    float share = 1.0f;
+    int partner = FadePartner(levelIndex, &share);
+    if (partner >= 0 && (!SkinForDrawing(partner, mesh->levels[partner]) || !levels[partner]->vb.vb))
+        partner = -1;
+    MarkFadeItems(first, levelIndex, partner, share, true);
+    if (partner >= 0) {
+        const int second = g_rc.items.Size();
+        QueueFaceGroups(mesh->levels[partner], nullptr);
+        MarkFadeItems(second, partner, levelIndex, share, false);
+    }
+}
+
+bool I3D_singlemesh::SkinForDrawing(int levelIndex, I3D_mesh_level *level)
+{
     S_skinLevel *&sl = levels[levelIndex];
     if (!sl) {
         sl = new (std::nothrow) S_skinLevel;
         if (!sl) {
             ReportError(I3DERR_OUTOFMEM, kSevFatal);
-            return;
+            return false;
         }
     }
     if (sl->flags & SKINLEVEL_STALE) {
@@ -563,10 +588,7 @@ void I3D_singlemesh::Prepare()
     // (The original then copies a mirror's copy's joint count from its original: not reached.)
     if (sl->stamp != jointChanges || !sl->vb.vb)
         SkinLevel(levelIndex);
-    SetLodFade(levelIndex, level, distance2);
-    SetLightSector(g_rc.sector);
-    SelectLights(this, lights, 1);
-    QueueFaceGroups(level, nullptr);
+    return true;
 }
 
 // 0x10053900
