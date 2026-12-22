@@ -65,3 +65,4 @@ EXPORTS
     LS3DF_SetWaterSurfaces
     LS3DF_SunShadows
     LS3DF_GpuReport
+    LS3DF_DisplayModes
