@@ -11,6 +11,7 @@
 // Portable builds only (LS3D_PORTABLE), as settings.ini.
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
@@ -72,7 +73,8 @@ constexpr S_SettingKey kKeys[] = {
     {"Graphics", "SoldierLighting", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_GRAPHICS, nullptr, NO_FIELD},
     {"Graphics", "SeatedShadows", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_LIVE, BACKEND_NEW, PAGE_GRAPHICS, "Render/SunShadows",
      NO_FIELD},
-    {"Graphics", "HorPlus", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_VIEW, nullptr, NO_FIELD},
+    // (Shown as part of Display's widescreen mode, with MenuBars and Stretch.)
+    {"Graphics", "HorPlus", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_DISPLAY, nullptr, NO_FIELD},
     {"Graphics", "MenuBars", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_MENU, BACKEND_ANY, PAGE_DISPLAY, nullptr, NO_FIELD},
     {"Graphics", "CutsceneFill", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_VIEW, nullptr, NO_FIELD},
     {"Graphics", "FieldOfView", KIND_NUMBER, 60, 120, 1, 80, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_VIEW, nullptr, NO_FIELD},
@@ -203,16 +205,12 @@ inline const S_SettingKey *Find(const char *section, const char *name)
     return nullptr;
 }
 
-// `value` within the key's range, on its steps from `min` (a number key), or the default when it is not one of its
-// choices (a choice key).
+// `value` within the key's range (a typed or stored number stays as it is in it: the step is the slider's), or the
+// default when it is not one of its choices (a choice key).
 inline long Clamped(const S_SettingKey &key, long value)
 {
     if (value < key.min)
         value = key.min;
-    if (value > key.max)
-        value = key.max;
-    if (key.kind == KIND_NUMBER && key.step > 1)
-        value = key.min + (value - key.min + key.step / 2) / key.step * key.step;
     if (value > key.max)
         value = key.max;
     if (key.kind == KIND_CHOICE && key.choices) {
@@ -227,6 +225,70 @@ inline long Clamped(const S_SettingKey &key, long value)
         return key.defaultValue;
     }
     return value;
+}
+
+// ---- a number key's slider (a scroll bar of Positions() positions, 0 .. Positions() - 1)
+
+// At most this many positions on a linear slider; a wider range is logarithmic (min above 0) or coarser. A
+// logarithmic one has kLogPositions (its last, 180, divides by 2 and 3: 1 .. 1000's 100 on a position).
+constexpr long kMaxPositions = 201, kLogPositions = 181;
+
+inline bool Logarithmic(const S_SettingKey &key)
+{
+    return (key.max - key.min) / key.step + 1 > kMaxPositions && key.min > 0;
+}
+
+// The step between positions of a linear slider.
+inline long SliderStep(const S_SettingKey &key)
+{
+    long step = key.step;
+    while ((key.max - key.min) / step + 1 > kMaxPositions)
+        step += key.step;
+    return step;
+}
+
+inline long Positions(const S_SettingKey &key)
+{
+    if (Logarithmic(key))
+        return kLogPositions;
+    const long step = SliderStep(key);
+    return (key.max - key.min + step - 1) / step + 1;
+}
+
+// The value at a position (the last is max; beyond the ends: the ends).
+inline long ValueAt(const S_SettingKey &key, long position)
+{
+    const long last = Positions(key) - 1;
+    if (position <= 0)
+        return key.min;
+    if (position >= last)
+        return key.max;
+    if (Logarithmic(key)) {
+        const double ratio = static_cast<double>(position) / static_cast<double>(last);
+        const long value = std::lround(std::exp(std::log(static_cast<double>(key.min)) +
+                                                ratio * (std::log(static_cast<double>(key.max)) - std::log(static_cast<double>(key.min)))));
+        return value < key.min ? key.min : value > key.max ? key.max : value;
+    }
+    const long value = key.min + position * SliderStep(key);
+    return value > key.max ? key.max : value;
+}
+
+// The position nearest a value.
+inline long PositionOf(const S_SettingKey &key, long value)
+{
+    value = value < key.min ? key.min : value > key.max ? key.max : value;
+    const long last = Positions(key) - 1;
+    if (Logarithmic(key)) {
+        const double ratio = (std::log(static_cast<double>(value)) - std::log(static_cast<double>(key.min))) /
+                             (std::log(static_cast<double>(key.max)) - std::log(static_cast<double>(key.min)));
+        const long position = std::lround(ratio * static_cast<double>(last));
+        return position < 0 ? 0 : position > last ? last : position;
+    }
+    if (value == key.max)
+        return last;
+    const long step = SliderStep(key);
+    const long position = (value - key.min + step / 2) / step;
+    return position > last ? last : position;
 }
 
 }  // namespace settings_keys

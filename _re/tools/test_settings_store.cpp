@@ -337,6 +337,14 @@ void TestStore(const std::string &dir)
         CheckEqual(ReadFile(path), "; mine\n[" + std::string(kGame) + "]\nkey=HAND\n[Render]\nMSAA=8\n\n[Graphics]\nHorPlus=1\n",
                    "Store: a write keeps what the player changed since");
         CheckEqual(Value(store, "Render", "MSAA"), "8", "Store: and reads it");
+        // Several values in one write (the Options menu's), the player's lines kept.
+        Check(store.SetAll({{"Graphics", {{"FieldOfView", settings::TYPE_TEXT, "95"}, {"HorPlus", settings::TYPE_TEXT, "0"}}},
+                            {"Mouse", {{"FullTurns", settings::TYPE_TEXT, "1"}}}}),
+              "Store: SetAll");
+        CheckEqual(ReadFile(path),
+                   "; mine\n[" + std::string(kGame) + "]\nkey=HAND\n[Render]\nMSAA=8\n\n[Graphics]\nHorPlus=0\nFieldOfView=95\n\n"
+                   "[Mouse]\nFullTurns=1\n",
+                   "Store: SetAll writes every value once, in place or added");
     }
     {
         settings::C_Store store(dir + "no such folder" + user_data::kSeparator + "store.ini");
@@ -491,7 +499,21 @@ void TestKeyTable()
         Check(Find(key.section, key.name) == &key, "Keys: Find", name);
         if (key.kind != KIND_TEXT_CHOICE) {
             Check(key.min <= key.defaultValue && key.defaultValue <= key.max && key.step >= 1, "Keys: the default in range", name);
-            Check(Clamped(key, key.defaultValue) == key.defaultValue, "Keys: the default on a step, one of the choices", name);
+            Check(Clamped(key, key.defaultValue) == key.defaultValue, "Keys: the default one of the choices", name);
+        }
+        if (key.kind == KIND_NUMBER) {
+            const long last = Positions(key) - 1;
+            Check(last >= 1 && last < kMaxPositions, "Keys: slider positions", name);
+            Check(ValueAt(key, 0) == key.min && ValueAt(key, last) == key.max && ValueAt(key, last + 1) == key.max &&
+                      ValueAt(key, -1) == key.min,
+                  "Keys: the slider's ends", name);
+            Check(PositionOf(key, key.min) == 0 && PositionOf(key, key.max) == last, "Keys: the ends' positions", name);
+            bool rising = true, roundTrip = true;
+            for (long p = 1; p <= last; ++p) {
+                rising = rising && ValueAt(key, p) >= ValueAt(key, p - 1);
+                roundTrip = roundTrip && ValueAt(key, PositionOf(key, ValueAt(key, p))) == ValueAt(key, p);
+            }
+            Check(rising && roundTrip, "Keys: positions rise, a position's value goes back to it", name);
         }
         if (key.kind == KIND_BOOL)
             Check(key.min == 0 && key.max == 1, "Keys: a check is 0 or 1", name);
@@ -519,8 +541,17 @@ void TestKeyTable()
     Check(setupKeys == 18, "Keys: 18 set-up keys");
     Check(std::size(kKeys) == 77, "Keys: 77 rows", std::to_string(std::size(kKeys)));
     const S_SettingKey *sharp = Find("render", "sharpening");
-    Check(sharp && Clamped(*sharp, 7) == 5 && Clamped(*sharp, 8) == 10 && Clamped(*sharp, 250) == 100 && Clamped(*sharp, -3) == 0,
-          "Keys: Clamped, a number on its steps");
+    Check(sharp && Clamped(*sharp, 7) == 7 && Clamped(*sharp, 250) == 100 && Clamped(*sharp, -3) == 0,
+          "Keys: Clamped, a typed number kept exact in its range");
+    Check(sharp && Positions(*sharp) == 21 && PositionOf(*sharp, 7) == 1 && PositionOf(*sharp, 8) == 2 && ValueAt(*sharp, 2) == 10,
+          "Keys: the slider on its steps");
+    const S_SettingKey *fov = Find("Graphics", "FieldOfView");
+    Check(fov && Positions(*fov) == 61 && ValueAt(*fov, 0) == 60 && ValueAt(*fov, 60) == 120 && PositionOf(*fov, 80) == 20,
+          "Keys: FieldOfView, 61 positions");
+    const S_SettingKey *mouse = Find("Mouse", "SensitivityPercent");
+    Check(mouse && Logarithmic(*mouse) && ValueAt(*mouse, 0) == 1 && ValueAt(*mouse, Positions(*mouse) - 1) == 1000 &&
+              ValueAt(*mouse, (Positions(*mouse) - 1) * 2 / 3) == 100,
+          "Keys: SensitivityPercent, logarithmic (100 two thirds along)");
     const S_SettingKey *msaa = Find("Render", "MSAA");
     Check(msaa && Clamped(*msaa, 4) == 4 && Clamped(*msaa, 3) == 0, "Keys: Clamped, a choice not listed: the default");
     Check(Find("Diagnostics", "Events") == nullptr, "Keys: no developer keys");

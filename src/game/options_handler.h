@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 #include "common/c_str.h"
 
@@ -16,6 +17,10 @@ class I3D_frame;
 struct S_ControlDesc;
 struct S_ControlMessage;
 struct S_ScreenDesc;
+struct S_vector;
+namespace settings_keys {
+struct S_SettingKey;
+}
 
 class C_OptionsHandler {
 public:
@@ -91,6 +96,35 @@ private:
                             uintptr_t value);            // 0x0061fcb0 (__thiscall)
     // A page's group: hidden; when shown, the other pages hidden.
     S_ControlDesc *AddPage(S_ScreenDesc *desc, const char *name, uint32_t page);
+
+    // (Port) The settings.ini pages, built in the portable builds only (none with HD2_SETTINGS=none, or before
+    // settings.ini has taken in the old files: the game would not read what they write). A row: a key of
+    // settings_keys::kKeys, its controls (a number: its slider and its box; on / off: its check box), its value shown
+    // and the one in the file.
+    struct S_PortRow {
+        const settings_keys::S_SettingKey *key = nullptr;
+        uint32_t control = 0;   // the slider, the check box
+        uint32_t box = 0;       // the number's box (none: 0)
+        long value = 0;
+        long stored = 0;
+    };
+    // The view page (after the version's text, so no control of the original's moves) and its button (after "bback"
+    // in `buttons`, a copy of the multiplayer page's one step below it): the field of view, the weapon's, the sights'
+    // original angles (inactive at 80), the cutscenes' fill. Its number boxes are copies of "create server"'s
+    // "bshort00" (the model loaded again, hidden; without it, sliders alone). False: not built.
+    bool BuildViewPage(S_ScreenDesc *desc, I3D_frame *model, S_ControlDesc *buttons, I3D_frame *buttonGroup);
+    // A copy of `source`'s frames named `name` under `parent`, where `source` is (from `sourceParent`), moved by
+    // `offset` (world); null when it cannot be made.
+    I3D_frame *CopyFrame(const char *name, I3D_frame *source, I3D_frame *sourceParent, I3D_frame *parent,
+                         const S_vector &offset);
+    // The rows from settings.ini (read again), every time the screen opens; their values written (the changed ones,
+    // in one write) and the options read again when it saves.
+    void FillPortRows();
+    void SavePortRows();
+    // The rows' controls: the inactive ones.
+    void RefreshPortRows();
+    // A row's slider moved, box edited or check box changed: its value, its other control shown it.
+    static bool OnPortRow(void *handler, void *argument, C_Control *control, uint32_t notification, uintptr_t value);
     // The id of the options screen's control (the screen's index in the top 6 bits).
     uint32_t Id(uint32_t control) const { return static_cast<uint32_t>(m_screen) << 26 | control; }
 
@@ -98,4 +132,5 @@ private:
     C_MenuState *m_menu;                                // +0x04
     bool m_fillOnOpen = true;                           // +0x08
     uint8_t m_screen = 0;                               // +0x09 the options screen's index
+    std::vector<S_PortRow> m_rows;                      // (port)
 };

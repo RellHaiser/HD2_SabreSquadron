@@ -389,21 +389,18 @@ public:
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         ReadAgain();
-        S_Section *found = Find(section);
-        if (!found) {
-            m_sections.push_back({section, {}});
-            found = &m_sections.back();
-        }
-        S_Value *value = nullptr;
-        for (S_Value &v : found->values)
-            if (SameName(v.name, name))
-                value = &v;
-        if (!value) {
-            found->values.push_back({name, type, {}});
-            value = &found->values.back();
-        }
-        value->type = type;
-        value->data = IsText(type) && data.find('\0') != std::string::npos ? data.substr(0, data.find('\0')) : data;
+        Put(section, name, type, data);
+        return Save();
+    }
+
+    // Sets every value of `sections` (as Set) and rewrites the file once: the Options menu's changes.
+    bool SetAll(const std::vector<S_Section> &sections)
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ReadAgain();
+        for (const S_Section &section : sections)
+            for (const S_Value &value : section.values)
+                Put(section.name, value.name, value.type, value.data);
         return Save();
     }
 
@@ -438,6 +435,26 @@ public:
     }
 
 private:
+    // The value set (and its section made) in memory.
+    void Put(const std::string &section, const std::string &name, uint32_t type, const std::string &data)
+    {
+        S_Section *found = Find(section);
+        if (!found) {
+            m_sections.push_back({section, {}});
+            found = &m_sections.back();
+        }
+        S_Value *value = nullptr;
+        for (S_Value &v : found->values)
+            if (SameName(v.name, name))
+                value = &v;
+        if (!value) {
+            found->values.push_back({name, type, {}});
+            value = &found->values.back();
+        }
+        value->type = type;
+        value->data = IsText(type) && data.find('\0') != std::string::npos ? data.substr(0, data.find('\0')) : data;
+    }
+
     // The file as it is now; the values read before when it cannot be read (a value a failed write kept, too).
     void ReadAgain()
     {
