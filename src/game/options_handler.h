@@ -180,7 +180,10 @@ private:
     // The rows from settings.ini (read again), every time the screen opens; their values written (the changed ones,
     // in one write) and the options read again when it saves.
     void FillPortRows();
-    void SavePortRows();
+    // True when a key that takes effect when the game starts again was written.
+    bool SavePortRows();
+    // The question whether to start the game again now (its yes: OPTIONS_MSG_RESTART).
+    void OfferRestart();
     // The rows' controls: the inactive ones (another back end's options, an option whose parent is off, the sights'
     // angles at 80 degrees).
     void RefreshPortRows();

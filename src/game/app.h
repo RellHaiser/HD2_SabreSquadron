@@ -42,6 +42,8 @@ extern HINSTANCE g_instance;                      // 0x008aedf4
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE prevInstance, LPSTR cmdLine, int showCmd);  // 0x006dd920
 int RunGame();                                    // 0x006dceb0 (DS 0x00725c80)  returns 2 to request a restart
+// (Port) Set by the Options menu's restart question: RunGame then returns 2 (nothing in the original asks for it).
+extern bool g_restartRequested;
 
 bool InitGame(HINSTANCE instance);                // 0x006dc390
 void ShutdownGame();                              // 0x006dc770

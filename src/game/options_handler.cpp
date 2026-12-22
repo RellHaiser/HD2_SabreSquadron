@@ -48,6 +48,7 @@ enum : uint32_t {
     OPTIONS_MSG_OPEN = 0x2000071,
     OPTIONS_MSG_LEAVE = 0x20000C4,
     OPTIONS_MSG_SHOW_UNBOUND = 0x20000C7,
+    OPTIONS_MSG_RESTART = 0x2000300,        // (Port) the restart question's yes
 };
 // What leaving posts: the save and the menu's back, with bits 0x04001000.
 constexpr uint32_t LEAVE_SAVE = 0x600106F, LEAVE_BACK = 0x6001003;
@@ -182,9 +183,18 @@ bool C_OptionsHandler::HandleMessage(S_ControlMessage *message)
         player->ApplyHardwareOption();
         player->GetKeyBindings()->ApplyChanged();
 #if LS3D_PORTABLE && !defined(HD2_DEDICATED)
-        SavePortRows();
+        // (Port) A change that waits for the next start: from the main menu the game offers to start again now (in a
+        // mission the mission would be lost: the rows' (R) says it).
+        if (SavePortRows() && !GetGame())
+            OfferRestart();
 #endif
         return true;
+#if LS3D_PORTABLE && !defined(HD2_DEDICATED)
+    case OPTIONS_MSG_RESTART:
+        g_restartRequested = true;
+        Post(0, MENU_MSG_QUIT);
+        return true;
+#endif
     case OPTIONS_MSG_OPEN:
         if (m_fillOnOpen) {
             Fill();
@@ -683,7 +693,7 @@ constexpr int TEXT_DISPLAY_BUTTON = 24000, TEXT_DISPLAY_TITLE = 24001, TEXT_GRAP
               TEXT_GRAPHICS_TITLE = 24007, TEXT_RESTART_NOTE = 24008, TEXT_CHOICE_OFF = 24009;
 // The display page's choices.
 constexpr int TEXT_WINDOWED = 24060, TEXT_FULL_SCREEN = 24061, TEXT_MENU_BARS = 24062, TEXT_STRETCHED_MENUS = 24063,
-              TEXT_PILLARBOX = 24064, TEXT_ON = 24066, TEXT_MAILBOX = 24067;
+              TEXT_PILLARBOX = 24064, TEXT_ON = 24066, TEXT_MAILBOX = 24067, TEXT_RESTART_QUESTION = 24068;
 constexpr uint32_t TEXT_DETAIL_LEVELS = 0x96E, TEXT_DETAIL_SWITCHES = 0x972;
 // The rows' labels by key (a number's: its box's title), in capitals as the original's check boxes.
 struct S_PortLabel {
@@ -1552,10 +1562,17 @@ void C_OptionsHandler::FillPortRows()
     RefreshPortRows();
 }
 
-void C_OptionsHandler::SavePortRows()
+void C_OptionsHandler::OfferRestart()
+{
+    m_menu->ShowMessage(MESSAGE_BOX_YES_NO,
+                        PortText(TEXT_RESTART_QUESTION, "Some changes take effect when the game starts again. Restart now?"),
+                        OPTIONS_MSG_RESTART, 0);
+}
+
+bool C_OptionsHandler::SavePortRows()
 {
     std::vector<settings::S_Section> sections;
-    bool live = false;
+    bool live = false, restart = false;
     const auto put = [&](const settings_keys::S_SettingKey &key, const std::string &value) {
         auto section = std::find_if(sections.begin(), sections.end(),
                                     [&](const settings::S_Section &s) { return s.name == key.section; });
@@ -1565,6 +1582,7 @@ void C_OptionsHandler::SavePortRows()
         }
         section->values.push_back({key.name, settings::TYPE_TEXT, value});
         live |= key.apply == settings_keys::APPLY_LIVE;
+        restart |= key.apply == settings_keys::APPLY_RESTART;
     };
     // An empty PresentMode follows the window mode in the engine (vsync in a window, [Display] VSync in full screen):
     // with the window mode changed, the vsync the row shows is written too, so it stays what the row says.
@@ -1585,13 +1603,13 @@ void C_OptionsHandler::SavePortRows()
         }
     }
     if (sections.empty())
-        return;
-    if (settings::Store().SetAll(sections)) {
-        for (S_PortRow &row : m_rows)
-            row.stored = row.value;
-    }
+        return false;
+    if (!settings::Store().SetAll(sections))
+        return false;
+    for (S_PortRow &row : m_rows)
+        row.stored = row.value;
     if (!live)
-        return;
+        return restart;
     improved::Reload();
     // In a mission: the view's angles set again (the camera takes the options only when one is set: a change of
     // view, the sights).
@@ -1599,6 +1617,7 @@ void C_OptionsHandler::SavePortRows()
         if (C_CameraModule *camera = GetCameraModule())
             camera->ReapplyFovs();
     }
+    return restart;
 }
 
 long C_OptionsHandler::RowValue(const settings_keys::S_SettingKey &key) const

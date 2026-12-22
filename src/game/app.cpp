@@ -686,6 +686,8 @@ void ExecutePendingCommand(C_GameApp &app)
 
 } // namespace
 
+bool g_restartRequested = false;
+
 int RunGame()
 {
     g_frameTimerEvent = CreateEventA(nullptr, TRUE, FALSE, nullptr);
@@ -925,7 +927,7 @@ int RunGame()
     RunExitSequence();
     ShutdownGame();
     CloseHandle(g_frameTimerEvent);
-    return 1;
+    return g_restartRequested ? 2 : 1;
 }
 
 #if !LS3D_POSIX
@@ -1003,6 +1005,10 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*prevInstance*/, LPSTR cmdLine
 
     if (result == 2) {
         // Restart requested (e.g. after changing the video setup).
+        // Fix: the single instance's mutex let go first; the original closed it after the spawn, so the new process
+        // could find this one still running, wake it and quit.
+        if (g_instanceMutex && CloseHandle(g_instanceMutex))
+            g_instanceMutex = nullptr;
         char exePath[MAX_PATH + 4];
         GetModuleFileNameA(instance, exePath, MAX_PATH);
         const C_fstr command("%s %s", exePath, cmdLine);
