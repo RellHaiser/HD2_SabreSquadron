@@ -21,7 +21,6 @@
 #include "game/sound_module.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -97,7 +96,7 @@ void C_HumanVisual::ResetState()
     m_showHandsTime = -1;
     m_moveSoundTime = 0;
     m_owner->GetEquipment()->UpdateModelNames();
-    m_sectorTime = MsRand() % 1000;
+    m_sectorTime = std::rand() % 1000;
     m_sector = GetGame()->GetScene()->GetSector(model->GetWorldPos());
     m_lighting.SetSector(m_sector);
     m_lighting.Update(model, 10000, 0);
@@ -661,7 +660,7 @@ void C_HumanVisual::ProcessAnimEvents()
                 // Fix: a stealth stat of 0 divides by zero in the original.
                 const auto quietRoll = [this]() {
                     const int stealth = m_owner->GetStat(STAT_STEALTH);
-                    return stealth > 0 && (MsRand() % stealth) / 5 == 0;
+                    return stealth > 0 && (std::rand() % stealth) / 5 == 0;
                 };
                 if (anim.stance == HUMAN_STANCE_STAND) {
                     if (sub == 2 || sub == 5)

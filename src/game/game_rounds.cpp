@@ -2,7 +2,6 @@
 // 0x0069b500..0x0069c240 and 0x0069d970..0x0069e8b0, 0x0069e9b0..0x0069ec40, 0x0069f1a0):
 // the game's ticks and frames, the objectives, the multiplayer rounds (warmup, round end,
 // the VIP, respawns, players joining and leaving) and the spectator camera.
-#include "common/crt.h"
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -23,11 +22,7 @@
 #include "game/particles.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
-#ifdef HD2_DEDICATED
-#include "net/rpc_game.h"
-#endif
 #include "script/script_module.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -627,9 +622,6 @@ void C_game::CheckRoundEnd(int timeDelta)           // 0x00699e20
             g_netGame.SendScores();
             GetGameApp()->SendGameMessage(GAME_MSG_SCORES, 0, 0, 0, false);
             GetGameApp()->SendGameMessage(GAME_MSG_ROUND_OVER, 0, 0, 0, false);
-#ifdef HD2_DEDICATED
-            rpc::OnRoundEnded();        // (a deathmatch round ends here, without AnnounceRoundEnd)
-#endif
         }
         break;
 
@@ -765,9 +757,6 @@ void C_game::AnnounceRoundEnd(int winner)           // 0x00699630 (DS 0x006da370
     }
     GetGameApp()->SendGameMessage(GAME_MSG_SCORES, 0, 0, 0, false);
     GetGameApp()->SendGameMessage(GAME_MSG_ROUND_OVER, 0, winner, 0, false);
-#ifdef HD2_DEDICATED
-    rpc::OnRoundEnded();                // (the management protocol's `round_ended`)
-#endif
 }
 
 void C_game::ChooseVip()                            // 0x00699950
@@ -780,7 +769,7 @@ void C_game::ChooseVip()                            // 0x00699950
     g_netGame.CountTeams(&axis, &allied, true, true);
     const int defenders = attackers == 1 ? axis : allied;
     const int range = defenders + 1;
-    int pick = static_cast<int>(std::floor(static_cast<double>(static_cast<float>(MsRand()) * 3.051851e-05f *
+    int pick = static_cast<int>(std::floor(static_cast<double>(static_cast<float>(std::rand()) * 3.051851e-05f *
                                                                static_cast<float>(range))));
     if (range < pick)
         pick = range;
@@ -976,18 +965,13 @@ void C_game::RespawnPlayer(int slot, const S_vector4 &pos, const S_vector4 &dir,
                            const int *stats)        // 0x0069da50
 {
     S_NetPlayerState *players = g_netGame.LockPlayers();
-    // Fix (1.12-improved, C4): the slot is the server's (32 bits): tested before the lives' write, and negative ones
-    // too. The original counted the life first, at any index.
-    const bool known = slot >= 0 && slot < g_netGame.GetPlayerCount();
     if (!IsServer() && g_mpSettings->gameType == MP_GAME_COOPERATIVE) {
-        if (g_mpSettings->teamLives == 0) {
-            if (known)
-                ++players[slot].livesUsed;
-        } else {
+        if (g_mpSettings->teamLives == 0)
+            ++players[slot].livesUsed;
+        else
             ++m_teamLivesUsed;
-        }
     }
-    if (known) {
+    if (slot < g_netGame.GetPlayerCount()) {
         C_Human *human = players[slot].human;
         if (human && players[slot].IsConnected()) {
             human->Respawn(pos, dir, state, stats);

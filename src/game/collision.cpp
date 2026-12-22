@@ -2,14 +2,9 @@
 // 0x00718700): loading the level collision, the dynamic volume grid, ignored volumes and the
 // box sweep overlap test.
 #include "game/collision.h"
-#include "game/collision_file.h"
 #include "game/collision_internal.h"
 
-#include "common/crt.h"
-#include "common/win_shim.h"
-#if LS3D_POSIX && !defined(_WIN32)
-#include <dlfcn.h>
-#endif
+#include <malloc.h>
 
 #include <algorithm>
 #include <cfloat>
@@ -19,7 +14,6 @@
 
 #include "game/game.h"
 #include "ls3d/i3d.h"
-#include "ls3d/layout.h"
 #include "ls3d/rw_data.h"
 
 C_CollisionWorld g_collisionWorld;
@@ -57,18 +51,6 @@ enum : uint32_t {
 };
 
 uint8_t *AddressOf(void *p, uint32_t offset) { return static_cast<uint8_t *>(p) + offset; }
-
-#if !LS3D_ABI32
-// The frames of a primitive table: the frame reference indices UnpackCollisionMesh left in them.
-template <class T>
-void ResolveFrames(T *items, int count, const std::vector<void *> &refs)
-{
-    for (int i = 0; i < count; ++i) {
-        const uintptr_t index = reinterpret_cast<uintptr_t>(items[i].frame);
-        items[i].frame = index < refs.size() ? static_cast<I3D_frame *>(refs[index]) : nullptr;
-    }
-}
-#endif
 
 bool IsTriangle(uint32_t flags) { return (flags & (COLLISION_FLAG_PRIMITIVE | COLLISION_FLAG_DISABLED)) == 0; }
 
@@ -146,58 +128,10 @@ void C_CollisionWorld::Free(bool keepMesh)
     }
 }
 
-// (Port: LS3DF.ini WaterReflections, WaterShoreline.) The level's water surfaces (COLLISION_FLAG_WATER triangles
-// and rectangles, in world space) handed to the engine, which draws what lies on them as water; none without a
-// level. A DLL without LS3DF_SetWaterSurfaces (the original's) is left alone, as is the dedicated server.
-static void SendWaterSurfaces(const S_CollisionMesh *mesh)
-{
-#ifndef HD2_DEDICATED
-    using T_send = void (*)(const float *triangles, uint32_t count);
-#if !LS3D_POSIX
-    static const T_send send = [] {
-        const HMODULE engine = GetModuleHandleA("LS3DF.dll");
-        return engine ? reinterpret_cast<T_send>(reinterpret_cast<void *>(GetProcAddress(engine, "LS3DF_SetWaterSurfaces")))
-                      : nullptr;
-    }();
-#elif !defined(_WIN32)
-    static const T_send send = reinterpret_cast<T_send>(dlsym(RTLD_DEFAULT, "LS3DF_SetWaterSurfaces"));
-#else
-    const T_send send = nullptr;    // (a LS3D_FORCE_POSIX check build on Windows)
-#endif
-    if (!send)
-        return;
-    std::vector<float> triangles;
-    const auto add = [&triangles](const S_vector &a, const S_vector &b, const S_vector &c) {
-        for (const S_vector *p : {&a, &b, &c})
-            triangles.insert(triangles.end(), {p->x, p->y, p->z});
-    };
-    for (int i = 0; mesh && i < mesh->numTriangles; ++i) {
-        const S_CollisionTriangle &tri = mesh->triangles[i];
-        if ((tri.flags & COLLISION_FLAG_WATER) && !(tri.flags & COLLISION_FLAG_DISABLED))
-            add(S_vector(tri.v0->x, tri.v0->y, tri.v0->z), S_vector(tri.v1->x, tri.v1->y, tri.v1->z),
-                S_vector(tri.v2->x, tri.v2->y, tri.v2->z));
-    }
-    for (int i = 0; mesh && i < mesh->numRects; ++i) {
-        const S_CollisionRect &rect = mesh->rects[i];
-        if (!(rect.flags & COLLISION_FLAG_WATER))
-            continue;
-        const S_vector a = S_vector(rect.min.x, 0.0f, rect.min.z) * rect.matrix, b = S_vector(rect.min.x, 0.0f, rect.max.z) * rect.matrix,
-                       c = S_vector(rect.max.x, 0.0f, rect.max.z) * rect.matrix, d = S_vector(rect.max.x, 0.0f, rect.min.z) * rect.matrix;
-        add(a, b, c);
-        add(a, c, d);
-    }
-    send(triangles.data(), static_cast<uint32_t>(triangles.size() / 9));
-#else
-    (void)mesh;
-#endif
-}
-
 void C_CollisionWorld::Unload(bool keepMesh)
 {
     ClearGrid();
     Free(keepMesh);
-    if (!keepMesh)
-        SendWaterSurfaces(nullptr);
 }
 
 void LoadLevelCollision(const char *fileName)
@@ -261,15 +195,9 @@ void C_CollisionWorld::Load(const char *fileName, bool buildGrid)
     dtaRead(file, records.data(), static_cast<int>(records.size()));
     // The mesh block.
     const int meshSize = fileSize - dtaSeek(file, 0, SEEK_FROM_CURRENT);
-#if LS3D_ABI32
     auto *mesh = static_cast<S_CollisionMesh *>(m_ownBuffer ? m_buffer : _aligned_malloc(meshSize, 16));
     m_meshSize = meshSize;
     dtaRead(file, mesh, meshSize);
-#else
-    // (The block holds the 32-bit layouts: it is unpacked into native structures below.)
-    std::vector<uint8_t> block(meshSize > 0 ? static_cast<size_t>(meshSize) : 0);
-    dtaRead(file, block.data(), static_cast<int>(block.size()));
-#endif
     dtaClose(file);
 
     // Look up the referenced frames; `refs` later holds their vertex data.
@@ -287,7 +215,6 @@ void C_CollisionWorld::Load(const char *fileName, bool buildGrid)
     }
     g_levelCollisionLoaded = true;
 
-#if LS3D_ABI32
     // Tables after the header.
     m_mesh = mesh;
     mesh->gridLinesX = reinterpret_cast<float *>(mesh + 1);
@@ -328,21 +255,6 @@ void C_CollisionWorld::Load(const char *fileName, bool buildGrid)
     relocateFrames(mesh->convexes, mesh->numConvexes, sizeof(S_CollisionConvexPrim));
     relocateFrames(mesh->prims86, mesh->numPrims86, 0xA0);
     relocateFrames(mesh->capsules, mesh->numCapsules, sizeof(S_CollisionCapsule));
-#else
-    S_CollisionMesh *mesh = UnpackCollisionMesh(block.data(), block.size());
-    if (!mesh)
-        return;
-    m_mesh = mesh;
-    m_meshSize = meshSize;
-    // (COLLISION_PRIM_86's records keep their frame reference indices: nothing reads them.)
-    ResolveFrames(mesh->aabbs, mesh->numAabbs, refs);
-    ResolveFrames(mesh->boxes, mesh->numBoxes, refs);
-    ResolveFrames(mesh->poles, mesh->numPoles, refs);
-    ResolveFrames(mesh->rects, mesh->numRects, refs);
-    ResolveFrames(mesh->spheres, mesh->numSpheres, refs);
-    ResolveFrames(mesh->convexes, mesh->numConvexes, refs);
-    ResolveFrames(mesh->capsules, mesh->numCapsules, refs);
-#endif
 
     // Triangles may use the vertices of a visual's mesh (first level) directly.
     for (int i = header.numFrames - 1; i >= 0; --i) {
@@ -397,7 +309,6 @@ void C_CollisionWorld::Load(const char *fileName, bool buildGrid)
         tri.flags = COLLISION_FLAG_DISABLED;
     }
 
-#if LS3D_ABI32
     // Cells: their entries hold table offsets (top byte: the table) until relocated.
     mesh->cells = new S_CollisionMeshCell *[mesh->cellsY * mesh->cellsZ * mesh->cellsX];
     for (int z = 0; z < mesh->cellsZ; ++z) {
@@ -427,7 +338,6 @@ void C_CollisionWorld::Load(const char *fileName, bool buildGrid)
             }
         }
     }
-#endif
 
     if (buildGrid) {
         if (!m_grid)
@@ -449,7 +359,6 @@ void C_CollisionWorld::Load(const char *fileName, bool buildGrid)
         m_emptyCells.clear();
     }
     ClassifyTriangles(*mesh);
-    SendWaterSurfaces(mesh);
 }
 
 // ============================================================================ dynamic volumes

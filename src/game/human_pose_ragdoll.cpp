@@ -9,7 +9,7 @@
 
 #include <cmath>
 #include <cstring>
-#include "common/crt.h"
+#include <malloc.h>
 #include <new>
 
 #include "common/chunk.h"

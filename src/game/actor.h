@@ -10,7 +10,6 @@
 #include <cstdint>
 
 #include "common/c_str.h"
-#include "game/actor_arg.h"
 #include "ls3d/i3d.h"
 
 class C_BitStream;
@@ -133,11 +132,11 @@ public:
     virtual void WriteState(C_BitStream * /*msg*/) {}                           // 0x50 0x005b8880
     virtual void ReadState(C_BitStream * /*msg*/) {}                            // 0x54 0x005b8890
     // Contact with another actor (e.g. a car running into a human).
-    virtual void OnCollision(C_Actor *other, const S_vector *pos, T_ActorArg a3, T_ActorArg a4, T_ActorArg a5, T_ActorArg a6)   // 0x58 0x0059c2d0
+    virtual void OnCollision(C_Actor *other, const S_vector *pos, int a3, int a4, int a5, int a6)   // 0x58 0x0059c2d0
     {
         OnCollisionEx(other, pos, a3, a4, a5, a6, 0);
     }
-    virtual bool OnCollisionEx(C_Actor * /*other*/, const S_vector * /*pos*/, T_ActorArg, T_ActorArg, T_ActorArg, T_ActorArg, T_ActorArg) { return false; }   // 0x5C 0x00611070 (DS 0x0063b000)
+    virtual bool OnCollisionEx(C_Actor * /*other*/, const S_vector * /*pos*/, int, int, int, int, int) { return false; }   // 0x5C 0x00611070 (DS 0x0063b000)
     virtual void Unknown60(int) {}                                              // 0x60 0x004d0e70
     virtual bool IsActive() const { return m_activeIndex >= 0; }                // 0x64 0x004d0e80
     virtual void Unknown68(int, int, int) {}                                    // 0x68 0x004d0e90
@@ -193,7 +192,7 @@ public:
 
     // Applies damage; `amount` < 0 kills.
     virtual void Hit(E_HitType /*type*/, float /*amount*/, const S_vector & /*pos*/, const S_vector & /*dir*/,
-                     C_Actor * /*attacker*/, T_ActorArg /*flags*/) {}                  // 0xD4 0x005b88a0
+                     C_Actor * /*attacker*/, int /*flags*/) {}                  // 0xD4 0x005b88a0
     // Surface material of `part` (frame user property "matid"); 11 by default.
     virtual int GetMaterialId(I3D_frame * /*part*/) { return 11; }              // 0xD8 0x005b88b0 (DS 0x005cb860)
     // World-space corners of the box around the frame hierarchy's geometry.

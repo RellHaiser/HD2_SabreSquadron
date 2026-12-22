@@ -3,9 +3,6 @@
 // own I3D_frame::UpdateWMatrixProc when it is there, HD2_GAME_DIR), the scene with its primary sector, the
 // driver, the game (GetGame: the scene at C_game::m_scene). Include after the game headers, inside no namespace;
 // call InstallFakeEngine() in main (after LoadOriginalExe: it reuses the LS3DF.dll that loads).
-#if !defined(_WIN32)
-#include <unistd.h>
-#endif
 namespace {
 std::map<int, FILE *> g_open;
 int g_nextHandle = 1;
@@ -59,11 +56,7 @@ std::set<std::string> g_tempFiles;
 std::string TempFile(const char *name)
 {
     const char *temp = std::getenv("TEMP");
-#if defined(_WIN32)
     const std::string path = std::string(temp ? temp : ".") + "\\phys_" + std::to_string(GetCurrentProcessId()) + "_" + name;
-#else
-    const std::string path = std::string(temp ? temp : ".") + "/phys_" + std::to_string(getpid()) + "_" + name;
-#endif
     g_tempFiles.insert(path);
     return path;
 }
@@ -242,7 +235,7 @@ I3D_frame *NewFrame(E_I3D_FRAME_TYPE type, const std::string &name, const S_vect
     frame->m_bound = bound;
     if (type == FRAME_VISUAL) {
         auto *visual = reinterpret_cast<I3D_visual *>(frame);
-        visual->Field<I3D_bound_volume>(LS3D_OFFSET(0x1A0, 0x1DC)) = bound;   // (GetLocalBound)
+        visual->Field<I3D_bound_volume>(0x1A0) = bound;
         visual->VisualFlags() |= VISFLAGS_BOUND_VALID;
     }
     LinkUnder(frame, parent);
@@ -324,9 +317,7 @@ void SetFrameData(I3D_frame *frame, const S_FrameData &data)
 // The vtables, LS3DF.dll's world matrices, the primary sector.
 void InstallFakeEngine()
 {
-    // LS3DF.dll's own world matrices (loaded with the original executable, or on its own; a 32-bit Windows build
-    // only: elsewhere the frames' world matrices are my own).
-#if defined(_WIN32) && !defined(_WIN64)
+    // LS3DF.dll's own world matrices (loaded with the original executable, or on its own).
     HMODULE ls3df = GetModuleHandleA("LS3DF.dll");
     if (!ls3df) {
         const char *dir = std::getenv("HD2_GAME_DIR");
@@ -337,11 +328,9 @@ void InstallFakeEngine()
     }
     if (ls3df)
         g_ls3dfUpdateWMatrix = reinterpret_cast<T_UpdateWMatrix>(reinterpret_cast<void *>(GetProcAddress(ls3df, "?UpdateWMatrixProc@I3D_frame@@AAEXXZ")));
-#endif
     if (!g_ls3dfUpdateWMatrix)
         std::printf("  (no LS3DF.dll: frames' world matrices are my own)\n");
 
-    // (Past the frames' and the scene's destructor, 0x5C: one more slot where it has two, I3D_SLOT_INDEX.)
     g_frameVt[0x00 / 4] = reinterpret_cast<void *>(F_Release);
     g_frameVt[0x04 / 4] = reinterpret_cast<void *>(F_GetVisualType);
     g_frameVt[0x08 / 4] = reinterpret_cast<void *>(F_SetPos);
@@ -355,17 +344,17 @@ void InstallFakeEngine()
     g_frameVt[0x44 / 4] = reinterpret_cast<void *>(F_EnumFrames);
     g_frameVt[0x48 / 4] = reinterpret_cast<void *>(F_FindChildFrame);
     g_frameVt[0x58 / 4] = reinterpret_cast<void *>(F_UpdateBound);
-    g_frameVt[I3D_SLOT_INDEX(0x80, 0x5C)] = reinterpret_cast<void *>(F_RemoveModelFrame);
-    g_frameVt[I3D_SLOT_INDEX(0x90, 0x5C)] = reinterpret_cast<void *>(F_UpdateLocalBound);
+    g_frameVt[0x80 / 4] = reinterpret_cast<void *>(F_RemoveModelFrame);
+    g_frameVt[0x90 / 4] = reinterpret_cast<void *>(F_UpdateLocalBound);
     *reinterpret_cast<void ***>(g_sceneBytes) = g_sceneVt;
     g_sceneVt[0x44 / 4] = reinterpret_cast<void *>(F_SceneEnumFrames);
-    g_sceneVt[I3D_SLOT_INDEX(0x80, 0x5C)] = reinterpret_cast<void *>(F_SceneAddFrame);
-    g_sceneVt[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(F_SceneRemoveFrame);
-    g_sceneVt[I3D_SLOT_INDEX(0xEC, 0x5C)] = reinterpret_cast<void *>(F_UpdateFrameSector);
+    g_sceneVt[0x80 / 4] = reinterpret_cast<void *>(F_SceneAddFrame);
+    g_sceneVt[0x84 / 4] = reinterpret_cast<void *>(F_SceneRemoveFrame);
+    g_sceneVt[0xEC / 4] = reinterpret_cast<void *>(F_UpdateFrameSector);
     *reinterpret_cast<void ***>(g_driverBytes) = g_driverVt;
     g_driverVt[0x54 / 4] = reinterpret_cast<void *>(F_CreateFrame);
     g_driverVt[0xAC / 4] = reinterpret_cast<void *>(F_GetHierarchyBBox);
     g_driverVt[0x88 / 4] = reinterpret_cast<void *>(F_DriverFindFrame);
     g_sector = NewFrame(FRAME_SECTOR, "primary sector", S_vector(0, 0, 0), Identity(), Box(S_vector(100, 100, 100)));
-    *reinterpret_cast<I3D_frame **>(g_sceneBytes + LS3D_OFFSET(0x1F8, 0x258)) = g_sector;   // (GetPrimarySector)
+    *reinterpret_cast<I3D_frame **>(g_sceneBytes + 0x1F8) = g_sector;
 }

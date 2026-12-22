@@ -81,7 +81,7 @@ public:
     void WriteState(C_BitStream *msg) override;         // 0x50 0x005fd560
     void ReadState(C_BitStream *msg) override;          // 0x54 0x005fd640
     // (Hits do nothing.)
-    void Hit(E_HitType, float, const S_vector &, const S_vector &, C_Actor *, T_ActorArg) override {}   // 0xD4 0x005fbd80
+    void Hit(E_HitType, float, const S_vector &, const S_vector &, C_Actor *, int) override {}   // 0xD4 0x005fbd80
     int GetMaterialId(I3D_frame *) override { return 25; }   // 0xD8 0x005f9850
 
     // The drop's states (+0x250).

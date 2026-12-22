@@ -1,8 +1,7 @@
 // The network game's players, teams and scores (part 10d-ii): the kills scored, the ranks, the kicks, the scores'
 // messages, the teams counted and balanced, a server's status for a query, the net library's quantisation table.
 // See net_game.h.
-#include "common/win_shim.h"
-#include "net/sockets.h"
+#include <winsock2.h>
 
 #include "net/net_game.h"
 
@@ -22,12 +21,10 @@
 #include "game/perf_timer.h"
 #include "game/profile.h"
 #include "ls3d/math.h"
+#include "net/dplay8.h"
 #include "net/net_channel.h"
 #include "net/net_object.h"
 #include "net/net_transport.h"
-#ifdef HD2_DEDICATED
-#include "net/rpc_game.h"
-#endif
 
 C_NetQuantizationTable g_netQuantizations;           // 0x00982de8
 
@@ -40,6 +37,13 @@ const int g_rankScores[8] = {10, 20, 30, 40, 50, 60, 70, 80};
 constexpr uint32_t kScoresEnd = 0x21;
 // The co-op lives sent for the first six slots (7 bits; 0x7F: none used yet).
 constexpr int kLivesSlots = 6;
+
+// DirectPlay's DPN_CONNECTION_INFO (0x5C bytes): its size, the round trip, the rest not read.
+struct S_ConnectionInfo {
+    DWORD size;
+    DWORD roundTripLatency;                          // ms
+    DWORD rest[21];
+};
 
 }  // namespace
 
@@ -187,15 +191,9 @@ void C_NetGame::KickPlayerByName(const char *name, int reason)
 
 void C_NetGame::KickPlayer(int slot, int reason)
 {
-    // Fix (1.12-improved, C5): a slot past the table (a server's 32-bit one) is not a player.
-    if (slot < 0 || static_cast<size_t>(slot) >= m_players.size())
-        return;
     const S_NetPlayerState &player = m_players[static_cast<size_t>(slot)];
     if (player.connection == 0)
         return;
-#ifdef HD2_DEDICATED
-    rpc::OnPlayerKicked(slot, reason);  // (the management protocol's `player_left` says why)
-#endif
     if (g_gameRole & GAME_ROLE_SERVER)
         GetGameApp()->SendGameMessage(0x11, 0, reason, slot, false);
     char line[512];
@@ -291,16 +289,16 @@ void C_NetGame::WriteScores(C_BitStream *stream)
     if (!(g_gameRole & GAME_ROLE_SERVER))
         return;
     m_playersLock.Enter();
-    // Each player with a human: its slot and stats (its ping from the session transport; the server's own player
-    // none).
+    // Each player with a human: its slot and stats (its ping from DirectPlay; the server's own player none).
     for (size_t i = 0; i < m_players.size(); ++i) {
         S_NetPlayerState &player = m_players[i];
         if (i == 0 && (g_gameRole & GAME_ROLE_CLIENT_TEST)) {
             player.stats[NET_STAT_PING] = 0;
         } else {
-            net::ConnectionInfo info;
-            SessionTransport().GetConnectionInfo(static_cast<net::ConnectionId>(player.connection), &info);
-            player.stats[NET_STAT_PING] = static_cast<int>(info.roundTripMs >> 1);
+            S_ConnectionInfo info;
+            info.size = sizeof info;
+            m_server->GetConnectionInfo(static_cast<DPNID>(player.connection), &info, 0);
+            player.stats[NET_STAT_PING] = static_cast<int>(info.roundTripLatency >> 1);
         }
         if (player.name[0] && player.human) {
             stream->WriteBits(static_cast<uint32_t>(i), 6);
@@ -342,7 +340,7 @@ void C_NetGame::ReadScores(C_BitStream *stream)
     S_NetStats scratch;
     const bool server = (g_gameRole & GAME_ROLE_SERVER) != 0;
     m_playersLock.Enter();
-    for (uint32_t slot = stream->ReadBits(6); slot != kScoresEnd && stream->IsValid(); slot = stream->ReadBits(6)) {
+    for (uint32_t slot = stream->ReadBits(6); slot != kScoresEnd; slot = stream->ReadBits(6)) {
         S_NetStats *stats = &scratch;
         if (slot < m_players.size() && m_players[slot].name[0] && m_players[slot].human && !server)
             stats = &m_players[slot].stats;
@@ -355,8 +353,7 @@ void C_NetGame::ReadScores(C_BitStream *stream)
         if (!g_gameProfile.m_mpSettings->teamLives) {
             for (int i = 0; i < kLivesSlots; ++i) {
                 uint32_t lives = stream->ReadBits(7);
-                // (1.12-improved, C9: only the slots the table has; the original walked a fixed count past it.)
-                if (!server && static_cast<size_t>(i) < m_players.size()) {
+                if (!server) {
                     if (lives == 0x7F)
                         lives = static_cast<uint32_t>(-1);
                     m_players[static_cast<size_t>(i)].livesUsed = static_cast<int>(lives);

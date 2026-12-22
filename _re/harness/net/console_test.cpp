@@ -1,11 +1,7 @@
 // The console commands (part 10e-i: net/net_console_commands.cpp) with the game around them faked: every effect logged.
 // MinGW; build_console.bat; run console_test.exe ("console: N checks, 0 failures"). Mutations: mutations/mutate_10e1.py.
-#if defined(_WIN32)
 #include <winsock2.h>
 #include <windows.h>
-#else
-#include "net/sockets.h"
-#endif
 
 #include <cstdarg>
 #include <cstdio>
@@ -201,14 +197,6 @@ S_MpMapGroup g_setupMaps[4];
 S_MpMapGroup &C_MpGameSetup::GetCurrentMaps() { return g_setupMaps[gameType]; }
 // The graphics: flags, DC and a real (hidden) window.
 HWND g_window;
-#if defined(_WIN32)
-// The game's window shown (or hidden) by the command: a window of the test's own.
-#define WINDOW_SHOWN(shown) ((IsWindowVisible(g_window) != FALSE) == (shown))
-#else
-// (Off Windows the game's window is SDL's: win_shim's ShowWindow does nothing, and there is no window to look at.
-// Not checked; main says so.)
-#define WINDOW_SHOWN(shown) true
-#endif
 void __stdcall FakeSetFlags(void *, uint32_t flags) { Log("flags %x", flags); }
 void __stdcall FakeUnknownDC(void *, int on) { Log("dc %d", on); }
 HWND __stdcall FakeGetHWND(void *) { return g_window; }
@@ -253,21 +241,19 @@ void __attribute__((thiscall)) FakeHit(C_Human *self, int type, float amount, co
     Log("hit %d %.1f %.2f %.2f %d %d", type, amount, pos->x + pos->y + pos->z, dir->x + dir->y + dir->z,
         attacker != nullptr, flags);
 }
-// A definition's GetBehaviour and GetAmmoItemId (g++'s vtable: one more destructor slot; the slots' numbers, 0x10 / 4
-// and 0x18 / 4, are the 32-bit offsets').
-struct T_Def {
-    void **vtable;
-    int behaviour;
-    int ammo;
-};
-int __attribute__((thiscall)) FakeBehaviour(T_Def *self) { return self->behaviour; }
-int __attribute__((thiscall)) FakeAmmo(T_Def *self) { return self->ammo; }
-T_Def *MakeDef(int behaviour, int ammo)
+// A definition's GetBehaviour and GetAmmoItemId (g++'s vtable: one more destructor slot).
+int __attribute__((thiscall)) FakeBehaviour(int *self) { return self[1]; }
+int __attribute__((thiscall)) FakeAmmo(int *self) { return self[2]; }
+int *MakeDef(int behaviour, int ammo)
 {
     static void *vtable[16];
     vtable[0x10 / 4 + 1] = reinterpret_cast<void *>(&FakeBehaviour);
     vtable[0x18 / 4 + 1] = reinterpret_cast<void *>(&FakeAmmo);
-    return new T_Def{vtable, behaviour, ammo};
+    auto *def = new int[3];
+    def[0] = reinterpret_cast<intptr_t>(vtable);
+    def[1] = behaviour;
+    def[2] = ammo;
+    return def;
 }
 // The console state's state.
 struct T_State : C_GameState {
@@ -529,13 +515,13 @@ void TestServerJoin()
     C_MpMap a(C_str("One"), C_str("d"));
     g_mp.maps.push_back(&a);
     ShowWindow(g_window, SW_HIDE);
-    CHECK_CLIENT(Run("server") && All() == "dc 1|pending 7|" && g_mp.sessionType == 2 && WINDOW_SHOWN(true));
+    CHECK_CLIENT(Run("server") && All() == "dc 1|pending 7|" && g_mp.sessionType == 2 && IsWindowVisible(g_window));
     g_mp.dedicated = true;
-    CHECK_CLIENT(Run("server") && All() == "dc 0|pending 7|" && WINDOW_SHOWN(false));
+    CHECK_CLIENT(Run("server") && All() == "dc 0|pending 7|" && !IsWindowVisible(g_window));
     g_mp.dedicated = false;
     g_mp.maps.clear();
     CHECK_CLIENT(Run("join 1.2.3.4") && All() == "dc 1|pending 8|" && g_mp.sessionType == 1 && Entry().address == 0x04030201 &&
-          WINDOW_SHOWN(true));
+          IsWindowVisible(g_window));
     ShowWindow(g_window, SW_HIDE);
     // Dedicated: shown; a client's not changed.
     Reset(GAME_ROLE_SERVER);
@@ -808,10 +794,10 @@ void TestGameLines()
     g_localPlayerSlot = 2;
     g_gameRole = GAME_ROLE_LOCAL;
     // Items: by name (any case); a weapon with 6 of its ammo, thrown things 6 in all, others 1.
-    T_Def *mp40 = MakeDef(1, 77);
-    T_Def *grenade = MakeDef(ITEM_BEHAVIOUR_THROWN, -1);
-    T_Def *charge = MakeDef(ITEM_BEHAVIOUR_STICKY_CHARGE, -1);
-    T_Def *medikit = MakeDef(3, -1);
+    int *mp40 = MakeDef(1, 77);
+    int *grenade = MakeDef(ITEM_BEHAVIOUR_THROWN, -1);
+    int *charge = MakeDef(ITEM_BEHAVIOUR_STICKY_CHARGE, -1);
+    int *medikit = MakeDef(3, -1);
     g_defs[18] = reinterpret_cast<C_ItemDef *>(mp40);
     g_defs[60] = reinterpret_cast<C_ItemDef *>(grenade);
     g_defs[67] = reinterpret_cast<C_ItemDef *>(charge);
@@ -846,7 +832,7 @@ void TestGameLines()
         CHECK(Line(line) == 0 && All() == expected);
         g_defs[item.id] = nullptr;
     }
-    T_Def *ammoZero = MakeDef(1, 0);
+    int *ammoZero = MakeDef(1, 0);
     g_defs[10] = reinterpret_cast<C_ItemDef *>(ammoZero);
     CHECK(Line("giveitem GARAND") == 0 && g_log.size() == 7 && g_log[1] == "give 0 1");
     g_defs[10] = nullptr;
@@ -919,13 +905,7 @@ int main()
     g_graphVtable[2] = reinterpret_cast<void *>(&FakeSetFlags);
     g_graphVtable[0x48 / 4] = reinterpret_cast<void *>(&FakeGetHWND);
     g_graphVtable[0xDC / 4] = reinterpret_cast<void *>(&FakeUnknownDC);
-#if defined(_WIN32)
     g_window = CreateWindowExA(0, "STATIC", "", WS_POPUP, 0, 0, 1, 1, nullptr, nullptr, GetModuleHandleA(nullptr), nullptr);
-#else
-    static int window;
-    g_window = reinterpret_cast<HWND>(&window);
-    std::printf("note: the game's window shown or hidden by server / join (Windows only) not checked here\n");
-#endif
     TestTokens();
     TestProcessor();
     TestRules();
@@ -941,9 +921,7 @@ int main()
     TestRanges();
     TestGameLines();
     TestConsoleState();
-#if defined(_WIN32)
     DestroyWindow(g_window);
-#endif
     std::printf("console: %d checks, %d failures\n", checks, failures);
     return failures != 0;
 }

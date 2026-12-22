@@ -182,9 +182,8 @@ void SetWorld()
     }
     GetGameApp()->m_state = reinterpret_cast<C_GameState *>(g_pState);
     OF<void *>(g_oApp, 0x14) = g_oState;
-    // (1.12-improved, X4: a timed-out key check no longer stops the join, so it is not compared.)
-    static const int keyStatuses[] = {-1, 0, NET_JOIN_BAD_CD_KEY, NET_JOIN_JOINING, NET_JOIN_KEY_IN_USE};
-    g_script.keyStatus = keyStatuses[I(0, 4)];
+    static const int keyStatuses[] = {-1, 0, NET_JOIN_TIMED_OUT, NET_JOIN_BAD_CD_KEY, NET_JOIN_JOINING, NET_JOIN_KEY_IN_USE};
+    g_script.keyStatus = keyStatuses[I(0, 5)];
     g_script.createProcess = P(0.7);
     g_script.cjk = P(0.3);
     g_script.voiceBuffer = P(0.7);
@@ -661,9 +660,8 @@ void Call()
         void *devices[2] = {}, *hosts[2] = {};
         Run("CreateAddresses " + N(none),
             [&] {
-                const net::HostAddress address = {server.address, server.port};
-                net::CreateAddresses(none ? nullptr : &address, reinterpret_cast<IDirectPlay8Address **>(&devices[0]),
-                                     reinterpret_cast<IDirectPlay8Address **>(&hosts[0]));
+                net.CreateAddresses(none ? nullptr : &server, reinterpret_cast<IDirectPlay8Address **>(&devices[0]),
+                                    reinterpret_cast<IDirectPlay8Address **>(&hosts[0]));
                 return 0;
             },
             [&] {

@@ -168,14 +168,12 @@ void TestStreams()
 void TestQueues()
 {
     C_NetGame &net = Fresh();
-    // The transport's callback: the server queues as received, a client as outgoing; the flags carry the kind (and,
-    // 1.12-improved, the server's the sender: the connection + 2 from NET_SENDER_SHIFT).
+    // The transport's callback: the server queues as received, a client as outgoing; the flags carry the kind.
     const uint8_t data[3] = {1, 2, 3};
     g_gameRole = GAME_ROLE_SERVER;
     g_netGame.m_queueLock.Init();
     TransportCallback(5, const_cast<uint8_t *>(data), 3, 2, 1);
-    CHECK(g_netGame.m_received.size() == 1 &&
-          g_netGame.m_received.front().flags == (2 << 5 | 1 | (5 + 2) << NET_SENDER_SHIFT) &&
+    CHECK(g_netGame.m_received.size() == 1 && g_netGame.m_received.front().flags == (2 << 5 | 1) &&
           std::memcmp(g_netGame.m_received.front().data, data, 3) == 0 && g_netGame.m_received.front().data != data);
     g_gameRole = GAME_ROLE_CLIENT;
     TransportCallback(5, const_cast<uint8_t *>(data), 2, 1, 0);
@@ -206,8 +204,7 @@ void TestQueues()
     net.m_reporting = true;
     net.QueueReceived(w.Data(), w.ByteSize(), 0);
     net.ReceiveMessages(0, true);
-    // ((1.12-improved, S9) GameSpy's CD-key validation not run.)
-    CHECK(Logged("qr2 think 0") && !Logged("gcd think") && Logged("server command 1234 85") && Logged("call28 3 102") && net.m_received.empty());
+    CHECK(Logged("qr2 think 0") && Logged("gcd think") && Logged("server command 1234 85") && Logged("call28 3 102") && net.m_received.empty());
     net.m_reporting = false;
     g_testMp.unknown174 = 0;
     // A client's received queue: not read.
@@ -474,44 +471,33 @@ void TestVotes()
     g_netGame.m_players.clear();
     for (int i = 0; i < 5; ++i)
         g_netGame.m_players.push_back(Player(i == 2 ? 0 : 10 + i, "p"));
-    // (1.12-improved: only kickplayer, nextmap and restart (0x29 to 0x2B) are voted on; others are not started or
-    // begun.)
-    g_log.clear();
-    vote.Start(2, 7);
-    vote.Begin(0x2C, 7);
-    CHECK(vote.kind == 0x42 && g_log.empty());
     // Asked by a player: told to everyone; not while one runs.
-    vote.Start(0x2A, 7);
-    CHECK(vote.kind == 0x2A && vote.arg == 7 && vote.time == 0 && !vote.voted && vote.yes == 0 &&
-          Logged("game 22 to 0 a 42 b 7 0"));
+    vote.Start(2, 7);
+    CHECK(vote.kind == 2 && vote.arg == 7 && vote.time == 0 && !vote.voted && vote.yes == 0 &&
+          Logged("game 22 to 0 a 2 b 7 0"));
     g_log.clear();
-    vote.Start(0x29, 1);
-    CHECK(vote.kind == 0x2A && g_log.empty());
+    vote.Start(1, 1);
+    CHECK(vote.kind == 2 && g_log.empty());
     // The yes: once.
     CHECK(vote.Vote() && vote.voted && Logged("post 11 0 0 0"));
     CHECK(!vote.Vote());
-    // Counted by the server: over half the players (4: three) carries it; (1.12-improved) one yes per player.
-    g_netGame.m_commandSender = 0;
+    // Counted by the server: over half the players (4: three) carries it.
     vote.CountYes();
     vote.CountYes();
-    g_netGame.m_commandSender = 1;
+    CHECK(vote.kind == 2 && vote.yes == 2);
     vote.CountYes();
-    CHECK(vote.kind == 0x2A && vote.yes == 2);
-    g_netGame.m_commandSender = 3;
-    vote.CountYes();
-    g_netGame.m_commandSender = NET_SENDER_LOCAL;
-    CHECK(Logged("execute nextmap 7") && vote.kind == 0x42 && Logged("game 23 to 0 a 1 b 0 0"));
+    CHECK(Logged("execute map 7") && vote.kind == 0x42 && Logged("game 23 to 0 a 1 b 0 0"));
     g_log.clear();
     vote.CountYes();
     CHECK(g_log.empty());
     // Begun from the server's message: printed.
-    vote.Begin(0x29, 12);
-    CHECK(vote.kind == 0x29 && vote.arg == 12 && Logged("print 50 150 50 kickplayer 12 - T22E2"));
+    vote.Begin(0, 12);
+    CHECK(vote.kind == 0 && vote.arg == 12 && Logged("print 50 150 50 maxclients 12 - T22E2"));
     // Timed out after 15 s (the server).
     g_gameRole = GAME_ROLE_SERVER;
     g_log.clear();
     net.UpdateVote(15000);
-    CHECK(vote.time == 15000 && vote.kind == 0x29);
+    CHECK(vote.time == 15000 && vote.kind == 0);
     net.UpdateVote(1);
     CHECK(vote.kind == 0x42 && Logged("game 23 to 0 a 0 b 0 0"));
     g_gameRole = GAME_ROLE_CLIENT;
@@ -723,9 +709,8 @@ void TestUpdateLags()
           ResendTime(links[2]) == 280);
     CHECK(Near(Lag(objects[1]), 0.055f) && Near(Lag(objects[2]), 0.045f) && Near(Lag(objects[6]), 0.055f) &&
           Near(Lag(objects[5]), 0.035f));
-    // High pings counted (over the most) and kicked after three; the inactive kicked (not spectators). (1.12-improved,
-    // S4: three in a row; the count reset by a sample under the most and by the kick.)
-    CHECK(net.m_players[1].highPings == 0 && net.m_players[2].highPings == 0 && net.m_players[6].highPings == 2);
+    // High pings counted (over the most) and kicked after three; the inactive kicked (not spectators).
+    CHECK(net.m_players[1].highPings == 3 && net.m_players[2].highPings == 0 && net.m_players[6].highPings == 2);
     CHECK(Logged("game 17 to 0 a 2 b 1 0") && !Logged("game 17 to 0 a 2 b 3 0") && !Logged("game 17 to 0 a 2 b 4 0") && !Logged("game 17 to 0 a 2 b 6 0") && !Logged("game 17 to 0 a 2 b 2 0"));
     CHECK(Logged("game 17 to 0 a 3 b 1 0") && !Logged("game 17 to 0 a 3 b 2 0") && !Logged("game 17 to 0 a 3 b 6 0") && net.m_players[1].activityTime >= ticks &&
           net.m_players[2].activityTime == ticks - 5000);
@@ -738,8 +723,7 @@ void TestUpdateLags()
     g_perfOffset += 4000;
     net.m_sendTime = 0;
     net.Process(50, false);
-    // (1.12-improved, S4: the kicked player not kicked again.)
-    CHECK(net.m_players[6].highPings == 0 && !Logged("game 17 to 0 a 3 b 1 0") && !Logged("game 17 to 0 a 2 b 1 0"));
+    CHECK(net.m_players[6].highPings == 0 && !Logged("game 17 to 0 a 3 b 1 0") && Logged("game 17 to 0 a 2 b 1 0"));
     // Not before the 3 s; not local, the dedicated (0x12), nor without the server's or the client's object.
     net.m_players[6].highPings = 0;
     g_netMaxPing = 1;
@@ -828,7 +812,7 @@ void TestLevelScan()
         slot = reinterpret_cast<void *>(&FakeEnumFrames);
     T_Sector sector{vtable, {}};
     alignas(16) static unsigned char scene[0x400];
-    *reinterpret_cast<T_Sector **>(scene + LS3D_OFFSET(0x1F8, 0x258)) = &sector;   // (I3D_scene::GetPrimarySector's)
+    *reinterpret_cast<T_Sector **>(scene + 0x1F8) = &sector;
     auto *game = reinterpret_cast<C_game *>(g_gameStorage);
     g_game = game;
     game->m_scene = reinterpret_cast<I3D_scene *>(scene);
@@ -927,17 +911,11 @@ void TestResets()
     g_gameRole = GAME_ROLE_SERVER;
     net->Close(true);
     int type = 0;
-    socklen_t length = sizeof type;
+    int length = sizeof type;
     CHECK(net->m_keySocket == static_cast<uintptr_t>(-1) &&
           getsockopt(search, SOL_SOCKET, SO_TYPE, reinterpret_cast<char *>(&type), &length) != 0);
-#if defined(_WIN32)
     DWORD flags;
     CHECK(g_netQueryThread == nullptr && !GetHandleInformation(thread, &flags));
-#else
-    // (POSIX: win_shim's CloseHandle deletes the handle's object; a closed handle cannot be asked about.)
-    (void)thread;
-    CHECK(g_netQueryThread == nullptr);
-#endif
     CHECK(net->m_serverLink == nullptr && !net->m_reporting && net->m_transport->m_connections.empty() && !net->m_transport->m_running &&
           net->m_messages[1].BitPosition() == 0u && g_netPool.m_buffers.items.size() == buffers);
     // A received message's buffer given back too.
@@ -951,11 +929,11 @@ void TestResets()
     vote.time = 5;
     vote.voted = true;
     vote.yes = 2;
-    vote.Start(0x29, 1);
+    vote.Start(1, 1);
     CHECK(vote.time == 0 && !vote.voted && vote.yes == 0);
     vote.time = 5;
     vote.voted = true;
-    vote.Begin(0x29, 1);
+    vote.Begin(1, 1);
     CHECK(vote.time == 0 && !vote.voted);
 }
 

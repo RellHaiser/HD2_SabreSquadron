@@ -16,7 +16,6 @@
 #include <cstdint>
 
 #include "core/c_vector.h"
-#include "core/layout.h"
 #include "core/multiset.h"
 #include "dx/d3d8_types.h"
 #include "gfx/gfx.h"
@@ -83,7 +82,7 @@ public:
     uint32_t available;                     // +0x38 indices in free blocks
     int lockIndex;                          // +0x3C in the manager's locked list (-1: not in it)
 };
-LS3D_LAYOUT32(sizeof(C_IndexBuffer) == 0x40, "C_IndexBuffer layout");
+static_assert(sizeof(C_IndexBuffer) == 0x40, "C_IndexBuffer layout");
 
 // One device vertex buffer and its blocks (0x48 bytes).
 class C_VertexBuffer {
@@ -117,7 +116,7 @@ public:
     uint32_t available;                     // +0x40 vertices in free blocks
     int lockIndex;                          // +0x44 in the manager's locked list (-1: not in it)
 };
-LS3D_LAYOUT32(sizeof(C_VertexBuffer) == 0x48, "C_VertexBuffer layout");
+static_assert(sizeof(C_VertexBuffer) == 0x48, "C_VertexBuffer layout");
 
 template <class B> struct BufferByAvailable {
     bool operator()(const B *a, const B *b) const { return a->available < b->available; }
@@ -145,7 +144,7 @@ public:
     C_vector<C_IndexBuffer *> lockedBuffers;    // +0x00
     Multiset<C_IndexBuffer *, BufferByAvailable<C_IndexBuffer>> buffers;    // +0x10
 };
-LS3D_LAYOUT32(sizeof(C_IBManager) == 0x20, "C_IBManager layout");
+static_assert(sizeof(C_IBManager) == 0x20, "C_IBManager layout");
 
 class C_VBManager {
 public:
@@ -170,7 +169,7 @@ public:
     C_vector<C_VertexBuffer *> lockedBuffers;   // +0x00
     Multiset<C_VertexBuffer *, BufferByAvailable<C_VertexBuffer>> buffers;  // +0x10
 };
-LS3D_LAYOUT32(sizeof(C_VBManager) == 0x20, "C_VBManager layout");
+static_assert(sizeof(C_VBManager) == 0x20, "C_VBManager layout");
 
 extern C_VBManager g_vbManager;                 // 0x100d1400
 extern C_IBManager g_ibManager;                 // 0x100c05f0

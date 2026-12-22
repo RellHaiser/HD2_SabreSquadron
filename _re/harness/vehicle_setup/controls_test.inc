@@ -14,24 +14,16 @@
 #undef private
 
 // The cursor (part 9c-vi) faked: one shared state.
-// (The tests cast it to a C_Cursor: the real one's fields its inline methods read lie over it. In a 32-bit build
-// the wheel (+0x1C) is the move's y and the hovered id (+0x34) the room's +8; a 64-bit build's padding keeps them
-// so: the wheel +0x28, the hovered id +0x48.)
 struct S_CsCursor {
     int refs = 0;
     uint32_t buttons = 0;
     int still = 0;
     S_vector position;
-#if !LS3D_ABI32
-    uint8_t pad64[0x0C] = {};
-#endif
     S_vector move;
     float screenX = 0.0f, screenY = 0.0f;
     // (Room for the real cursor's fields the inline methods write: SetClicksOff's, part 9d-ii-a.)
     uint8_t room[0x80] = {};
 } g_csCursor;
-// The hovered id's place in the room (C_Cursor::m_hoveredId).
-constexpr size_t CS_HOVERED_AT = LS3D_OFFSET(8, 0x10);
 C_Cursor *C_Cursor::Acquire(I3D_scene *scene)
 {
     GfLog("cursor acquire %d", scene != nullptr);
@@ -101,9 +93,9 @@ struct S_ControlsResults {
 // Every message handled by a statement returned true.
 bool g_csHandled = true;
 // A callback for every notification: "notify <code> <value>".
-bool CsNotified(void *, void *, C_Control *, uint32_t notification, uintptr_t value)
+bool CsNotified(void *, void *, C_Control *, uint32_t notification, uint32_t value)
 {
-    GfLog("notify %x %u", notification, static_cast<unsigned>(value));
+    GfLog("notify %x %u", notification, value);
     return true;
 }
 
@@ -167,12 +159,12 @@ struct C_CsChild : C_Control {
 I3D_frame *CsVisual(const char *name, I3D_frame *parent = nullptr)
 {
     I3D_frame *v = GfVisual(name, I3DVISUAL_OBJECT, parent);
-    WmField<uint32_t>(v, LS3D_OFFSET(0x1D0, 0x20C)) |= VISFLAGS_WBOUND_VALID;
+    WmField<uint32_t>(v, 0x1D0) |= VISFLAGS_WBOUND_VALID;
     I3D_bbox box;
     box.min = S_vector(0.25f, -0.5f, 0.0f);
     box.max = S_vector(0.75f, -0.125f, 0.0f);
     box.minW = box.maxW = 0.0f;
-    WmField<I3D_bbox>(v, LS3D_OFFSET(0x170, 0x1AC)) = box;
+    WmField<I3D_bbox>(v, 0x170) = box;
     return v;
 }
 S_ControlMessage CsMessage(uint32_t id, uint32_t value = 0, uintptr_t value2 = 0, const char *text = nullptr, uint32_t target = 0)
@@ -204,8 +196,8 @@ bool CsPlaced(const C_TextBox &box, int margin)
 // --- the picture's mesh: a level of face groups (each a material with a texture) ---
 struct S_CsTexture {
     void **vtable;
-    uint8_t pad[LS3D_OFFSET(0x18, 0x28) - sizeof(void *)];
-    const char *name;                                   // +0x18 (64-bit +0x28)
+    uint8_t pad[0x14];
+    const char *name;                                   // +0x18
 };
 struct S_CsMaterial {
     void **vtable;
@@ -222,8 +214,8 @@ struct S_CsGroup {
 };
 struct S_CsLevel {
     void **vtable;
-    uint8_t pad[LS3D_OFFSET(0x5C, 0x80) - sizeof(void *)];
-    S_CsGroup *groups = nullptr;                        // +0x5C (64-bit +0x80)
+    uint8_t pad[0x58];
+    S_CsGroup *groups = nullptr;                        // +0x5C
 };
 struct S_CsMesh {
     void **vtable;
@@ -277,7 +269,7 @@ void ControlsTest()
     for (void *&slot : g_csMaterialVt)
         slot = nullptr;
     g_csMaterialVt[0x1C / 4] = reinterpret_cast<void *>(&F_CsSetTexture);
-    g_csMaterialVt[I3D_SLOT_INDEX(0x44, 0x40)] = reinterpret_cast<void *>(&F_CsResolve);
+    g_csMaterialVt[0x44 / 4] = reinterpret_cast<void *>(&F_CsResolve);
     g_csMeshVt[1] = reinterpret_cast<void *>(&F_CsGetLevel);
     I3D_scene *const scene = GetGame()->GetScene();
     // A box kept for the test (the font manager not made again with each control's box) and the
@@ -453,7 +445,7 @@ void ControlsTest()
         mesh.vtable = g_csMeshVt;
         mesh.level = &level;
         I3D_frame *frame = CsVisual("picframe");
-        WmField<void *>(frame, LS3D_OFFSET(0x1E0, 0x220)) = &mesh;
+        WmField<void *>(frame, 0x1E0) = &mesh;
         C_PictureControl c(scene, 0x00500000, nullptr);
         g_gfLog.clear();
         WM(r.csPicture, c.Create(frame, frame, nullptr) && GfLogIs({"getlevel 0", "resolve ma"}) &&
@@ -474,7 +466,7 @@ void ControlsTest()
     // loaded (not loaded: the original), another face group by its texture's name ---
     {
         I3D_frame *frame = CsVisual("picmsg");
-        WmField<void *>(frame, LS3D_OFFSET(0x1E0, 0x220)) = &mesh;
+        WmField<void *>(frame, 0x1E0) = &mesh;
         C_PictureControl c(scene, 0x00600000, nullptr);
         c.Create(frame, frame, nullptr);
         c.m_routes = {CsMessage(CONTROL_NOTIFY_SHOWN | 0x11, 0, 0, nullptr, 0xA0), CsMessage(CONTROL_NOTIFY_HIDDEN | 0x12, 0, 0, nullptr, 0xA1)};

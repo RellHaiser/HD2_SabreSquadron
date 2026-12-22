@@ -205,7 +205,7 @@ private:
     // A button's click (by its index: 2 yes, 3 no, 4 ok): none shown, true; else closed, the
     // answer posted; no control: false.
     static bool OnButton(void *object, void *argument, C_Control *control, uint32_t notification,
-                         uintptr_t value);               // 0x006696a0 (__thiscall)
+                         uint32_t value);               // 0x006696a0 (__thiscall)
     void ClearAnswers() { m_yesMessage = m_noMessage = 0; }   // 0x006694a0 (__fastcall)
 
     int m_kind = MESSAGE_BOX_NONE;                      // +0x84

@@ -84,78 +84,11 @@ python build.py          rem the DLL: build\msvc\LS3DRF.dll (+ .pdb)
 python build.py check    rem compile every file, no link (and check the device boundaries)
 python build.py test     rem the tests: build\compare_*.exe
 python build.py run      rem run the built tests (see Tests)
-python build.py check64  rem compile every source and header for x86-64 with Clang (see below)
 python build.py --debug  rem a debug build
 ```
 
 Intermediate files go to `%TEMP%\ls3drf_build` (a synced source folder such as Google Drive or
 OneDrive locks freshly written files and breaks the compiler).
-
-### Linux and other POSIX systems
-
-```sh
-python3 build.py gcc --m32    # build/gcc32/libls3drf.so: 32-bit, the original's layouts
-python3 build.py gcc          # build/gcc/libls3drf.so: the compiler's default target
-```
-
-`CXX` picks the compiler (default `g++`; Clang works the same way), `CXXFLAGS` and `LDFLAGS` are
-added, and `RW_DATA_LIB` names the [rw_data port](https://github.com/RellHaiser/rw_data) built as a
-shared library: it is then linked, and nothing may stay undefined. Without it the `dta*` functions
-stay undefined until the library is loaded next to `librw_data.so`.
-
-How the build differs from the Windows one:
-
-- The Win32 types the interfaces are written in (`HRESULT`, `DWORD`, `GUID`, ...) come from
-  [platform/win_types.h](src/platform/win_types.h), with their Win32 sizes. `__stdcall` and the
-  other calling conventions expand to the compiler's default. No Windows binary is involved, and
-  the engine and its client are built with the same headers.
-- The operating system calls are in [platform/posix](src/platform/posix): monotonic clocks, no
-  cursor, a message on `stderr` instead of the version check's message box. The log goes next to
-  the executable on Linux and macOS, and to the current directory elsewhere.
-- There is no `DllMain`. A static object in [core/engine.cpp](src/core/engine.cpp) starts and stops
-  the engine, and `build.py` links it where it initialises after every other global.
-- Every symbol is exported with its Itanium C++ name: there are no ordinals and no `ls3drf.def`.
-- `-fno-strict-aliasing`: the code reads floats' bits through other types, as MSVC allows.
-
-**Status: not yet built on Linux.** The POSIX side has only been compiled, linked and loaded on
-Windows, with 32-bit MinGW GCC 11 (`set CXX=g++` then `python build.py gcc`, which defines
-`LS3D_FORCE_POSIX` for a compiler that targets Windows). That check DLL loads, starts the engine,
-runs `IGraph::Init` and unloads. It is not a drop-in replacement for `LS3DRF.dll`. The differential
-tests need the original DLLs and run on Windows only.
-
-### 64-bit builds
-
-The engine's classes have the original's sizes and offsets only where a pointer is 4 bytes. Their
-checks are `LS3D_LAYOUT32` ([core/layout.h](src/core/layout.h)): a `static_assert` in a 32-bit
-build, compiled but not enforced in a 64-bit one, which has its own layouts and no binary to match.
-Plain data (the math types, the Direct3D structures, bounding boxes) keeps its `static_assert`s
-everywhere.
-
-Where a pointer used to travel in 32 bits, the 64-bit build differs:
-
-- **The animation blob's track table** holds (name, track) pointer pairs where the file has two
-  32-bit offsets. A 64-bit loader moves the rest of the blob up by `I3D_animation_set::TableShift`,
-  a multiple of 16 so the rotation keys keep their alignment. `Open` then writes the wider pairs.
-  The same code writes 8-byte pairs in place in a 32-bit build.
-- **32-bit note values** stay offsets in a 64-bit build. `GetNoteKey32` and the `I3DCALLBACK_NOTE32`
-  callback resolve them to pointers when they are read. A 32-bit build turns them into pointers on
-  load, as the original does.
-- **Parameters that can carry a pointer are `uintptr_t`:** `I3D_emitor::SetParam` / `GetParam`
-  (the colours), the frame callback's first parameter, `GetNoteKey32`'s value, the error
-  callback's context and the driver's `Init` argument (`unknown04`). In a 32-bit build
-  `uintptr_t` is the same type as `uint32_t`, so the 32-bit interfaces have not changed.
-
-**Status: compiles, not yet run in a server.** `python build.py check64` compiles every source and
-every header on its own for x86-64 with Clang (on Windows for the Win32 platform and for the POSIX
-types), and it runs clean. Clang's `-Wshorten-64-to-32` and its pointer/integer cast warnings find
-nothing in a 64-bit build. Every animation file the game ships (2,315 `.5ds` files) was loaded
-through `I3D_animation_set::Open` in a 32-bit and a 64-bit Clang build, and everything the getters
-return was dumped. The two dumps are identical. Nothing else has run as 64-bit code: the
-differential tests need the original 32-bit DLLs.
-
-`build.py` checks that every file naming a Win32 type or calling convention includes
-`win_types.h` (MSVC knows `__stdcall` without a header, so only another compiler would notice). It
-also checks that the Windows and POSIX calls stay in their backends, like the device boundaries.
 
 ## Tests
 
@@ -192,11 +125,11 @@ first difference (exit code 1).
 
 | Path | What |
 |---|---|
-| `src/core` | log and errors, version, CPU detection, engine start-up (`DllMain`, or a static object off Windows), containers |
+| `src/core` | log and errors, version, CPU detection, engine start-up (`DllMain`), containers |
 | `src/math` | the math exports |
 | `src/i3d` | the scene graph, collision, loaders, buffer managers |
 | `src/igraph` | IGraph and the texture flags |
-| `src/platform` | the Win32 types on every system (`win_types.h`); the operating system calls: `win32/` and `posix/` |
+| `src/platform` | time and the few Win32 calls left |
 | `src/dx` | the Direct3D 8 and DirectInput types the engine's interfaces still name; DXGetErrorString8 |
 | `src/external` | the interface of `rw_data.dll` |
 | `tests` | the differential tests, their fake Direct3D device and the Direct3D 8 backend |

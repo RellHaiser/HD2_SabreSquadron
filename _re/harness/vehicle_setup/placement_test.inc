@@ -950,9 +950,9 @@ void PlViewTest(S_CameraResults &r, C_Human &player)
     C_game *game = GetGame();
     I3D_scene *scene = game->GetScene();
     C_FirstPersonView *fpv = game->GetFirstPersonView();
-    g_sceneVtable[I3D_SLOT_INDEX(0xE0, 0x5C)] = reinterpret_cast<void *>(&F_PlSector);
+    g_sceneVtable[0xE0 / 4] = reinterpret_cast<void *>(&F_PlSector);
     I3D_sector *primary = PlSectorNamed("");
-    WmField<I3D_sector *>(scene, LS3D_OFFSET(0x1F8, 0x258)) = primary;
+    WmField<I3D_sector *>(scene, 0x1F8) = primary;
     player.m_frame = GfFrame(FRAME_MODEL, "soldier");
     GfPlace(player.m_frame, S_vector(1.0f, 2.0f, 3.0f));
     I3D_frame *third = GfFrame(FRAME_DUMMY, "camera3RD_x", player.m_frame);
@@ -1204,8 +1204,8 @@ void PlViewTest(S_CameraResults &r, C_Human &player)
         g_upSeatFirstOnly = false;
     }
     g_gfActive = nullptr;
-    WmField<I3D_sector *>(scene, LS3D_OFFSET(0x1F8, 0x258)) = nullptr;
-    g_sceneVtable[I3D_SLOT_INDEX(0xE0, 0x5C)] = reinterpret_cast<void *>(&F_CmNoSector);
+    WmField<I3D_sector *>(scene, 0x1F8) = nullptr;
+    g_sceneVtable[0xE0 / 4] = reinterpret_cast<void *>(&F_CmNoSector);
 }
 
 void PlModeTest(S_CameraResults &r)
@@ -1294,9 +1294,9 @@ void PlModeTest(S_CameraResults &r)
         WM(r.smModes, !m->m_spectating && g_gfLog.empty());
         g_gameRole = GAME_ROLE_CLIENT;
         for (int seed = 1; seed < 12000; seed += 1000) {   // (MinGW: the first roll grows with the seed)
-            MsSrand(seed);
-            const int roll = MsRand();
-            MsSrand(seed);
+            std::srand(seed);
+            const int roll = std::rand();
+            std::srand(seed);
             const int pick = static_cast<int>(std::floor(static_cast<double>(static_cast<float>(
                 static_cast<float>(roll) * 3.051851e-05f * static_cast<float>(3)))));
             g_gfLog.clear();
@@ -1472,7 +1472,7 @@ void PlModeTest(S_CameraResults &r)
 void PlacementTest(S_CameraResults &r)
 {
     C_game *game = GetGame();
-    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_PlFind);
+    g_sceneVtable[0x7C / 4] = reinterpret_cast<void *>(&F_PlFind);
     g_sphereTestHook = &PlSphere;
     g_sphereHookSetsHit = true;
     g_worldRayHook = &PlRay;
@@ -1524,13 +1524,7 @@ void PlacementTest(S_CameraResults &r)
         m->m_dir = {0.8f, 0.0f, 0.6f, 0.25f};
         g_tcSlerps.clear();
         m->PlaceCamera(16);
-#if LS3D_ABI32
         const float ratio7 = std::min(1.0f, 16.0f * 6.0f * 0.0031415930f / turn);
-#else
-        // (64-bit: the engine's angle unrounded, as PlaceCamera divides by it; x86's harness AngleTo rounds it already.)
-        const float ratio7 = std::min(1.0f, static_cast<float>(static_cast<double>(16.0f * 6.0f * 0.0031415930f) /
-                                                               AngleToUnrounded(dir, wanted)));
-#endif
         WM(r.plTurn, g_tcSlerps.size() == 1 && g_tcSlerps[0].t == ratio7);
         m->m_view = 1;
         m->m_wantedDir = {0.8f, 0.0f, 0.6f, 0.5f};

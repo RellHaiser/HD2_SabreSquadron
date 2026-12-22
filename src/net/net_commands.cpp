@@ -3,11 +3,9 @@
 // player left or respawned, chat, the map, the scores, the rounds, the teams, the whole game: HandleClientCommand).
 // They arrive as NET_MESSAGE_GAME messages (C_NetGame::DispatchNetMessage); the other side's are written by
 // net_messages.cpp (SendGameMessage, PostCommand). See game/game_app.h, net_game.h.
-#include "common/win_shim.h"
-#include "net/sockets.h"
-#if !LS3D_POSIX
+#include <winsock2.h>
+#include <windows.h>
 #include <mmsystem.h>
-#endif
 
 #include "net/net_game.h"
 
@@ -33,9 +31,6 @@
 #include "game/spawn_point.h"
 #include "game/team.h"
 #include "game/text_box.h"
-#ifdef HD2_DEDICATED
-#include "net/rpc_game.h"
-#endif
 
 namespace {
 
@@ -95,18 +90,6 @@ S_SquadSoldier *FirstSoldier()
     return soldiers.empty() ? nullptr : soldiers[0];
 }
 
-// (1.12-improved) The admin login's failures: a player's next attempt waits this long (ms) after a wrong password.
-constexpr uint32_t ADMIN_LOGIN_DELAY = 3000;
-uint32_t g_adminLoginAllowedAt[64] = {};
-
-// (1.12-improved) Whether the admin password was ever set (the default, "\x01\x02\x03", cannot be typed: a crafted
-// client could log in with it on any server where `adminpass` was not used).
-bool AdminPasswordSet()
-{
-    const char *password = g_gameProfile.m_mpSettings->adminPassword.c_str();
-    return password[0] != 0 && std::strcmp(password, "\x01\x02\x03") != 0;
-}
-
 float ReadFloat(C_BitStream *stream)
 {
     const uint32_t bits = stream->ReadBits(32);
@@ -135,10 +118,6 @@ void C_GameApp::HandleServerCommand(int id, C_BitStream *stream)
         S_SoldierState state;
         ResetState(state);
         NetReadSoldierState(static_cast<C_NetMessage *>(stream), state, false);
-        // Fix (1.12-improved, N2): a player joins only as itself (the original took any slot from the message, and
-        // used it unchecked); no game, nothing to join.
-        if (!g_netGame.SenderIs(slot) || !stream->IsValid() || !GetGame())
-            return;
         SplitSoldierStacks(state);
         ProfileStats(stats, state);
         GetGame()->OnPlayerJoined(slot, &state, (g_gameRole & GAME_ROLE_LOCAL) != GAME_ROLE_LOCAL ? stats : nullptr);
@@ -151,11 +130,6 @@ void C_GameApp::HandleServerCommand(int id, C_BitStream *stream)
         auto *state = new S_SoldierState;
         ResetState(*state);
         NetReadSoldierState(static_cast<C_NetMessage *>(stream), *state, false);
-        // Fix (1.12-improved, N2): only for the sender's own slot, in a game.
-        if (!g_netGame.SenderIs(slot) || !stream->IsValid() || !GetGame()) {
-            delete state;
-            return;
-        }
         SplitSoldierStacks(*state);
         int *stats = new int[STAT_COUNT];
         std::memcpy(stats, DEFAULT_STATS, sizeof DEFAULT_STATS);
@@ -167,9 +141,6 @@ void C_GameApp::HandleServerCommand(int id, C_BitStream *stream)
     case 2: {
         // A player asks where everybody is (game message 5 to it).
         const auto slot = static_cast<size_t>(stream->ReadBits(32));
-        // Fix (1.12-improved, N2): the slot is the sender's own (the original indexed the table with it unchecked).
-        if (!g_netGame.SenderIs(static_cast<int>(slot)))
-            return;
         to = g_netGame.LockPlayers()[slot].connection;
         g_netGame.UnlockPlayers();
         type = 5;
@@ -181,20 +152,6 @@ void C_GameApp::HandleServerCommand(int id, C_BitStream *stream)
         *reinterpret_cast<uint32_t *>(line + 0x104) = stream->ReadBits(32);
         *reinterpret_cast<uint32_t *>(line + 0x108) = stream->ReadBits(32);
         line[0x10C] = stream->ReadBits(1) != 0;
-        // Fix (1.12-improved, N2): a player's line is its own. The original took the sender from the message, so a
-        // client could speak as anyone, or as ADMIN (-1), and wrote the activity time at any index. A line from
-        // another slot is put under the sender's slot; only the machine's own may send as ADMIN.
-        if (g_netGame.m_commandSender != NET_SENDER_LOCAL) {
-            const int own = g_netGame.SenderSlot();
-            if (own < 0) {
-                stream->ReadString(line, 0x103);
-                operator delete(line);
-                return;
-            }
-            *reinterpret_cast<int32_t *>(line + 0x104) = own;
-        } else if (*reinterpret_cast<const int *>(line + 0x104) >= g_netGame.GetPlayerCount()) {
-            *reinterpret_cast<int32_t *>(line + 0x104) = -1;
-        }
         const int sender = *reinterpret_cast<const int *>(line + 0x104);
         if (sender >= 0) {
             // (The players locked before the clock is read, as the original: C++17 evaluates an assignment's right
@@ -219,13 +176,7 @@ void C_GameApp::HandleServerCommand(int id, C_BitStream *stream)
                     std::snprintf(shown, sizeof shown, player.team ? "%s <TEAM_ALIED>: %s" : "%s <TEAM_AXIS>: %s", player.name, line);
                 else
                     std::snprintf(shown, sizeof shown, "%s: %s", player.name, line);
-                char name[sizeof player.name];
-                std::memcpy(name, player.name, sizeof name);
-                name[sizeof name - 1] = 0;
                 g_netGame.UnlockPlayers();
-                // (The management protocol's `chat` event, net/rpc_game.h: the port's own. The line is the
-                // server's until the queued message is sent, as for the console's line above.)
-                rpc::OnChat(name, line, line[0x10C] != 0);
             }
             GetConsole()->AddLine(shown);
             return;
@@ -237,11 +188,7 @@ void C_GameApp::HandleServerCommand(int id, C_BitStream *stream)
     }
     case 4: {
         // A player's suicide.
-        // Fix (1.12-improved, N2): only the sender's own (the original killed any slot's human).
-        const auto slot = static_cast<int>(stream->ReadBits(32));
-        if (!g_netGame.SenderIs(slot))
-            return;
-        C_Human *human = g_netGame.GetPlayerHuman(slot);
+        C_Human *human = g_netGame.GetPlayerHuman(static_cast<int>(stream->ReadBits(32)));
         if (!human)
             return;
         const S_vector zero(0.0f, 0.0f, 0.0f);
@@ -253,9 +200,6 @@ void C_GameApp::HandleServerCommand(int id, C_BitStream *stream)
         // told to everyone (0xE).
         const auto slot = static_cast<int>(stream->ReadBits(32));
         auto team = static_cast<int>(stream->ReadBits(32));
-        // Fix (1.12-improved, N2): only the sender's own team, one of axis, allies or "the smaller" (2), in a game.
-        if (!g_netGame.SenderIs(slot) || team < 0 || team > 2 || !GetGame() || !GetGame()->GetMission())
-            return;
         g_netGame.LockPlayers();
         g_netGame.UnlockPlayers();
         const bool balance = g_gameProfile.m_mpSettings->autoTeamBalance != 0;
@@ -290,36 +234,21 @@ void C_GameApp::HandleServerCommand(int id, C_BitStream *stream)
     case 6: {
         // A player's +0x80 text (33 characters).
         const auto slot = static_cast<size_t>(stream->ReadBits(5));
-        // Fix (1.12-improved, N2): the sender's own slot only (the original wrote the text at any 5-bit index).
-        char text[0x21];
-        stream->ReadString(text, 0x21);
-        if (!g_netGame.SenderIs(static_cast<int>(slot)))
-            return;
-        std::memcpy(g_netGame.LockPlayers()[slot].unknown80, text, sizeof text);
+        stream->ReadString(reinterpret_cast<char *>(g_netGame.LockPlayers()[slot].unknown80), 0x21);
         g_netGame.UnlockPlayers();
         return;
     }
     case 7: {
         // The admin login: the password right: admin; told to the player (0x13: 1 / 0).
         const auto slot = static_cast<size_t>(stream->ReadBits(5));
+        S_NetPlayerState *players = g_netGame.LockPlayers();
         char password[0x80];
         stream->ReadString(password, 0x80);
-        // Fix (1.12-improved, N2, N7): the sender logs in as itself only; no login until the admin password was set
-        // (its default is a constant any crafted client knows); after a wrong password the player's next attempt
-        // waits ADMIN_LOGIN_DELAY (the original allowed any number at once). Each attempt is still answered.
-        if (!g_netGame.SenderIs(static_cast<int>(slot)))
-            return;
-        S_NetPlayerState *players = g_netGame.LockPlayers();
         S_NetPlayerState &player = players[slot];
         if (player.name[0]) {
-            const uint32_t now = timeGetTime();
-            const bool waiting = slot < 64 && static_cast<int32_t>(g_adminLoginAllowedAt[slot] - now) > 0;
-            const bool right = !waiting && AdminPasswordSet() &&
-                               std::strcmp(password, g_gameProfile.m_mpSettings->adminPassword.c_str()) == 0;
+            const bool right = std::strcmp(password, g_gameProfile.m_mpSettings->adminPassword.c_str()) == 0;
             if (right)
                 player.admin = true;
-            else if (slot < 64)
-                g_adminLoginAllowedAt[slot] = now + ADMIN_LOGIN_DELAY;
             SendGameMessage(0x13, player.connection, right, 0, false);
         }
         g_netGame.UnlockPlayers();
@@ -329,10 +258,6 @@ void C_GameApp::HandleServerCommand(int id, C_BitStream *stream)
         // An admin's console command.
         char command[0x80];
         stream->ReadString(command, 0x80);
-        // Fix (1.12-improved, N1): only from a player logged in as admin. The original ran any client's command
-        // (`quit`, `exec`, `adminpass`...): the only check was in the sending client, which original clients keep.
-        if (!g_netGame.SenderIsAdmin())
-            return;
         GetCommandProcessor()->Execute(command);
         return;
     }
@@ -340,9 +265,6 @@ void C_GameApp::HandleServerCommand(int id, C_BitStream *stream)
         // A joining player's count of the temporary actors: the whole game sent to it (0x15: the counts agree).
         const auto slot = static_cast<size_t>(stream->ReadBits(5));
         const auto count = static_cast<int16_t>(stream->ReadBits(16));
-        // Fix (1.12-improved, N2): the sender's own slot only (the original indexed the table with it unchecked).
-        if (!g_netGame.SenderIs(static_cast<int>(slot)))
-            return;
         int actors = 0;
         for (int i = 32; i < g_actorsModule.GetActorCount(); ++i)
             actors += g_actorsModule.GetActor(i) != nullptr;
@@ -355,9 +277,6 @@ void C_GameApp::HandleServerCommand(int id, C_BitStream *stream)
         // A vote asked for.
         const auto kind = static_cast<int>(stream->ReadBits(7));
         const auto arg = static_cast<int>(stream->ReadBits(10));
-        // (1.12-improved, N5: Start takes only the votable kinds; a vote is asked for by a connected player.)
-        if (g_netGame.m_commandSender != NET_SENDER_LOCAL && g_netGame.SenderSlot() < 0)
-            return;
         g_netGame.m_vote.Start(kind, arg);
         return;
     }
@@ -407,8 +326,6 @@ void C_GameApp::HandleClientCommand(int id, C_BitStream *stream)
         if (m_state->Start(g_gameProfile.m_campaign->GetCurrentMission())) {
             g_netGame.LockPlayers();
             g_netGame.m_players.push_back(S_NetPlayerState());
-            // Fix (1.12-improved, C3): the table holds the local player's slot, which the server chose.
-            g_netGame.PadPlayersToLocalSlot();
             g_netGame.UnlockPlayers();
             PostCommand(9, 0, 0, false);
             return;
@@ -453,8 +370,7 @@ void C_GameApp::HandleClientCommand(int id, C_BitStream *stream)
         stats[STAT_HEALTH] = static_cast<int>(stream->ReadBits(10));
         for (int stat : STAT_ORDER)
             stats[stat] = static_cast<int>(stream->ReadBits(7));
-        // (1.12-improved: not without a game, or from a message cut short.)
-        if (!server && GetGame() && stream->IsValid()) {
+        if (!server) {
             SplitSoldierStacks(state);
             GetGame()->RespawnPlayer(slot, pos, dir, &state, stats);
         }
@@ -486,11 +402,6 @@ void C_GameApp::HandleClientCommand(int id, C_BitStream *stream)
             body = text + std::strlen(TEAM_PREFIX);
         }
         stream->ReadString(body, 0x104);
-        // Fix (1.12-improved, C1): the sender's slot comes from the server: a slot past the table (or the local one
-        // not in it) shows nothing. The original indexed the table with both unchecked.
-        if (slot < 0 || slot >= g_netGame.GetPlayerCount() || g_localPlayerSlot < 0 ||
-            g_localPlayerSlot >= g_netGame.GetPlayerCount())
-            return;
         S_NetPlayerState *players = g_netGame.LockPlayers();
         const S_NetPlayerState &sender = players[slot];
         const S_NetPlayerState &local = players[g_localPlayerSlot];
@@ -522,8 +433,7 @@ void C_GameApp::HandleClientCommand(int id, C_BitStream *stream)
     case 5: {
         // The players' places (dropped: the original hands them to empty debug drawing).
         const uint32_t count = stream->ReadBits(32);
-        // (1.12-improved, C7: the loop ends with the message; the original's 32-bit count could hang the client.)
-        for (uint32_t i = 0; i < count && stream->IsValid(); ++i) {
+        for (uint32_t i = 0; i < count; ++i) {
             for (int value = 0; value < 6; ++value)
                 ReadFloat(stream);
         }
@@ -567,13 +477,12 @@ void C_GameApp::HandleClientCommand(int id, C_BitStream *stream)
     case 12: {
         // The teams (each slot 6 bits, its team 2 bits; 0x21 ends): the local player's soldier moved to its new
         // team (in the game: its items gone, the in-game menu opened; in the in-game menu: its team shown).
-        for (auto slot = static_cast<int>(stream->ReadBits(6)); slot != 0x21 && stream->IsValid(); slot = static_cast<int>(stream->ReadBits(6))) {
+        for (auto slot = static_cast<int>(stream->ReadBits(6)); slot != 0x21; slot = static_cast<int>(stream->ReadBits(6))) {
             const auto team = static_cast<int>(stream->ReadBits(2));
             if (slot == g_localPlayerSlot) {
                 S_SquadSoldier *soldier = FirstSoldier();
                 // Fix: no soldier: nothing to move (the original read null).
-                // (1.12-improved, C8: no state, nothing to move.)
-                if (soldier && team != soldier->team && GetGameApp()->m_state) {
+                if (soldier && team != soldier->team) {
                     const int kind = GetGameApp()->m_state->GetTypeId();
                     if (kind == GAME_STATE_TYPE_GAME) {
                         soldier->team = team;
@@ -620,8 +529,7 @@ void C_GameApp::HandleClientCommand(int id, C_BitStream *stream)
         // The respawn screen (the local player's).
         const auto slot = static_cast<int>(stream->ReadBits(5));
         const bool cancel = stream->ReadBits(1) != 0;
-        // (1.12-improved, C8: not without a game; the original called through null.)
-        if (slot == g_localPlayerSlot && GetGame())
+        if (slot == g_localPlayerSlot)
             GetGame()->OnRespawnScreen(cancel);
         return;
     }
@@ -649,7 +557,6 @@ void C_GameApp::HandleClientCommand(int id, C_BitStream *stream)
         const auto slot = static_cast<int>(stream->ReadBits(32));
         if (GetGame() && slot == g_localPlayerSlot)
             GetGame()->OnSessionClosing(reason);
-        // (1.12-improved, C5: KickPlayer checks the slot.)
         if (!server)
             g_netGame.KickPlayer(slot, reason);
         return;
@@ -667,11 +574,8 @@ void C_GameApp::HandleClientCommand(int id, C_BitStream *stream)
     case 19: {
         // The admin login's answer.
         const bool granted = stream->ReadBits(32) != 0;
-        // (1.12-improved: the local slot checked against the table.)
-        if (g_localPlayerSlot >= 0 && g_localPlayerSlot < g_netGame.GetPlayerCount()) {
-            g_netGame.LockPlayers()[g_localPlayerSlot].admin = granted;
-            g_netGame.UnlockPlayers();
-        }
+        g_netGame.LockPlayers()[g_localPlayerSlot].admin = granted;
+        g_netGame.UnlockPlayers();
         PrintMessage(granted ? "Admin rights granted!" : "Incorrect admin password!");
         return;
     }
@@ -702,17 +606,8 @@ void C_GameApp::ReadFullState(C_BitStream *stream)
 {
     const bool server = (g_gameRole & GAME_ROLE_SERVER) != 0;
     auto *msg = static_cast<C_NetMessage *>(stream);
-    // Fix (1.12-improved, C2): the whole game is read into the game only (the original cast the state to C_game
-    // unchecked, so a server could send it to the menus).
-    const bool inGame = m_state && m_state->GetTypeId() == GAME_STATE_TYPE_GAME;
     if (stream->ReadBits(1) == 0) {
-        if (m_state)
-            m_state->SetPendingState(GAME_STATE_LOBBY);
-        return;
-    }
-    if (!inGame) {
-        // (Not read: the rest of the packet is dropped, so it is not misparsed.)
-        stream->SetBitPosition(stream->CapacityBits());
+        m_state->SetPendingState(GAME_STATE_LOBBY);
         return;
     }
     const auto count = static_cast<int>(stream->ReadBits(8));
@@ -741,9 +636,7 @@ void C_GameApp::ReadFullState(C_BitStream *stream)
         if (server)
             continue;
         g_netGame.m_players.push_back(player);
-        // Fix (1.12-improved, C2): the actor's slot must be a player's (the original handed any 32-bit value to
-        // CreateSoldier, which indexes the actor table with it), and the message must not be cut short.
-        if (actorSlot < 0 || actorSlot >= C_ActorsModule::PLAYER_SLOTS || !stream->IsValid())
+        if (actorSlot == -1)
             continue;
         C_Human *human = C_SpawnPoint::CreateSoldier(slot, actorSlot, pos, dir, &state, nullptr, -1, false);
         if (!human)
@@ -757,10 +650,6 @@ void C_GameApp::ReadFullState(C_BitStream *stream)
         if (human->GetControllerType() == HUMAN_CONTROLLER_REMOTE)
             static_cast<C_RemoteController *>(human->GetController())->SetVip(state.vip);
     }
-    // Fix (1.12-improved, C2): the table replaced by the server's count still holds the local player's slot, which is
-    // written below (the original wrote past the table when the count was small).
-    if (!server)
-        g_netGame.PadPlayersToLocalSlot();
     g_netGame.UnlockPlayers();
     g_netGame.m_unknown8 = true;
     ModuleManager::BroadcastReadState(stream);
@@ -771,8 +660,6 @@ void C_GameApp::ReadFullState(C_BitStream *stream)
         m_state->SetPendingState(GAME_STATE_LOBBY);
     if (!server && GetGame())
         ShowGameMenuMessage(TEXT_JOINED_GAME);
-    if (g_localPlayerSlot >= 0 && g_localPlayerSlot < g_netGame.GetPlayerCount()) {
-        g_netGame.LockPlayers()[g_localPlayerSlot].joinStage = 2;
-        g_netGame.UnlockPlayers();
-    }
+    g_netGame.LockPlayers()[g_localPlayerSlot].joinStage = 2;
+    g_netGame.UnlockPlayers();
 }

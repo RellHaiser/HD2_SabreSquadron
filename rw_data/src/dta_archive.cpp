@@ -1,7 +1,6 @@
 // Mounted archives: C_DtaRead and dtaCreate.
 #include "dta_archive.h"
 
-#include <algorithm>
 #include <cstring>
 #include <new>
 
@@ -102,16 +101,6 @@ C_DtaRead::~C_DtaRead()
             g_openFiles[handle] = S_DtaOpenFile();
     }
     --g_leaks.objects;
-
-    // (port) The mod archives live as long as the host keeps an archive of its own: once its last
-    // one is gone they are released too (and the next dtaCreate mounts them again).
-    if (g_mods.mounted) {
-        const bool hostArchiveLeft = std::any_of(g_searchOrder.begin(), g_searchOrder.end(), [](const S_DtaSearchSlot &s) {
-            return std::find(g_mods.archives.begin(), g_mods.archives.end(), s.archive) == g_mods.archives.end();
-        });
-        if (!hostArchiveLeft)
-            ModsUnmount();
-    }
 }
 
 // MSVC's scalar deleting destructor, kept for the layout of the virtual table.
@@ -303,13 +292,6 @@ extern "C" RW_DATA_API C_DtaArchive *RW_DATA_CALL dtaCreate(const char *fileName
     C_DtaLock lock;
     bool ok = false;
     C_DtaRead *archive = new (std::nothrow) C_DtaRead(fileName, ok);
-    // (port) The host's first archive also mounts the archives of the Mods folder, ahead of it in
-    // the search order (dta_mods.cpp).
-    if (archive != nullptr && ok && !g_mods.mounted) {
-        const size_t hostSlot = g_searchOrder.size() - 1;
-        ModsMount();
-        std::rotate(g_searchOrder.begin() + hostSlot, g_searchOrder.begin() + hostSlot + 1, g_searchOrder.end());
-    }
     lock.Unlock();
     if (archive == nullptr || !ok) {
         if (archive != nullptr)

@@ -1,5 +1,4 @@
 // Bicycles (C_Bike; original 0x005d8760..0x005db780).
-#include "common/crt.h"
 #include "game/bike.h"
 
 #include <cmath>

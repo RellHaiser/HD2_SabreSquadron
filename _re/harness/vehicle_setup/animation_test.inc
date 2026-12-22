@@ -90,7 +90,7 @@ public:
     void StartMission(bool) override {}
     void StopMission(bool) override {}
     void RestartMission(bool) override {}
-    void Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker, T_ActorArg flags) override
+    void Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker, int flags) override
     {
         hits.push_back({type, amount, pos, dir, attacker, flags});
         g_hitOrder.push_back(this);
@@ -140,7 +140,7 @@ S_AnBox AnBoxOracle(I3D_frame *f, uint32_t flags, bool add)
     S_vector c(0, 0, 0);
     float half = 0.0f;
     if (f->GetType() == FRAME_DUMMY) {
-        box = *reinterpret_cast<const I3D_bbox *>(reinterpret_cast<const uint8_t *>(f) + LS3D_OFFSET(0x120, 0x158));
+        box = *reinterpret_cast<const I3D_bbox *>(reinterpret_cast<const uint8_t *>(f) + 0x120);
         c = S_vector((box.min.x + box.max.x) * 0.5f, (box.min.y + box.max.y) * 0.5f, (box.min.z + box.max.z) * 0.5f);
     } else {
         I3D_bbox tmp;
@@ -212,7 +212,7 @@ I3D_frame *AnFrame(E_I3D_FRAME_TYPE type, const std::string &name, I3D_frame *pa
 }
 void AnSetBBox(I3D_frame *dummy, const S_vector &min, const S_vector &max)
 {
-    I3D_bbox &b = *reinterpret_cast<I3D_bbox *>(reinterpret_cast<uint8_t *>(dummy) + LS3D_OFFSET(0x120, 0x158));
+    I3D_bbox &b = *reinterpret_cast<I3D_bbox *>(reinterpret_cast<uint8_t *>(dummy) + 0x120);
     b.min = min;
     b.max = max;
 }
@@ -226,7 +226,7 @@ void AnimationTest()
     void *const oldFrame[] = {g_frameVtable[0x00 / 4], g_frameVtable[0x20 / 4], g_frameVtable[0x24 / 4],
                               g_frameVtable[0x28 / 4], g_frameVtable[0x30 / 4], g_frameVtable[0x34 / 4],
                               g_frameVtable[0x38 / 4], g_frameVtable[0x3C / 4], g_frameVtable[0x58 / 4],
-                              g_frameVtable[I3D_SLOT_INDEX(0x88, 0x5C)], g_frameVtable[I3D_SLOT_INDEX(0xA0, 0x5C)]};
+                              g_frameVtable[0x88 / 4], g_frameVtable[0xA0 / 4]};
     g_frameVtable[0x00 / 4] = reinterpret_cast<void *>(&F_ItRelease);
     g_frameVtable[0x20 / 4] = reinterpret_cast<void *>(&F_AnTick);
     g_frameVtable[0x24 / 4] = reinterpret_cast<void *>(&F_ItUpdate);
@@ -236,10 +236,10 @@ void AnimationTest()
     g_frameVtable[0x38 / 4] = reinterpret_cast<void *>(&F_ItLinkTo);
     g_frameVtable[0x3C / 4] = reinterpret_cast<void *>(&F_AnNumChildren);
     g_frameVtable[0x58 / 4] = reinterpret_cast<void *>(&F_RbUpdateBound);
-    g_frameVtable[I3D_SLOT_INDEX(0x88, 0x5C)] = reinterpret_cast<void *>(&F_AnGetAnimation);
-    g_frameVtable[I3D_SLOT_INDEX(0xA0, 0x5C)] = reinterpret_cast<void *>(&F_AnGetAnimTime);
-    void *const oldFind = g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)];
-    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_ItFindFrame);
+    g_frameVtable[0x88 / 4] = reinterpret_cast<void *>(&F_AnGetAnimation);
+    g_frameVtable[0xA0 / 4] = reinterpret_cast<void *>(&F_AnGetAnimTime);
+    void *const oldFind = g_sceneVtable[0x7C / 4];
+    g_sceneVtable[0x7C / 4] = reinterpret_cast<void *>(&F_ItFindFrame);
     GetGame()->m_scene = g_carScene;
     g_sphereTestHook = &AnSphereTest;
     g_reliableActorStreams = true;
@@ -579,7 +579,7 @@ void AnimationTest()
         for (int k = 0; k < 4; ++k) {
             S_AnScene s = scene(false);
             static const char *const files[] = {"#MCHescape", "#mchescape", "#mchescape2", "mchescape"};
-            *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(s.frame) + LS3D_OFFSET(0x134, 0x178)) = files[k];
+            *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(s.frame) + 0x134) = files[k];
             I3D_frame *left = AnFrame(FRAME_VISUAL, "left_wing", s.frame);
             I3D_frame *right = k == 1 ? nullptr : AnFrame(FRAME_VISUAL, "right_wing", s.frame);
             const int refs = left->m_refCount;
@@ -781,7 +781,7 @@ void AnimationTest()
                 e.source = a;
                 e.chapter = SOUND_CHAPTER_EXPLOSION;
                 e.group = 7;
-                AN(r.stop, g_soundRequests.size() == 1 && SrSame(g_soundRequests[0], e));
+                AN(r.stop, g_soundRequests.size() == 1 && std::memcmp(&g_soundRequests[0], &e, sizeof e) == 0);
             } else {
                 AN(r.stop, g_soundRequests.empty());
             }
@@ -988,7 +988,7 @@ void AnimationTest()
             g_gameRole = 3;
             S_AnScene s = scene();
             I3D_frame *wingFrame = AnFrame(FRAME_VISUAL, "right_wing", s.frame);
-            *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(s.frame) + LS3D_OFFSET(0x134, 0x178)) = "#mchescape";
+            *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(s.frame) + 0x134) = "#mchescape";
             C_AnimationActor *a = actor(s);
             a->StartMission(false);
             I3D_frame *copy = reinterpret_cast<I3D_frame *>(a->m_model);
@@ -1071,7 +1071,7 @@ void AnimationTest()
             g_gameRole = role;
             S_AnScene s = scene();
             I3D_frame *wingFrame = AnFrame(FRAME_VISUAL, "left_wing", s.frame);
-            *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(s.frame) + LS3D_OFFSET(0x134, 0x178)) = "#mchescape";
+            *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(s.frame) + 0x134) = "#mchescape";
             C_AnimationActor *a = actor(s);
             a->StartMission(role == GAME_ROLE_SERVER);
             I3D_frame *copy = reinterpret_cast<I3D_frame *>(a->m_model);
@@ -1154,7 +1154,7 @@ void AnimationTest()
         AN(r.notes, note(0x1000, "$snd\\boom.wav 5 30.5") == 0 && g_soundRequests.size() == 1 &&
                         g_soundFiles[0] == "snd\\boom.wav");
         e.fileName = g_soundRequests.empty() ? nullptr : g_soundRequests[0].fileName;
-        AN(r.notes, !g_soundRequests.empty() && SrSame(g_soundRequests[0], e));
+        AN(r.notes, !g_soundRequests.empty() && std::memcmp(&g_soundRequests[0], &e, sizeof e) == 0);
         AN(r.notes, note(0x1001, "$a 1.5 2.25 more") == 0 && g_soundRequests.size() == 1 && g_soundFiles[0] == "a" &&
                         g_soundRequests[0].nearRange == 1.5f && g_soundRequests[0].farRange == 2.25f);
         S_SoundRequest g;
@@ -1163,7 +1163,7 @@ void AnimationTest()
         g.attachTo = f;
         g.flags = SOUND_SILENT_TO_AI;
         AN(r.notes, note(0x1000, "@12") == 0 && g_soundRequests.size() == 1 &&
-                        SrSame(g_soundRequests[0], g));
+                        std::memcmp(&g_soundRequests[0], &g, sizeof g) == 0);
         for (const char *bad : {"$a 5", "$a", "x 1 2", "", "@"}) {
             const int result = note(0x1000, bad);
             AN(r.notes, result == 0 && (bad[0] == '@' ? g_soundRequests.size() == 1 && g_soundRequests[0].group == 0
@@ -1293,7 +1293,7 @@ void AnimationTest()
         // The actor's wing hits a car: the actor hits itself (100000 at the frame, along its z axis).
         S_AnScene s = scene(false);
         I3D_frame *wf = AnFrame(FRAME_VISUAL, "right_wing", s.frame);
-        *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(s.frame) + LS3D_OFFSET(0x134, 0x178)) = "#mchescape";
+        *reinterpret_cast<const char **>(reinterpret_cast<uint8_t *>(s.frame) + 0x134) = "#mchescape";
         C_AnimationActor *a = actor(s);
         a->StartMission(true);
         a->m_permanentRefresh = true;
@@ -1324,10 +1324,10 @@ void AnimationTest()
     g_reliableActorStreams = false;
     g_itFound = nullptr;
     g_anPrimFrame = nullptr;
-    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = oldFind;
+    g_sceneVtable[0x7C / 4] = oldFind;
     const int slots[] = {0x00, 0x20, 0x24, 0x28, 0x30, 0x34, 0x38, 0x3C, 0x58, 0x88, 0xA0};
     for (int i = 0; i < 11; ++i)
-        g_frameVtable[I3D_SLOT_INDEX(slots[i], 0x5C)] = oldFrame[i];
+        g_frameVtable[slots[i] / 4] = oldFrame[i];
     ClearStreams();
     std::printf("animation: creator %d frame %d props %d copy %d start %d collisions %d step %d stop %d hit %d messages %d "
                 "save %d load %d mission %d notes %d armour %d wings %d restart %d\n",

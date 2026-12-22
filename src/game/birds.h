@@ -5,7 +5,7 @@
 #pragma once
 
 #include <vector>
-#include "common/crt.h"
+#include <malloc.h>                                     // _aligned_malloc, _aligned_free
 
 #include "ls3d/math.h"
 

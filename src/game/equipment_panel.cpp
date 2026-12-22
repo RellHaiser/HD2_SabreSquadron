@@ -1,5 +1,4 @@
 // The equipment panel of the in-game menu and the equipment screen (original 0x0066f160..0x00672a30).
-#include "common/crt.h"
 #include "game/equipment_panel.h"
 
 #include <cstring>
@@ -8,7 +7,6 @@
 #include "game/control.h"
 #include "game/controls.h"
 #include "game/equipment_menu.h"
-#include "game/improved_options.h"
 #include "game/item_defs.h"
 #include "game/menu_soldier.h"
 #include "game/pending.h"
@@ -266,39 +264,39 @@ void C_EquipmentPanel::BuildDescription(S_ScreenDesc *screen, I3D_frame *model)
 // ---- the menu's slots as the item controls' callbacks
 
 bool C_EquipmentMenuBase::CallItemNotify13(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                           uintptr_t value)
+                                           uint32_t value)
 {
-    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify13(argument, control, notification, static_cast<uint32_t>(value));
+    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify13(argument, control, notification, value);
 }
 
 bool C_EquipmentMenuBase::CallItemNotify60(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                           uintptr_t value)
+                                           uint32_t value)
 {
-    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify60(argument, control, notification, static_cast<uint32_t>(value));
+    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify60(argument, control, notification, value);
 }
 
 bool C_EquipmentMenuBase::CallItemNotify0A(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                           uintptr_t value)
+                                           uint32_t value)
 {
-    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify0A(argument, control, notification, static_cast<uint32_t>(value));
+    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify0A(argument, control, notification, value);
 }
 
 bool C_EquipmentMenuBase::CallItemNotify08(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                           uintptr_t value)
+                                           uint32_t value)
 {
-    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify08(argument, control, notification, static_cast<uint32_t>(value));
+    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify08(argument, control, notification, value);
 }
 
 bool C_EquipmentMenuBase::CallItemNotify09(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                           uintptr_t value)
+                                           uint32_t value)
 {
-    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify09(argument, control, notification, static_cast<uint32_t>(value));
+    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemNotify09(argument, control, notification, value);
 }
 
 bool C_EquipmentMenuBase::CallItemHover(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                        uintptr_t value)
+                                        uint32_t value)
 {
-    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemHover(argument, control, notification, static_cast<uint32_t>(value));
+    return static_cast<C_EquipmentMenuBase *>(menu)->OnItemHover(argument, control, notification, value);
 }
 
 // ---- the menu soldier
@@ -323,13 +321,10 @@ void C_EquipmentPanel::CreateSoldier(I3D_visual *area)
     // rectangle's top is the bound's top (its max y). (The pixels go through unsigned.)
     const I3D_bbox bound = area->GetWorldBound();
     const float scaleY = -4.0f / 3.0f;
-    // (1.12-improved, HD2_Improved.ini [Graphics] MenuBars: across the menus' band.)
-    const auto menuWidth = static_cast<float>(improved::MenuWidth(GetIGraph()->ScrnX()));
-    const int menuLeft = improved::MenuLeft();
-    const auto left = static_cast<uint32_t>(static_cast<int>(menuWidth * bound.min.x) + menuLeft);
+    const auto left = static_cast<uint32_t>(static_cast<int>(static_cast<float>(GetIGraph()->ScrnX()) * bound.min.x));
     const auto bottom =
         static_cast<uint32_t>(static_cast<int>(static_cast<float>(GetIGraph()->ScrnY()) * bound.min.y * scaleY));
-    const auto right = static_cast<uint32_t>(static_cast<int>(menuWidth * bound.max.x) + menuLeft);
+    const auto right = static_cast<uint32_t>(static_cast<int>(static_cast<float>(GetIGraph()->ScrnX()) * bound.max.x));
     const auto top =
         static_cast<uint32_t>(static_cast<int>(static_cast<float>(GetIGraph()->ScrnY()) * bound.max.y * scaleY));
     m_soldier = new C_MenuSoldier();                    // _aligned_malloc(0x210, 16) in the original
@@ -589,7 +584,7 @@ S_SoldierItem C_EquipmentPanel::MoveItem(S_SoldierItem &item, uint32_t from, uin
     return left;
 }
 
-bool C_EquipmentPanel::OnScroll(void *object, void *, C_Control *control, uint32_t, uintptr_t)
+bool C_EquipmentPanel::OnScroll(void *object, void *, C_Control *control, uint32_t, uint32_t)
 {
     auto *panel = static_cast<C_EquipmentPanel *>(object);
     S_SquadSoldier *soldier = panel->m_squadSoldier;

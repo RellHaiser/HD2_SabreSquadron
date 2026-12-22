@@ -184,8 +184,8 @@ int main()
     g_frameVt[0x24 / 4] = reinterpret_cast<void *>(&F_Update);
     g_frameVt[0x30 / 4] = reinterpret_cast<void *>(&F_SetOn);
     g_scene.vtable = g_sceneVt;
-    g_sceneVt[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_FindFrame);
-    g_sceneVt[I3D_SLOT_INDEX(0x104, 0x5C)] = reinterpret_cast<void *>(&F_Intersect);
+    g_sceneVt[0x7C / 4] = reinterpret_cast<void *>(&F_FindFrame);
+    g_sceneVt[0x104 / 4] = reinterpret_cast<void *>(&F_Intersect);
     auto *scene = reinterpret_cast<I3D_scene *>(&g_scene);
 
     bool make = true, update = true, clamp = true, clicks = true, query = true, pick = true, draw = true;

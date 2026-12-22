@@ -1,6 +1,5 @@
 // A checkpoint network: its data, tables, joins and spatial lookups (see checkpoints.h; the
 // reachability queries and path searches are in checkpoint_search.cpp).
-#include "common/crt.h"
 #include "game/checkpoints.h"
 
 #include <cmath>

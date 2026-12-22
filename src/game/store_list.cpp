@@ -2,12 +2,10 @@
 #include "game/store_list.h"
 
 #include <cstring>
-#include <iterator>
-#include "common/crt.h"
+#include <malloc.h>
 
 #include "game/control.h"
 #include "game/controls.h"
-#include "game/game_texts.h"
 #include "game/equipment_menu.h"
 #include "game/item_defs.h"
 #include "game/items_module.h"
@@ -23,6 +21,7 @@ namespace {
 constexpr uint32_t STORE_TABS = 0x1000;
 constexpr uint32_t STORE_PAGES = 0x2000;
 constexpr int STORE_FIRST_PAGE = 3;
+constexpr int STORE_PAGE_COUNT = 6;
 
 // The behaviours whose entries show another type's count: the head gear (16) of uniforms (15).
 constexpr int BEHAVIOUR_UNIFORM = 15;
@@ -62,17 +61,6 @@ struct S_StorePage {
 };
 constexpr S_StorePage STORE_PAGE_GROUPS[] = {{"GR_SmallWeapons", 1}, {"GR_MiddleWeapons", 2}, {"GR_HeavyWeapons", 3},
                                              {"GR_Explosives", 5},   {"GR_Dresses", 6},       {"GR_Other", 7}};
-// The port's headgear page (the network game's player screen only): every head gear the stock has,
-// the uniforms' own and those allowed on their own, which the original lists nowhere (the uniforms'
-// page leaves them out; a uniform's shows only as its entry's second picture). Its tab follows the
-// uniforms'; its group is no inventory group's.
-constexpr int GROUP_HEADGEAR = 8;
-constexpr int HEADGEAR_PAGE_AFTER = 4;                  // STORE_PAGE_GROUPS' index of GR_Dresses
-const char *const HEADGEAR_PAGE = "GR_Headgear";
-// Its tab's text: id 2741 (none of the game's text files has it; it follows the store's texts), else
-// this English one.
-constexpr uint32_t TEXT_HEADGEAR = 0xAB5;
-const char *const TEXT_HEADGEAR_DEFAULT = "HEADGEAR";
 
 uintptr_t FloatValue(float value)
 {
@@ -102,18 +90,17 @@ void Post(uint32_t target, uint32_t id, uint32_t value = 0)
 
 void C_StoreList::BuildDescription(S_ScreenDesc *desc, I3D_frame *model)
 {
-    Describe(desc, model, "bscroll", STORE_HIGHLIGHT, true, true);
+    Describe(desc, model, "bscroll", STORE_HIGHLIGHT, true);
 }
 
 void C_StoreList::BuildEquipmentDescription(S_ScreenDesc *desc, I3D_frame *model)
 {
-    Describe(desc, model, "scroll01", EQUIPMENT_HIGHLIGHT, false, false);
+    Describe(desc, model, "scroll01", EQUIPMENT_HIGHLIGHT, false);
 }
 
 void C_StoreList::Describe(S_ScreenDesc *desc, I3D_frame *model, const char *scrollBar, const char *highlight,
-                           bool inactive, bool headgearPage)
+                           bool inactive)
 {
-    m_headgearPage = headgearPage;
     m_screenIndex = desc->id >> 26;
     S_ControlDesc *group = desc->AddControl(DESC_TYPE_GROUP, STORE_ANCHOR);
     m_controlIndex = static_cast<int>(group->id >> 20 & 0x3F);
@@ -121,15 +108,8 @@ void C_StoreList::Describe(S_ScreenDesc *desc, I3D_frame *model, const char *scr
     AddDescMessage(tabs, 0, CONTROL_MSG_ADD_CALLBACK, CONTROL_NOTIFY_0E, reinterpret_cast<uintptr_t>(this),
                    reinterpret_cast<uintptr_t>(&C_StoreList::OnTab));
     AddDescMessage(tabs, 0, CONTROL_MSG_SET_HEADER_TEXT_ID, TABS_HEADER_STYLE, TAB_TEXTS[0]);
-    for (size_t i = 0; i < std::size(TAB_TEXTS); ++i) {
-        AddDescMessage(tabs, 0, CONTROL_MSG_ADD_TEXT_ID, TAB_STYLE, TAB_TEXTS[i]);
-        if (headgearPage && i == HEADGEAR_PAGE_AFTER) {
-            if (g_texts.Has(static_cast<int>(TEXT_HEADGEAR)))
-                AddDescMessage(tabs, 0, CONTROL_MSG_ADD_TEXT_ID, TAB_STYLE, TEXT_HEADGEAR);
-            else
-                AddDescMessage(tabs, 0, CONTROL_MSG_ADD_TEXT, TAB_STYLE, C_str(TEXT_HEADGEAR_DEFAULT));
-        }
-    }
+    for (uint32_t text : TAB_TEXTS)
+        AddDescMessage(tabs, 0, CONTROL_MSG_ADD_TEXT_ID, TAB_STYLE, text);
     if (inactive)
         AddDescMessage(tabs, 0, CONTROL_MSG_DEACTIVATE, 0);
     AddDescMessage(group->AddChild(DESC_TYPE_SCROLL_BAR, scrollBar), 0, CONTROL_MSG_SET_VALUE,
@@ -137,12 +117,8 @@ void C_StoreList::Describe(S_ScreenDesc *desc, I3D_frame *model, const char *scr
     for (int i = 0; i < MAX_ITEM_TYPES; ++i)
         m_entries.push_back(0);
     // (Their results not checked.)
-    // (The pages in the tabs' order: a tab's line picks the page of its index.)
-    for (size_t i = 0; i < std::size(STORE_PAGE_GROUPS); ++i) {
-        BuildPage(group, model, C_fstr(STORE_PAGE_GROUPS[i].name), STORE_PAGE_GROUPS[i].group);
-        if (headgearPage && i == HEADGEAR_PAGE_AFTER)
-            BuildPage(group, model, C_fstr(HEADGEAR_PAGE), GROUP_HEADGEAR);
-    }
+    for (const S_StorePage &page : STORE_PAGE_GROUPS)
+        BuildPage(group, model, C_fstr(page.name), page.group);
     // (Quirk kept: the highlight is not checked.)
     m_highlight = model->FindChildFrame(highlight, FIND_VISUALS);
     m_highlight->LinkTo(nullptr, 1);
@@ -208,14 +184,8 @@ bool C_StoreList::BuildPageOf(S_ControlDesc *parent, I3D_frame *model, const C_s
     // An entry per item type of the group.
     for (int type = 0; type < MAX_ITEM_TYPES; ++type) {
         C_ItemDef *def = GetItemDef(type);
-        if (!def || def->GetTeam() == TEAM_NONE)
+        if (!def || def->GetTeam() == TEAM_NONE || def->GetInventoryGroup() != group)
             continue;
-        if (group == GROUP_HEADGEAR) {
-            if (def->GetBehaviour() != BEHAVIOUR_HEADGEAR_ITEM)
-                continue;
-        } else if (def->GetInventoryGroup() != group) {
-            continue;
-        }
         if (group == GROUP_UNIFORMS && def->GetBehaviour() == BEHAVIOUR_HEADGEAR_ITEM)
             continue;
         I3D_frame *visual = nullptr;
@@ -259,7 +229,7 @@ void C_StoreList::ShowPage(int page)
     Post(m_shownPage, CONTROL_MSG_REFRESH);
 }
 
-bool C_StoreList::OnTab(void *object, void *, C_Control *control, uint32_t, uintptr_t)
+bool C_StoreList::OnTab(void *object, void *, C_Control *control, uint32_t, uint32_t)
 {
     if (control) {
         // (The tab control answers its chosen tab in the value.)
@@ -271,7 +241,7 @@ bool C_StoreList::OnTab(void *object, void *, C_Control *control, uint32_t, uint
     return true;
 }
 
-bool C_StoreList::OnItem(void *object, void *argument, C_Control *control, uint32_t notification, uintptr_t value)
+bool C_StoreList::OnItem(void *object, void *argument, C_Control *control, uint32_t notification, uint32_t value)
 {
     auto *list = static_cast<C_StoreList *>(object);
     C_EquipmentMenuBase *menu = list->m_menu;
@@ -279,7 +249,7 @@ bool C_StoreList::OnItem(void *object, void *argument, C_Control *control, uint3
         return true;
     switch (notification) {
     case CONTROL_NOTIFY_09:
-        menu->OnItemNotify09(argument, control, notification, static_cast<uint32_t>(value));
+        menu->OnItemNotify09(argument, control, notification, value);
         break;
     case CONTROL_NOTIFY_ENTER:
         if (control) {
@@ -288,19 +258,19 @@ bool C_StoreList::OnItem(void *object, void *argument, C_Control *control, uint3
             list->m_highlight->SetOn(true);
             list->m_highlight->Update();
         }
-        menu->OnItemHover(argument, control, notification, static_cast<uint32_t>(value));
+        menu->OnItemHover(argument, control, notification, value);
         break;
     case CONTROL_NOTIFY_LEAVE:
-        menu->OnItemHover(argument, control, notification, static_cast<uint32_t>(value));
+        menu->OnItemHover(argument, control, notification, value);
         break;
     case CONTROL_NOTIFY_08:
-        menu->OnItemNotify08(argument, control, notification, static_cast<uint32_t>(value));
+        menu->OnItemNotify08(argument, control, notification, value);
         break;
     case CONTROL_NOTIFY_0A:
-        menu->OnItemNotify0A(argument, control, notification, static_cast<uint32_t>(value));
+        menu->OnItemNotify0A(argument, control, notification, value);
         break;
     case CONTROL_NOTIFY_13:
-        menu->OnItemNotify13(argument, control, notification, static_cast<uint32_t>(value));
+        menu->OnItemNotify13(argument, control, notification, value);
         break;
     default:
         break;
@@ -330,9 +300,6 @@ bool C_StoreList::UpdateType(int typeId)
                 m_entries[i] != 0)
                 Post(m_entries[i], CONTROL_MSG_SET_SECOND_COUNT, count());
         }
-        // Its own entry (the headgear page's).
-        if (m_entries[static_cast<size_t>(typeId)] != 0)
-            Post(m_entries[static_cast<size_t>(typeId)], CONTROL_MSG_SET_ITEM_COUNT, count());
     } else if (m_entries[static_cast<size_t>(typeId)] != 0) {
         Post(m_entries[static_cast<size_t>(typeId)], CONTROL_MSG_SET_ITEM_COUNT, count());
     }
@@ -381,8 +348,7 @@ bool C_StoreList::TakeItem(S_SoldierItem &item, bool fill)
 
 void C_StoreList::ClearPages()
 {
-    const int pages = static_cast<int>(std::size(STORE_PAGE_GROUPS)) + (m_headgearPage ? 1 : 0);
-    for (int page = 0; page < pages; ++page)
+    for (int page = 0; page < STORE_PAGE_COUNT; ++page)
         Post(BaseId() | static_cast<uint32_t>(page + STORE_FIRST_PAGE) << 12, CONTROL_MSG_HIDE_ALL);
 }
 

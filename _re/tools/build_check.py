@@ -1,28 +1,30 @@
 """Compile-check the port with MSVC (x86, C++17): every .cpp under src/ -> .obj.
 
-Usage: python build_check.py [file-or-dir ...] [--toolchain T] [--arch A]   (default: all of src/, MSVC x86)
+Usage: python build_check.py [file-or-dir ...]   (default: all of src/)
 Objects go to the session scratch dir; only diagnostics are printed.
 Without MSVC (no vcvars32.bat) the files are syntax-checked with a 32-bit g++ instead.
---toolchain msvc|clang-cl|gcc|clang|apple-clang and --arch x86|x64|arm64 pick another compiler (tools/build/toolchain.py);
-the gnu family only checks the syntax. The flags are the src_check target of tools/build/targets.json.
 """
-import argparse
 import os
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, os.path.join(ROOT, "tools", "build"))
-import toolchain                                                              # noqa: E402
-from toolchain import Toolchain, VSWHERE                                      # noqa: E402,F401
-
 SRC = os.path.join(ROOT, "src")
-TARGET = toolchain.target("src_check")
+VSWHERE = r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe"
 
 
 def find_vcvars():
     """vcvars32.bat of the newest Visual Studio with the C++ tools (VS 2026 lives on T:)."""
-    return toolchain.find_vcvars("x86")
+    if os.path.exists(VSWHERE):
+        r = subprocess.run([VSWHERE, "-latest", "-products", "*", "-requires",
+                            "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property",
+                            "installationPath"], capture_output=True, text=True)
+        for path in r.stdout.splitlines():
+            bat = os.path.join(path.strip(), r"VC\Auxiliary\Build\vcvars32.bat")
+            if path.strip() and os.path.exists(bat):
+                return bat
+    return None
 
 
 def has_windows_sdk(vcvars):
@@ -34,39 +36,69 @@ def has_windows_sdk(vcvars):
 
 
 VCVARS = find_vcvars()
-FLAGS = Toolchain("msvc", "x86").compile_flags(TARGET)
+FLAGS = ["/nologo", "/c", "/std:c++17", "/EHsc", "/W3", "/permissive-", "/Zc:__cplusplus",
+         "/D_CRT_SECURE_NO_WARNINGS", "/DWIN32_LEAN_AND_MEAN", "/DNOMINMAX", f"/I\"{SRC}\""]
 
 
 def collect(args):
-    """The .cpp files of `args` (files or directories; default all of src/), without tier1/ (built with g++)."""
-    return toolchain.walk_sources(args or [SRC], TARGET["sources"]["exclude_dirs"])
+    files = []
+    targets = args or [SRC]
+    for t in targets:
+        t = os.path.abspath(t)
+        if os.path.isdir(t):
+            for dp, dirs, fns in os.walk(t):
+                dirs[:] = [d for d in dirs if d != "tier1"]   # tier-1 sources are built with g++
+                files += [os.path.join(dp, f) for f in fns if f.endswith(".cpp")]
+        else:
+            files.append(t)
+    return sorted(files)
 
 
-GXX_FLAGS = Toolchain("gcc", "x86").compile_flags(TARGET)
+GXX_FLAGS = ["-std=gnu++17", "-m32", "-fsyntax-only", "-Wall", "-Wno-unknown-pragmas", "-Wno-comment",
+             "-Wno-invalid-offsetof", "-D_CRT_SECURE_NO_WARNINGS", "-DWIN32_LEAN_AND_MEAN", "-DNOMINMAX",
+             f"-I{SRC}"]
 
 
-def check_gxx(files, tc=None):
-    """Syntax check with the gnu family: by default the fallback, a 32-bit g++."""
+def check_gxx(files):
     import shutil
-    if tc is None:
-        tc = Toolchain("gcc", "x86")
-        tc.cxx = shutil.which("g++")
-        if not tc.cxx:
-            sys.exit("neither MSVC nor g++ found")
-    flags = tc.compile_flags(TARGET)
-    failed, lines = tc.compile_gnu(None, files, flags, None, jobs=8)
+    from concurrent.futures import ThreadPoolExecutor
+    gxx = shutil.which("g++")
+    if not gxx:
+        sys.exit("neither MSVC nor g++ found")
+
+    def run(f):
+        r = subprocess.run([gxx] + GXX_FLAGS + [f], capture_output=True, text=True)
+        return r.stdout + r.stderr
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        outputs = list(pool.map(run, files))
+    lines = [l for out in outputs for l in out.splitlines() if l.strip()]
     errors = [l for l in lines if ": error:" in l or "fatal error:" in l]
     warnings = [l for l in lines if ": warning:" in l]
     for l in lines:
         print(l.replace(ROOT + "\\", "").replace(ROOT + "/", ""))
-    print(f"\n{len(files)} files ({tc.cxx} {tc.arch} syntax check), {len(errors)} errors, {len(warnings)} warnings")
-    sys.exit(1 if errors or failed else 0)
+    print(f"\n{len(files)} files (g++ syntax check), {len(errors)} errors, {len(warnings)} warnings")
+    sys.exit(1 if errors else 0)
 
 
-def check_msvc(files, tc):
-    out = tc.work_dir(TARGET)
+def main():
+    files = collect(sys.argv[1:])
+    if not VCVARS:
+        check_gxx(files)
+    if not has_windows_sdk(VCVARS):
+        print("MSVC found but no Windows SDK (add it in the Visual Studio Installer); using g++\n")
+        check_gxx(files)
+    out = os.path.join(tempfile.gettempdir(), "hd2_build_check")
     os.makedirs(out, exist_ok=True)
-    r = tc.compile_rsp(out, files, tc.compile_flags(TARGET))
+    rsp = os.path.join(out, "files.rsp")
+    with open(rsp, "w") as fh:
+        fh.write("\n".join(f'"{f}"' for f in files))
+    bat = os.path.join(out, "build.bat")
+    with open(bat, "w") as fh:
+        fh.write("@echo off\n")
+        fh.write(f'call "{VCVARS}" >nul\n')
+        fh.write(f'cl {" ".join(FLAGS)} /Fo"{out}\\\\" @"{rsp}"\n')
+    r = subprocess.run([bat], capture_output=True, text=True)
     # (vcvars32 calls vswhere, which is not on the PATH: its two-line complaint is dropped.)
     noise = ("Compiling...", "Generating Code...", "operable program or batch file.")
     lines = [l for l in (r.stdout + r.stderr).splitlines()
@@ -76,30 +108,8 @@ def check_msvc(files, tc):
     warnings = [l for l in lines if ": warning" in l]
     for l in lines:
         print(l.replace(ROOT + "\\", ""))
-    print(f"\n{len(files)} files{'' if tc.is_reference else ' (' + tc.describe() + ')'}, {len(errors)} errors, {len(warnings)} warnings")
+    print(f"\n{len(files)} files, {len(errors)} errors, {len(warnings)} warnings")
     sys.exit(1 if errors else 0)
-
-
-def main():
-    ap = argparse.ArgumentParser(description="Compile-check src/.")
-    ap.add_argument("paths", nargs="*")
-    toolchain.add_options(ap)
-    args = ap.parse_args()
-    files = collect(args.paths)
-    if not args.toolchain and not args.arch:
-        # The reference: MSVC x86, else the 32-bit g++ syntax check.
-        if not VCVARS:
-            check_gxx(files)
-        if not has_windows_sdk(VCVARS):
-            print("MSVC found but no Windows SDK (add it in the Visual Studio Installer); using g++\n")
-            check_gxx(files)
-        tc = Toolchain("msvc", "x86")
-        tc.vcvars = VCVARS
-        check_msvc(files, tc)
-    tc = Toolchain.select(args.toolchain, args.arch).require()
-    if tc.family == "gnu":
-        check_gxx(files, tc)
-    check_msvc(files, tc)
 
 
 if __name__ == "__main__":

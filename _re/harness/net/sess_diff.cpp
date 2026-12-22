@@ -63,7 +63,6 @@
 #include "net/net_object.h"
 #include "net/net_socket.h"
 #include "net/net_transport.h"
-#include "net/transport_dplay8.h"
 #ifdef HD2_DEDICATED
 #include "game/sound_module.h"
 #include "net/net_autorestart.h"
@@ -878,8 +877,7 @@ bool C_NetGame::RunKeyQuery()
         m_joinStatus = g_script.keyStatus;
     return true;
 }
-// (The server's DirectPlay messages, net/transport_dplay8_server.cpp, not linked: the original's are redirected too.)
-long __stdcall net::DirectPlay8ServerMessage(C_NetGame *net, void *context, uint32_t type, void *message)
+long __stdcall C_NetGame::HandleServerMessage(C_NetGame *net, void *context, uint32_t type, void *message)
 {
     Log("HandleServerMessage " + N(net == &g_netGame) + " " + N(context != nullptr) + " " + Hex(type) + " " + N(message != nullptr));
     return 7;

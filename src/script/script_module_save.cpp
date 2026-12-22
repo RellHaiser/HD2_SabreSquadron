@@ -22,7 +22,7 @@
 #include "script/script.h"
 #include "script/script_module.h"
 
-#include "common/win_shim.h"
+#include <windows.h>
 
 namespace {
 

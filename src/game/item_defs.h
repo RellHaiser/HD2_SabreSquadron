@@ -384,16 +384,6 @@ public:
     E_ItemComponentKind GetComponentKind() const { return m_component ? m_component->GetKind() : ICK_NONE; }
     // A real backpack (whose contents become the wearer's backpack contents container).
     bool IsBackpack() const;
-    // Item kinds the code once tested by item id, now read from the definition (the stock
-    // tables give the same items):
-    // A weapon with the silencer attachment (C_AnimatedItemDef attachment 2): items 7, 22, 260.
-    bool IsSilenced() const;
-    // A radio that calls the fire support (C_BackpackComp subtype 1): items 243 and 244.
-    bool IsSupportRadio() const;
-    // The diving gear (C_BackpackComp subtype 2): item 231.
-    bool IsAqualung() const;
-    // A launcher thrown away once fired (ITEM_BEHAVIOUR_LAUNCHER with no ammo item): item 38.
-    bool IsSingleUseLauncher();
     const char *GetModelName() const { return m_modelName; }
     // The first-person model's file (uniforms: the hands of the first-person view).
     const char *GetFpvModelName() const { return m_fpvModelName; }
@@ -408,7 +398,7 @@ public:
     I3D_frame *GetFpvModel();                           // 0x007df970
     // Inventory picture (<image>.bmp), loaded on first use.
     IImage *GetImage();                                 // 0x007dfab0 (DS 0x0081b620)
-    // The diving gear (IsAqualung) only: copies of the mask, fins and tank frames of its
+    // Item 231 (the diving gear) only: copies of the mask, fins and tank frames of its
     // model (four entries, any may be null); null for other items.
     I3D_frame **GetDivingGear();                        // 0x007dfcb0
     // Containers the item may be put in (ITEM_FITS_*).
@@ -499,9 +489,3 @@ constexpr int MAX_ITEM_TYPES = 500;
 // Definition of item type `typeId` (g_itemsModule.m_items), null outside
 // 0..MAX_ITEM_TYPES-1 or for an empty slot.
 C_ItemDef *GetItemDef(int typeId);                      // inline in the original (0x007df190)
-
-// The C_ItemDef kind tests by item type (false for a type with no definition).
-bool IsSilencedType(int typeId);
-bool IsSupportRadioType(int typeId);
-bool IsAqualungType(int typeId);
-bool IsSingleUseLauncherType(int typeId);

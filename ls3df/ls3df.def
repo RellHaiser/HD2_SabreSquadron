@@ -62,6 +62,3 @@ EXPORTS
     dbgPrintf @58
     dbgPrintf1 @59
     dbgPrintf2 @60
-    LS3DF_SetWaterSurfaces
-    LS3DF_SunShadows
-    LS3DF_GpuReport

@@ -9,14 +9,8 @@
 #include <cstdint>
 #include <cstring>
 
-#include "ls3d/win_types.h"
-
 #ifndef LS3D_API
-#if LS3D_POSIX
-#define LS3D_API
-#else
 #define LS3D_API __declspec(dllimport)
-#endif
 #endif
 
 struct S_matrix;
@@ -117,9 +111,7 @@ struct S_vector {                                       // (its copy: 0x006fb7a0
 
 // AngleTo's answer as the FPU holds it: its acos is FPATAN's, which the engine's single precision does
 // not round, so code that computes on with it before storing it (the camera's turn ratios divide by
-// it) sees more than a float's bits.
-#if defined(_M_IX86) || defined(__i386__)
-// The same LS3DF function, its ST0 read as a double (x86 returns a float in ST0).
+// it) sees more than a float's bits. The same LS3DF function, its ST0 read as a double.
 inline double AngleToUnrounded(const S_vector &a, const S_vector &b)
 {
     using T_Float = float (__stdcall S_vector::*)(const S_vector &) const;
@@ -130,22 +122,6 @@ inline double AngleToUnrounded(const S_vector &a, const S_vector &b)
     std::memcpy(&d, &f, sizeof d);                      // (no cast: -Wcast-function-type)
     return (a.*d)(b);
 }
-#else
-// Elsewhere a float comes back rounded (x64's XMM0), so LS3DF's AngleTo (ls3df/src/math/math.cpp,
-// 0x1002e8c0) is worked out here as the engine does, its acos left unrounded (as GameAcos below).
-inline double AngleToUnrounded(const S_vector &a, const S_vector &b)
-{
-    const float lengthA = S_vector::MagnitudeBy(a.x * a.x + a.y * a.y + a.z * a.z);
-    const float lengthB = S_vector::MagnitudeBy(b.x * b.x + b.y * b.y + b.z * b.z);
-    const float length = lengthB * lengthA;
-    if (length < 1e-8f)
-        return 0.0;
-    const float cosine = ((b.x * a.x + b.z * a.z) + b.y * a.y) / length;
-    const float c = !(cosine > -1.0f) ? -1.0f : cosine < 1.0f ? cosine : 1.0f;
-    const float root = std::sqrt((1.0f + c) * (1.0f - c));
-    return std::atan2(static_cast<double>(root), static_cast<double>(c));
-}
-#endif
 
 // The game's asin of a float, as its CRT's (_CIasin, 0x007e66c0) works it out in the engine's single precision:
 // atan2(x, sqrt((1 + x)(1 - x))) with the sum, difference, product and root each rounded to float (PC_24 rounds

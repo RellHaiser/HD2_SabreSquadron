@@ -2,12 +2,9 @@
 // the original. Elements are plain data, copied element by element when the array grows.
 #pragma once
 
-#include <cstddef>
 #include <cstdint>
 #include <new>
 #include <type_traits>
-
-#include "core/layout.h"
 
 namespace ls3d {
 
@@ -119,6 +116,6 @@ private:
     int m_growBy;       // +0x0C
 };
 
-LS3D_LAYOUT32(sizeof(C_vector<int>) == 16, "C_vector layout");
+static_assert(sizeof(C_vector<int>) == 16, "C_vector layout");
 
 }  // namespace ls3d

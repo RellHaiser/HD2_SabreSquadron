@@ -13,10 +13,8 @@
 
 #include <cstdint>
 
-// (Off Windows there is no original DLL to match: no import declaration and the compiler's own
-// calling conventions.)
 #ifndef RW_DATA_API
-#if defined(RW_DATA_BUILD) || !defined(_WIN32)
+#ifdef RW_DATA_BUILD
 #define RW_DATA_API
 #else
 #define RW_DATA_API __declspec(dllimport)
@@ -24,21 +22,10 @@
 #endif
 
 #ifndef RW_DATA_CALL
-#ifdef _WIN32
 #define RW_DATA_CALL __stdcall
-#else
-#define RW_DATA_CALL
-#endif
 #endif
 
-// The error callback's convention: __cdecl on Windows, the default elsewhere.
-#ifdef _WIN32
-#define RW_DATA_CDECL __cdecl
-#else
-#define RW_DATA_CDECL
-#endif
-
-#if defined(_MSC_VER) || !defined(_WIN32)
+#ifdef _MSC_VER
 #define RW_DATA_THISCALL
 #else
 #define RW_DATA_THISCALL __attribute__((thiscall))
@@ -84,7 +71,7 @@ enum E_DtaError {
 
 // Called for archive errors. `archive` is null for errors that happen while an archive is
 // being opened and for errors of the FQL file (then `fileName` is the FQL file's name).
-typedef void(RW_DATA_CDECL *dtaErrorCallback)(C_DtaArchive *archive, const char *fileName, int error);
+typedef void(__cdecl *dtaErrorCallback)(C_DtaArchive *archive, const char *fileName, int error);
 
 // dtaOpenWrite flags.
 enum {
@@ -110,11 +97,6 @@ RW_DATA_API void *RW_DATA_CALL dtaGetPackDirectAccess(const char *fileName, int 
 RW_DATA_API dtaErrorCallback RW_DATA_CALL dtaSetCallbackERR(dtaErrorCallback callback);
 // Enables the "Not released ..." message box shown when the DLL unloads with archives alive.
 RW_DATA_API void RW_DATA_CALL dtaDumpMemoryLeaks(bool enable);
-// (Port only, ordinal 27) The number of mod archives mounted from the Mods folder now. The host's
-// first dtaCreate mounts them ahead of its archive; they are released with the host's last archive.
-// A host can look the export up (GetProcAddress "_dtaModsMounted@0" on 32-bit Windows) to learn
-// that the DLL mounts the mods itself. See README.md, "Mods".
-RW_DATA_API int RW_DATA_CALL dtaModsMounted(void);
 
 // Files ---------------------------------------------------------------------------------
 

@@ -147,8 +147,8 @@ void TestSave()
     full->m_localMatrix(3) = S_vector(1, 2, 3);
     full->m_rot.v = S_vector(0.5f, 0.6f, 0.7f);
     full->m_rot.s = 0.8f;
-    *reinterpret_cast<S_vector *>(reinterpret_cast<char *>(full) + LS3D_OFFSET(0x1A0, 0x1EC)) = S_vector(7, 8, 9);
-    *reinterpret_cast<float *>(reinterpret_cast<char *>(full) + LS3D_OFFSET(0x16C, 0x1B0)) = 0.75f;
+    *reinterpret_cast<S_vector *>(reinterpret_cast<char *>(full) + 0x1A0) = S_vector(7, 8, 9);
+    *reinterpret_cast<float *>(reinterpret_cast<char *>(full) + 0x16C) = 0.75f;
     Remember(full, SCRIPT_FRAME_ON | SCRIPT_FRAME_SOUND | SCRIPT_FRAME_POSITION | SCRIPT_FRAME_ROTATION | SCRIPT_FRAME_LINKED);
     I3D_frame *modelFrame = NewFrame("model", FRAME_MODEL);
     S_ModelState &ms = g_models[modelFrame];
@@ -258,7 +258,7 @@ void TestLoad()
     I3D_frame *model = NewFrame("model", FRAME_MODEL);
     model->m_frameFlags |= 0;
     char *const modelFile = _strdup("own.i3d");
-    *reinterpret_cast<const char **>(reinterpret_cast<char *>(model) + LS3D_OFFSET(0x134, 0x178)) = modelFile;
+    *reinterpret_cast<const char **>(reinterpret_cast<char *>(model) + 0x134) = modelFile;
     g_cacheAnims["walk.i3d"] = NewCacheAnim("walk.i3d");
     g_cacheAnims["run.i3d"] = NewCacheAnim("run.i3d");
     std::string values(0x400, '\0');

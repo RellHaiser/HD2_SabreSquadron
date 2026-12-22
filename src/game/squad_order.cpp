@@ -2,7 +2,7 @@
 // 0x0058d7e0) and their pool (0x005825c0..0x00582640, 0x00583980).
 #include "game/squad_order.h"
 
-#include "common/crt.h"
+#include <malloc.h>
 #include <cstdlib>
 #include <cstring>
 #include <vector>

@@ -11,7 +11,6 @@
 #pragma once
 
 #include "core/c_vector.h"
-#include "core/layout.h"
 #include "i3d/collision.h"
 #include "i3d/frame.h"
 #include "i3d/sector.h"
@@ -39,7 +38,7 @@ struct S_trackedModel {
     I3D_sector *sectorB;                    // +0x14
     float distanceB;                        // +0x18
 };
-LS3D_LAYOUT32(sizeof(S_trackedModel) == 0x1C, "S_trackedModel layout");
+static_assert(sizeof(S_trackedModel) == 0x1C, "S_trackedModel layout");
 
 // A drawn dummy's box as three planes and a sphere (AddDrawnDummy, 0x10049000).
 struct S_dummyBox {
@@ -52,7 +51,7 @@ struct S_dummyBox {
     float extents[3];                       // +0x50 the box's edge lengths
     uint32_t padding5C;
 };
-LS3D_LAYOUT32(sizeof(S_dummyBox) == 0x60, "S_dummyBox layout");
+static_assert(sizeof(S_dummyBox) == 0x60, "S_dummyBox layout");
 
 // Scene weather flags (I3D_scene::weatherFlags).
 enum : uint32_t {
@@ -123,7 +122,7 @@ public:
     virtual void *__stdcall GetTracks();
     // 0xC8 / 0xCC 0x100477d0 / 0x10047880: frames ticked with the scene (FRMFLAGS_SCENE_SOUND).
     virtual void __stdcall AddTickFrame(I3D_frame *frame);
-    virtual I3D_RESULT __stdcall DeleteTickFrame(I3D_frame *frame);
+    virtual I3D_RESULT __stdcall RemoveTickFrame(I3D_frame *frame);
     virtual I3D_sector *__stdcall CreateSector();                       // 0xD0 0x100479a0
     // 0xD4 0x10047c20: the last of `sectors` that holds `pos`, else the primary sector.
     virtual I3D_sector *__stdcall LocateSectorIn(const S_vector &pos, I3D_sector **sectors, int count);
@@ -287,18 +286,18 @@ public:
     S_matrix weatherMatrices[4];            // +0x340
     ls3d::C_vector<S_dummyBox> drawnDummies{1};  // +0x440 (16-byte aligned blocks)
 };
-LS3D_LAYOUT32(sizeof(I3D_scene) == 0x450, "I3D_scene layout");
-LS3D_LAYOUT32(offsetof(I3D_scene, activeCamera) == 0x15C, "I3D_scene layout");
-LS3D_LAYOUT32(offsetof(I3D_scene, screenProjection) == 0x170, "I3D_scene layout");
-LS3D_LAYOUT32(offsetof(I3D_scene, primarySector) == 0x1F8, "I3D_scene layout");
-LS3D_LAYOUT32(offsetof(I3D_scene, trackedModels) == 0x220, "I3D_scene layout");
-LS3D_LAYOUT32(offsetof(I3D_scene, backdropNear) == 0x254, "I3D_scene layout");
-LS3D_LAYOUT32(offsetof(I3D_scene, firstSector) == 0x26C, "I3D_scene layout");
-LS3D_LAYOUT32(offsetof(I3D_scene, firstOccluder) == 0x278, "I3D_scene layout");
-LS3D_LAYOUT32(offsetof(I3D_scene, firstArea) == 0x284, "I3D_scene layout");
-LS3D_LAYOUT32(offsetof(I3D_scene, weatherFlags) == 0x2A0, "I3D_scene layout");
-LS3D_LAYOUT32(offsetof(I3D_scene, weatherColor1) == 0x330, "I3D_scene layout");
-LS3D_LAYOUT32(offsetof(I3D_scene, drawnDummies) == 0x440, "I3D_scene layout");
+static_assert(sizeof(I3D_scene) == 0x450, "I3D_scene layout");
+static_assert(offsetof(I3D_scene, activeCamera) == 0x15C, "I3D_scene layout");
+static_assert(offsetof(I3D_scene, screenProjection) == 0x170, "I3D_scene layout");
+static_assert(offsetof(I3D_scene, primarySector) == 0x1F8, "I3D_scene layout");
+static_assert(offsetof(I3D_scene, trackedModels) == 0x220, "I3D_scene layout");
+static_assert(offsetof(I3D_scene, backdropNear) == 0x254, "I3D_scene layout");
+static_assert(offsetof(I3D_scene, firstSector) == 0x26C, "I3D_scene layout");
+static_assert(offsetof(I3D_scene, firstOccluder) == 0x278, "I3D_scene layout");
+static_assert(offsetof(I3D_scene, firstArea) == 0x284, "I3D_scene layout");
+static_assert(offsetof(I3D_scene, weatherFlags) == 0x2A0, "I3D_scene layout");
+static_assert(offsetof(I3D_scene, weatherColor1) == 0x330, "I3D_scene layout");
+static_assert(offsetof(I3D_scene, drawnDummies) == 0x440, "I3D_scene layout");
 
 // EnumFrames / FindFrame flags for the special sectors.
 enum : uint32_t {

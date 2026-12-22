@@ -2,12 +2,7 @@
 // (net/net_object.cpp, part 10b: net_object_test.inc). MinGW, float math as the game's (SSE); run net_test.exe
 // ("net: N checks, 0 failures"). Mutations: mutations/mutate_10a.py, mutate_10b.py with the scratchpad's mutnet.py
 // (it builds this harness).
-#if defined(_WIN32)
 #include <winsock2.h>
-typedef int socklen_t;
-#else
-#include "net/sockets.h"
-#endif
 
 #include <cmath>
 #include <cstdint>
@@ -16,15 +11,6 @@ typedef int socklen_t;
 #include <cstdlib>
 #include <malloc.h>
 #include <new>
-#if !defined(_WIN32)
-// (glibc has no _aligned_malloc: posix_memalign's blocks are freed with free.)
-static void *_aligned_malloc(std::size_t n, std::size_t a)
-{
-    void *p = nullptr;
-    return posix_memalign(&p, a < sizeof(void *) ? sizeof(void *) : a, n) == 0 ? p : nullptr;
-}
-static void _aligned_free(void *p) { std::free(p); }
-#endif
 
 #define protected public
 #define private public
@@ -36,11 +22,7 @@ static void _aligned_free(void *p) { std::free(p); }
 #include "net/net_transport.h"
 #include "game/perf_timer.h"
 #undef private
-#if defined(_WIN32)
 #include <windows.h>
-#else
-#include "common/win_shim.h"
-#endif
 #undef protected
 
 S_NetPlayer *g_netPlayerTable;

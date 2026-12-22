@@ -21,7 +21,6 @@
 #include "game/soldier.h"
 #include "ls3d/i3d.h"
 #include "script/script.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -34,6 +33,8 @@ enum : uint16_t {
     CHUNK_SNIPER_SNIPER_POINTS = 0x13BE,
 };
 constexpr int SAVED_VECTOR_SIZE = 12;
+// The item type of a single-shot launcher, thrown away when empty (inferred).
+constexpr int ITEM_TYPE_SINGLE_LAUNCHER = 0x26;
 // The paces (S_AIMoveOrder::unknown54).
 constexpr uint32_t PACE_TO_POINT = MOVE_PACE_4 | MOVE_AI_AGGRESSIVE;   // 0x4100 (as in the original)
 constexpr uint32_t PACE_TO_FIRE_POINT = MOVE_PACE_4;                    // 0x4000
@@ -48,10 +49,10 @@ void ReadIfFits(C_chunk &chunk, T &value)
 // A bell-shaped random number 0..1: four quarter rand()s summed.
 float RandBell()
 {
-    int sum = MsRand() >> 2;
-    sum += MsRand() >> 2;
-    sum += MsRand() >> 2;
-    sum += MsRand() >> 2;
+    int sum = std::rand() >> 2;
+    sum += std::rand() >> 2;
+    sum += std::rand() >> 2;
+    sum += std::rand() >> 2;
     return static_cast<float>(sum) * (1.0f / 32767.0f);
 }
 
@@ -176,7 +177,7 @@ void C_SniperController::UpdateFiring(int timeDelta)
     const uint32_t before = m_moveFlags;
     UpdateFireOrder(timeDelta);
     if ((before & MOVE_FIRING) && !(m_moveFlags & MOVE_FIRING) && m_handsItem
-        && m_handsItem->GetDef()->IsSingleUseLauncher() && m_handsItem->GetAmount() == 0.0f)
+        && m_handsItem->GetTypeId() == ITEM_TYPE_SINGLE_LAUNCHER && m_handsItem->GetAmount() == 0.0f)
         DropHandsItem();
 }
 

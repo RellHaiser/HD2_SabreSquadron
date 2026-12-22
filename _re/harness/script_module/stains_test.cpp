@@ -1,9 +1,5 @@
 // The blood stains on a human's body (part 11g: game/human_stains.cpp). MinGW; build_stains.bat; run stains_test.exe ("stains: N checks, 0 failures").
-#if defined(_WIN32)
 #include <windows.h>
-#else
-#include "common/win_shim.h"
-#endif
 
 #include <cmath>
 #include <cstdio>
@@ -79,8 +75,8 @@ namespace {
 // ---- fake images ----
 struct S_FakeImage {
     void **vtable;
-    unsigned char pad[LS3D_OFFSET(0x20, 0x38) - sizeof(void **)];
-    uint16_t width, height;                             // +0x20, +0x22 (64-bit: +0x38, +0x3A; I3D_texture::GetWidth)
+    unsigned char pad[0x1C];
+    uint16_t width, height;                             // +0x20, +0x22
     std::string file, alpha;
     uint32_t mode;
     int releases = 0;
@@ -145,12 +141,12 @@ void __stdcall F_GroupDuplicate(S_FakeGroup *self) { self->duplicates++; }
 struct S_Vertex32 { float x, y, z, nx, ny, nz, u, v; };
 struct S_FakeLevel {
     void **vtable;
-    unsigned char pad[LS3D_OFFSET(0x4C, 0x68) - sizeof(void **)];
-    float *uvs;                                         // +0x4C (64-bit +0x68; I3D_mesh_level::UVs)
-    unsigned char pad50[LS3D_OFFSET(0x54, 0x74) - LS3D_OFFSET(0x4C, 0x68) - sizeof(float *)];
-    int numVertices;                                    // +0x54 (64-bit +0x74; NumVertices)
-    unsigned char pad2[LS3D_OFFSET(100, 0x8C) - LS3D_OFFSET(0x54, 0x74) - sizeof(int)];
-    uint32_t flags;                                     // +100 (64-bit +0x8C; Flags)
+    unsigned char pad[0x48];
+    float *uvs;                                         // +0x4C
+    uint32_t pad50;
+    int numVertices;                                    // +0x54
+    unsigned char pad2[100 - 0x58];
+    uint32_t flags;                                     // +100
     S_Vertex32 vertices[28];
     S_FakeGroup groups[7];
     int unlocks = 0, uvMakes = 0, details = 0;
@@ -184,7 +180,6 @@ struct S_FakeVisual {
     float positions[28][4];
     int duplicates = 0, refreshes = 0;
     I3D_frame *frame() { return reinterpret_cast<I3D_frame *>(bytes); }
-    I3D_visual *visual() { return reinterpret_cast<I3D_visual *>(bytes); }
 };
 void *g_visualVt[128];
 void __stdcall F_VisualDuplicate(I3D_frame *) {}
@@ -203,10 +198,10 @@ S_FakeVisual *MakeVisual(float dx = 0)
     *reinterpret_cast<void ***>(visual->bytes) = g_visualVt;
     I3D_frame *frame = visual->frame();
     frame->m_frameFlags = 0x20;
-    float *matrix = reinterpret_cast<float *>(visual->bytes + offsetof(I3D_frame, m_worldMatrix));
+    float *matrix = reinterpret_cast<float *>(visual->bytes + 0x40);
     for (int i = 0; i < 4; ++i) matrix[i * 5] = 1.0f;
-    visual->visual()->VisualFlags() = 0x800;
-    *reinterpret_cast<S_FakeMesh **>(visual->bytes + LS3D_OFFSET(0x1E0, 0x220)) = &visual->mesh;   // (I3D_visual::GetVisualMesh)
+    *reinterpret_cast<uint32_t *>(visual->bytes + 0x1D0) = 0x800;
+    *reinterpret_cast<S_FakeMesh **>(visual->bytes + 0x1E0) = &visual->mesh;
     visual->mesh.vtable = g_meshVt;
     visual->mesh.level = &visual->level;
     S_FakeLevel &level = visual->level;
@@ -260,8 +255,6 @@ struct S_Body {
     I3D_frame *model() { return reinterpret_cast<I3D_frame *>(modelBytes); }
 };
 void *g_modelVt[128];
-static_assert(sizeof(C_Human) <= sizeof(S_Body::humanBytes) && sizeof(C_game) <= sizeof(g_gameBytes), "the fakes' room");
-static_assert(sizeof(I3D_visual) <= sizeof(S_FakeVisual::bytes), "the fake visual's room");
 S_Body *MakeBody(const char *model = "soldier.i3d", int role = 3, float weight = 0.0f)
 {
     S_Body *body = new S_Body();
@@ -276,7 +269,7 @@ S_Body *MakeBody(const char *model = "soldier.i3d", int role = 3, float weight =
     body->pose()->m_owner = body->human();
     body->pose()->m_model = body->model();
     *reinterpret_cast<void ***>(body->modelBytes) = g_modelVt;
-    *reinterpret_cast<const char **>(body->modelBytes + LS3D_OFFSET(0x134, 0x178)) = body->name.c_str();   // (I3D_model::GetFileName)
+    *reinterpret_cast<const char **>(body->modelBytes + 0x134) = body->name.c_str();
     body->stains = new C_HumanStains(body->pose());
     return body;
 }
@@ -410,7 +403,7 @@ void TestMeshBuilding()
     S_Body *none = MakeBody("none.i3d");
     g_childOf = nullptr;
     CHECK(g_stainManager.AcquireMesh(none->model()) == nullptr);
-    none->visual->visual()->VisualFlags() = 0;
+    *reinterpret_cast<uint32_t *>(none->visual->bytes + 0x1D0) = 0;
     g_childOf = none->visual->frame();
     CHECK(g_stainManager.AcquireMesh(none->model()) == nullptr);
     // Vertices at one place are joined.
@@ -495,7 +488,7 @@ void TestBind()
     CHECK(!noContainer->stains->m_visible);
     // Without a level: nothing past it.
     S_Body *noMesh = MakeBody();
-    noMesh->visual->visual()->VisualFlags() = 0;
+    *reinterpret_cast<uint32_t *>(noMesh->visual->bytes + 0x1D0) = 0;
     BindBody(noMesh);
     CHECK(noMesh->stains->m_level == nullptr && noMesh->stains->m_buffers[0] == nullptr);
 
@@ -634,7 +627,7 @@ void TestHits()
     S_Body *body = MakeBody();
     BindBody(body);
     C_HumanStains *stains = body->stains;
-    reinterpret_cast<C_game *>(g_gameBytes)->m_time = 12345;
+    *reinterpret_cast<uint32_t *>(g_gameBytes + 0x2C) = 12345;
     // No flags, no mesh: nothing.
     const S_vector front(0, 0, 1), negFront(0, 0, -1), right(1, 0, 0);
     stains->AddHit(S_vector(0, 0, 0), front, 0);
@@ -706,7 +699,7 @@ void TestHits()
 
     // Local to the model: the point is taken into its frame.
     S_Body *moved = MakeBody();
-    float *matrix = reinterpret_cast<float *>(moved->visual->bytes + offsetof(I3D_frame, m_worldMatrix));
+    float *matrix = reinterpret_cast<float *>(moved->visual->bytes + 0x40);
     matrix[12] = 100.0f;
     BindBody(moved);
     moved->stains->AddHit(S_vector(111.0f, 0.0f, 0), negFront, 8);
@@ -774,7 +767,7 @@ void TestLending()
 {
     Fresh();
     g_stainManager.Init(0);
-    reinterpret_cast<C_game *>(g_gameBytes)->m_time = 1000;
+    *reinterpret_cast<uint32_t *>(g_gameBytes + 0x2C) = 1000;
     // Eight bodies have textures; the ninth takes those of the one hit longest ago.
     S_Body *bodies[9];
     for (int i = 0; i < 9; ++i) {
@@ -782,14 +775,14 @@ void TestLending()
         BindBody(bodies[i]);
     }
     for (int i = 0; i < 8; ++i) {
-        reinterpret_cast<C_game *>(g_gameBytes)->m_time = 2000 + (i == 3 ? 0 : 100 * i + 100);
+        *reinterpret_cast<uint32_t *>(g_gameBytes + 0x2C) = 2000 + (i == 3 ? 0 : 100 * i + 100);
         bodies[i]->stains->AddHit(S_vector(10.4f, 0.4f, 0), S_vector(0, 0, -1), 8);
         CHECK(bodies[i]->stains->m_ownTextures);
         CHECK(g_stainManager.m_borrowers[i] == bodies[i]->stains);
     }
     IImage *const fourth = bodies[3]->stains->m_textures[1];
     CHECK(fourth != nullptr);
-    reinterpret_cast<C_game *>(g_gameBytes)->m_time = 9000;
+    *reinterpret_cast<uint32_t *>(g_gameBytes + 0x2C) = 9000;
     bodies[8]->stains->AddHit(S_vector(10.4f, 0.4f, 0), S_vector(0, 0, -1), 8);
     CHECK(bodies[8]->stains->m_ownTextures);
     CHECK(g_stainManager.m_borrowers[3] == bodies[8]->stains);
@@ -799,7 +792,7 @@ void TestLending()
     CHECK(bodies[3]->visual->level.groups[1].material->image == g_stainManager.NullTexture());
     CHECK(CountChanged(bodies[3]->stains->m_buffers[1]) > 0);
     // Its next hit takes them back from the next oldest; its picture goes with it.
-    reinterpret_cast<C_game *>(g_gameBytes)->m_time = 9100;
+    *reinterpret_cast<uint32_t *>(g_gameBytes + 0x2C) = 9100;
     bodies[3]->stains->AddHit(S_vector(10.4f, 0.4f, 0), S_vector(0, 0, -1), 8);
     CHECK(bodies[3]->stains->m_ownTextures);
     CHECK(g_stainManager.m_borrowers[0] == bodies[3]->stains);
@@ -854,7 +847,7 @@ void TestSaveLoad()
 {
     Fresh();
     g_stainManager.Init(0);
-    reinterpret_cast<C_game *>(g_gameBytes)->m_time = 777;
+    *reinterpret_cast<uint32_t *>(g_gameBytes + 0x2C) = 777;
     S_Body *body = MakeBody();
     BindBody(body);
     C_HumanStains *stains = body->stains;
@@ -1003,7 +996,7 @@ void TestNearestVertex()
 
     // A rotated model: the point is in its axes, and the side of the hit too.
     S_Body *turned = MakeBody();
-    float *matrix = reinterpret_cast<float *>(turned->visual->bytes + offsetof(I3D_frame, m_worldMatrix));
+    float *matrix = reinterpret_cast<float *>(turned->visual->bytes + 0x40);
     matrix[0] = 0; matrix[1] = 1; matrix[2] = 0;        // (x axis along world y)
     matrix[4] = -1; matrix[5] = 0; matrix[6] = 0;       // (y axis along -x)
     BindBody(turned);
@@ -1012,14 +1005,14 @@ void TestNearestVertex()
     CHECK(PaintedAround(turned->stains->m_buffers[1], 32, 32));
     // Along world y is its x axis, so a side: both groups marked.
     S_Body *sided = MakeBody();
-    float *sidedMatrix = reinterpret_cast<float *>(sided->visual->bytes + offsetof(I3D_frame, m_worldMatrix));
+    float *sidedMatrix = reinterpret_cast<float *>(sided->visual->bytes + 0x40);
     sidedMatrix[0] = 0; sidedMatrix[1] = 1; sidedMatrix[2] = 0;
     sidedMatrix[4] = -1; sidedMatrix[5] = 0; sidedMatrix[6] = 0;
     BindBody(sided);
     sided->stains->AddHit(S_vector(0, 10.0f, 0), S_vector(0, 1, 0), 8);
     CHECK(sided->stains->m_painted[1] == 1 && sided->stains->m_painted[2] == 1);
     S_Body *zAxis = MakeBody();
-    float *zMatrix = reinterpret_cast<float *>(zAxis->visual->bytes + offsetof(I3D_frame, m_worldMatrix));
+    float *zMatrix = reinterpret_cast<float *>(zAxis->visual->bytes + 0x40);
     zMatrix[8] = 0; zMatrix[9] = 1; zMatrix[10] = 0;    // (z axis along world y)
     BindBody(zAxis);
     zAxis->stains->AddHit(S_vector(10, 0, 0), S_vector(0, 1, 0), 8);
@@ -1180,7 +1173,7 @@ void TestDestruction()
     BindBody(rebound);
     S_StainMesh *first = rebound->stains->m_mesh;
     rebound->name = "new.i3d";
-    *reinterpret_cast<const char **>(rebound->modelBytes + LS3D_OFFSET(0x134, 0x178)) = rebound->name.c_str();
+    *reinterpret_cast<const char **>(rebound->modelBytes + 0x134) = rebound->name.c_str();
     BindBody(rebound, 2);
     (void)first;
     CHECK(g_stainManager.m_meshes.size() == 1 && !std::strcmp(g_stainManager.m_meshes[0]->name, "new.i3d"));
@@ -1212,10 +1205,9 @@ int main()
     g_levelVt[0x3C / 4] = reinterpret_cast<void *>(F_LevelMakeUVs);
     g_meshVt[0x04 / 4] = reinterpret_cast<void *>(F_MeshLevel);
     g_meshVt[0x18 / 4] = reinterpret_cast<void *>(F_Mesh18);
-    // (Past the visual's destructor, 0x5C: I3D_SLOT_INDEX gives the index, one more where the destructor has two slots.)
-    g_visualVt[I3D_SLOT_INDEX(0xA0, 0x5C)] = reinterpret_cast<void *>(F_VisualDuplicate);
-    g_visualVt[I3D_SLOT_INDEX(0xBC, 0x5C)] = reinterpret_cast<void *>(F_VisualPositions);
-    g_visualVt[I3D_SLOT_INDEX(0xC4, 0x5C)] = reinterpret_cast<void *>(F_VisualRefresh);
+    g_visualVt[0xA0 / 4] = reinterpret_cast<void *>(F_VisualDuplicate);
+    g_visualVt[0xBC / 4] = reinterpret_cast<void *>(F_VisualPositions);
+    g_visualVt[0xC4 / 4] = reinterpret_cast<void *>(F_VisualRefresh);
     g_visualVt[0x48 / 4] = reinterpret_cast<void *>(F_FindChild);
     g_modelVt[0x48 / 4] = reinterpret_cast<void *>(F_FindChild);
     for (void *&slot : g_itemVt) slot = reinterpret_cast<void *>(F_ItemWeight);

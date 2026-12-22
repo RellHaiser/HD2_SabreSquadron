@@ -2,7 +2,7 @@
 // on it (0x0073ee20 / 0x0073ee40 / 0x0073ee60 / 0x0073ee90), from the network library.
 #include "game/perf_timer.h"
 
-#include "common/win_shim.h"
+#include <windows.h>
 
 namespace {
 LARGE_INTEGER g_perfBase;                               // 0x00983108

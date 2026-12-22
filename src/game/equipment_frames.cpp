@@ -1,4 +1,3 @@
-#include "common/crt.h"
 #include "game/equipment_frames.h"
 
 #include <cstring>

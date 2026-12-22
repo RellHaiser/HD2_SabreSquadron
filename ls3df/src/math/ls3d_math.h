@@ -14,14 +14,8 @@
 #include <cstdint>
 #include <cstring>
 
-#include "platform/win_types.h"
-
 #ifndef LS3D_API
-#if LS3D_POSIX
-#define LS3D_API
-#else
 #define LS3D_API __declspec(dllimport)
-#endif
 #endif
 
 struct S_matrix;
@@ -103,8 +97,8 @@ struct S_vector {
     {
         return S_vector(y * v.z - z * v.y, z * v.x - v.z * x, x * v.y - y * v.x);
     }
-    float Magnitude2() const { return x * x + y * y + z * z; }                   // 0x10011d80
-    float Magnitude() const { return ls3d::MagnitudeOfSquare(Magnitude2()); }    // 0x1002fe90
+    float Square() const { return x * x + y * y + z * z; }                   // 0x10011d80
+    float Magnitude() const { return ls3d::MagnitudeOfSquare(Square()); }    // 0x1002fe90
 
     // SDK Normalize: a (nearly) zero vector becomes a unit vector along its first non-zero axis
     // (x, then z, then y).
@@ -307,7 +301,7 @@ LS3D_API bool __stdcall LineLineIntersect(const S_vector &p1, const S_vector &d1
 
 // a * b as full 4 x 4 matrices into `r` (0x1002e430; the grouping of S_matrix4::Mult4X4). `r`
 // must not be one of the inputs.
-inline void Make4X4(float (&r)[4][4], const float (&a)[4][4], const float (&b)[4][4])
+inline void Multiply4x4(float (&r)[4][4], const float (&a)[4][4], const float (&b)[4][4])
 {
     for (int i = 0; i < 4; ++i)
         for (int j = 0; j < 4; ++j)

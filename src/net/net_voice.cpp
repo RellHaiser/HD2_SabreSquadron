@@ -3,7 +3,6 @@
 #include "net/dplay8.h"
 
 #include "net/net_game.h"
-#include "ls3d/layout.h"
 
 #include <cstdint>
 #include <cstring>
@@ -40,7 +39,7 @@ struct S_VoiceSoundConfig {
     DWORD mainBufferFlags;
     DWORD mainBufferPriority;
 };
-LS3D_LAYOUT32(sizeof(S_VoiceSession) == 0x24 && sizeof(S_VoiceSoundConfig) == 0x40, "DirectPlay Voice structures");
+static_assert(sizeof(S_VoiceSession) == 0x24 && sizeof(S_VoiceSoundConfig) == 0x40, "DirectPlay Voice structures");
 
 // The result with its success codes made 0.
 long Succeeded0(HRESULT hr)

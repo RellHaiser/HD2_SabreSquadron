@@ -21,7 +21,6 @@
 #include "game/world.h"                                 // C_Debris, C_Mine
 #include "ls3d/i3d.h"
 #include "net/bitstream.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -71,8 +70,8 @@ float BitsFloat(uint32_t bits)
 }
 
 // The actors' OnCollision(Ex) take pointers and floats as ints.
-T_ActorArg PointerArg(const void *p) { return reinterpret_cast<T_ActorArg>(p); }
-T_ActorArg FloatArg(float value) { return static_cast<int>(FloatBits(value)); }
+int PointerArg(const void *p) { return static_cast<int>(reinterpret_cast<intptr_t>(p)); }
+int FloatArg(float value) { return static_cast<int>(FloatBits(value)); }
 
 // The water the car sinks into: neither the body nor the wheels meet it.
 bool IsWater(int material)
@@ -474,7 +473,7 @@ S_CollisionVolume *__fastcall CarOnWheelGround(void *context, S_CollisionVolume 
         const S_vector pos = XYZ(car->m_vehicle.m_wheels[wheel]->unknown050);
         g_shotManager.Explode(car->GetDriver(), pos, 3.0f, 5000.0f, 3);
         static const int EFFECTS[3] = {0x2B, 0x30, 0x31};
-        const int effect = EFFECTS[MsRand() % 3];
+        const int effect = EFFECTS[std::rand() % 3];
         g_shotManager.PlayExplosion(pos, S_vector(0.0f, 1.0f, 0.0f), effect, material, 3);
     }
     return ground;

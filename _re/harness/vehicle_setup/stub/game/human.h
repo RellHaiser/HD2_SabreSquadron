@@ -113,24 +113,22 @@ public:
     E_HumanRole GetRole() const { return role; }
     void RequestLeaveVehicle() { ++leaveRequests; }
     void Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker,
-             T_ActorArg flags) override
+             int flags) override
     {
         hits.push_back({type, amount, pos, dir, attacker, flags});
         g_hitOrder.push_back(this);
     }
     // The contacts (the car's callbacks): a3 / a4 are vectors there, read at the call.
-    void OnCollision(C_Actor *other, const S_vector *pos, T_ActorArg a3, T_ActorArg a4, T_ActorArg a5, T_ActorArg a6) override
+    void OnCollision(C_Actor *other, const S_vector *pos, int a3, int a4, int a5, int a6) override
     {
         Collide(false, other, pos, a3, a4, a5, a6, 0);
     }
-    bool OnCollisionEx(C_Actor *other, const S_vector *pos, T_ActorArg a3, T_ActorArg a4, T_ActorArg a5, T_ActorArg a6,
-                       T_ActorArg a7) override
+    bool OnCollisionEx(C_Actor *other, const S_vector *pos, int a3, int a4, int a5, int a6, int a7) override
     {
         Collide(true, other, pos, a3, a4, a5, a6, a7);
         return false;
     }
-    void Collide(bool ex, C_Actor *other, const S_vector *pos, T_ActorArg a3, T_ActorArg a4, T_ActorArg a5, T_ActorArg a6,
-                 T_ActorArg a7)
+    void Collide(bool ex, C_Actor *other, const S_vector *pos, int a3, int a4, int a5, int a6, int a7)
     {
         S_Contact c = {ex, other, pos, *pos, a3, a4, {}, {}, a5, a6, a7};
         if (a3)
@@ -174,7 +172,7 @@ public:
         float amount;
         S_vector pos, dir;
         C_Actor *attacker;
-        T_ActorArg flags;
+        int flags;
     };
     std::vector<S_Hit> hits;
     struct S_Contact {
@@ -182,9 +180,9 @@ public:
         C_Actor *other;
         const S_vector *pos;
         S_vector posValue;
-        T_ActorArg a3, a4;
+        int a3, a4;
         S_vector v3, v4;
-        T_ActorArg a5, a6, a7;
+        int a5, a6, a7;
     };
     std::vector<S_Contact> contacts;
     std::vector<const C_Actor *> hostileTo;

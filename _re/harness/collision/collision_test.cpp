@@ -11,14 +11,7 @@
 // (original_exe.h: the test starts a copy of itself with 0x400000 held for it) and with my own exact sweeps.
 // "collision_test.exe sweeps" runs part 2 alone. sweep_diff.cpp compares the single-shape sweeps.
 // COLLISION_QUICK (the mutation runs): a quarter of the rays and sweeps.
-#if defined(_WIN32)
 #include <windows.h>
-#else
-#include <dirent.h>
-#include <unistd.h>
-#include "common/ci_path.h"
-#include "common/win_shim.h"
-#endif
 
 #include <algorithm>
 #include <cfloat>
@@ -35,7 +28,6 @@
 
 #define private public
 #define protected public
-#include "common/ms_rand.h"
 #include "game/collision.h"
 #include "game/collision_internal.h"
 #include "game/game.h"
@@ -46,9 +38,7 @@
 #undef private
 #undef protected
 
-#if defined(_WIN32)
 extern "C" unsigned int __cdecl _controlfp(unsigned int newValue, unsigned int mask);
-#endif
 
 // COLLISION_QUICK (the mutation runs): a quarter of the rays.
 #ifdef COLLISION_QUICK
@@ -70,15 +60,6 @@ int checks, failures;
     } while (0)
 
 std::string g_missions;                                 // the missions directory
-// A Windows name ('\\' between the parts, any case) as the file system has it (POSIX: common/ci_path.h).
-std::string DiskPath(const std::string &path)
-{
-#if defined(_WIN32)
-    return path;
-#else
-    return ci_path::Resolve(path.c_str());
-#endif
-}
 std::map<int, FILE *> g_open;
 int g_nextHandle = 1;
 }  // namespace
@@ -91,7 +72,7 @@ int RW_DATA_CALL dtaOpen(const char *name, bool archivesFirst)
     std::string path = name;
     if (path.rfind("missions\\", 0) == 0)
         path = g_missions + "\\" + path.substr(9);
-    FILE *f = std::fopen(DiskPath(path).c_str(), "rb");
+    FILE *f = std::fopen(path.c_str(), "rb");
     if (!f)
         return DTA_INVALID_HANDLE;
     g_open[g_nextHandle] = f;
@@ -170,7 +151,7 @@ I3D_frame *SceneFrame(int type, uint32_t visualType, const std::vector<S_vector>
             level->vertices.insert(level->vertices.end(), {v.x, v.y, v.z, 0, 0, 0, 0, 0});
         auto *mesh = new S_FakeMesh();
         mesh->level = level;
-        *reinterpret_cast<S_FakeMesh **>(bytes + LS3D_OFFSET(0x1E0, 0x220)) = mesh;   // (I3D_visual::GetVisualMesh)
+        *reinterpret_cast<S_FakeMesh **>(bytes + 0x1E0) = mesh;
     }
     return f;
 }
@@ -192,11 +173,7 @@ std::set<std::string> g_tempFiles;                     // (deleted at the end)
 std::string TempFile(const char *name)
 {
     const char *temp = std::getenv("TEMP");
-#if defined(_WIN32)
     const std::string path = std::string(temp ? temp : ".") + "\\collision_" + std::to_string(GetCurrentProcessId()) + "_" + name;
-#else
-    const std::string path = std::string(temp ? temp : ".") + "/collision_" + std::to_string(getpid()) + "_" + name;
-#endif
     g_tempFiles.insert(path);
     return path;
 }
@@ -204,24 +181,6 @@ std::string TempFile(const char *name)
 std::vector<std::string> Levels()
 {
     std::vector<std::string> out;
-#if !defined(_WIN32)
-    // (POSIX: the directories, with a tree.klz in any case.)
-    const std::string dir = DiskPath(g_missions);
-    if (DIR *d = opendir(dir.c_str())) {
-        while (const dirent *e = readdir(d)) {
-            const std::string name = e->d_name;
-            if (name == "." || name == "..")
-                continue;
-            if (FILE *f = std::fopen(DiskPath(g_missions + "\\" + name + "\\tree.klz").c_str(), "rb")) {
-                std::fclose(f);
-                out.push_back(name);
-            }
-        }
-        closedir(d);
-    }
-    std::sort(out.begin(), out.end());
-    return out;
-#else
     WIN32_FIND_DATAA fd;
     HANDLE h = FindFirstFileA((g_missions + "\\*").c_str(), &fd);
     if (h == INVALID_HANDLE_VALUE)
@@ -236,50 +195,15 @@ std::vector<std::string> Levels()
     FindClose(h);
     std::sort(out.begin(), out.end());
     return out;
-#endif
 }
 
 // ============================================================ part 1a: the levels' files
 // My own reading of a level file's layout (header, frame records, the mesh block's tables and cells), to check
 // the loader against.
-// The mesh block's header as the file has it: S_CollisionMesh as the original (32-bit) lays it out, 32-bit values
-// where it holds pointers (a 64-bit build's S_CollisionMesh is larger: game/collision_file.cpp unpacks it).
-struct S_FileMeshHead {
-    float minX, minZ, maxX, maxZ, cellSizeX, cellSizeZ;
-    int32_t cellsX, cellsZ;
-    float volumeCellSize, minY, unknown28, cellSizeY;
-    int32_t cellsY;
-    uint32_t gridLinesY;
-    int32_t unknown38;
-    uint32_t gridLinesX, gridLinesZ, cells;
-    int32_t numTriangles;
-    uint32_t triangles;
-    int32_t numBoxes;
-    uint32_t boxes;
-    int32_t numAabbs;
-    uint32_t aabbs;
-    int32_t numSpheres;
-    uint32_t spheres;
-    int32_t numRects;
-    uint32_t rects;
-    int32_t numPoles;
-    uint32_t poles;
-    int32_t numVertices;
-    uint32_t vertices;
-    int32_t numConvexes;
-    uint32_t convexes;
-    int32_t numPrims86;
-    uint32_t prims86;
-    int32_t numCapsules;
-    uint32_t capsules;
-    uint8_t unknown98[0x0C];
-};
-static_assert(sizeof(S_FileMeshHead) == 0xA4, "the file's mesh header");
-LS3D_LAYOUT32(sizeof(S_CollisionMesh) == sizeof(S_FileMeshHead), "the 32-bit mesh is the file's");
 struct S_RawLevel {
     std::vector<uint8_t> bytes;
     int numFrames = 0, meshAt = 0;
-    S_FileMeshHead head{};
+    S_CollisionMesh head{};
     // Per cell in the file's order (z, y, x): its index in the loaded array and its raw entries.
     struct S_Cell {
         int index;
@@ -288,11 +212,10 @@ struct S_RawLevel {
     };
     std::vector<S_Cell> cells;
     std::map<uint32_t, int> tableOffset;                // table kind -> offset in the mesh block
-    std::map<uint32_t, int> recordSize;                 // table kind -> its records' size in the file
 };
 bool ReadRaw(const std::string &path, S_RawLevel &raw)
 {
-    FILE *f = std::fopen(DiskPath(path).c_str(), "rb");
+    FILE *f = std::fopen(path.c_str(), "rb");
     if (!f)
         return false;
     std::fseek(f, 0, SEEK_END);
@@ -312,13 +235,12 @@ bool ReadRaw(const std::string &path, S_RawLevel &raw)
     if (raw.meshAt < 24 || raw.meshAt + sizeof raw.head > raw.bytes.size())
         return false;
     std::memcpy(&raw.head, raw.bytes.data() + raw.meshAt, sizeof raw.head);
-    const S_FileMeshHead &m = raw.head;
+    const S_CollisionMesh &m = raw.head;
     // Tables: the grid lines (x, y, z and 4 more), then the triangles and the primitives in the loader's order,
     // the vertices and one spare vertex, then the cells.
-    int at = sizeof(S_FileMeshHead) + 4 * (m.cellsX + 1 + m.cellsY + 1 + m.cellsZ + 5);
+    int at = sizeof(S_CollisionMesh) + 4 * (m.cellsX + 1 + m.cellsY + 1 + m.cellsZ + 5);
     const auto table = [&](uint32_t kind, int count, int size) {
         raw.tableOffset[kind] = at;
-        raw.recordSize[kind] = size;
         at += count * size;
     };
     table(0, m.numTriangles, 0x20);
@@ -391,28 +313,7 @@ void TestLevelLoading()
             cellsOk &= cell.count == static_cast<int>(c.entries.size()) && cell.maxY == c.maxY && cell.minY == c.minY;
             for (size_t i = 0; i < c.entries.size() && i < static_cast<size_t>(cell.count); ++i) {
                 const uint32_t kind = c.entries[i] >> 24;
-#if LS3D_ABI32
                 const uint8_t *want = block + raw.tableOffset[kind] + (c.entries[i] & 0xFFFFFF);
-#else
-                // (Unpacked into tables of their own, of the native records: the entry of the same index.)
-                (void)block;
-                const uint32_t offset = c.entries[i] & 0xFFFFFF, size = raw.recordSize.count(kind) ? raw.recordSize[kind] : 0;
-                const uint32_t index = size ? offset / size : 0;
-                const void *want = nullptr;
-                if (size && offset % size == 0)
-                    switch (kind) {
-                    case 0: want = m->triangles + index; break;
-                    case COLLISION_PRIM_AABB: want = m->aabbs + index; break;
-                    case COLLISION_PRIM_BOX: want = m->boxes + index; break;
-                    case COLLISION_PRIM_POLE: want = m->poles + index; break;
-                    case COLLISION_PRIM_RECT: want = m->rects + index; break;
-                    case COLLISION_PRIM_SPHERE: want = m->spheres + index; break;
-                    case COLLISION_PRIM_CONVEX: want = m->convexes + index; break;
-                    case 0x86: want = static_cast<const uint8_t *>(m->prims86) + index * 0xA0; break;
-                    case COLLISION_PRIM_CAPSULE: want = m->capsules + index; break;
-                    default: break;
-                    }
-#endif
                 cellsOk &= cell.entries[i] == want;
                 const uint32_t flags = *static_cast<const uint32_t *>(cell.entries[i]);
                 kindsOk &= kind == 0 ? (flags & COLLISION_FLAG_DISABLED) != 0 : (flags & COLLISION_SHAPE_MASK) == kind;
@@ -1706,8 +1607,8 @@ void TestVisualTriangles()
             flags &= t.flags == COLLISION_FLAG_DISABLED;
             continue;
         }
-        const std::vector<float> &vv = (s.tris[i].frame == 1 ? reinterpret_cast<S_FakeMesh *>(*reinterpret_cast<void **>(reinterpret_cast<uint8_t *>(vis) + LS3D_OFFSET(0x1E0, 0x220)))
-                                                             : reinterpret_cast<S_FakeMesh *>(*reinterpret_cast<void **>(reinterpret_cast<uint8_t *>(plain) + LS3D_OFFSET(0x1E0, 0x220))))
+        const std::vector<float> &vv = (s.tris[i].frame == 1 ? reinterpret_cast<S_FakeMesh *>(*reinterpret_cast<void **>(reinterpret_cast<uint8_t *>(vis) + 0x1E0))
+                                                             : reinterpret_cast<S_FakeMesh *>(*reinterpret_cast<void **>(reinterpret_cast<uint8_t *>(plain) + 0x1E0)))
                                            ->level->vertices;
         pointers &= reinterpret_cast<const float *>(t.v0) == &vv[s.tris[i].index[0] * 8] && reinterpret_cast<const float *>(t.v2) == &vv[s.tris[i].index[2] * 8];
         flags &= t.flags == s.tris[i].flags;
@@ -1776,9 +1677,9 @@ void TestCollisionRest()
     const S_vector from(30, 10, 30), down(0, -20, 0.001f);
     int hits = 0, wantHits = 0;
     for (unsigned seed = 1; seed < 200; ++seed) {
-        MsSrand(seed);                                  // (Microsoft's rand, as the port draws: common/ms_rand.h)
-        const bool drop = MsRand() & 8;
-        MsSrand(seed);
+        std::srand(seed);
+        const bool drop = std::rand() & 8;
+        std::srand(seed);
         S_CollisionVolume *hit = g_collisionWorld.RayTestStatic(from, down, nullptr, nullptr, COLLISION_FLAG_BULLETS_PASS);
         // (Something else may lie above the rectangle: the rectangle itself only when nothing nearer.)
         hits += hit == reinterpret_cast<S_CollisionVolume *>(&rect);
@@ -2667,16 +2568,13 @@ int main(int argc, char **argv)
     if (RunReservingOriginalBase(childExit))
         return childExit;
     std::setvbuf(stdout, nullptr, _IONBF, 0);
-#if defined(_WIN32)
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
     _controlfp(0x00020000u, 0x00030000u);                       // _PC_24, _MCW_PC: the game's precision
-#endif
     const char *dir = std::getenv("MISSIONS_DIR");
-    const char *unpacked = std::getenv("HD2_UNPACKED");
-    g_missions = dir ? dir : unpacked ? std::string(unpacked) + "\\MISSIONS" : "H:\\HD2_Unpacked\\MISSIONS";
+    g_missions = dir ? dir : "H:\\HD2_Unpacked\\MISSIONS";
     g_driverVt[0x88 / 4] = reinterpret_cast<void *>(F_FindFrame);
     g_frameVt[0x04 / 4] = reinterpret_cast<void *>(F_GetVisualType);
-    g_frameVt[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(F_SetWorldSpace);   // (past the destructor)
+    g_frameVt[0x7C / 4] = reinterpret_cast<void *>(F_SetWorldSpace);
     g_meshVt[0x04 / 4] = reinterpret_cast<void *>(F_GetLevel);
     g_levelVt[0x04 / 4] = reinterpret_cast<void *>(F_GetVertices);
     LoadOriginalExe();

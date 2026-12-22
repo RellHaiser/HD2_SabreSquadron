@@ -12,7 +12,7 @@
 
 #include <cstdint>
 #include <vector>
-#include "common/crt.h"
+#include <malloc.h>                                     // _aligned_malloc, _aligned_free
 
 #include "common/c_str.h"
 #include "game/module.h"

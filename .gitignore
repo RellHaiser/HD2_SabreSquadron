@@ -1,7 +1,5 @@
 # Build output (build.py: build/msvc/LS3DF.dll, build/*.exe; intermediates go to %TEMP%)
 build/
-# (The shared build toolchain's sources, not build output.)
-!tools/build/
 *.obj
 *.pdb
 *.ilk
@@ -21,7 +19,6 @@ __pycache__/
 *.dta
 *.DTA
 
-deps/
 mods/
 _re/tools/__pycache__
 _re/tier1_fixups.json

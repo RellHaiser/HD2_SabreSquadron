@@ -5,29 +5,8 @@
 
 #include <cstdint>
 
-#include "common/win_shim.h"
-#if !LS3D_POSIX
+#include <windows.h>
 #include <unknwn.h>
-#else
-// No COM off Windows, so no DirectPlay: the interfaces are declared for the code that uses them, and
-// NetCreateInstance finds no class (as on a Windows without DirectPlay). COM's set-up calls do nothing.
-#define STDMETHODCALLTYPE
-struct IUnknown {
-    virtual HRESULT STDMETHODCALLTYPE QueryInterface(const IID &iid, void **object) = 0;
-    virtual ULONG STDMETHODCALLTYPE AddRef() = 0;
-    virtual ULONG STDMETHODCALLTYPE Release() = 0;
-};
-enum : DWORD {
-    CLSCTX_INPROC_SERVER = 0x1,
-    CLSCTX_INPROC_HANDLER = 0x2,
-    CLSCTX_LOCAL_SERVER = 0x4,
-    CLSCTX_REMOTE_SERVER = 0x10,
-    CLSCTX_ALL = 0x17,
-};
-inline HRESULT CoInitialize(void *) { return S_OK; }
-inline HRESULT CoInitializeEx(void *, DWORD) { return S_OK; }
-inline void CoUninitialize() {}
-#endif
 
 using DPNID = uint32_t;
 using DPNHANDLE = uint32_t;
@@ -179,8 +158,8 @@ struct IDirectSound3DBufferLite : IUnknown {
 };
 
 // The structures the game fills (their sizes and the fields it sets).
-struct DPN_APPLICATION_DESC {                           // 0x48 (0x60 in 64-bit DirectPlay)
-    DWORD size = sizeof(DPN_APPLICATION_DESC);
+struct DPN_APPLICATION_DESC {                           // 0x48
+    DWORD size = 0x48;
     DWORD flags = 0;                                    // 1: client / server
     GUID instance = {};
     GUID application = {};
@@ -193,7 +172,6 @@ struct DPN_APPLICATION_DESC {                           // 0x48 (0x60 in 64-bit 
     void *applicationData = nullptr;
     DWORD applicationSize = 0;
 };
-static_assert(sizeof(void *) != 4 || sizeof(DPN_APPLICATION_DESC) == 0x48, "DPN_APPLICATION_DESC");
 struct DPN_CAPS {                                       // 0x14
     DWORD size;
     DWORD flags;

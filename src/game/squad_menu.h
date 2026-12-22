@@ -82,7 +82,7 @@ protected:
     // screen), the squad ordered as the slots, the freed deleted, speech sets given. True. (Also a
     // button's callback, part 9g-xii.)
     static bool SyncSquad(void *menu, void *argument, C_Control *control, uint32_t notification,
-                          uintptr_t value);              // 0x00695e20
+                          uint32_t value);              // 0x00695e20
     // The first roster soldier from `index` on (at most the 30th) of no slot selected, else the last
     // before it (its control on the top screen); a negative `index`: nothing.
     void SelectFreeSoldier(int index);                  // 0x00694dd0
@@ -90,10 +90,10 @@ protected:
     // slot's: "Detach" (the assign button's text), the roster's selector over it; another control's: none
     // selected, false.
     static bool OnSoldierControl(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                 uintptr_t value);       // 0x00694bc0
+                                 uint32_t value);       // 0x00694bc0
     // The roster's selector (if any) on the control's frame, just before it, shown. True.
     static bool PlaceRosterSelector(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                    uintptr_t value);    // 0x00695d30
+                                    uint32_t value);    // 0x00695d30
 
     // A campaign's dead squad soldiers (the last first): their items back, deleted.
     static void RemoveDeadSoldiers();                   // 0x00694810
@@ -110,10 +110,10 @@ protected:
     bool DescribeSelectionScreen(S_ScreenDesc *desc, I3D_frame *model);   // 0x00691b30
     // A slot's picture picked: the selector over it (its own depth), its index the slot selected. True.
     static bool OnSelectionPicked(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                  uintptr_t value);      // 0x00691cc0
+                                  uint32_t value);      // 0x00691cc0
     // The selection screen shown: the slots' faces on their pictures, an empty slot's hidden. True.
     static bool OnSelectionShown(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                 uintptr_t value);       // 0x00691db0
+                                 uint32_t value);       // 0x00691db0
 
     // The roster: the pictures' templates (photo03 .. 07) off; one soldier: the other places (table19 .. 21,
     // member01 .. 03) half opaque; the list's frame "GB_Soldiers" under "panel01" (the dead's template, with
@@ -130,28 +130,28 @@ protected:
     // A medal's picture hovered: the popup shown with a copy of the medal's first frame ("Medal"), its name
     // and description; left: hidden. (No popup, no control: nothing.) True.
     static bool OnMedalHover(void *menu, void *argument, C_Control *control, uint32_t notification,
-                             uintptr_t value);           // 0x00690d50
+                             uint32_t value);           // 0x00690d50
     // A soldier's picture dragged (CONTROL_NOTIFY_0A): another's picked first (failing: none selected,
     // false); a staying slot's soldier: none selected, false; from the slots' half (x > 0.5): to be detached,
     // from the roster's: to be assigned (the assign button's text); a copy of the picture above it (its own
     // visual, in the scene's primary sector), the picture hidden. True.
     static bool OnDragStart(void *menu, void *argument, C_Control *control, uint32_t notification,
-                            uintptr_t value);            // 0x00693ae0 (DS 0x006d32e0)
+                            uint32_t value);            // 0x00693ae0 (DS 0x006d32e0)
     // Moved (CONTROL_NOTIFY_08): the copy by the cursor's move (none selected: false).
     static bool OnDragMove(void *menu, void *argument, C_Control *control, uint32_t notification,
-                           uintptr_t value);             // 0x00693e50 (DS 0x006d3710)
+                           uint32_t value);             // 0x00693e50 (DS 0x006d3710)
     // Dropped (CONTROL_NOTIFY_09): the copy released. On the slots' half: a roster soldier onto a removable
     // slot's soldier replaces him; a slot's soldier swaps places with the slot under the cursor (its
     // picture clicked; none, itself: shown again). Else assigned (a roster soldier; back on the roster's
     // half: shown again) or detached (a slot's soldier, unless he stays: shown again, false); the cursor's
     // notification 05. (None selected: false.)
     static bool OnDrop(void *menu, void *argument, C_Control *control, uint32_t notification,
-                       uintptr_t value);                 // 0x00693f00 (DS 0x006d37e0)
+                       uint32_t value);                 // 0x00693f00 (DS 0x006d37e0)
     // CONTROL_NOTIFY_13 (as the equipment screen's items' 13): assigned or detached by OnAssign, the
     // notification 05; a staying slot's soldier on the slots' half: shown again, false. (None selected:
     // false.)
     static bool OnSoldierNotify13(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                  uintptr_t value);      // 0x006945c0 (DS 0x006d3ff0)
+                                  uint32_t value);      // 0x006945c0 (DS 0x006d3ff0)
 
     // The stats' panel "Panel02" (taking no input): the skills' rows (their names 0xA6E + the skill, bars
     // hlcpct00 .. 06, values). True.
@@ -175,13 +175,13 @@ protected:
     // soldier). A roster soldier: into the first empty slot (his picture hidden; all taken: the fourth's
     // soldier replaced, his picture back, unless he stays), the next free roster soldier selected. True.
     static bool OnAssign(void *menu, void *argument, C_Control *control, uint32_t notification,
-                         uintptr_t value);               // 0x00694f30
+                         uint32_t value);               // 0x00694f30
     // The automatic selection: one soldier: a living free one of the first 30 roster soldiers at random (the
     // first slot taken: none). Else each slot from the first empty one on: one of the five best living free
     // ones (the first and third slots by stat 4, the second by stat 7, the fourth by stat 1 less a tenth of
     // stat 4) at random, his roster picture hidden. Then the first free roster soldier selected. True.
     static bool OnAutoSelect(void *menu, void *argument, C_Control *control, uint32_t notification,
-                             uintptr_t value);           // 0x00695740
+                             uint32_t value);           // 0x00695740
     // A candidate kept among the best five (`ids` and `scores` of `count`): appended while fewer, else in
     // place of the worst of those scoring less (none: dropped).
     static void KeepBest(int *ids, int *scores, int *count, int id, int score);   // 0x006956d0 (__fastcall)
@@ -195,18 +195,18 @@ protected:
     void ShowMedals(const S_SoldierProfile *profile);   // 0x00696a30
     // The squad screen's tick: "CONTINUE" active only with the first slot taken. True.
     static bool OnScreenTick(void *menu, void *argument, C_Control *control, uint32_t notification,
-                             uintptr_t value);           // 0x00696d60
+                             uint32_t value);           // 0x00696d60
     // Hidden: the names the player gave kept (C_HumanStore::SaveCustomNames). True.
     static bool OnScreenHidden(void *menu, void *argument, C_Control *control, uint32_t notification,
-                               uintptr_t value);         // 0x00696ef0
+                               uint32_t value);         // 0x00696ef0
     // The name's box (Return): its text the selected soldier's own name, his slots' texts, his stats again.
     // True.
     static bool OnNameEdited(void *menu, void *argument, C_Control *control, uint32_t notification,
-                             uintptr_t value);           // 0x00696c90
+                             uint32_t value);           // 0x00696c90
     // The info button: the stats' panel hidden and the other shown (or back), the button's and the title's
     // texts; g_squadInfoShown toggled. True.
     static bool OnSoldierInfo(void *menu, void *argument, C_Control *control, uint32_t notification,
-                              uintptr_t value);          // 0x00694930
+                              uint32_t value);          // 0x00694930
 
     int m_selectedSlot = 0;                             // +0x1B0 the slot picked (0 .. 3)
     int m_selectedSoldier = -1;                         // +0x1B4 the roster soldier picked (-1: none)

@@ -84,7 +84,8 @@ void ShowWeapon(C_TextBox *text, C_Human *human)
 
 bool HasSilencedWeapon(C_Human *human)
 {
-    return human->FindItemOfKind(IsSilencedType) != nullptr;
+    return human->FindItem(ITEM_SILENCED_16) || human->FindItem(ITEM_SILENCED_7) ||
+           human->FindItem(ITEM_SILENCED_104);
 }
 
 // The visibility (the distance the member can be seen from) where the text shows.

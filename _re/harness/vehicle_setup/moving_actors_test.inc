@@ -179,7 +179,7 @@ S_CollisionVolume *MaSphereTest(const S_vector &from, const S_vector &dir, float
 
 // The real C_MPZone::PickSpawnPosition (the spawn point's calls reach the 7b fake through --wrap).
 bool __attribute__((thiscall)) MaPickSpawnPosition(C_MPZone *self, S_vector4 *pos, S_vector4 *dir, bool cycle)
-    __asm__(HARNESS_ASM_NAME("__real__ZN8C_MPZone17PickSpawnPositionEP9S_vector4S1_b"));
+    __asm__("___real__ZN8C_MPZone17PickSpawnPositionEP9S_vector4S1_b");
 
 // --- the checkpoints' links -------------------------------------------------------------------------
 
@@ -262,7 +262,7 @@ void MovingActorsTest()
     const int frameSlots[] = {0x00, 0x08, 0x0C, 0x1C, 0x24, 0x30, 0x38, 0x3C, 0x58};
     void *oldFrame[9];
     for (int i = 0; i < 9; ++i)
-        oldFrame[i] = g_frameVtable[I3D_SLOT_INDEX(frameSlots[i], 0x5C)];
+        oldFrame[i] = g_frameVtable[frameSlots[i] / 4];
     g_frameVtable[0x00 / 4] = reinterpret_cast<void *>(&F_ItRelease);
     g_frameVtable[0x08 / 4] = reinterpret_cast<void *>(&F_ObSetPos);
     g_frameVtable[0x0C / 4] = reinterpret_cast<void *>(&F_ObSetDir);
@@ -275,15 +275,15 @@ void MovingActorsTest()
     const int soundSlots[] = {0x00, 0x24};
     void *oldSound[2];
     for (int i = 0; i < 2; ++i)
-        oldSound[i] = g_soundVtable[I3D_SLOT_INDEX(soundSlots[i], 0x5C)];
+        oldSound[i] = g_soundVtable[soundSlots[i] / 4];
     g_soundVtable[0x00 / 4] = reinterpret_cast<void *>(&F_ItRelease);
     g_soundVtable[0x24 / 4] = reinterpret_cast<void *>(&F_ItUpdate);
     void *const oldCreateFrame = g_driverVtable[0x54 / 4];
     g_driverVtable[0x54 / 4] = reinterpret_cast<void *>(&F_MaCreateFrame);
     I3D_scene *const oldScenePtr = GetGame()->m_scene;
     GetGame()->m_scene = g_carScene;
-    void *const oldFind = g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)];
-    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_MaFindFrame);
+    void *const oldFind = g_sceneVtable[0x7C / 4];
+    g_sceneVtable[0x7C / 4] = reinterpret_cast<void *>(&F_MaFindFrame);
     const uint8_t oldRole = g_gameRole;
     // (Everything else the earlier parts' tests read, put back at the end: several models run in turn.)
     const S_MultiplayerSettings oldSettings = g_mpSettingsValue;
@@ -340,14 +340,14 @@ void MovingActorsTest()
         g_itNames.erase(stub->frame);
     GetGame()->m_checkpoints = oldCheckpoints;
     GetGame()->m_scene = oldScenePtr;
-    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = oldFind;
+    g_sceneVtable[0x7C / 4] = oldFind;
     for (int i = 0; i < 9; ++i)
-        g_frameVtable[I3D_SLOT_INDEX(frameSlots[i], 0x5C)] = oldFrame[i];
+        g_frameVtable[frameSlots[i] / 4] = oldFrame[i];
     g_soundSlot = 0;
     g_soundSlotStep = 0;
     g_sphereHookSetsHit = false;
     for (int i = 0; i < 2; ++i)
-        g_soundVtable[I3D_SLOT_INDEX(soundSlots[i], 0x5C)] = oldSound[i];
+        g_soundVtable[soundSlots[i] / 4] = oldSound[i];
     g_driverVtable[0x54 / 4] = oldCreateFrame;
     reset();
     std::printf("moving: train %d trainProps %d trainStart %d trainPath %d trainMove %d trainWheels %d trainSounds %d "

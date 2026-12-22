@@ -12,10 +12,8 @@
 #include "game/first_person_view.h"
 #include "game/human_controller.h"
 
-#include "common/win_shim.h"
-#if !LS3D_POSIX
+#include <windows.h>
 #include <mmsystem.h>
-#endif
 
 #include <cstdint>
 
@@ -27,7 +25,6 @@
 #include "game/human.h"
 #include "game/human_internal.h"
 #include "game/human_movement.h"
-#include "game/improved_options.h"
 #include "game/item_defs.h"
 #include "game/items.h"
 #include "game/pending.h"
@@ -281,7 +278,7 @@ void C_PlayerController::TickLocal(int timeDelta)
             float fov = 0.0f;
             if (m_handsItem && m_handsItem->GetDef()->GetSecondaryComponent())
                 fov = static_cast<C_ScopeComp *>(m_handsItem->GetDef()->GetSecondaryComponent())->GetAimedFovFactor();
-            GetGame()->GetFirstPersonView()->SetAimView(true, improved::SightsFov(fov));
+            GetGame()->GetFirstPersonView()->SetAimView(true, fov);
             m_scopeDelay = 0;
         }
     }
@@ -619,7 +616,7 @@ void C_PlayerController::SendSoldierClass(int soldierClass)
     SendToClients(message);
 }
 
-bool C_PlayerController::OnCollisionEx(C_Actor *other, const S_vector * /*pos*/, T_ActorArg, T_ActorArg, T_ActorArg, T_ActorArg, T_ActorArg)
+bool C_PlayerController::OnCollisionEx(C_Actor *other, const S_vector * /*pos*/, int, int, int, int, int)
 {
 #ifndef HD2_DEDICATED   // the server has only the server's side
     // A client's human touching a ladder asks the server to use it.

@@ -1,5 +1,4 @@
 // Queries on the static script language tables (script_tables.cpp).
-#include "common/crt.h"
 #include <cstring>
 
 #include "script/script_tables.h"

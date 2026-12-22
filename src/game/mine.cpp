@@ -1,5 +1,4 @@
 // Mines (C_Mine; original 0x005fde00..0x005ff150).
-#include "common/crt.h"
 #include "game/mine.h"
 
 #include "common/chunk.h"

@@ -2,22 +2,16 @@
 // 0x10051d20) and the shadow map rasterizer (0x10015c40 - 0x10016390).
 #include "i3d/shadow.h"
 
-#include <algorithm>
-#include <cfloat>
 #include <cmath>
 #include <cstring>
 #include <new>
-#include <utility>
-#include <vector>
 
 #include "core/debug.h"
-#include "core/enhance.h"
 #include "core/fpu.h"
 #include "i3d/camera.h"
 #include "i3d/driver.h"
 #include "i3d/i3d_hooks.h"
 #include "i3d/light.h"
-#include "i3d/material.h"
 #include "i3d/mesh.h"
 #include "i3d/object.h"
 #include "i3d/proj_geometry.h"
@@ -385,7 +379,7 @@ void I3D_shadow::SetSource(I3D_frame *source)
     faces = static_cast<uint16_t *>(::operator new(static_cast<size_t>(s_foundFaces) * 6));
     localVertices = static_cast<S_vector4 *>(AlignedAlloc(static_cast<size_t>(s_foundVertices) * 32, 16));
     points = static_cast<float(*)[2]>(::operator new(static_cast<size_t>(s_foundVertices) * 8));
-    auto *found = static_cast<S_shadowCaster *>(::operator new(static_cast<size_t>(s_found.Size()) * sizeof(S_shadowCaster)));
+    auto *found = static_cast<S_shadowCaster *>(::operator new(static_cast<size_t>(s_found.Size()) * 8));
     casters = found;
     if (!faces || !localVertices || !points || !found) {
         AlignedFree(localVertices);
@@ -753,11 +747,6 @@ bool UpdateLight(I3D_shadow *s)
             return false;
         }
         s->shadowFlags &= ~SHDF_FAILED;
-        // (Port: LS3DF.ini SunShadows draws the shadows of directional lights from the device's map.)
-        if (bestLight->lightType == I3DLIGHT_DIRECTIONAL)
-            s->shadowFlags |= SHDF_SUN;
-        else
-            s->shadowFlags &= ~SHDF_SUN;
         if (value > 1.0f)
             value = 1.0f;
         if (!IsTinyBits(std::fabs(s->intensity - value))) {
@@ -870,205 +859,6 @@ void Unlink(I3D_shadow_visual *v)
         v->LinkTo(nullptr, 0);
 }
 
-// (Port: LS3DF.ini SunShadows.) The shadows the sun casts this frame, prepared but not yet drawn either way; and
-// of those the device took, what picks the meshes each falls on (Build's tests: the shadow's sector or its
-// environment, not under its own model).
-std::vector<I3D_shadow *> s_sunCandidates;
-struct S_sunReceiving {
-    const I3D_frame *model;             // the shadow's own (its parent)
-    const I3D_sector *sector;           // its light's
-    uint32_t environment;               // that sector's environmentId
-};
-std::vector<S_sunReceiving> s_sunCasters;
-std::vector<gfx::S_sunCaster> s_sunDevice;
-
-// (Port: LS3DF.ini DetailedShadows.) A sun shadow's casters from its model's own meshes instead of the shadow file's
-// parts: each visual of the model that is on (and of the models linked into it: a soldier's weapons and gear) at
-// the level of detail it is drawn with, skinned as drawn, in world space. What the alpha test cuts out of a surface
-// is cut out of the shadow (the triangles of a material whose texture has alpha go with it, its alpha tested in the
-// map); additive and translucent surfaces (lights, glass) cast none. A model linked in with a skinned mesh of its
-// own (a soldier in a vehicle's seat) is left out: the game decides its shadow (SeatedShadows).
-struct S_detailed {
-    std::vector<S_vector4> vertices;
-    std::vector<float> uvs;                         // u, v of each vertex
-    std::vector<uint16_t> indices;                  // what casts whatever its texture
-    std::vector<gfx::Texture *> cutTextures;        // the cutouts' textures, and their triangles
-    std::vector<std::vector<uint16_t>> cutIndices;  // (kept: their capacity is reused)
-    size_t numCuts = 0;
-    std::vector<gfx::S_sunCutout> cutouts;
-
-    void Clear()
-    {
-        vertices.clear();
-        uvs.clear();
-        indices.clear();
-        cutTextures.clear();
-        for (size_t i = 0; i < numCuts; ++i)
-            cutIndices[i].clear();
-        numCuts = 0;
-        cutouts.clear();
-    }
-    std::vector<uint16_t> &Cut(gfx::Texture *t)
-    {
-        for (size_t i = 0; i < numCuts; ++i)
-            if (cutTextures[i] == t)
-                return cutIndices[i];
-        cutTextures.push_back(t);
-        if (cutIndices.size() <= numCuts)
-            cutIndices.emplace_back();
-        return cutIndices[numCuts++];
-    }
-};
-S_detailed s_detailed[gfx::kMaxSunCasters];
-
-// A visual's mesh, as drawn, into `d`; `skinned`: it is a skinned mesh.
-void AddDetailedVisual(I3D_visual *v, S_detailed &d, bool &skinned)
-{
-    if (v->visualFlags & VISF_MIRRORED)
-        return;
-    const uint32_t kind = v->GetVisualType();
-    const bool skin = kind == FourCC("SNGM") || kind == FourCC("SMMR");
-    if (!skin && kind != FourCC("OBJ_") && kind != FourCC("LMAP") && kind != FourCC("MRPH"))
-        return;
-    if (skin)
-        skinned = true;
-    auto *o = static_cast<I3D_object *>(v);
-    I3D_mesh *mesh = o->mesh;
-    if (!mesh || !(o->alpha >= 0.5f))
-        return;
-    // (The level drawn; texture LODs share level 0's geometry.)
-    const int index = (o->visualFlags & VISF_TEXTURE_LOD) ? 0 : o->textureLevel;
-    if (index < 0 || index >= static_cast<int>(mesh->numLevels) || index >= I3D_mesh::kMaxLevels)
-        return;
-    I3D_mesh_level *level = mesh->levels[index];
-    if (!level || level->numVertices <= 0)
-        return;
-    const size_t base = d.vertices.size();
-    const int n = level->numVertices;
-    if (base + static_cast<size_t>(n) > 65536)
-        return;
-    const auto *raw = static_cast<const uint8_t *>(level->LockVertices(1));
-    if (!raw)
-        return;
-    const S_vector4 *positions = skin ? SkinnedVertices(v, index) : nullptr;
-    if (skin && !positions)
-        return;
-    const S_matrix &m = (o->visualFlags & VISF_WORLD_SPACE) ? IdentityMatrix() : o->GetMatrix();
-    for (int i = 0; i < n; ++i) {
-        // (0x20-byte vertices: position, normal, texture coordinates.)
-        const float *src = reinterpret_cast<const float *>(raw + static_cast<size_t>(i) * 0x20);
-        const S_vector p = (skin ? S_vector(positions[i].x, positions[i].y, positions[i].z) : S_vector(src[0], src[1], src[2])) * m;
-        d.vertices.push_back({p.x, p.y, p.z, 0.0f});
-        d.uvs.push_back(src[6]);
-        d.uvs.push_back(src[7]);
-    }
-    for (I3D_face_group *g = level->faceGroups; g; g = g->next) {
-        if (g->numFaces <= 0)
-            continue;
-        gfx::Texture *cut = nullptr;
-        if (const I3D_material *mt = g->material) {
-            if ((mt->matFlags & (MATF_ADDITIVE | MATF_ADDITIVE_LOW)) || mt->opacity < 0.5f)
-                continue;
-            if (mt->matFlags & (MATF_ALPHA | MATF_COLORKEY)) {
-                cut = mt->texture ? mt->texture->deviceTexture : nullptr;
-                if (!cut)
-                    continue;
-            }
-        }
-        const auto *faces = reinterpret_cast<const uint16_t *>(g->Lock(1));
-        if (!faces)
-            continue;
-        std::vector<uint16_t> &out = cut ? d.Cut(cut) : d.indices;
-        for (int f = 0; f < g->numFaces; ++f, faces += 3) {
-            if (faces[0] >= n || faces[1] >= n || faces[2] >= n)
-                continue;
-            for (int k = 0; k < 3; ++k)
-                out.push_back(static_cast<uint16_t>(base + faces[k]));
-        }
-    }
-}
-
-// A frame that is on and what is under it into `d` (a model linked in: unless it has a skinned mesh of its own).
-void AddDetailedFrame(I3D_frame *f, S_detailed &d, bool &skinned)
-{
-    if (!(f->frameFlags & FRMFLAGS_ON))
-        return;
-    if (f->type == FRAME_VISUAL)
-        AddDetailedVisual(static_cast<I3D_visual *>(f), d, skinned);
-    for (I3D_frame *c = f->firstChild; c; c = c->nextSibling) {
-        if (c->type != FRAME_MODEL) {
-            AddDetailedFrame(c, d, skinned);
-            continue;
-        }
-        const size_t vertices = d.vertices.size(), indices = d.indices.size(), cuts = d.numCuts;
-        std::vector<size_t> cutSizes(cuts);
-        for (size_t i = 0; i < cuts; ++i)
-            cutSizes[i] = d.cutIndices[i].size();
-        bool character = false;
-        AddDetailedFrame(c, d, character);
-        if (character) {
-            d.vertices.resize(vertices);
-            d.uvs.resize(vertices * 2);
-            d.indices.resize(indices);
-            for (size_t i = 0; i < d.numCuts; ++i)
-                d.cutIndices[i].resize(i < cuts ? cutSizes[i] : 0);
-            d.numCuts = cuts;
-            d.cutTextures.resize(cuts);
-        }
-    }
-}
-
-// The shadow's casters from its model's meshes into `c` (false: none, the shadow file's stay).
-bool DetailedCaster(I3D_shadow *s, S_detailed &d, gfx::S_sunCaster &c)
-{
-    d.Clear();
-    I3D_frame *model = s->parent;
-    while (model && model->type != FRAME_MODEL)
-        model = model->parent;
-    if (!model)
-        model = s->parent;
-    bool skinned = false;
-    AddDetailedFrame(model, d, skinned);
-    for (size_t i = 0; i < d.numCuts; ++i) {
-        if (d.cutIndices[i].size() >= 3)
-            d.cutouts.push_back({d.cutTextures[i], d.cutIndices[i].data(), static_cast<uint32_t>(d.cutIndices[i].size())});
-    }
-    if (d.vertices.empty() || (d.indices.size() < 3 && d.cutouts.empty()))
-        return false;
-    // Where the volume starts: as UpdateLight finds it for the shadow file's casters (the nearest to the light, at
-    // most maxHeight from the frame's own depth).
-    const S_matrix &lm = s->lightMatrix;
-    float start = FLT_MAX;
-    for (const S_vector4 &v : d.vertices)
-        start = std::min(start, (lm.m[2][2] * v.z + lm.m[1][2] * v.y) + lm.m[0][2] * v.x);
-    const S_vector pos = s->GetMatrix()(3);
-    const float base = (lm.m[2][2] * pos.z + lm.m[1][2] * pos.y) + lm.m[0][2] * pos.x;
-    const float below = start - base;
-    if (std::fabs(below) > s->maxHeight)
-        start = (below > 0.0f ? s->maxHeight : -s->maxHeight) + base;
-    c.vertices = &d.vertices[0].x;
-    c.numVertices = static_cast<uint32_t>(d.vertices.size());
-    c.indices = d.indices.empty() ? nullptr : d.indices.data();
-    c.numIndices = static_cast<uint32_t>(d.indices.size());
-    c.cutouts = d.cutouts.empty() ? nullptr : d.cutouts.data();
-    c.numCutouts = static_cast<uint32_t>(d.cutouts.size());
-    c.uvs = d.cutouts.empty() ? nullptr : d.uvs.data();
-    c.start = start;
-    return true;
-}
-
-// The visual linked for the projected shadow, its map drawn first (PrepareShadow's end).
-void ProjectShadow(I3D_shadow *s)
-{
-    if (!UpdateMap(s)) {
-        Unlink(s->visual);
-        s->shadowFlags &= ~SHDF_BUILT;
-        return;
-    }
-    if (!s->visual->parent)
-        s->visual->LinkTo(s->scene->omniSector, 0);
-}
-
 }  // namespace
 
 namespace ls3d::i3d {
@@ -1076,7 +866,7 @@ namespace ls3d::i3d {
 void ShadowSetSource(I3D_frame *shadow, I3D_frame *source) { static_cast<I3D_shadow *>(shadow)->SetSource(source); }
 
 // 0x1004efd0
-void DeleteFromAnyShadow(I3D_frame *frame)
+void RemoveShadowCaster(I3D_frame *frame)
 {
     for (I3D_shadow *s : g_shadows) {
         for (int i = 0; i < s->numCasters; ++i) {
@@ -1091,9 +881,8 @@ void DeleteFromAnyShadow(I3D_frame *frame)
 I3D_frame *NewShadowFrame() { return new I3D_shadow; }
 
 // 0x10050590: before the sector pass: a shadow near enough to the camera is brought up to date
-// and its visual put into the scene's omni sector; else the visual is taken out. (Port: with `sun`, one the
-// sun casts waits for SubmitSunShadows instead.)
-void PrepareShadow(I3D_shadow *s, bool sun)
+// and its visual put into the scene's omni sector; else the visual is taken out.
+void PrepareShadow(I3D_shadow *s)
 {
     if (!s->parent) {
         if (s->scene)
@@ -1128,107 +917,13 @@ void PrepareShadow(I3D_shadow *s, bool sun)
             return;
     }
     s->shadowFlags &= ~0x1fu;
-    if (!UpdateCasters(s) || !UpdateLight(s)) {
+    if (!UpdateCasters(s) || !UpdateLight(s) || !UpdateMap(s)) {
         Unlink(s->visual);
         s->shadowFlags &= ~SHDF_BUILT;
         return;
     }
-    if (sun && (s->shadowFlags & SHDF_SUN) && s->worldVertices && s->faces && s->numVertices && s->numFaces) {
-        s_sunCandidates.push_back(s);
-        return;
-    }
-    ProjectShadow(s);
-}
-
-// The nearest of the shadows the sun casts to the device, as many as it holds and along one light (another
-// sector's sun, a little apart, stays projected); the rest projected as before. The device's shadows' visuals
-// are taken out, and their maps and geometry left to be made again if they go back to being projected.
-void SubmitSunShadows()
-{
-    s_sunCasters.clear();
-    s_sunDevice.clear();
-    if (s_sunCandidates.empty())
-        return;
-    const S_vector cp = g_renderCamera->GetMatrix()(3);
-    const auto distance = [&cp](I3D_shadow *s) {
-        const S_vector p = s->GetMatrix()(3);
-        return (p.x - cp.x) * (p.x - cp.x) + (p.y - cp.y) * (p.y - cp.y) + (p.z - cp.z) * (p.z - cp.z);
-    };
-    std::stable_sort(s_sunCandidates.begin(), s_sunCandidates.end(),
-                     [&](I3D_shadow *a, I3D_shadow *b) { return distance(a) < distance(b); });
-    const I3D_shadow *first = s_sunCandidates[0];
-    std::vector<I3D_shadow *> taken;
-    const bool detailed = Enhancements().detailedShadows;
-    for (I3D_shadow *s : s_sunCandidates) {
-        const float along = s->lightDir.x * first->lightDir.x + s->lightDir.y * first->lightDir.y + s->lightDir.z * first->lightDir.z;
-        if (static_cast<int>(taken.size()) < gfx::kMaxSunCasters && along > 0.9999f) {
-            taken.push_back(s);
-            gfx::S_sunCaster c = {};
-            c.vertices = &s->worldVertices[0].x;
-            c.numVertices = static_cast<uint32_t>(s->numVertices);
-            c.indices = s->faces;
-            c.numIndices = static_cast<uint32_t>(s->numFaces) * 3;
-            c.start = s->bounds.min.z;
-            c.depth = s->depth;
-            c.intensity = s->intensity;
-            c.opacity = s->opacity;
-            if (detailed)
-                DetailedCaster(s, s_detailed[s_sunDevice.size()], c);
-            s_sunDevice.push_back(c);
-        } else {
-            ProjectShadow(s);
-        }
-    }
-    s_sunCandidates.clear();
-    D3DMATRIX light = {};
-    for (int r = 0; r < 3; ++r)
-        for (int c = 0; c < 3; ++c)
-            light.m[r][c] = first->lightMatrix.m[r][c];
-    light.m[3][3] = 1.0f;
-    const bool drawn = g_pGfx->SetSunShadows(light, s_sunDevice.data(), static_cast<int>(s_sunDevice.size()));
-    for (I3D_shadow *s : taken) {
-        if (!drawn) {
-            ProjectShadow(s);
-            continue;
-        }
-        Unlink(s->visual);
-        s->shadowFlags &= ~(SHDF_BUILT | SHDF_MAP_VALID);
-        I3D_sector *sector = s->lightSector;
-        s_sunCasters.push_back({s->parent, sector, sector ? sector->environmentId : 0u});
-    }
-    s_sunDevice.clear();
-}
-
-// Build's tests for a mesh a shadow falls on, against each of the device's sun shadows.
-bool SunShadowReceiver(const S_renderItem &item, uint32_t *low, uint32_t *high)
-{
-    *low = *high = 0;
-    I3D_visual *v = item.visual;
-    if (s_sunCasters.empty() || !v)
-        return false;
-    const uint32_t kind = v->GetVisualType();
-    if (kind != FourCC("LMAP") && kind != FourCC("MRPH") && kind != FourCC("SNGM") && kind != FourCC("SMMR") &&
-        kind != FourCC("OBJ_"))
-        return false;
-    if (!(v->visualFlags & VISF_MODE_A1))
-        return false;
-    // (The frames up to the model or sector: a shadow's own model among them is the mesh's.)
-    const I3D_frame *above[32];
-    int n = 0;
-    for (const I3D_frame *f = v; f && n < 32; f = f->parent) {
-        above[n++] = f;
-        if (f->type == FRAME_MODEL || f->type == FRAME_SECTOR)
-            break;
-    }
-    for (size_t i = 0; i < s_sunCasters.size(); ++i) {
-        const S_sunReceiving &c = s_sunCasters[i];
-        if (item.sector != c.sector && !(item.sector && (item.sector->environmentId & c.environment)))
-            continue;
-        if (std::find(above, above + n, c.model) != above + n)
-            continue;
-        (i < 32 ? *low : *high) |= 1u << (i & 31);
-    }
-    return (*low | *high) != 0;
+    if (!s->visual->parent)
+        s->visual->LinkTo(s->scene->omniSector, 0);
 }
 
 // 0x10050cc0: after the visuals: the shadows queued by their visuals built.
@@ -1593,9 +1288,4 @@ void I3D_shadow_visual::Draw(const S_renderItem *item)
     g_pGfx->SetTextureStageState(0, D3DTSS_ADDRESSU, D3DTADDRESS_WRAP);
     g_pGfx->SetTextureStageState(0, D3DTSS_ADDRESSV, D3DTADDRESS_WRAP);
     g_pGfx->SetRenderState(D3DRS_LIGHTING, TRUE);
-}
-
-extern "C" LS3D_EXPORT int LS3DF_SunShadows()
-{
-    return gfx::g_pGfx && gfx::g_pGfx->SunShadows() ? 1 : 0;
 }

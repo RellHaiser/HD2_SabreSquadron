@@ -8,7 +8,6 @@
 #include "igraph/itexture.h"
 #include "i3d/driver.h"
 #include "i3d/loader.h"
-#include "platform/ms_rand.h"
 
 using namespace ls3d;
 using namespace ls3d::i3d;
@@ -310,7 +309,7 @@ void I3D_anim_material::UpdateSequence(Sequence &seq, ITexture *&current, int st
             } else {
                 seq.elapsed += dt - period * static_cast<int>(steps);
                 if (start < 0) {
-                    seq.frame = MsRand() % n;
+                    seq.frame = std::rand() % n;
                 } else {
                     seq.frame += static_cast<int>(steps);
                     if (n <= seq.frame)

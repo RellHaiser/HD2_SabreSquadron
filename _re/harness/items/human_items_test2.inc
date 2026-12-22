@@ -205,14 +205,14 @@ void TestDropping()
         if (item)
             want.push_back("temp drop " + std::to_string(item->GetUid()) + " at 1 2 3 vel " + V(NextDrop(b)) + " 1");
     };
-    MsSrand(99);
+    std::srand(99);
     expect(w, base);
     if (pack)
         expect(pack, base);
     expect(beltExplosive, base);                       // (the last slot first; one item)
     for (size_t i = beltDrops.size(); i-- > 0;)        // (one slot: from its end)
         expect(beltDrops[i], base);
-    MsSrand(99);
+    std::srand(99);
     g_log.clear();
     dh->DropAllItems();
     const std::vector<std::string> got = Drops();
@@ -234,10 +234,10 @@ void TestDropping()
     C_Item *packAmmo = Give(e, g_types.ammo, ITEM_CONTAINER_BACKPACK_CONTENTS);
     C_Item *onBelt = respawning >= 0 ? Give(e, respawning, ITEM_CONTAINER_BELT) : nullptr;
     want.clear();
-    MsSrand(5);
+    std::srand(5);
     expect(inPack, base);
     expect(onBelt, base);
-    MsSrand(5);
+    std::srand(5);
     g_log.clear();
     e->human->DropAllItems();
     CHECK(Drops() == want && knife->GetMaxAmount() <= 0.0f && e->human->GetHandsItem() == knife &&
@@ -247,19 +247,19 @@ void TestDropping()
     C_Item *f1 = Give(f, g_types.rifle, ITEM_CONTAINER_HANDS);
     g_viewDir = S_vector(0.0f, -1.0f, 0.0f);
     want.clear();
-    MsSrand(6);
+    std::srand(6);
     // (Up plus straight down is zero: what LS3D's normalising makes of it.)
     expect(f1, S_vector(0.0f, 0.0f, 0.0f).Normalized() * 2.0f);
-    MsSrand(6);
+    std::srand(6);
     g_log.clear();
     f->human->DropAllItems();
     CHECK(Drops() == want);
     C_Item *f2 = Give(f, g_types.rifle, ITEM_CONTAINER_HANDS);
     g_viewDir = S_vector(3.0f, 0.0f, 0.0f);
     want.clear();
-    MsSrand(7);
+    std::srand(7);
     expect(f2, S_vector(3.0f, 1.0f, 0.0f).Normalized() * 2.0f);
-    MsSrand(7);
+    std::srand(7);
     g_log.clear();
     f->human->DropAllItems();
     CHECK(Drops() == want);
@@ -284,10 +284,10 @@ void TestDropping()
     }
     CHECK(handAmmo->GetMaxAmount() > 0.0f && handAmmo->GetKind() != ITEM_KIND_WEAPON);
     want.clear();
-    MsSrand(8);
+    std::srand(8);
     expect(handAmmo, base);
     expect(bagExplosive, base);
-    MsSrand(8);
+    std::srand(8);
     g_log.clear();
     g->human->DropAllItems();
     CHECK(Drops() == want && handAmmo->GetAmount() == 3.0f);
@@ -424,7 +424,7 @@ void TestPickingUp()
 // ============================================================ uniforms
 void *g_sightVt[16];
 void __attribute__((thiscall)) F_SightRefresh(C_SightTarget *) { Log("sight refresh"); }
-void SetModelFile(C_Human *h, const char *name) { *reinterpret_cast<const char **>(reinterpret_cast<unsigned char *>(h->m_frame) + LS3D_OFFSET(0x134, 0x178)) = name; }
+void SetModelFile(C_Human *h, const char *name) { *reinterpret_cast<const char **>(reinterpret_cast<unsigned char *>(h->m_frame) + 0x134) = name; }
 void TestUniforms()
 {
     g_sightVt[VirtualSlot(&C_SightTarget::Refresh)] = reinterpret_cast<void *>(F_SightRefresh);

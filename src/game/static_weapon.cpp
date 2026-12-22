@@ -1,5 +1,4 @@
 // Static weapons (C_StaticWeapon; original 0x00602a10..0x00606250).
-#include "common/crt.h"
 #include "game/static_weapon.h"
 
 #include <cmath>
@@ -21,7 +20,6 @@
 #include "game/resource_cache.h"                        // g_modelCache
 #include "game/shots.h"                                 // g_hitZones
 #include "game/team.h"                                  // g_teamManager
-#include "game/improved_options.h"
 #include "ls3d/i3d.h"
 #include "net/bitstream.h"
 #include "script/script.h"                              // NotifyFrameHit
@@ -374,15 +372,8 @@ void C_StaticWeapon::UpdateVolume()                     // 0x00604e90
     const float radius = BoxSphere(box, center);
     m_invMatrix.Inverse(m_frame->GetMatrix());
     m_volume.bbox = box;
-    // Quirk kept: the radius is not scaled here (StartMission scales it). (1.12-improved, B15 of the server's list:
-    // scaled with the simulation fixes on.)
-    float scaled = radius;
-    if (improved::SimulationFixes()) {
-        const S_vector scale = m_frame->GetWorldScale();
-        const float maxYZ = scale.y <= scale.z ? scale.z : scale.y;
-        scaled = (scale.x <= maxYZ ? maxYZ : scale.x) * radius;
-    }
-    m_volume.radius = scaled;
+    // Quirk kept: the radius is not scaled here (StartMission scales it).
+    m_volume.radius = radius;
     m_volume.center = center * m_frame->GetMatrix();
     g_collisionWorld.MoveVolume(&m_volume);
 }
@@ -509,7 +500,7 @@ void C_StaticWeapon::WriteStore(C_BitStream *msg)       // 0x006035b0
 
 void C_StaticWeapon::ReadStore(C_BitStream *msg, bool add)   // 0x00603650
 {
-    for (uint32_t uid = msg->ReadBits(16); uid != 0xFFFF && msg->IsValid(); uid = msg->ReadBits(16)) {
+    for (uint32_t uid = msg->ReadBits(16); uid != 0xFFFF; uid = msg->ReadBits(16)) {
         const int typeId = static_cast<int>(msg->ReadBits(8));
         if (!add)
             continue;
@@ -738,7 +729,7 @@ void C_StaticWeapon::ApplySeatControls(int seat, float *axes, float *buttons)   
 }
 
 void C_StaticWeapon::Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker,
-                         T_ActorArg)                           // 0x006057b0
+                         int)                           // 0x006057b0
 {
     auto *gunner = static_cast<C_Human *>(GetSeatOccupant(0));
     if (!gunner)

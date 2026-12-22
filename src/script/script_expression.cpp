@@ -1,4 +1,3 @@
-#include "common/crt.h"
 #include "script/script_expression.h"
 
 #include <cstdlib>

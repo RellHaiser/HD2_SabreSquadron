@@ -1,5 +1,4 @@
 // Photo places (C_PhotoPlace; original 0x0060b610..0x0060c170).
-#include "common/crt.h"
 #include "game/photo_place.h"
 
 #include "common/chunk.h"

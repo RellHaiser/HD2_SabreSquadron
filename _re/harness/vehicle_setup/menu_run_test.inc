@@ -61,7 +61,7 @@ struct S_MenuRunResults {
 // The logging objects: zeroed (an engine object's fields at their offsets), named.
 struct S_MrObj {
     void **vtable;
-    uint8_t body[LS3D_OFFSET(0x2FC, 0x3F8)];
+    uint8_t body[0x2FC];
 };
 std::map<const void *, std::string> g_mrNames;
 std::string MrName(const void *p)
@@ -69,7 +69,7 @@ std::string MrName(const void *p)
     const auto it = g_mrNames.find(p);
     return it != g_mrNames.end() ? it->second : p ? std::string(GfName(static_cast<const I3D_frame *>(p))) : "null";
 }
-std::map<std::pair<const void *, int>, uintptr_t> g_mrRet;   // (a pointer for the slots returning one)
+std::map<std::pair<const void *, int>, uint32_t> g_mrRet;
 
 std::string MrArg(int v) { return CmText("%d", v); }
 std::string MrArg(uint32_t v) { return CmText("%x", v); }
@@ -79,7 +79,7 @@ std::string MrArg(const char *v) { return v ? v : "null"; }
 std::string MrArg(const S_vector *v) { return CmText("(%g %g %g)", v->x, v->y, v->z); }
 std::string MrArg(void *v) { return MrName(v); }
 
-template <int SLOT, class... A> uintptr_t __stdcall MrFake(void *self, A... a)
+template <int SLOT, class... A> uint32_t __stdcall MrFake(void *self, A... a)
 {
     std::string s = MrName(self) + CmText(" %x", SLOT);
     ((s += " " + MrArg(a)), ...);
@@ -114,33 +114,32 @@ void MrInitVtables()
         vt[0x30 / 4] = reinterpret_cast<void *>(&MrSetOn);
         vt[0x24 / 4] = reinterpret_cast<void *>(&MrFake<0x24>);
     }
-    g_mrSceneVt[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&MrSetRenderCallback);
-    g_mrSceneVt[I3D_SLOT_INDEX(0x78, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x78, uint32_t>);
-    g_mrSceneVt[I3D_SLOT_INDEX(0x80, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x80, void *>);
-    g_mrSceneVt[I3D_SLOT_INDEX(0x90, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x90, void *>);
-    g_mrSceneVt[I3D_SLOT_INDEX(0xF8, 0x5C)] = reinterpret_cast<void *>(&MrFake<0xF8>);
-    g_mrSceneVt[I3D_SLOT_INDEX(0x148, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x148, int, int, int, int>);
-    g_mrSceneVt[I3D_SLOT_INDEX(0x104, 0x5C)] = reinterpret_cast<void *>(
+    g_mrSceneVt[0x74 / 4] = reinterpret_cast<void *>(&MrSetRenderCallback);
+    g_mrSceneVt[0x78 / 4] = reinterpret_cast<void *>(&MrFake<0x78, uint32_t>);
+    g_mrSceneVt[0x80 / 4] = reinterpret_cast<void *>(&MrFake<0x80, void *>);
+    g_mrSceneVt[0x90 / 4] = reinterpret_cast<void *>(&MrFake<0x90, void *>);
+    g_mrSceneVt[0xF8 / 4] = reinterpret_cast<void *>(&MrFake<0xF8>);
+    g_mrSceneVt[0x148 / 4] = reinterpret_cast<void *>(&MrFake<0x148, int, int, int, int>);
+    g_mrSceneVt[0x104 / 4] = reinterpret_cast<void *>(
         &MrFake<0x104, const S_vector *, const S_vector *, void *, void *, uint32_t, int, int, int>);
-    g_mrSectorVt[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x74, void *>);
-    g_mrSectorVt[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x7C, void *>);
+    g_mrSectorVt[0x74 / 4] = reinterpret_cast<void *>(&MrFake<0x74, void *>);
+    g_mrSectorVt[0x7C / 4] = reinterpret_cast<void *>(&MrFake<0x7C, void *>);
     g_mrCameraVt[0x1C / 4] = reinterpret_cast<void *>(&MrFake<0x1C, const S_vector *, float>);
-    g_mrCameraVt[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x7C, float, float>);
-    g_mrCameraVt[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x74, float>);
-    g_mrCameraVt[I3D_SLOT_INDEX(0x88, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x88, bool>);
-    g_mrCameraVt[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x84, float>);
-    g_mrCameraVt[I3D_SLOT_INDEX(0x8C, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x8C, float>);   // SetAspectRatio
-    g_mrLightVt[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x74, int>);
-    g_mrLightVt[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x84, const S_vector *>);
-    g_mrLightVt[I3D_SLOT_INDEX(0x90, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x90, float>);
-    g_mrSoundVt[I3D_SLOT_INDEX(0x74, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x74, const char *, uint32_t>);
-    g_mrSoundVt[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x7C, int>);
-    g_mrSoundVt[I3D_SLOT_INDEX(0x8C, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x8C, float>);
-    g_mrSoundVt[I3D_SLOT_INDEX(0x78, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x78, int>);
+    g_mrCameraVt[0x7C / 4] = reinterpret_cast<void *>(&MrFake<0x7C, float, float>);
+    g_mrCameraVt[0x74 / 4] = reinterpret_cast<void *>(&MrFake<0x74, float>);
+    g_mrCameraVt[0x88 / 4] = reinterpret_cast<void *>(&MrFake<0x88, bool>);
+    g_mrCameraVt[0x84 / 4] = reinterpret_cast<void *>(&MrFake<0x84, float>);
+    g_mrLightVt[0x74 / 4] = reinterpret_cast<void *>(&MrFake<0x74, int>);
+    g_mrLightVt[0x84 / 4] = reinterpret_cast<void *>(&MrFake<0x84, const S_vector *>);
+    g_mrLightVt[0x90 / 4] = reinterpret_cast<void *>(&MrFake<0x90, float>);
+    g_mrSoundVt[0x74 / 4] = reinterpret_cast<void *>(&MrFake<0x74, const char *, uint32_t>);
+    g_mrSoundVt[0x7C / 4] = reinterpret_cast<void *>(&MrFake<0x7C, int>);
+    g_mrSoundVt[0x8C / 4] = reinterpret_cast<void *>(&MrFake<0x8C, float>);
+    g_mrSoundVt[0x78 / 4] = reinterpret_cast<void *>(&MrFake<0x78, int>);
     g_mrModelVt[0x38 / 4] = reinterpret_cast<void *>(&MrFake<0x38, void *, uint32_t>);
     g_mrModelVt[0x08 / 4] = reinterpret_cast<void *>(&MrFake<0x08, const S_vector *>);
     g_mrModelVt[0x48 / 4] = reinterpret_cast<void *>(&MrFake<0x48, const char *, uint32_t>);
-    g_mrModelVt[I3D_SLOT_INDEX(0xA0, 0x5C)] = reinterpret_cast<void *>(&MrFake<0xA0>);
+    g_mrModelVt[0xA0 / 4] = reinterpret_cast<void *>(&MrFake<0xA0>);
 }
 std::deque<S_MrObj *> g_mrObjects;
 S_MrObj *MrObj(const char *name, void **vtable)
@@ -177,7 +176,7 @@ void MrSetScreen(C_CampaignScreen &screen, int kind, std::vector<int> texts)
 // The driver's frames made by type, in order; its states.
 std::map<int, std::deque<S_MrObj *>> g_mrMade;
 std::map<int, uint32_t> g_mrStates;
-uintptr_t __stdcall MrCreateFrame(void *, int type)
+uint32_t __stdcall MrCreateFrame(void *, int type)
 {
     GfLog("create %d", type);
     std::deque<S_MrObj *> &q = g_mrMade[type];
@@ -185,7 +184,7 @@ uintptr_t __stdcall MrCreateFrame(void *, int type)
         return 0;
     S_MrObj *o = q.front();
     q.pop_front();
-    return reinterpret_cast<uintptr_t>(o);
+    return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(o));
 }
 uint32_t __stdcall MrGetState(void *, int state) { return g_mrStates[state]; }
 uint32_t __stdcall MrSetState(void *, int state, uint32_t value)
@@ -334,7 +333,7 @@ S_MrWorld MrWorld(const char *tag)
     const std::string t = tag;
     w.scene = MrObj("scene", g_mrSceneVt);
     w.sector = MrObj("sector", g_mrSectorVt);
-    *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(w.scene) + LS3D_OFFSET(0x1F8, 0x258)) = w.sector;
+    *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(w.scene) + 0x1F8) = w.sector;
     w.camera = MrObj("camera", g_mrCameraVt);
     w.light = MrObj("light", g_mrLightVt);
     w.sound = MrObj("sound", g_mrSoundVt);
@@ -348,7 +347,7 @@ S_MrWorld MrWorld(const char *tag)
     g_mrMade[FRAME_MODEL] = {w.cursorModel, w.boxModel};
     return w;
 }
-int *MrViewport(S_MrObj *scene) { return reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(scene) + LS3D_OFFSET(0x244, 0x2C8)); }
+int *MrViewport(S_MrObj *scene) { return reinterpret_cast<int *>(reinterpret_cast<uint8_t *>(scene) + 0x244); }
 
 // The log from the first line starting with `from` (none: all).
 std::vector<std::string> MrLogFrom(const std::string &from)
@@ -440,9 +439,7 @@ void MenuRunTest(I3D_scene *)
                           g_cacheLoads == std::vector<std::string>({"kurzor_menu", "confirm"}));
         const std::vector<std::string> expected = {
             "create 13", "scene callback 4", "scene 148 0 0 800 600", "create 3", "scene 90 camera", "scene 80 camera",
-            "camera 34 ActivCamera", "camera 1c (0 0 1) 0", "camera 7c 0.2 20", "camera 74 1.5708",
-            "camera 8c 1.33333",                        // (the screens' 4:3: ed723220's fix)
-            "camera 88 1",
+            "camera 34 ActivCamera", "camera 1c (0 0 1) 0", "camera 7c 0.2 20", "camera 74 1.5708", "camera 88 1",
             "camera 84 2", "camera 24", "on start", "state 15 0", "state 19 0", "state 11 1", "create 9",
             "cursormodel 34 CURZOR", "cursormodel 38 sector 0", "cursormodel on 0", "create 9", "boxmodel 34 CONFIRM",
             "boxmodel 38 sector 0", "boxmodel on 0", "boxmodel 8 (0.5 -0.375 -0.5)", "cursor acquire 1"};
@@ -1027,14 +1024,14 @@ void MenuRunTest(I3D_scene *)
         bool ok = true;
         g_csCursor.position = S_vector(0.25f, -0.5f, -1.0f);
         S_MrObj *hit = MrObj("hit", g_mrModelVt);
-        g_mrRet[{world.scene, 0x104}] = reinterpret_cast<uintptr_t>(hit);
+        g_mrRet[{world.scene, 0x104}] = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(hit));
         g_gfLog.clear();
         // (The collision information: a local of its, "?".)
         ok &= menu.PickFrame() == As<I3D_frame>(hit) && GfLogIs({"scene 104 (0.25 -0.5 -0.9) (0 0 1) top ? 140000 0 0 0"});
         S_MrObj *mesh = MrObj("mesh", g_mrModelVt);
         mesh->vtable[0x18 / 4] = reinterpret_cast<void *>(&MrFake<0x18>);
         S_MrObj *copy = MrObj("copy", g_mrModelVt);
-        *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(copy) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
+        *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(copy) + 0x1E0) = mesh;
         g_mrClone = As<I3D_frame>(copy);
         S_MrObj *source = MrObj("source", g_mrModelVt), *parent = MrObj("parent", g_mrModelVt);
         menu.m_frames.clear();

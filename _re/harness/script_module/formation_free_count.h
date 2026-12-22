@@ -4,9 +4,6 @@
 // once per free, inline; the global aligned delete[] the test replaced before is not called any more.
 #pragma once
 #include <malloc.h>
-#if !defined(_WIN32)
-#include "common/crt.h"  // its own _aligned_free first, under its own name (the C runtime's, elsewhere)
-#endif
 
 void FormationCountedFree(void *p);
 #define _aligned_free FormationCountedFree

@@ -1,8 +1,6 @@
 # Presses keys in the running game (DirectInput: by scan code). Usage: send_keys.ps1 <process name> <scan code in hex>[,<scan code>...] [-Hold ms]
-# A chord: codes joined by "+", held together.
 # Also mouse: "click:x:y" clicks at the game's cursor coordinates; "click:x:y:move" only moves there; "rclick:x:y", "rclick2:x:y": a right click, a double one.
 # "wheel:n" turns the wheel n notches down (negative: up) where the cursor is.
-# In the game: "fire[:ms]" / "rfire[:ms]" hold the left / right button where the mouse is; "look:dx:dy" moves the mouse by (dx, dy).
 param([string]$Name, [string]$Keys, [int]$Hold = 250)
 Add-Type @"
 using System;
@@ -30,26 +28,6 @@ foreach ($key in $Keys.Split(',')) {
         $n = [int]$key.Split(':')[1]
         $delta = if ($n -lt 0) { 120 } else { [uint32]4294967176 }
         for ($i = 0; $i -lt [Math]::Abs($n); ++$i) { [K]::mouse_event(0x800, 0, 0, [uint32]$delta, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60 }
-    } elseif ($key.StartsWith('rfire')) {
-        # "rfire" / "rfire:ms": the right button held where the mouse is: in the game, the actions on what is aimed at.
-        $parts = $key.Split(':'); $ms = if ($parts.Count -gt 1) { [int]$parts[1] } else { $Hold }
-        [K]::mouse_event(8, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds $ms
-        [K]::mouse_event(16, 0, 0, 0, [UIntPtr]::Zero)
-    } elseif ($key.StartsWith('fire')) {
-        # "fire" / "fire:ms": the left button held (ms, default -Hold) where the mouse is: in the game, a shot.
-        $parts = $key.Split(':'); $ms = if ($parts.Count -gt 1) { [int]$parts[1] } else { $Hold }
-        [K]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds $ms
-        [K]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
-    } elseif ($key.StartsWith('look:')) {
-        # "look:dx:dy": the mouse moved by (dx, dy) counts, in steps: in the game, the view turned.
-        $parts = $key.Split(':'); $dx = [int]$parts[1]; $dy = [int]$parts[2]
-        while ($dx -ne 0 -or $dy -ne 0) {
-            $sx = [Math]::Max(-20, [Math]::Min(20, $dx)); $sy = [Math]::Max(-20, [Math]::Min(20, $dy))
-            $ux = if ($sx -lt 0) { [uint32](4294967296 + $sx) } else { [uint32]$sx }
-            $uy = if ($sy -lt 0) { [uint32](4294967296 + $sy) } else { [uint32]$sy }
-            [K]::mouse_event(1, $ux, $uy, 0, [UIntPtr]::Zero)
-            $dx -= $sx; $dy -= $sy; Start-Sleep -Milliseconds 15
-        }
     } elseif ($key.StartsWith('click:') -or $key.StartsWith('rclick')) {
         $parts = $key.Split(':')
         # The game's cursor adds up DirectInput's relative moves: to the corner first, then to the place.
@@ -78,13 +56,6 @@ foreach ($key in $Keys.Split(',')) {
         [K]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
         Start-Sleep -Milliseconds $Hold
         [K]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
-    } elseif ($key.Contains('+')) {
-        # "a+b+...": a chord, each scan code pressed in order and released in reverse (1D+38+2A+31: Ctrl+Alt+Shift+N).
-        $scans = $key.Split('+') | ForEach-Object { [Convert]::ToByte($_, 16) }
-        foreach ($scan in $scans) { [K]::keybd_event(0, $scan, 8, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }
-        Start-Sleep -Milliseconds $Hold
-        [array]::Reverse($scans)
-        foreach ($scan in $scans) { [K]::keybd_event(0, $scan, 10, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40 }
     } else {
         $scan = [Convert]::ToByte($key, 16)
         [K]::keybd_event(0, $scan, 8, [UIntPtr]::Zero)

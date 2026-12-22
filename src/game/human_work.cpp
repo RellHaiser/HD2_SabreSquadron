@@ -808,7 +808,7 @@ void C_HumanWork::ApplyHit(uint32_t flags, const S_vector &pos, const S_vector &
 #endif
 }
 
-void C_HumanWork::Interact(C_Actor *target, uint32_t interaction, intptr_t arg, bool on)
+void C_HumanWork::Interact(C_Actor *target, uint32_t interaction, int arg, bool on)
 {
     const bool allowed = !((m_blocked | m_blocked2) & WORK_REQUEST_INTERACT) &&
                          !InRange(m_movementBase->m_animState.anim.anim, 8, 0x0E);

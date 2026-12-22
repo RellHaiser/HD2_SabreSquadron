@@ -1,5 +1,4 @@
 // Destructible objects ("versions") — source file 0x0043ad80-0x0043f1e0.
-#include "common/crt.h"
 #include "game/versions.h"
 
 #include <cstdio>
@@ -690,7 +689,7 @@ void C_VersionMaster::ReadState(C_BitStream *msg)
 {
     if (!(g_gameRole & GAME_ROLE_CLIENT_TEST) || !msg)
         return;
-    for (int index = static_cast<int16_t>(msg->ReadBits(16)); index != -1 && msg->IsValid();
+    for (int index = static_cast<int16_t>(msg->ReadBits(16)); index != -1;
          index = static_cast<int16_t>(msg->ReadBits(16))) {
         const int version = static_cast<int8_t>(msg->ReadBits(8));
         if (!(g_gameRole & GAME_ROLE_SERVER))

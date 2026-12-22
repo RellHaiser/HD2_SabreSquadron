@@ -34,7 +34,7 @@ The most urgent problems are in multiplayer: a server the game joins can crash i
 | Simulation, AI and vehicles | B1-B16 | 1 | 10 | 5 | Fix behind an option |
 | Interface | U1-U9 | 0 | 5 | 4 | Fix |
 | Saved games, profiles and data | F1-F7 | 0 | 4 | 3 | Fix; keep saves readable both ways |
-| Process and platform | X1-X4 | 0 | 1 | 3 | Fix |
+| Process and platform | X1-X3 | 0 | 0 | 3 | Fix |
 | Port issues | P1-P8 | 2 | 4 | 2 | Resolve |
 | Behaviour-defining quirks | Q1-Q25 | | | | Preserve; gate changes |
 | Original bugs already fixed by the port | 610 `Fix:` sites | | | | Keep the fixes |
@@ -143,7 +143,6 @@ The mission script engine's original bugs (C1-C15, E1-E10, R1-R17, K1-K10) are c
 | X1 | `net/net_console.cpp:49-62` | The CD key is read from the registry into a 0x40-byte buffer with no type check and no terminator if the value fills it. | Low |
 | X2 | `game/app.cpp:707-715` | The game turns off the system-wide Sticky Keys hotkey and restores it on exit; whether a crash restores it is unverified. | Low |
 | X3 | `net/net_console_commands.cpp:228`, `:535`, `:563` | The console (`-c`) tokenizer reads past an unclosed quote, `maxfreq` is checked only for 0, and `listobjectives` crashes with no game loaded. | Low |
-| X4 | `game/app.cpp:857`, `:905`; `net/net_session.cpp:322`; `net/net_search.cpp:565` | The game will not start without a valid CD key in the registry ("Wrong CDKey", exit -3000). Joining an internet game first runs a CD-key check with the server: no answer from the server's key socket (the port + 2) ends the join, and the client's answer is built from the stored key (a null key crashes it). CD keys are obsolete: Steam and GOG sell digital copies without unique keys. | Medium |
 
 ## Original bugs the port already fixes
 
@@ -202,7 +201,6 @@ These go beyond avoiding a crash. They matter when comparing the port with the o
 | `human_idle.cpp:369` | No random seat swap for a living occupant. |
 | `debris.h:43` | Wheel debris no longer fades or stays at random. |
 | `ai_movement.cpp:318` | A one-point path counts as arrived. |
-| `formation.cpp` (`IsFormationLeaderStill`), `squad_controller.cpp:653` | A formation leader moving slower than 0.1 m/s across the ground counts as standing, so float noise in a standing leader's position no longer turns the followers' slots round it (issue #25). |
 | `melee_tracker_ai.cpp:1776`, `melee_tracker_movement.cpp:1599` | Dogs send no uninitialised velocity; the slope-slide path is always off. |
 | `squad_actions.cpp:1340`, `team.cpp:382` | Swapping a uniform with a non-human fails; removing a team member shows the right member. |
 | `common/os_files.cpp:114` | If a directory cannot be entered, nothing is deleted; the original deleted in the current directory instead. |
@@ -221,7 +219,7 @@ The port plays, but it needs its own engine DLL, and two problems seen in co-op 
 | P5 | build settings | Game results, saves and network quantization depend on x87 floats at 24-bit precision (`/arch:IA32`, `_controlfp(_PC_24)` in `app.cpp:628`). Any move to SSE2 or 64-bit changes them. | Medium |
 | P6 | `game/app.cpp:399-417` | The frame limiter waits on a 10 ms multimedia timer: about 96 frames a second at 96% of real time. The original's own ratio was not measured. | Medium |
 | P7 | build settings | The port is large-address-aware; the original is not. Like the original it has no DEP and no ASLR (base 0x400000, not relocatable). | Low |
-| P8 | `_re/RUNNING.md:57` | `vtable_audit.py` (which had looked for the engine beside the checkout, not in `ls3df/`, and so compared nothing) now compares 751 slots and also tells pointers from integers. `ISND_source::SetSound` and `CreateJointOverride` / `Add` no longer differ. Its new check found arguments that only break in 64-bit, since fixed: `IntersectFrame`, `PickFrame`, `GetLightIntensity`, `Relight` (a float passed as an integer), `SetPoseWeight` (likewise), `Reproject`, `SaveShot`, a texture's `Lock` and the driver's `Init`. `I3D_joint::UnknownA8` (slot 0xA8) is still past the LS3DF header, behind a debug switch. | Low |
+| P8 | `_re/RUNNING.md:57` | `vtable_audit.py` flagged `ISND_source::SetSound` (a missing flags argument) and `CreateJointOverride` / `Add` (argument order) as wrong but not reached; whether they are fixed now is unchecked. `I3D_joint::UnknownA8` (slot 0xA8) is past the LS3DF header, behind a debug switch. | Low |
 
 **Not yet tested:** hosting from the game with another player joined; missions past loading other than Training, Snowball and Africa 1, 2, 5 and 6; the squad orders that need particular gear; a side-by-side measurement of combat balance against the original.
 

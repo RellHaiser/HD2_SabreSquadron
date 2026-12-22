@@ -18,7 +18,6 @@
 #include "game/pending.h"                               // g_carScene, g_carSurfaces
 #include "game/resource_cache.h"                        // g_soundCache
 #include "ls3d/i3d.h"
-#include "common/ms_rand.h"
 
 std::vector<I3D_sector *> C_Vehicle::s_soundSectors;   // 0x0089c1c0
 float C_Vehicle::s_soundVolume = 1.0f;                  // 0x0083bed4 g_vehicleSoundVolume
@@ -486,7 +485,7 @@ void C_Vehicle::PlayGearSound()                                                 
     if (IsPlaying(m_sounds2[GEAR2 + m_unknown650]) || !quiet)
         return;
     // The second sound one time in five.
-    m_unknown650 = MsRand() % 100 > 79;
+    m_unknown650 = std::rand() % 100 > 79;
     if (I3D_sound *sound = m_unknown2298 ? m_sounds1[GEAR1 + m_unknown650] : m_sounds2[GEAR2 + m_unknown650])
         StartSound(sound, s_soundVolume);
 }
@@ -687,7 +686,7 @@ void C_Vehicle::PlayImpactSound(float impulse, bool unknown)                    
         return;
     }
     I3D_sound *sound = a, *other = b;
-    if (MsRand() > 0x3FFE)
+    if (std::rand() > 0x3FFE)
         sound = b, other = a;
     if (sound->IsPlaying(0))
         return;

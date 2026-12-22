@@ -143,10 +143,6 @@ bool C_LoadoutPresets::Load()
     const C_str path = UserPresetsPath();
     const int user = dtaOpen(path.c_str(), false);
     if (user < 0) {
-        // Fix: the defaults made here, not only once the file is written. The original left none when
-        // it could not be (no profile directory: "-join" with no profile), and the equipment menu then
-        // took the map's presets for the missing user presets (picking one added nothing).
-        CreateUserPresets();
         SaveUser();
         return false;
     }

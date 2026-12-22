@@ -8,7 +8,6 @@
 #include <cstdint>
 
 #include "core/c_vector.h"
-#include "core/layout.h"
 #include "isnd/isnd.h"
 
 namespace ls3d::snd {
@@ -23,7 +22,7 @@ struct S_voice {
     uint32_t pauseTime;                 // +0x14 when paused (0: playing)
     uint32_t pausedTotal;               // +0x18 ms spent paused
 };
-LS3D_LAYOUT32(sizeof(S_voice) == 0x1C, "S_voice layout");
+static_assert(sizeof(S_voice) == 0x1C, "S_voice layout");
 
 // A suspended sound (0x18 bytes).
 struct S_suspendedVoice {
@@ -35,7 +34,7 @@ struct S_suspendedVoice {
     uint32_t suspendTime;               // +0x10 timeGetTime() when suspended
     uint32_t loop;                      // +0x14
 };
-LS3D_LAYOUT32(sizeof(S_suspendedVoice) == 0x18, "S_suspendedVoice layout");
+static_assert(sizeof(S_suspendedVoice) == 0x18, "S_suspendedVoice layout");
 
 extern int g_maxVoices;                                 // 0x100d2c64 0: no voice management
 extern C_vector<S_voice> g_voices;                      // 0x100d2ca0 (grows by 0x40)

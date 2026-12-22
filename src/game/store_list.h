@@ -36,14 +36,13 @@ public:
     void ShowPage(int page);                            // 0x0067b9e0
     // The tabs' callback: the page the tab control answers.
     static bool OnTab(void *list, void *argument, C_Control *control, uint32_t notification,
-                      uintptr_t value);              // 0x0067b950
+                      uint32_t value);              // 0x0067b950
     // Every item control's callback (CONTROL_NOTIFY_ANY): the menu's slots by the notification (the
     // cursor entering also puts the highlight on the control's frame); true.
     static bool OnItem(void *list, void *argument, C_Control *control, uint32_t notification,
-                       uintptr_t value);             // 0x0067bc00
+                       uint32_t value);             // 0x0067bc00
     // An item type's entry (ammunition: the weapons that take it, their second count; behaviour 16:
-    // the uniforms (behaviour 15) whose head gear it is, and its own entry on the headgear page) from
-    // the stock.
+    // the uniforms (behaviour 15) whose head gear it is) from the stock.
     bool UpdateType(int typeId);                        // 0x0067bd60
     void UpdateAll();                                   // 0x0067c040
     // The stock shown (none: nothing done, false).
@@ -63,8 +62,7 @@ public:
     // The list's description: the group "P_visualstore" (the screen's next control: the list's
     // indices), its tabs (OnTab; the groups' texts; inactive) and scroll bar (the first page), the
     // entries (500 more, none yet), a page per group (BuildPage; not the 4th), the highlight
-    // ("selitem08") unlinked at the origin. The port adds a headgear page after the uniforms' (its
-    // tab text 2741, else "HEADGEAR"): every head gear item (behaviour 16) of the stock.
+    // ("selitem08") unlinked at the origin.
     void BuildDescription(S_ScreenDesc *desc, I3D_frame *model);   // 0x0067aa70
     // The equipment screen's copy: its scroll bar "scroll01", its highlight "itemselector", the tabs
     // active.
@@ -77,9 +75,7 @@ protected:
 
 private:
     // The descriptions' body: the scroll bar's and the highlight's frames, the tabs inactive or not.
-    // `headgearPage`: the port's headgear page and its tab after the uniforms'.
-    void Describe(S_ScreenDesc *desc, I3D_frame *model, const char *scrollBar, const char *highlight, bool inactive,
-                  bool headgearPage);
+    void Describe(S_ScreenDesc *desc, I3D_frame *model, const char *scrollBar, const char *highlight, bool inactive);
     // The list's controls: the screen's control m_controlIndex of screen m_screenIndex.
     uint32_t BaseId() const { return (static_cast<uint32_t>(m_controlIndex) & 0x3F | m_screenIndex << 6) << 20; }
 
@@ -94,7 +90,6 @@ private:
     I3D_frame *m_highlight = nullptr;                   // +0x2C
     uint32_t m_screenIndex = 0;                         // +0x30
     int m_controlIndex = 0;                             // +0x34
-    bool m_headgearPage = false;                        // (the port's) the headgear page built
 };
 
 // The equipment screen's list: only its pages differ.

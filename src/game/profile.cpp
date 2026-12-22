@@ -1,9 +1,8 @@
 // The game profile (see profile.h).
-#include "common/crt.h"
 #include "game/profile.h"
 
 #include <cstring>
-#include "common/win_shim.h"
+#include <windows.h>
 
 #include "common/chunk.h"
 #include "common/os_files.h"
@@ -139,7 +138,6 @@ C_str C_GameProfile::GetLanguage()                      // 0x006b6ad0 (DS 0x006f
 #else
     if (!m_language.IsEmpty())
         return m_language;
-    // (The portable builds' registry is the settings store: common/registry.h.)
     HKEY key;
     if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, REGISTRY_KEY, 0, KEY_QUERY_VALUE, &key) == ERROR_SUCCESS) {
         char value[128] = {};

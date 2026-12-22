@@ -385,7 +385,7 @@ struct S_HumanBody {                                    // 0x18 bytes
     void DoAction(int action, I3D_frame *frame, void *arg);    // 0x005abe30
     void SetPose(int pose, const void *arg);            // 0x005abf60
     // An interaction with `target` (E_Interaction and flags; `arg`: the seat, the door's open).
-    void Interact(C_Actor *target, uint32_t interaction, intptr_t arg);   // 0x005abcc0 (DS 0x005bb0f0)
+    void Interact(C_Actor *target, uint32_t interaction, int arg);   // 0x005abcc0 (DS 0x005bb0f0)
     void PlayAnimation(const char *name, int a, int b, int c);       // 0x005ac4a0
 
     // (Not called: 0x005abb30, 0x005abb80, 0x005ac230, 0x005ac330.)
@@ -405,7 +405,7 @@ struct S_HumanBody {                                    // 0x18 bytes
     int GetStance() const;                              // 0x005ac210 (work +0x4C)
     int GetWorkState() const;                           // 0x005ac220 (work +0x50)
     int GetClimbState() const;                          // 0x005ac2b0
-    intptr_t GetClimbTarget() const;                    // 0x005ac2e0 (the ladder's address)
+    int GetClimbTarget() const;                         // 0x005ac2e0
     bool IsWorkState5() const;                          // 0x005ac310
     float GetVisibilityFactor() const;                  // 0x005ac350
     float GetLightLevel() const;                        // 0x005ac360
@@ -440,7 +440,7 @@ struct S_BodyCommand {
     int unknown04 = 0;
     int kind = 0;                                       // +0x08
     int arg0 = 0;                                       // +0x0C
-    intptr_t arg1 = 0;                                  // +0x10 (a frame for work animations and actions)
+    int arg1 = 0;                                       // +0x10
     void *arg2 = nullptr;                               // +0x14
     uint8_t unknown18[8] = {};
     uint8_t data[0x10] = {};                            // +0x20
@@ -479,9 +479,9 @@ public:
     void WriteState(C_BitStream *msg) override;         // 0x005a9c40 (0x005aa770)
     void ReadState(C_BitStream *msg) override;          // 0x005aa1b0 (0x005aa780)
     // A car faster than 2 m/s runs the human over (killed by its driver).
-    bool OnCollisionEx(C_Actor *other, const S_vector *pos, T_ActorArg a3, T_ActorArg a4, T_ActorArg a5, T_ActorArg a6, T_ActorArg a7) override;   // 0x005a07c0 (DS 0x005acaf0)
+    bool OnCollisionEx(C_Actor *other, const S_vector *pos, int a3, int a4, int a5, int a6, int a7) override;   // 0x005a07c0 (DS 0x005acaf0)
     void Hit(E_HitType type, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attacker,
-             T_ActorArg zone) override;                        // 0x005a1c90 (DS 0x005ae520)
+             int zone) override;                        // 0x005a1c90 (DS 0x005ae520)
     int GetMaterialId(I3D_frame *) override { return 66; }   // 0x0059c2a0 (DS 0x005a7550)
     void GetBoxCorners(S_vector4 corners[8]) override;  // 0x005a85f0
 
@@ -769,8 +769,6 @@ public:
     // Next item of type `typeId` in the containers (head, long gun, hands, uniform, backpack,
     // belt, backpack contents); `*container` receives where it is.
     C_Item *FindItem(int typeId, int *container = nullptr) const;   // 0x005a78f0
-    // FindItem for each item type `isType` accepts (IsSilencedType ...), lowest type first.
-    C_Item *FindItemOfKind(bool (*isType)(int typeId), int *container = nullptr) const;
     // Item with the unique id `uid` in the containers, null if none.
     C_Item *FindItemByUid(int uid) const;               // 0x005a6ff0
     C_Item *FindItemInContainer(int uid, int container) const;   // 0x005a6db0
@@ -1021,14 +1019,14 @@ private:
     std::vector<C_Human *> m_seenTraitors;              // +0x294 disguised enemies in view (IsDisguisedEnemy)
     int m_soundListener = -1;                           // +0x2A4
     std::vector<S_RememberedSound *> m_heardSounds;     // +0x2A8
-    I3D_frame *m_unknown2b8 = nullptr;                  // +0x2B8
-    I3D_frame *m_unknown2bc = nullptr;                  // +0x2BC
+    int m_unknown2b8 = 0;                               // +0x2B8
+    int m_unknown2bc = 0;                               // +0x2BC
     C_SpeechSet *m_speechSet = nullptr;                 // +0x2C0
 
 public:
     // (The speech slots keep these two frames updated; nothing sets them.)
-    I3D_frame *GetSpeechFrameA() const { return m_unknown2bc; }
-    I3D_frame *GetSpeechFrameB() const { return m_unknown2b8; }
+    I3D_frame *GetSpeechFrameA() const { return reinterpret_cast<I3D_frame *>(m_unknown2bc); }
+    I3D_frame *GetSpeechFrameB() const { return reinterpret_cast<I3D_frame *>(m_unknown2b8); }
 
 private:
     C_HumanAIMemory *m_aiMemory = nullptr;              // +0x2C4

@@ -18,8 +18,8 @@ void HeroStatsTest(I3D_scene *)
     g_mrModelVt[0x48 / 4] = reinterpret_cast<void *>(&MsFind);
     g_driverVtable[0x54 / 4] = reinterpret_cast<void *>(&MrCreateFrame);
     // (A model's AddModelFrame logged.)
-    void *const oldAddFrame = g_mrModelVt[I3D_SLOT_INDEX(0x7C, 0x5C)];
-    g_mrModelVt[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&MrFake<0x7C, void *>);
+    void *const oldAddFrame = g_mrModelVt[0x7C / 4];
+    g_mrModelVt[0x7C / 4] = reinterpret_cast<void *>(&MrFake<0x7C, void *>);
     const auto Is = [](const std::string &got, const std::string &want) {
         if (got != want)
             std::printf("HEROSTATS %s\nHEROSTATS expected %s\n", got.c_str(), want.c_str());
@@ -347,7 +347,7 @@ void HeroStatsTest(I3D_scene *)
     hero.m_children.clear();
     g_driverVtable[0x54 / 4] = oldCreate;
     g_mrModelVt[0x48 / 4] = oldFind;
-    g_mrModelVt[I3D_SLOT_INDEX(0x7C, 0x5C)] = oldAddFrame;
+    g_mrModelVt[0x7C / 4] = oldAddFrame;
     g_gfLog.clear();
     g_controlMessages.clear();
     std::printf("herostats: hsType %d hsValue %d hsEscape %d hsAccept %d hsQuit %d hsHero %d hsSpec %d hsSkills %d hsRow %d"

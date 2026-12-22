@@ -3,7 +3,7 @@
 
 #include <cstdint>
 
-#include "platform/win_types.h"
+#include <windows.h>
 
 enum : HRESULT {
     I3D_OK = 0,

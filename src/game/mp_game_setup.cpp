@@ -1,6 +1,5 @@
 // The multiplayer game's set-up: the map list, the rotations, the rules (original 0x00616c50 ..
 // 0x0061bdf0 in part, 0x006267f0, 0x006acbd0; part 9h-i).
-#include "common/crt.h"
 #include "game/mp_game_setup.h"
 
 #include <cctype>

@@ -88,7 +88,7 @@ bool C_DebriefingMenu::DescribeDiary(S_ScreenDesc *desc, I3D_frame *model)
     return true;
 }
 
-bool C_DebriefingMenu::OnDiaryPage(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
+bool C_DebriefingMenu::OnDiaryPage(void *menu, void *, C_Control *control, uint32_t, uint32_t)
 {
     auto *self = static_cast<C_DebriefingMenu *>(menu);
     C_Control *pages = self->FindControl(DIARY_PAGES);
@@ -487,7 +487,7 @@ void C_DebriefingMenu::ShowMedals(const S_SoldierProfile *profile, const S_Squad
     Post(PANEL_NEW_DECORATION, CONTROL_MSG_SHOW, 0);
 }
 
-bool C_DebriefingMenu::OnSoldierScroll(void *menu, void *, C_Control *control, uint32_t, uintptr_t)
+bool C_DebriefingMenu::OnSoldierScroll(void *menu, void *, C_Control *control, uint32_t, uint32_t)
 {
     auto *self = static_cast<C_DebriefingMenu *>(menu);
     if (!control)

@@ -8,7 +8,6 @@
 #include <cstring>
 
 #include "game/shots.h"                                 // g_materials
-#include "game/improved_options.h"
 #include "ls3d/rw_data.h"
 
 std::vector<S_TyreType> g_tyreTypes;                    // 0x0089c174 (construction, atexit: 0x004e2690 (DS 0x004d2490), 0x004e26b0 (DS 0x004d24c0))
@@ -64,9 +63,8 @@ bool SetTyreTypes(const std::vector<S_TyreType> &types)                       //
 bool FillCarSurfaces(const std::vector<S_CarSurface> &surfaces)                // 0x004ecd60
 {
     ClearCarSurfaces();
-    // Quirk kept: the last entry (255) is left as it was. (1.12-improved: cleared too with the simulation fixes on, so
-    // it does not keep the previous map's.)
-    std::fill(g_carSurfaceOfMaterial, g_carSurfaceOfMaterial + (improved::SimulationFixes() ? 256 : 255), 0);
+    // Quirk kept: the last entry (255) is left as it was.
+    std::fill(g_carSurfaceOfMaterial, g_carSurfaceOfMaterial + 255, 0);
     for (size_t i = 0; i < surfaces.size(); ++i) {
         g_carSurfaces.push_back(surfaces[i]);
         // Fix: a material past the table's 256 (the original writes past it).

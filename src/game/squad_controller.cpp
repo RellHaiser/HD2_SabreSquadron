@@ -31,7 +31,6 @@
 #include "game/team.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -557,7 +556,7 @@ void C_SquadController::SelfHeal(int /*timeDelta*/)
         m_selfHealTime = 5000;
         return;
     }
-    if (MsRand() % ((100 - firstAid) / 2 + 10) != 0)
+    if (std::rand() % ((100 - firstAid) / 2 + 10) != 0)
         return;
     C_Item *medkit = m_human->GetMedkit();
     if (!medkit)
@@ -577,7 +576,7 @@ void C_SquadController::UpdateIdle(int /*timeDelta*/)
         const float dot = m_holdDir.z * facing.z + m_holdDir.y * facing.y + m_holdDir.x * facing.x;
         if (!(dot < 0.995f))
             return;
-        if (MsRand() % 20 != 0)
+        if (std::rand() % 20 != 0)
             return;
         m_facing->SetView(m_holdDir);
         m_facing->SetFacing(m_holdDir);
@@ -651,9 +650,7 @@ void C_SquadController::UpdateIdle(int /*timeDelta*/)
         const float my = m_move->pos.y - slotPos.y;
         const float mz = m_move->pos.z - slotPos.z;
         const float moved2 = mx * mx + mz * mz + my * my;
-        // (Fix, issue #25: a leader below 0.1 m/s stands, as in the formation; see IsFormationLeaderStill.)
-        const bool leaderMoving = leader->m_vehicle ||
-                                  (!(leader->GetVelocity().Square() < 1e-16f) && !IsFormationLeaderStill(leader));
+        const bool leaderMoving = leader->m_vehicle || !(leader->GetVelocity().Square() < 1e-16f);
         slotMoved = leaderMoving ? moved2 > 36.0f : moved2 > 0.25f;
     } else if (distance2 < 0.25f) {
         // In the slot: its direction is the one to keep.
@@ -686,7 +683,7 @@ void C_SquadController::UpdateIdle(int /*timeDelta*/)
         const uint32_t own = m_moveFlags & MOVE_STANCE_MASK;
         const uint32_t leaderStance = leader->GetController()->GetMoveFlags() & MOVE_STANCE_MASK;
         if ((m_fireMoveTime == 0 || (m_move->flags & S_AIMoveOrder::FLAG_ROUTE)) && !m_lyingToFire && m_orders.empty()
-            && own != leaderStance && (MsRand() % 10 == 0 || m_fireMoveTime != 0)
+            && own != leaderStance && (std::rand() % 10 == 0 || m_fireMoveTime != 0)
             && (!(m_flags & FLAG_2) || leaderStance < own)) {
             const S_vector4 &from = m_human->GetPosition4();
             const S_vector4 &to = leader->GetPosition4();
@@ -710,7 +707,7 @@ void C_SquadController::UpdateIdle(int /*timeDelta*/)
     const C_HumanController *leaderController = leader->GetController();
     if (!leaderController->GetHandsItem() || m_weaponRaised || !leaderController->IsWeaponRaised())
         return;
-    if (MsRand() % 6 != 0 || !m_handsItem)
+    if (std::rand() % 6 != 0 || !m_handsItem)
         return;
     if (m_handsItem->GetDef()->GetCarryMode() == 3) {
         // Not while hurrying along a route.

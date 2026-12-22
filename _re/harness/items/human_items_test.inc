@@ -199,7 +199,7 @@ S_TestActor *Soldier(int netId, int group = 1)
     hand->m_worldMatrix(3) = S_vector(1.0f, 2.0f, 3.0f);
     hand->m_frameFlags |= FRMFLAGS_WMATRIX_VALID;
     I3D_frame *model = Named("soldiermodel", FRAME_MODEL, {hand, Named("f", FRAME_VISUAL)});
-    *reinterpret_cast<const char **>(reinterpret_cast<unsigned char *>(model) + LS3D_OFFSET(0x134, 0x178)) = "Models\\Soldier_A.i3d";
+    *reinterpret_cast<const char **>(reinterpret_cast<unsigned char *>(model) + 0x134) = "Models\\Soldier_A.i3d";
     h->m_frame = model;
     g_actorsById[netId] = h;
     return a;
@@ -601,10 +601,10 @@ void TestRequests()
     g_requestResult = true;
 
     // Throw: (random * 0.2 / 0.1 / 0.2 + dir) * 2.5 (the original 0x005a2c50), changed.
-    MsSrand(77);
+    std::srand(77);
     const float a = RandFloat(), b = RandFloat(), c = RandFloat();
     const S_vector want((a * 0.2f + 1.0f) * 2.5f, (b * 0.1f + 0.5f) * 2.5f, (c * 0.2f - 2.0f) * 2.5f);
-    MsSrand(77);
+    std::srand(77);
     h->m_inventoryChanged = false;
     g_log.clear();
     h->RequestThrowItem(gun, 0, S_vector(1.0f, 0.5f, -2.0f));

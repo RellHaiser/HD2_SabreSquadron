@@ -256,7 +256,7 @@ bool C_OptionsHandler::BuildScreen(S_ScreenDesc *desc, I3D_frame *model)
     return true;
 }
 
-bool C_OptionsHandler::OnShown(void *handler, void *, C_Control *, uint32_t, uintptr_t)
+bool C_OptionsHandler::OnShown(void *handler, void *, C_Control *, uint32_t, uint32_t)
 {
     const auto *self = static_cast<C_OptionsHandler *>(handler);
     const C_str name = g_gameProfile.m_player->GetName();
@@ -429,7 +429,7 @@ bool C_OptionsHandler::BuildKeyGroup(S_ControlDesc *page, I3D_frame *model, C_st
     return true;
 }
 
-bool C_OptionsHandler::OnKeyGroup(void *handler, void *, C_Control *control, uint32_t, uintptr_t)
+bool C_OptionsHandler::OnKeyGroup(void *handler, void *, C_Control *control, uint32_t, uint32_t)
 {
     const auto *self = static_cast<C_OptionsHandler *>(handler);
     S_ControlMessage selected;
@@ -451,12 +451,12 @@ bool C_OptionsHandler::OnKeyGroup(void *handler, void *, C_Control *control, uin
     return true;
 }
 
-bool C_OptionsHandler::OnKeyChanged(void *handler, void *, C_Control *, uint32_t, uintptr_t)
+bool C_OptionsHandler::OnKeyChanged(void *handler, void *, C_Control *, uint32_t, uint32_t)
 {
     return static_cast<C_OptionsHandler *>(handler)->RefreshKeyGroups();
 }
 
-bool C_OptionsHandler::OnKeyLayout(void *handler, void *, C_Control *control, uint32_t, uintptr_t)
+bool C_OptionsHandler::OnKeyLayout(void *handler, void *, C_Control *control, uint32_t, uint32_t)
 {
     if (!control)
         return false;
@@ -525,7 +525,7 @@ bool C_OptionsHandler::BuildMultiplayerPage(S_ScreenDesc *desc, I3D_frame *)
     return true;
 }
 
-bool C_OptionsHandler::OnSlider(void *handler, void *, C_Control *control, uint32_t, uintptr_t)
+bool C_OptionsHandler::OnSlider(void *handler, void *, C_Control *control, uint32_t, uint32_t)
 {
     if (!control)
         return false;
@@ -559,7 +559,7 @@ bool C_OptionsHandler::OnSlider(void *handler, void *, C_Control *control, uint3
     return true;
 }
 
-bool C_OptionsHandler::OnDetail(void *handler, void *, C_Control *control, uint32_t, uintptr_t value)
+bool C_OptionsHandler::OnDetail(void *handler, void *, C_Control *control, uint32_t, uint32_t value)
 {
     if (!control)
         return false;
@@ -583,7 +583,7 @@ bool C_OptionsHandler::OnDetail(void *handler, void *, C_Control *control, uint3
     return true;
 }
 
-bool C_OptionsHandler::OnCheck(void *handler, void *, C_Control *control, uint32_t, uintptr_t value)
+bool C_OptionsHandler::OnCheck(void *handler, void *, C_Control *control, uint32_t, uint32_t value)
 {
     if (!control)
         return false;
@@ -603,7 +603,7 @@ bool C_OptionsHandler::OnCheck(void *handler, void *, C_Control *control, uint32
     return true;
 }
 
-bool C_OptionsHandler::OnVoiceChat(void *handler, void *, C_Control *, uint32_t, uintptr_t value)
+bool C_OptionsHandler::OnVoiceChat(void *handler, void *, C_Control *, uint32_t, uint32_t value)
 {
     const auto *self = static_cast<C_OptionsHandler *>(handler);
     // (The switch the value's low byte; its volume by the whole value.)

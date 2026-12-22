@@ -4,7 +4,7 @@
 
 #include <cstdint>
 
-#include "platform/win_types.h"
+#include <windows.h>
 
 #include "igraph/igraph.h"
 

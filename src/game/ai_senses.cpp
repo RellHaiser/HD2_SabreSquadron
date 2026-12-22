@@ -16,7 +16,6 @@
 #include "game/pending.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -638,7 +637,7 @@ void C_AIController::OnHit(int type, int zone, int health, C_Actor *attacker, co
             if (C_Item *headgear = head ? head->GetItem() : nullptr)
                 knockAway(headgear->GetUid());
         }
-        if (!seatWeapon && m_type != HUMAN_CONTROLLER_AI && zone == 3 && MsRand() % 20 == 0) {
+        if (!seatWeapon && m_type != HUMAN_CONTROLLER_AI && zone == 3 && std::rand() % 20 == 0) {
             UpdateHandsItem();
             if (m_handsItem) {
                 const int carryMode = m_handsItem->GetDef()->GetCarryMode();

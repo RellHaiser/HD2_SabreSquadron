@@ -1854,10 +1854,10 @@ void CampaignScreensTest(I3D_scene *)
             for (int k = 1; k < 9; ++k)
                 sum[k] *= share;
             sumExperience /= living;
-            MsSrand(4321);
+            std::srand(4321);
             std::vector<int> randoms;
             for (int i = 0; i < 5 * 9; ++i)
-                randoms.push_back(MsRand());
+                randoms.push_back(std::rand());
             size_t next = 0;
             for (size_t i = 0; i < g_epProfiles.size(); ++i) {
                 if (g_epProfiles[i]->dead)
@@ -1873,7 +1873,7 @@ void CampaignScreensTest(I3D_scene *)
                     if (want[i][static_cast<size_t>(k)] > 100.0f)
                         want[i][static_cast<size_t>(k)] = 100.0f;
             }
-            MsSrand(4321);
+            std::srand(4321);
             C_DebriefingMenu::StoreProgress();
             ok &= p0->unknown24 == 2 && p0->unknown28 == std::vector<int>({3, 7}) && p2->unknown28 == std::vector<int>({1}) &&
                   p1->unknown28.empty() && s0->unknown34 == -1 && s0->unknown38 == -1 && s2->unknown38 == -1;
@@ -3202,7 +3202,7 @@ void CampaignScreensTest(I3D_scene *)
             C_SquadMenu m;
             void **const ownVt = new void *[MR_SLOTS];
             std::copy(g_msFrameVt, g_msFrameVt + MR_SLOTS, ownVt);
-            ownVt[I3D_SLOT_INDEX(0xA0, 0x5C)] = reinterpret_cast<void *>(&MrFake<0xA0>);
+            ownVt[0xA0 / 4] = reinterpret_cast<void *>(&MrFake<0xA0>);
             const auto visual = [&](const char *name) {
                 S_MrObj *v = MsFrame(name);
                 v->vtable = ownVt;
@@ -3210,7 +3210,7 @@ void CampaignScreensTest(I3D_scene *)
                 mesh->vtable = new void *[MR_SLOTS];
                 std::copy(g_mrModelVt, g_mrModelVt + MR_SLOTS, mesh->vtable);
                 mesh->vtable[0x18 / 4] = reinterpret_cast<void *>(&MrFake<0x18>);
-                *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(v) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
+                *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(v) + 0x1E0) = mesh;
                 return v;
             };
             S_MrObj *model = MsFrame("sqsm"), *selector = MsFrame("sqss");
@@ -3392,7 +3392,7 @@ void CampaignScreensTest(I3D_scene *)
             g_mrClones.clear();
             void **const ownVt = new void *[MR_SLOTS];
             std::copy(g_msFrameVt, g_msFrameVt + MR_SLOTS, ownVt);
-            ownVt[I3D_SLOT_INDEX(0xA0, 0x5C)] = reinterpret_cast<void *>(&MrFake<0xA0>);
+            ownVt[0xA0 / 4] = reinterpret_cast<void *>(&MrFake<0xA0>);
             // The copies' mesh: a level of one face group (no material), its own copy made, updated.
             static void *meshVt[16];
             meshVt[0x04 / 4] = reinterpret_cast<void *>(&F_CsGetLevel);
@@ -3408,13 +3408,13 @@ void CampaignScreensTest(I3D_scene *)
                 S_MrObj *copy = MsFrame(CmText("sqbrv%d", i).c_str());
                 copy->vtable = ownVt;
                 I3D_frame *v = As<I3D_frame>(copy);
-                WmField<uint32_t>(v, LS3D_OFFSET(0x1D0, 0x20C)) |= VISFLAGS_WBOUND_VALID;
+                WmField<uint32_t>(v, 0x1D0) |= VISFLAGS_WBOUND_VALID;
                 I3D_bbox box;
                 box.min = S_vector(0.25f, -0.5f, 0.0f);
                 box.max = S_vector(0.75f, -0.125f, 0.0f);
                 box.minW = box.maxW = 0.0f;
-                WmField<I3D_bbox>(v, LS3D_OFFSET(0x170, 0x1AC)) = box;
-                *reinterpret_cast<S_CsMesh **>(reinterpret_cast<uint8_t *>(copy) + LS3D_OFFSET(0x1E0, 0x220)) = &mesh;
+                WmField<I3D_bbox>(v, 0x170) = box;
+                *reinterpret_cast<S_CsMesh **>(reinterpret_cast<uint8_t *>(copy) + 0x1E0) = &mesh;
                 copies.push_back(copy);
                 g_mrClones.push_back(As<I3D_frame>(copy));
             }
@@ -3482,7 +3482,7 @@ void CampaignScreensTest(I3D_scene *)
             p[1]->dead = true;
             void **const alphaVt = new void *[MR_SLOTS];
             std::copy(g_msFrameVt, g_msFrameVt + MR_SLOTS, alphaVt);
-            alphaVt[I3D_SLOT_INDEX(0xA8, 0x5C)] = reinterpret_cast<void *>(&MrFake<0xA8, float>);
+            alphaVt[0xA8 / 4] = reinterpret_cast<void *>(&MrFake<0xA8, float>);
             S_MrObj *model = MsFrame("sqrm"), *panel = MsFrame("sqrpanel"), *dead = MsFrame("sqrdead"), *living = MsFrame("sqrliving");
             S_MrObj *scroll = MsFrame("sqrscroll"), *death = MsFrame("sqrdeath"), *selector = MsFrame("sqrsel");
             S_MrObj *t19 = MsFrame("sqrt19"), *m02 = MsFrame("sqrm02"), *p06 = MsFrame("sqrp06");
@@ -3501,7 +3501,7 @@ void CampaignScreensTest(I3D_scene *)
                     S_MrObj *copy = MrObj(CmText("sqrv%d", i).c_str(), g_mrModelVt);
                     S_MrObj *mesh = MrObj("sqrmesh", g_mrModelVt);
                     mesh->vtable[0x18 / 4] = reinterpret_cast<void *>(&MrFake<0x18>);
-                    *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(copy) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
+                    *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(copy) + 0x1E0) = mesh;
                     g_mrClones.push_back(As<I3D_frame>(copy));
                 }
             };
@@ -3703,7 +3703,7 @@ void CampaignScreensTest(I3D_scene *)
             // The places.
             void **const ownVt = new void *[MR_SLOTS];
             std::copy(g_msFrameVt, g_msFrameVt + MR_SLOTS, ownVt);
-            ownVt[I3D_SLOT_INDEX(0xA0, 0x5C)] = reinterpret_cast<void *>(&MrFake<0xA0>);
+            ownVt[0xA0 / 4] = reinterpret_cast<void *>(&MrFake<0xA0>);
             void *const oldSetPos = g_msFrameVt[0x08 / 4];
             g_msFrameVt[0x08 / 4] = reinterpret_cast<void *>(&MrFake<0x08, const S_vector *>);
             S_MrObj *model = MsFrame("sqpm"), *panel = MsFrame("sqppanel");
@@ -3713,7 +3713,7 @@ void CampaignScreensTest(I3D_scene *)
             for (const char *n : {"text_name00", "text_team member00", "member00", "text_name01", "photo00", "photo02"}) {
                 S_MrObj *f = MsFrame((std::string("sqp_") + n).c_str());
                 f->vtable = ownVt;
-                *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(f) + LS3D_OFFSET(0x1E0, 0x220)) = mesh;
+                *reinterpret_cast<S_MrObj **>(reinterpret_cast<uint8_t *>(f) + 0x1E0) = mesh;
                 g_msChildren[{model, n}] = f;
                 names.push_back(n);
             }
@@ -4001,7 +4001,7 @@ void CampaignScreensTest(I3D_scene *)
             m.m_cursor = C_Cursor::Acquire(nullptr);
             const auto cursor = [&](float x, uint32_t hovered) {
                 g_csCursor.position = S_vector(x, 0.0f, 0.0f);
-                std::memcpy(g_csCursor.room + CS_HOVERED_AT, &hovered, sizeof hovered);
+                std::memcpy(g_csCursor.room + 8, &hovered, sizeof hovered);
             };
             void **const copyVt = new void *[MR_SLOTS];
             std::copy(g_msFrameVt, g_msFrameVt + MR_SLOTS, copyVt);
@@ -4192,7 +4192,7 @@ void CampaignScreensTest(I3D_scene *)
             m.m_cursor = nullptr;
             --g_csCursor.refs;
             g_csCursor.position = S_vector(0.0f, 0.0f, 0.0f);
-            std::memset(g_csCursor.room + CS_HOVERED_AT, 0, 4);
+            std::memset(g_csCursor.room + 8, 0, 4);
             g_driverVtable[0x50 / 4] = oldVisual;
             g_gmVisual = nullptr;
             g_controlMessages.clear();
@@ -4244,7 +4244,7 @@ void CampaignScreensTest(I3D_scene *)
                 return s;
             };
             const auto run = [&](unsigned seed) {
-                MsSrand(seed);
+                std::srand(seed);
                 g_gfLog.clear();
                 g_controlMessages.clear();
                 C_SqTop top("sqauto", 0, 0);
@@ -4268,24 +4268,24 @@ void CampaignScreensTest(I3D_scene *)
             }
             m.m_slots[0].profile = 4;
             m.m_slots[0].removable = true;
-            MsSrand(17);
+            std::srand(17);
             // Slot 1 by stat 7 (the lower the index the better), slot 2 by stat 4, slot 3 by stat 1 less a tenth of stat 4.
             std::vector<std::pair<int, int>> s1, s2, s3;
             for (int i : alive)
                 if (i != 4)
                     s1.push_back({i, 50 - i});
             const std::vector<int> c1 = best(s1);
-            const int pick1 = c1[static_cast<size_t>(MsRand() % static_cast<int>(c1.size()))];
+            const int pick1 = c1[static_cast<size_t>(std::rand() % static_cast<int>(c1.size()))];
             for (int i : alive)
                 if (i != 4 && i != pick1)
                     s2.push_back({i, 10 + i});
             const std::vector<int> c2 = best(s2);
-            const int pick2 = c2[static_cast<size_t>(MsRand() % static_cast<int>(c2.size()))];
+            const int pick2 = c2[static_cast<size_t>(std::rand() % static_cast<int>(c2.size()))];
             for (int i : alive)
                 if (i != 4 && i != pick1 && i != pick2)
                     s3.push_back({i, static_cast<int>((static_cast<float>(20 + i) - static_cast<float>(10 + i) * 0.1f) * 10.0f)});
             const std::vector<int> c3 = best(s3);
-            const int pick3 = c3[static_cast<size_t>(MsRand() % static_cast<int>(c3.size()))];
+            const int pick3 = c3[static_cast<size_t>(std::rand() % static_cast<int>(c3.size()))];
             ok &= run(17) && slots() == CmText("4 %d %d %d ", pick1, pick2, pick3) && pick1 != pick2 && pick2 != pick3 &&
                   c1.size() == 5 && std::find(c1.begin(), c1.end(), 14) == c1.end();
             const std::string want = CmText("4101000 2000084 %x 0; ", 0x4101000 | (pick1 + 1) << 4) + "";
@@ -4344,19 +4344,19 @@ void CampaignScreensTest(I3D_scene *)
                     m.m_slots[0].profile = seed % 3 == 0 ? 0 : seed % 2 ? 5 : -1;
                     // The prediction.
                     std::vector<int> taken = {m.m_slots[0].profile};
-                    MsSrand(seed);
+                    std::srand(seed);
                     int fin[4] = {m.m_slots[0].profile, -1, -1, -1};
                     for (int slot = m.m_slots[0].profile >= 0 ? 1 : 0; slot < 4; ++slot) {
                         int ids2[5] = {}, scores2[5] = {}, n = 0;
                         for (int i = 0; i < 30; ++i)
                             if (!p[i]->dead && std::find(taken.begin(), taken.end(), i) == taken.end())
                                 C_SquadMenu::KeepBest(ids2, scores2, &n, i, score(slot, i));
-                        const int pick = ids2[MsRand() % n];
+                        const int pick = ids2[std::rand() % n];
                         taken.push_back(pick);
                         fin[slot] = pick;
                     }
                     const std::string want = CmText("%d %d %d %d ", fin[0], fin[1], fin[2], fin[3]);
-                    MsSrand(seed);
+                    std::srand(seed);
                     g_gfLog.clear();
                     g_controlMessages.clear();
                     SqReset();
@@ -4409,9 +4409,9 @@ void CampaignScreensTest(I3D_scene *)
                     const int keep[5] = {10, 11, 12, 13, 15};
                     int ids2[5] = {10, 11, 12, 13, 14};
                     ids2[4] = keep[4];
-                    MsSrand(seed);
-                    const int want = ids2[MsRand() % 5];
-                    MsSrand(seed);
+                    std::srand(seed);
+                    const int want = ids2[std::rand() % 5];
+                    std::srand(seed);
                     ok &= C_SquadMenu::OnAutoSelect(&m, &m, nullptr, CONTROL_NOTIFY_CLICK, 0) && m.m_slots[3].profile == want;
                 }
                 for (int i = 0; i < 30; ++i) {
@@ -4429,10 +4429,10 @@ void CampaignScreensTest(I3D_scene *)
                 m.m_slots[i].profile = -1;
             p[2]->dead = false;
             p[9]->dead = false;
-            MsSrand(11);
+            std::srand(11);
             int expected = -1;
             for (;;) {
-                const int r2 = MsRand() % 30;
+                const int r2 = std::rand() % 30;
                 if (!p[r2]->dead) {
                     expected = r2;
                     break;

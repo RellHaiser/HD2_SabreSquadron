@@ -5,7 +5,6 @@
 // (StreamRequest); the thread then reads the file's level 0 into the class's system-memory
 // staging texture and uploads it into a slot of the class's pool of default-pool textures,
 // taking the least recently used slot or adding one.
-#include "core/layout.h"
 #include "igraph/texture_stream.h"
 
 #include <cstring>
@@ -40,7 +39,7 @@ struct S_slot {
     gfx::Surface *surface;                      // level 0
     D3DSURFACE_DESC desc;
 };
-LS3D_LAYOUT32(sizeof(S_slot) == 0x2c, "S_slot layout");
+static_assert(sizeof(S_slot) == 0x2c, "S_slot layout");
 
 constexpr int kClasses = 3;
 const UINT kClassSize[kClasses] = {0x100, 0x80, 0x40};              // 0x100a8d2c

@@ -4,7 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
-#include "common/crt.h"
+#include <malloc.h>
 
 #include "common/c_str.h"
 #include "game/game.h"
@@ -12,7 +12,6 @@
 #include "game/profile.h"
 #include "ls3d/i3d.h"
 #include "ls3d/rw_data.h"
-#include "common/ms_rand.h"
 
 C_VertexAnimModule g_vertexAnimModule(MODULE_VERTEX_ANIM, "Vertex anim");   // 0x0089b474
 uint32_t g_vertexAnimSortTime;                          // 0x0089b4a8
@@ -374,16 +373,12 @@ void C_VertexAnimModule::StartMission(bool)             // 0x00474b40
             // Quirk kept: the last frame's number as the count (and a division by 0 for an
             // animation of one frame).
             const int count = player->animation->lastFrame;
-            // Fix (1.12-improved, B1): an animation whose count is 0 starts at its first frame (the original divided by
-            // zero; only modded data has one).
-            if (count < 1)
-                player->frame = 0;
-            else if (!player->pingPong)
-                player->frame = MsRand() % count;
+            if (!player->pingPong)
+                player->frame = std::rand() % count;
             else if (count == 1)
                 player->frame = 0;
             else
-                player->frame = MsRand() % (count - 1);
+                player->frame = std::rand() % (count - 1);
             player->nextFrame = player->frame + 1;
             if (player->nextFrame >= count)
                 player->nextFrame = 0;

@@ -22,7 +22,6 @@
 #include "game/surface_marks.h"
 #include "game/world.h"
 #include "script/script.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -249,7 +248,7 @@ void C_Human::ShowHitMessage(int type, int zone, int killerId)
 // ------------------------------------------------------------------------------ damage
 
 void C_Human::Hit(E_HitType hitType, float amount, const S_vector &pos, const S_vector &dir, C_Actor *attackerActor,
-                  T_ActorArg zone)
+                  int zone)
 {
     const int type = hitType;
     // (Attackers are humans or null.)
@@ -263,7 +262,7 @@ void C_Human::Hit(E_HitType hitType, float amount, const S_vector &pos, const S_
     }
     if (type == HIT_SCRIPT_KILL_EX) {
         m_stats[STAT_HEALTH] = 0;
-        m_controller->OnHit(type, static_cast<int>(zone), 0, attacker, pos, S_vector(0.0f, 1.0f, 0.0f));
+        m_controller->OnHit(type, zone, 0, attacker, pos, S_vector(0.0f, 1.0f, 0.0f));
         m_body.Ragdoll();
         m_body.ResetMovement();
         return;
@@ -286,7 +285,7 @@ void C_Human::Hit(E_HitType hitType, float amount, const S_vector &pos, const S_
     }
 #ifndef HD2_DEDICATED   // the server has no integrity check here
     else if (attacker && attacker->IsLocalPlayer() && !CopyProtectionIntact() &&
-             static_cast<float>(MsRand()) < 327.67f) {
+             static_cast<float>(std::rand()) < 327.67f) {
         // A failed integrity check (copy protection, inferred): now and then (1%) the
         // player's own shots hurt him.
         const S_vector back = -attacker->GetViewDir();
@@ -404,8 +403,8 @@ void C_Human::Hit(E_HitType hitType, float amount, const S_vector &pos, const S_
             g_netGame.OnPlayerKilled(m_netId, attacker ? attacker->m_netId : -1);
     }
     if (!IsClient() && attacker)
-        ShowHitMessage(type, static_cast<int>(zone), attacker->m_netId);
-    m_controller->OnHit(type, static_cast<int>(zone), m_stats[STAT_HEALTH], attacker, pos, hitDir);
+        ShowHitMessage(type, zone, attacker->m_netId);
+    m_controller->OnHit(type, zone, m_stats[STAT_HEALTH], attacker, pos, hitDir);
     if (type != 10) {
         if (m_stats[STAT_HEALTH] > 0) {
             if (!IsHumanSpeaking(this))
@@ -632,7 +631,7 @@ void C_Human::KnockOut(C_Human *by)
     }
 }
 
-bool C_Human::OnCollisionEx(C_Actor *other, const S_vector *pos, T_ActorArg a3, T_ActorArg a4, T_ActorArg a5, T_ActorArg a6, T_ActorArg a7)
+bool C_Human::OnCollisionEx(C_Actor *other, const S_vector *pos, int a3, int a4, int a5, int a6, int a7)
 {
     if (!m_controller)
         return false;
@@ -1014,7 +1013,7 @@ float C_Human::GetVisibility() const
 const S_vector &C_Human::GetRandomBonePos() const
 {
     const auto *body = static_cast<I3D_singlemesh_visual *>(m_frame->FindChildFrame("a", FRAME_MASK_VISUAL));
-    I3D_frame *bone = body->GetJoints()[RANDOM_BONES[MsRand() % 17]];
+    I3D_frame *bone = body->GetJoints()[RANDOM_BONES[std::rand() % 17]];
     return bone->GetWorldPos();
 }
 
@@ -1076,7 +1075,7 @@ const S_vector &C_Human::GetAimPoint(const C_Human *shooter) const
     // Fix: the original divides by zero when only other part bits are set.
     if (count == 0)
         return GetRandomBonePos();
-    return joints[static_cast<int>(bones[MsRand() % count])]->GetWorldPos();
+    return joints[static_cast<int>(bones[std::rand() % count])]->GetWorldPos();
 }
 
 void C_Human::GetBoxCorners(S_vector4 corners[8])

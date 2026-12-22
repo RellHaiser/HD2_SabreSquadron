@@ -17,7 +17,6 @@
 #include "game/squad_internal.h"
 #include "game/team.h"
 #include "ls3d/i3d.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -273,7 +272,7 @@ bool C_SquadController::FindAttackPoint(S_vector4 *pos, float *radius, C_Actor *
     int best = CHECKPOINT_NONE;
     const int start = network->FindNearest(m_human->GetFrame()->GetWorldPos(), 5.0f, -1.0f);
     if (start == CHECKPOINT_NONE) {
-        best = points[static_cast<uint32_t>(MsRand()) % points.size()];
+        best = points[static_cast<uint32_t>(std::rand()) % points.size()];
     } else {
         float bestLength = 3.4028235e+38f;
         for (size_t i = points.size(); i-- > 0;) {

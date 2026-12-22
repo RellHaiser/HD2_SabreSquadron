@@ -23,7 +23,7 @@ void CbScrolledFrames(I3D_frame *parent, const std::string &tag)
 }
 // The chat input's sent line (the notification's text).
 std::string g_cbSent;
-bool CbSent(void *, void *, C_Control *, uint32_t notification, uintptr_t value)
+bool CbSent(void *, void *, C_Control *, uint32_t notification, uint32_t value)
 {
     GfLog("notify %x", notification);
     if (notification == CONTROL_NOTIFY_SEND)

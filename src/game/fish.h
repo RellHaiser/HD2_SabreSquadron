@@ -7,7 +7,6 @@
 // camera is within the school's radius + 15 m (the school's frame is hidden otherwise).
 #pragma once
 
-#include "common/crt.h"
 #include <cstdint>
 #include <vector>
 

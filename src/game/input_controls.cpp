@@ -6,7 +6,6 @@
 
 #include "game/game.h"
 #include "game/geffects.h"
-#include "game/improved_options.h"
 #include "game/interface.h"
 #include "game/pending.h"
 #include "ls3d/igraph.h"
@@ -23,8 +22,6 @@ constexpr int JOY_BUTTON_KEYS = 0x100, JOY_HAT_KEYS = 0x200;
 constexpr int JOY_AXIS_MODE_ABSOLUTE = 4;               // (the third direction of an axis binding)
 constexpr int JOY_AXES = 8, JOY_HATS = 4;
 constexpr int MOUSE_MOVE_THRESHOLD = 10;
-// The actions that turn the player's view (and a seat weapon: the same two).
-constexpr size_t ACTION_LOOK_X = 0x34, ACTION_LOOK_Y = 0x35;
 // PollPress's filter: what not to report.
 enum : int {
     POLL_NO_MOUSE_AXES = 0x01,
@@ -335,11 +332,6 @@ void C_Controls::Update(bool processAll)
     std::memcpy(keyCounts, m_keyCounts, sizeof keyCounts);
     m_mouseArmed = ~(m_mouseArmed & buttons) ^ buttons;
     m_keyArmed = ~(m_keyArmed & keys) ^ keys;
-    // (1.12-improved, HD2_Improved.ini [Mouse] FullTurns) The view's two actions get the whole move; the original's cut
-    // at one scale (a turn of 54 degrees a frame) stays for the others.
-    const bool fullTurns = improved::MouseFullTurns();
-    const float fullX = moveX / m_scale[0];
-    const float fullY = moveY / m_scale[1];
     moveX = ClampedAxis(moveX, m_scale[0]);
     moveY = ClampedAxis(moveY, m_scale[1]);
     wheel = ClampedAxis(wheel, m_scale[2]);
@@ -384,10 +376,7 @@ void C_Controls::Update(bool processAll)
                     }
                 }
             } else if (binding.key == BIND_MOUSE_X || binding.key == BIND_MOUSE_Y || binding.key == BIND_MOUSE_WHEEL) {
-                const bool look = fullTurns && (i == ACTION_LOOK_X || i == ACTION_LOOK_Y);
-                const float x = look ? fullX : moveX;
-                const float y = look ? fullY : moveY;
-                ApplyAxis(held, binding.direction, binding.key == BIND_MOUSE_X ? x : binding.key == BIND_MOUSE_Y ? y : wheel);
+                ApplyAxis(held, binding.direction, binding.key == BIND_MOUSE_X ? moveX : binding.key == BIND_MOUSE_Y ? moveY : wheel);
                 pressed = held;
             }
         } else if (binding.device == JOY_DEVICE) {

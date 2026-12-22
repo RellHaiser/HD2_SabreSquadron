@@ -139,17 +139,6 @@ float RbDot(const S_vector &a, const S_vector &b)
     return (a.z * b.z + a.y * b.y) + a.x * b.x;
 }
 
-// The angle the steps take the sine of: on x86 AngleTo's answer as the FPU holds it (this harness's AngleTo rounds
-// it already); elsewhere ls3d/math.h works out the engine's own (FPATAN's atan2, unrounded), which the game reads.
-double RbAngle(const S_vector &a, const S_vector &b)
-{
-#if defined(__i386__) || defined(_M_IX86)
-    return static_cast<double>(a.AngleTo(b));
-#else
-    return AngleToUnrounded(a, b);
-#endif
-}
-
 S_vector RbThrough(const C_RigidBody &b, S_vector t)
 {
     t *= b.m_invRotation;
@@ -190,7 +179,7 @@ void RbCollideOracle(C_RigidBody &b, S_vector &vel, S_vector &spin, const S_vect
     RbNormalize(d, (v.x * v.x + v.y * v.y) + v.z * v.z);
     S_vector along = d.Cross(n).Cross(n);
     RbNormalize(along, (along.x * along.x + along.y * along.y) + along.z * along.z);
-    float f = static_cast<float>(static_cast<double>(strength * b.m_friction) * std::sin(RbAngle(v, n)));
+    float f = static_cast<float>(static_cast<double>(strength * b.m_friction) * std::sin(static_cast<double>(v.AngleTo(n))));
     const float cap = ((b.m_g * b.m_friction) * b.m_mass) * 3.0f;
     if (f > cap)
         f = cap;
@@ -509,7 +498,7 @@ void RbStepWheelOracle(C_RigidBody &b, float dt)
         RbNormalize(rub, (slide.z * slide.z + slide.y * slide.y) + slide.x * slide.x);
         const float grip = (-b.m_friction * b.m_g) * b.m_mass;
         rub = S_vector(rub.x * grip, rub.y * grip, rub.z * grip);
-        const double sine = std::sin(RbAngle(slide, XYZ4(b.m_normal)));
+        const double sine = std::sin(static_cast<double>(slide.AngleTo(XYZ4(b.m_normal))));
         if (sine < 1.0)
             rub = S_vector(static_cast<float>(rub.x * sine), static_cast<float>(rub.y * sine), static_cast<float>(rub.z * sine));
         const float ss = RbLength((slide.x * slide.x + slide.z * slide.z) + slide.y * slide.y);
@@ -685,7 +674,7 @@ void RigidStepTest(const char *path)
         return;
     std::printf("== %s\n", g_modelFile.c_str());
     g_frameVtable[0x04 / 4] = reinterpret_cast<void *>(&F_RbVisualType);
-    g_frameVtable[I3D_SLOT_INDEX(0x90, 0x5C)] = reinterpret_cast<void *>(&F_RbUpdateLocalBound);
+    g_frameVtable[0x90 / 4] = reinterpret_cast<void *>(&F_RbUpdateLocalBound);
     g_frameVtable[0x58 / 4] = reinterpret_cast<void *>(&F_RbUpdateBound);
     g_frameVtable[0x10 / 4] = reinterpret_cast<void *>(&F_RbSetWorldPosDir3);
     void *const oldSetPos = g_frameVtable[0x08 / 4];

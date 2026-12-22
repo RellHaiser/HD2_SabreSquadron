@@ -196,7 +196,7 @@ void __stdcall F_Se9C(I3D_frame *self, uintptr_t a, int b)
     }
     auto it = g_seMeshNames.find(reinterpret_cast<const void *>(a));
     ItLog("setmesh %s %s %d", ItName(self).c_str(), it == g_seMeshNames.end() ? "?" : it->second.c_str(), b);
-    *reinterpret_cast<uintptr_t *>(reinterpret_cast<uint8_t *>(self) + LS3D_OFFSET(0x1E0, 0x220)) = a;
+    *reinterpret_cast<uintptr_t *>(reinterpret_cast<uint8_t *>(self) + 0x1E0) = a;
 }
 void __stdcall F_SeAdvanceStages(I3D_frame *self, const int *times)
 {
@@ -215,7 +215,7 @@ void __stdcall F_SeSetName(I3D_frame *self, const char *name)
 // A visual's own bound (slot 0x90): its stub's vertices' box (none: empty), valid then.
 void __stdcall F_SeLocalBound(I3D_frame *self)
 {
-    I3D_bound_volume &b = *reinterpret_cast<I3D_bound_volume *>(reinterpret_cast<uint8_t *>(self) + LS3D_OFFSET(0x1A0, 0x1DC));
+    I3D_bound_volume &b = *reinterpret_cast<I3D_bound_volume *>(reinterpret_cast<uint8_t *>(self) + 0x1A0);
     b.bbox = I3D_bbox::Empty();
     auto it = g_stubs.find(self);
     if (it != g_stubs.end()) {
@@ -290,7 +290,7 @@ void SeatActorsTest()
     constexpr int FRAME_SLOTS = sizeof frameSlots / sizeof frameSlots[0];
     void *oldFrame[FRAME_SLOTS];
     for (int i = 0; i < FRAME_SLOTS; ++i)
-        oldFrame[i] = g_frameVtable[I3D_SLOT_INDEX(frameSlots[i], 0x5C)];
+        oldFrame[i] = g_frameVtable[frameSlots[i] / 4];
     g_frameVtable[0x00 / 4] = reinterpret_cast<void *>(&F_ItRelease);
     g_frameVtable[0x08 / 4] = reinterpret_cast<void *>(&F_ObSetPos);
     g_frameVtable[0x0C / 4] = reinterpret_cast<void *>(&F_ObSetDir);
@@ -304,21 +304,21 @@ void SeatActorsTest()
     g_frameVtable[0x4C / 4] = reinterpret_cast<void *>(&F_ObDuplicate);
     g_frameVtable[0x54 / 4] = reinterpret_cast<void *>(&F_ItSetHierarchyAlpha);
     g_frameVtable[0x58 / 4] = reinterpret_cast<void *>(&F_WaUpdateBound);
-    g_frameVtable[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(&F_SeSetAnimation);
-    g_frameVtable[I3D_SLOT_INDEX(0x90, 0x5C)] = reinterpret_cast<void *>(&F_SeLocalBound);
-    g_frameVtable[I3D_SLOT_INDEX(0x9C, 0x5C)] = reinterpret_cast<void *>(&F_Se9C);
-    g_frameVtable[I3D_SLOT_INDEX(0xB0, 0x5C)] = reinterpret_cast<void *>(&F_SeAdvanceStages);
+    g_frameVtable[0x84 / 4] = reinterpret_cast<void *>(&F_SeSetAnimation);
+    g_frameVtable[0x90 / 4] = reinterpret_cast<void *>(&F_SeLocalBound);
+    g_frameVtable[0x9C / 4] = reinterpret_cast<void *>(&F_Se9C);
+    g_frameVtable[0xB0 / 4] = reinterpret_cast<void *>(&F_SeAdvanceStages);
     void *const oldCreateFrame = g_driverVtable[0x54 / 4];
     void *const oldCreateVisual = g_driverVtable[0x50 / 4];
     g_driverVtable[0x54 / 4] = reinterpret_cast<void *>(&F_ObCreateFrame);
     g_driverVtable[0x50 / 4] = reinterpret_cast<void *>(&F_SeCreateVisual);
     I3D_scene *const oldScenePtr = GetGame()->m_scene;
     GetGame()->m_scene = g_carScene;
-    void *const oldFind = g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)];
-    void *const oldSector = g_sceneVtable[I3D_SLOT_INDEX(0xEC, 0x5C)];
-    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_MaFindFrame);
-    g_sceneVtable[I3D_SLOT_INDEX(0xEC, 0x5C)] = reinterpret_cast<void *>(&F_ItUpdateFrameSector);
-    I3D_camera *const oldCamera = *reinterpret_cast<I3D_camera **>(reinterpret_cast<uint8_t *>(g_carScene) + LS3D_OFFSET(0x15C, 0x1B8));
+    void *const oldFind = g_sceneVtable[0x7C / 4];
+    void *const oldSector = g_sceneVtable[0xEC / 4];
+    g_sceneVtable[0x7C / 4] = reinterpret_cast<void *>(&F_MaFindFrame);
+    g_sceneVtable[0xEC / 4] = reinterpret_cast<void *>(&F_ItUpdateFrameSector);
+    I3D_camera *const oldCamera = *reinterpret_cast<I3D_camera **>(reinterpret_cast<uint8_t *>(g_carScene) + 0x15C);
     const uint8_t oldRole = g_gameRole;
     const uint32_t oldMissionTime = GetGame()->m_missionTime;
     const bool oldCoop = g_coop, oldFirstPerson = g_firstPerson, oldTextIds = g_textIds;
@@ -340,7 +340,7 @@ void SeatActorsTest()
         ClearStreams();
     };
     const auto setCamera = [&](I3D_frame *camera) {
-        *reinterpret_cast<I3D_frame **>(reinterpret_cast<uint8_t *>(g_carScene) + LS3D_OFFSET(0x15C, 0x1B8)) = camera;
+        *reinterpret_cast<I3D_frame **>(reinterpret_cast<uint8_t *>(g_carScene) + 0x15C) = camera;
     };
 
 #include "seat_fish.inc"
@@ -368,7 +368,7 @@ void SeatActorsTest()
     g_sePathFound = true;
     g_sePath.clear();
     g_maSceneFrames.clear();
-    *reinterpret_cast<I3D_camera **>(reinterpret_cast<uint8_t *>(g_carScene) + LS3D_OFFSET(0x15C, 0x1B8)) = oldCamera;
+    *reinterpret_cast<I3D_camera **>(reinterpret_cast<uint8_t *>(g_carScene) + 0x15C) = oldCamera;
     // (The next model frees this one's frames: none left in the primary sector's children, none of
     // their names kept for the addresses.)
     g_sector->m_firstChild = nullptr;
@@ -376,10 +376,10 @@ void SeatActorsTest()
         g_itNames.erase(stub->frame);
     GetGame()->m_checkpoints = oldCheckpoints;
     GetGame()->m_scene = oldScenePtr;
-    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = oldFind;
-    g_sceneVtable[I3D_SLOT_INDEX(0xEC, 0x5C)] = oldSector;
+    g_sceneVtable[0x7C / 4] = oldFind;
+    g_sceneVtable[0xEC / 4] = oldSector;
     for (int i = 0; i < FRAME_SLOTS; ++i)
-        g_frameVtable[I3D_SLOT_INDEX(frameSlots[i], 0x5C)] = oldFrame[i];
+        g_frameVtable[frameSlots[i] / 4] = oldFrame[i];
     g_driverVtable[0x54 / 4] = oldCreateFrame;
     g_driverVtable[0x50 / 4] = oldCreateVisual;
     reset();

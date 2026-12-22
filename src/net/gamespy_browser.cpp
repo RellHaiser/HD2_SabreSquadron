@@ -2,9 +2,7 @@
 // the master server's list over TCP (encrypted) and the servers' own values over UDP. The game asks for the list and gets
 // the values of each by the query engine. See gamespy.h, gamespy_internal.h.
 #define _WINSOCK_DEPRECATED_NO_WARNINGS
-#include "common/crt.h"
 #include "net/gamespy_internal.h"
-#include "common/ms_rand.h"
 
 #include <cctype>
 #include <cstdio>
@@ -497,7 +495,7 @@ void ReceiveReplies(S_SbQueryEngine *engine)            // 0x00739ee0
 {
     char reply[0x834];
     sockaddr_in from;
-    socklen_t fromSize = sizeof from;
+    int fromSize = sizeof from;
     while (CanReceiveOnSocket(engine->socket)) {
         const int size = recvfrom(engine->socket, reply, 0x833, 0, reinterpret_cast<sockaddr *>(&from), &fromSize);
         if (size == -1)
@@ -800,7 +798,7 @@ void ListInit(S_SbServerList *list, const char *queryForGame, const char *queryF
     list->sortKey = "";
     list->sourceIp = 0;
     list->queryFromVersion = queryFromVersion;
-    MsSrand(GetTickCount());
+    std::srand(GetTickCount());
     SocketStartUp();
 }
 
@@ -837,7 +835,7 @@ int ConnectToMaster(S_SbServerList *list)               // 0x0073b6d0
 void MakeChallenge(S_SbServerList *list)                // 0x0073b8f0
 {
     auto *const challenge = reinterpret_cast<uint8_t *>(list->challenge);
-    challenge[0] = static_cast<uint8_t>(MsRand() % 0x5D + 0x21);
+    challenge[0] = static_cast<uint8_t>(std::rand() % 0x5D + 0x21);
     uint32_t parity = 0;
     for (int i = 1; i < 8; ++i) {
         const uint8_t first = challenge[0];
@@ -845,7 +843,7 @@ void MakeChallenge(S_SbServerList *list)                // 0x0073b8f0
         parity ^= ((previous ^ first) & 1u) ^ (static_cast<uint32_t>(i) & 1u) ^
                   static_cast<uint32_t>(static_cast<int8_t>(previous) < static_cast<int8_t>(first)) ^
                   static_cast<uint32_t>(static_cast<int8_t>(first) < 'O');
-        const int digit = MsRand() % 0x5D;
+        const int digit = std::rand() % 0x5D;
         const auto character = static_cast<uint8_t>(digit + 0x21);
         const bool bump = parity == 0 ? (character & 1) == 1 : (character & 1) == 0;
         challenge[i] = bump ? static_cast<uint8_t>(digit + 0x22) : character;
@@ -999,12 +997,6 @@ void ReadAddress(const S_SbServerList *list, const char *data, int size, uint32_
 // A server's record into `server`; the bytes used. `usePopular`: the main list's (string values by their popular index).
 int ParseServer(const S_SbServerList *list, S_SbServer *server, const char *record, int size, bool usePopular)   // 0x0073c5d0
 {
-    // Fix (1.12-improved, C13): every read is bounded by the record's size and a popular value's index by the values
-    // received; a record cut short is parsed as far as it goes. The original trusted the master server's (or a
-    // server's) lengths and indices, and read strings up to a NUL that might not be there. Well-formed records are
-    // parsed as before.
-    if (size < 1)
-        return size;
     const auto flags = static_cast<uint8_t>(*record);
     server->flags = flags;
     const char *data = record + 5;
@@ -1013,20 +1005,14 @@ int ParseServer(const S_SbServerList *list, S_SbServer *server, const char *reco
         data = record + 7;
         left = size - 7;
     }
-    if (left < 0)
-        return size;
     uint32_t privateIp = 0;
     if (flags & FLAG_PRIVATE_IP) {
-        if (left < 4)
-            return size;
         privateIp = ReadU32(data);
         data += 4;
         left -= 4;
     }
     u_short privatePort = list->defaultPort;
     if (flags & FLAG_NONSTANDARD_PRIVATE_PORT) {
-        if (left < 2)
-            return size;
         privatePort = ReadU16(data);
         data += 2;
         left -= 2;
@@ -1034,8 +1020,6 @@ int ParseServer(const S_SbServerList *list, S_SbServer *server, const char *reco
     server->privateIp = privateIp;
     server->privatePort = privatePort;
     if (flags & FLAG_ICMP_IP) {
-        if (left < 4)
-            return size;
         server->icmpIp = ReadU32(data);
         data += 4;
         left -= 4;
@@ -1047,30 +1031,22 @@ int ParseServer(const S_SbServerList *list, S_SbServer *server, const char *reco
             if (key->type == 0) {
                 int popular = 0xFF;
                 if (usePopular) {
-                    if (left < 1)
-                        return size;
                     popular = static_cast<uint8_t>(*data++);
                     --left;
                 }
                 if (popular != 0xFF) {
-                    SetValue(server, key->name, popular < list->popularCount ? list->popularValues[popular] : "");
+                    SetValue(server, key->name, list->popularValues[popular]);
                 } else {
-                    const int valueSize = StringSize(data, left);
-                    if (valueSize < 0)
-                        return size;
                     SetValue(server, key->name, data);
+                    const auto valueSize = static_cast<int>(std::strlen(data)) + 1;
                     data += valueSize;
                     left -= valueSize;
                 }
             } else if (key->type == 1) {
-                if (left < 1)
-                    return size;
                 SetIntValue(server, key->name, static_cast<uint8_t>(*data));
                 ++data;
                 --left;
             } else if (key->type == 2) {
-                if (left < 2)
-                    return size;
                 SetIntValue(server, key->name, ntohs(ReadU16(data)));
                 data += 2;
                 left -= 2;
@@ -1079,16 +1055,10 @@ int ParseServer(const S_SbServerList *list, S_SbServer *server, const char *reco
         server->state |= SERVER_BASIC_KEYS;
     }
     if (flags & FLAG_HAS_FULL_KEYS) {
-        while (left > 0 && *data) {
-            const int nameSize = StringSize(data, left);
-            if (nameSize < 0)
-                return size;
-            const char *value = data + nameSize;
-            const int valueSize = StringSize(value, left - nameSize);
-            if (valueSize < 0)
-                return size;
+        while (*data && left > 0) {
+            const char *value = data + std::strlen(data) + 1;
             SetValue(server, data, value);
-            const char *next = value + valueSize;
+            const char *next = value + std::strlen(value) + 1;
             left -= static_cast<int>(next - data);
             data = next;
         }
@@ -1379,7 +1349,7 @@ int ReadLanReplies(S_SbServerList *list)                // 0x0073bdf0
 {
     char reply[499];
     sockaddr_in from;
-    socklen_t fromSize = sizeof from;
+    int fromSize = sizeof from;
     for (;;) {
         if (!CanReceiveOnSocket(list->socket)) {
             if (GetTickCount() - list->lanStartTime > LAN_TIMEOUT) {

@@ -234,23 +234,25 @@ void TestReporting()
     mp.gameType = MP_GAME_DEATHMATCH;
     CHECK(ReportCount(QR2_KEY_TEAM, nullptr) == 1);
     ReportError(1, nullptr, nullptr);
-    // Started: the keys, qr2 on the port + 3, the key socket on the port + 2 ((1.12-improved, S9) not gcd).
+    // Started: the keys, qr2 on the port + 3, gcd (0x2EE), the key socket on the port + 2.
     g_log.clear();
     net.StartReporting();
     char init[64];
     std::snprintf(init, sizeof init, "qr2 init 0 0 %d hd2 sK8pQ9 1 0 0", TestPort(3));
-    CHECK(Logged("qr2 key 51 isdedicated") && Logged(init) && !Logged("gcd init 0 750") &&
+    CHECK(Logged("qr2 key 51 isdedicated") && Logged(init) && Logged("gcd init 0 750") &&
           net.m_reporting && net.m_keySocket != static_cast<uintptr_t>(-1) && g_serverKey == ReportServerKey &&
           g_playerKey == ReportPlayerKey && g_teamKey == ReportTeamKey && g_keyList == ReportKeyList &&
           g_count == ReportCount && g_addError == ReportError);
     sockaddr_in bound = {};
-    socklen_t boundSize = sizeof bound;
+    int boundSize = sizeof bound;
     getsockname(net.m_keySocket, reinterpret_cast<sockaddr *>(&bound), &boundSize);
     CHECK(ntohs(bound.sin_port) == TestPort(2));
-    // The queries answered (while reporting): qr2, the key socket ((1.12-improved, S9) not gcd).
+    // The queries answered (while reporting): qr2, gcd (the players locked), the key checks.
+    net.m_keyQueries[9].state = KEY_CHALLENGED;
+    net.m_keyQueries[9].expiry = 1;
     g_log.clear();
     net.AnswerQueries();
-    CHECK(Logged("qr2 think 0") && !Logged("gcd think"));
+    CHECK(Logged("qr2 think 0") && Logged("gcd think") && net.m_keyQueries[9].state == KEY_FREE);
     net.m_reporting = false;
     g_log.clear();
     net.AnswerQueries();
@@ -279,7 +281,7 @@ std::string RawReceive(SOCKET s)
     FD_ZERO(&readable);
     FD_SET(s, &readable);
     timeval wait = {0, 300000};
-    if (select(static_cast<int>(s) + 1, &readable, nullptr, nullptr, &wait) <= 0)
+    if (select(0, &readable, nullptr, nullptr, &wait) <= 0)
         return "";
     char data[600];
     const int got = recv(s, data, sizeof data, 0);
@@ -320,7 +322,7 @@ void RawSend(SOCKET s, uint16_t port, const std::string &text, bool corrupt = fa
 uint16_t SocketPort(uintptr_t s)
 {
     sockaddr_in bound = {};
-    socklen_t size = sizeof bound;
+    int size = sizeof bound;
     getsockname(s, reinterpret_cast<sockaddr *>(&bound), &size);
     return ntohs(bound.sin_port);
 }
@@ -353,7 +355,7 @@ void TestKeyPackets()
     size = sizeof data;
     CHECK(!net.ReceiveKeyPacket(data, &size, &address, &port) && size == 256);
     // Random names: lowercase, 32 at most.
-    MsSrand(5);
+    std::srand(5);
     const std::string eight = RandomName(8);
     bool lower = eight.size() == 8;
     for (char c : eight)
@@ -390,51 +392,125 @@ void TestKeyPackets()
 
 void TestKeyServer()
 {
-    // (1.12-improved, S9: no CD keys.) A client asking ("c:<name>") is told at once its key is good ("m"), each time it
-    // asks; no check is kept, nothing is challenged, GameSpy is not asked, and nothing is resent later.
     C_NetGame &net = Fresh();
     g_testMp.port = TestPort(20);
     net.OpenKeyServer();
+    const uint32_t loopback = inet_addr("127.0.0.1");
     SOCKET peer = RawSocket(0);
+    const uint16_t peerPort = SocketPort(peer);
+    const int now = static_cast<int>(GetPerfTimeMs());
+    auto setQuery = [&](int i, int state, int expiry, int lastSend) {
+        S_KeyQuery &query = net.m_keyQueries[i];
+        query.state = state;
+        query.expiry = expiry;
+        query.lastSend = lastSend;
+        query.address = loopback;
+        query.port = peerPort;
+        std::strcpy(query.name, "n");
+        std::strcpy(query.challenge, "chal");
+    };
+    // The due ones sent (challenged: "c:<challenge>"; the verdicts m, e, u), each once per 200 ms.
+    setQuery(0, KEY_CHALLENGED, now + 5000, now - 300);
+    net.ProcessKeyQueries();
+    CHECK(RawReceive(peer) == std::string("c:chal", 7) && net.m_keyQueries[0].lastSend >= now);
+    net.ProcessKeyQueries();
+    CHECK(RawReceive(peer).empty());
+    for (int state : {KEY_GOOD, KEY_BAD, KEY_IN_USE, KEY_CHECKING}) {
+        setQuery(0, state, now + 5000, static_cast<int>(GetPerfTimeMs()) - 300);
+        net.ProcessKeyQueries();
+        const std::string got = RawReceive(peer);
+        CHECK(got == (state == KEY_GOOD ? "m" : state == KEY_BAD ? "e" : state == KEY_IN_USE ? "u" : ""));
+    }
+    setQuery(0, KEY_GOOD, now + 5000, static_cast<int>(GetPerfTimeMs()) - 150);
+    net.ProcessKeyQueries();
+    CHECK(RawReceive(peer).empty());
+    // Expired: cleared (not a good one: 15 s more, then GameSpy told; nor a kept one).
+    setQuery(1, KEY_CHALLENGED, now - 10, now);
+    setQuery(2, KEY_GOOD, now - 10, now);
+    setQuery(3, KEY_GOOD, now - 16000, now);
+    setQuery(4, KEY_KEPT, now - 16000, now);
+    g_log.clear();
+    net.ProcessKeyQueries();
+    CHECK(net.m_keyQueries[1].lastSend == now && net.m_keyQueries[3].lastSend == now);
+    CHECK(net.m_keyQueries[1].state == KEY_FREE && net.m_keyQueries[1].name[0] == 0 &&
+          net.m_keyQueries[2].state == KEY_GOOD && net.m_keyQueries[3].state == KEY_FREE &&
+          net.m_keyQueries[3].name[0] == 0 && net.m_keyQueries[4].state == KEY_KEPT && Logged("gcd drop 750 3") &&
+          g_log.size() == 1);
+    for (S_KeyQuery &query : net.m_keyQueries) {
+        query = S_KeyQuery();
+        query.answered = 1;
+    }
+    // A player asking: challenged in the first free check (its name made unique: a player "pat" is there).
     net.m_players.clear();
     Named(net, {"pat"});
-    auto noChecks = [&] {
-        bool none = true;
-        for (const S_KeyQuery &query : net.m_keyQueries)
-            none = none && query.state == KEY_FREE && query.name[0] == 0;
-        return none;
-    };
-    g_log.clear();
-    for (int i = 0; i < 2; ++i) {
-        RawSend(peer, TestPort(22), std::string("c:pat", 6));
-        Sleep(20);
-        net.ProcessKeyQueries();
-        CHECK(RawReceive(peer) == "m");
-    }
+    net.m_keyQueries[0].state = KEY_GOOD;
+    net.m_keyQueries[0].expiry = now + 5000;
+    net.m_keyQueries[0].lastSend = now;
+    std::srand(7);
+    RawSend(peer, TestPort(22), std::string("c:pat", 6));
+    Sleep(20);
+    net.ProcessKeyQueries();
+    const S_KeyQuery &asked = net.m_keyQueries[1];
+    CHECK(asked.state == KEY_CHALLENGED && std::strcmp(asked.name, "pat2") == 0 && asked.address == loopback &&
+          asked.port == peerPort && std::strlen(asked.challenge) == 8 && asked.answered == 0 &&
+          asked.expiry > now + 14000 && asked.lastSend >= now);
+    // Asking again: refreshed, not another.
+    const_cast<S_KeyQuery &>(asked).expiry = static_cast<int>(GetPerfTimeMs()) + 1000;
+    const_cast<S_KeyQuery &>(asked).lastSend = 5;
+    RawSend(peer, TestPort(22), std::string("c:pat", 6));
+    Sleep(20);
+    net.ProcessKeyQueries();
+    CHECK(asked.expiry > now + 14000 && asked.lastSend >= now && net.m_keyQueries[2].state == KEY_FREE);
+    // A name no player has: kept as it is; a long one cut to its room.
+    RawSend(peer, TestPort(22), std::string("c:bob", 6));
+    Sleep(20);
+    net.ProcessKeyQueries();
+    CHECK(net.m_keyQueries[2].state == KEY_CHALLENGED && std::strcmp(net.m_keyQueries[2].name, "bob") == 0);
     RawSend(peer, TestPort(22), "c:" + std::string(70, 'l') + std::string(1, '\0'));
     Sleep(20);
     net.ProcessKeyQueries();
-    CHECK(RawReceive(peer) == "m" && noChecks() && g_log.empty());
-    // A response, a packet too short for its ':', another kind, a wrong checksum: nothing answered or kept.
+    CHECK(std::strlen(net.m_keyQueries[3].name) == 0x33);
+    // A one-letter response.
+    g_log.clear();
+    RawSend(peer, TestPort(22), std::string("r:R:bob", 8));
+    Sleep(20);
+    net.ProcessKeyQueries();
+    CHECK(net.m_keyQueries[2].state == KEY_CHECKING && net.m_keyQueries[2].answered == 1);
+    g_netGame.m_keyQueries[2].state = KEY_FREE;
+    // The response: handed to GameSpy (the challenge, the response with the name), answered and checking; GameSpy's
+    // verdict set at once here.
+    g_gcdAuthenticated = 1;
+    g_log.clear();
     RawSend(peer, TestPort(22), std::string("r:RESP:pat", 11));
-    RawSend(peer, TestPort(22), std::string("c", 1));
-    RawSend(peer, TestPort(22), std::string("x:pat", 6));
-    RawSend(peer, TestPort(22), "c:pat", true);
-    for (int i = 0; i < 4; ++i) {
+    Sleep(20);
+    net.ProcessKeyQueries();
+    char line[128];
+    std::snprintf(line, sizeof line, "gcd check 750 1 %08x %s RESP:pat", loopback, asked.challenge);
+    CHECK(Logged(line) && asked.answered == 1);
+    CHECK(g_netGame.m_keyQueries[1].state == KEY_GOOD);
+    g_netGame.m_keyQueries[1].state = KEY_FREE;
+    // Not challenged, another name, no separator: nothing.
+    g_log.clear();
+    RawSend(peer, TestPort(22), std::string("r:RESP:pat", 11));
+    RawSend(peer, TestPort(22), std::string("r:RESP:bob", 11));
+    RawSend(peer, TestPort(22), std::string("r:RESP", 7));
+    for (int i = 0; i < 3; ++i) {
         Sleep(20);
         net.ProcessKeyQueries();
     }
-    CHECK(RawReceive(peer).empty() && noChecks() && g_log.empty());
-    // Checks left in the table (none are made now): not sent again, not expired into GameSpy.
-    const int now = static_cast<int>(GetPerfTimeMs());
-    net.m_keyQueries[0].state = KEY_CHALLENGED;
-    net.m_keyQueries[0].address = inet_addr("127.0.0.1");
-    net.m_keyQueries[0].port = SocketPort(peer);
-    net.m_keyQueries[0].lastSend = now - 300;
-    net.m_keyQueries[1].state = KEY_GOOD;
-    net.m_keyQueries[1].expiry = now - 16000;
+    CHECK(g_log.empty());
+    // The table full: nothing.
+    for (S_KeyQuery &query : net.m_keyQueries) {
+        query.state = KEY_KEPT;
+        query.lastSend = now + 100000;
+    }
+    RawSend(peer, TestPort(22), std::string("c:zed", 6));
+    Sleep(20);
     net.ProcessKeyQueries();
-    CHECK(RawReceive(peer).empty() && g_log.empty());
+    bool none = true;
+    for (const S_KeyQuery &query : net.m_keyQueries)
+        none = none && std::strcmp(query.name, "zed") != 0;
+    CHECK(none);
     for (S_KeyQuery &query : net.m_keyQueries)
         query = S_KeyQuery();
     closesocket(peer);
@@ -482,95 +558,33 @@ int RunExchange(C_NetGame &client, uint16_t port)
     return good ? 1 : client.m_joinStatus * 10;
 }
 
-// An original server's key socket on a thread of its own: it challenges an asking client ("c:chal") and answers its
-// response ("r:<response>:<name>", kept) with `verdict`.
-struct S_OriginalKeyServer {
-    C_NetGame *server;
-    char verdict;
-    volatile bool stop;
-    std::string response;
-};
-DWORD WINAPI OriginalKeyServerLoop(void *context)
-{
-    auto *original = static_cast<S_OriginalKeyServer *>(context);
-    while (!original->stop) {
-        char packet[256];
-        int size = sizeof packet;
-        uint32_t address, port;
-        if (original->server->ReceiveKeyPacket(packet, &size, &address, &port)) {
-            if (packet[0] == 'c') {
-                original->server->SendKeyPacket("c:chal", 7, address, static_cast<uint16_t>(port));
-            } else if (packet[0] == 'r') {
-                original->response = packet + 2;
-                original->server->SendKeyPacket(&original->verdict, 1, address, static_cast<uint16_t>(port));
-            }
-        }
-        Sleep(5);
-    }
-    return 0;
-}
-
-int RunOriginalExchange(C_NetGame &client, uint16_t port, char verdict, std::string *response)
-{
-    C_NetGame &server = *new C_NetGame;
-    g_testMp.port = port;
-    server.OpenKeyServer();
-    S_ServerEntry entry;
-    entry.address = inet_addr("127.0.0.1");
-    entry.port = port;
-    client.m_joinStatus = 0;
-    client.StartKeyQuery(&entry);
-    S_OriginalKeyServer original = {&server, verdict, false, std::string()};
-    HANDLE handle = CreateThread(nullptr, 0, OriginalKeyServerLoop, &original, 0, nullptr);
-    const bool good = client.RunKeyQuery();
-    original.stop = true;
-    WaitForSingleObject(handle, INFINITE);
-    CloseHandle(handle);
-    closesocket(server.m_keySocket);
-    closesocket(client.m_keySocket);
-    *response = original.response;
-    return good ? 1 : client.m_joinStatus * 10;
-}
-
-// The installer's form ("XXXX-XXXX-XXXX-XXXX", hex) whose last four are the check ValidateCDKey reads.
-bool WellFormedKey(const std::string &key)
-{
-    if (key.size() != 19 || key[4] != '-' || key[9] != '-' || key[14] != '-')
-        return false;
-    for (size_t i = 0; i < key.size(); ++i) {
-        if (i != 4 && i != 9 && i != 14 && !std::isxdigit(static_cast<unsigned char>(key[i])))
-            return false;
-    }
-    const unsigned long long number = std::stoull(key.substr(0, 3) + key.substr(5, 4) + key.substr(11, 3), nullptr, 16);
-    const unsigned check = static_cast<unsigned>(std::stoul(key.substr(15, 4), nullptr, 16));
-    return check == ((number % 0xFFFF) ^ 0x1DEA);
-}
-
 void TestKeyExchange()
 {
     C_NetGame &client = Fresh();
     g_gameProfile.m_player = TestPlayerProfile("pat");
-    // (1.12-improved, S9, X4) The port's server: good ("m") at once, unchallenged; GameSpy not asked.
+    // A good key: "m"; the client's response from its CD key and the challenge.
+    g_gcdAuthenticated = 1;
     g_log.clear();
     CHECK(RunExchange(client, TestPort(30)) == 1);
-    CHECK(client.m_keyClient.state == KEY_ASKING && client.m_keyClient.port == TestPort(32));
-    bool gamespy = false;
+    CHECK(std::strncmp(client.m_keyClient.response, "KEY+", 4) == 0 && std::strlen(client.m_keyClient.response) == 12 &&
+          client.m_keyClient.state == KEY_CHALLENGED && client.m_keyClient.port == TestPort(32));
+    bool checked = false;
     for (const std::string &line : g_log)
-        gamespy = gamespy || line.rfind("gcd ", 0) == 0;
-    CHECK(!gamespy);
-    // An original server: challenged, the client answers with its run's own random key (well formed, the same each
-    // time; not the stored one, "KEY") and the challenge; the server's verdicts: good, bad (5), in use (6).
-    std::string response, again;
-    CHECK(RunOriginalExchange(client, TestPort(40), 'm', &response) == 1);
-    const size_t plus = response.find('+');
-    CHECK(plus == 19 && WellFormedKey(response.substr(0, plus)) && response.substr(plus) == "+chal:pat" &&
-          client.m_keyClient.state == KEY_CHALLENGED);
-    CHECK(RunOriginalExchange(client, TestPort(50), 'e', &again) == 50 && again == response);
-    CHECK(RunOriginalExchange(client, TestPort(60), 'u', &again) == 60 && again == response);
+        checked = checked || (line.rfind("gcd check 750 0 ", 0) == 0 &&
+                              line.find(std::string(client.m_keyClient.response) + ":pat") != std::string::npos);
+    CHECK(checked);
+    // Bad: the join status 5; in use: 6.
+    g_gcdAuthenticated = 0;
+    std::strcpy(g_gcdMessage, "Bad key");
+    CHECK(RunExchange(client, TestPort(40)) == 50);
+    std::strcpy(g_gcdMessage, "CD in use");
+    CHECK(RunExchange(client, TestPort(50)) == 60);
+    g_gcdAuthenticated = 1;
+    g_gcdMessage[0] = 0;
     // No answer by the expiry: timed out (8).
     S_ServerEntry nowhere;
     nowhere.address = inet_addr("127.0.0.1");
-    nowhere.port = TestPort(70);
+    nowhere.port = TestPort(60);
     client.StartKeyQuery(&nowhere);
     CHECK(client.m_keyClient.state == KEY_ASKING && client.m_keyClient.address == inet_addr("127.0.0.1") &&
           client.m_keyClient.lastSend >= static_cast<int>(GetPerfTimeMs()) - 100 &&

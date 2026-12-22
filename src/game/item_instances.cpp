@@ -18,7 +18,6 @@
 #include "game/shots.h"
 #include "game/sound_table.h"
 #include "ls3d/i3d.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -689,7 +688,7 @@ void C_WeaponItem::PlayShotSound(C_Actor *shooter, I3D_frame *where, bool quiet)
         return;
 #ifndef HD2_DEDICATED   // no sounds on the server: only the AI's noise
     if (IsClient()) {
-        if (I3D_frame *frame = GetShotSoundFrame(MsRand() % m_shotSoundCount)) {
+        if (I3D_frame *frame = GetShotSoundFrame(std::rand() % m_shotSoundCount)) {
             I3D_sound *sound = static_cast<I3D_sound *>(frame);
             sound->LinkTo(where, 0);
             sound->Play(0);
@@ -711,8 +710,9 @@ void C_WeaponItem::PlayShotSound(C_Actor *shooter, I3D_frame *where, bool quiet)
         g_weaponSound.pos = S_vector(0.0f, 0.0f, 0.0f);
         g_weaponSound.attachTo = where;
         g_weaponSound.flags = SOUND_AI_ONLY | SOUND_AI_OCCLUSION;
-        // Silenced weapons carry less far.
-        g_weaponSound.farScale = m_def->IsSilenced() ? 0.3f : 1.0f;
+        // Item types 7, 22 and 260 (presumably the silenced weapons) carry less far.
+        const int id = m_def->GetId();
+        g_weaponSound.farScale = id == 22 || id == 7 || id == 260 ? 0.3f : 1.0f;
         GetSoundModule()->Play(g_weaponSound);
     }
 }

@@ -3,7 +3,6 @@
 // pools of waypoints, tasks and remembered sounds (original source 0x0055d1e0..0x00563c70,
 // 0x00576ac0..0x00576d00, 0x0054fc40..0x005516b0, 0x00582030..0x00582df0, 0x00589310..
 // 0x0058b6c0).
-#include "common/crt.h"
 #include "game/ai_parts.h"
 
 #include <cmath>
@@ -19,7 +18,6 @@
 #include "game/human.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -269,7 +267,7 @@ S_AITask7 *AllocTask7(const S_vector4 &unknown20, const S_vector4 &unknown30)
     return task;
 }
 
-S_AITask8 *AllocTask8(intptr_t unknown14)
+S_AITask8 *AllocTask8(int unknown14)
 {
     S_AITask8 *task = g_aiPools.task8.Get();
     task->unknown14 = unknown14;
@@ -278,7 +276,7 @@ S_AITask8 *AllocTask8(intptr_t unknown14)
     return task;
 }
 
-S_AITask12 *AllocTask12(const S_vector4 &pos, intptr_t unknown30)
+S_AITask12 *AllocTask12(const S_vector4 &pos, int unknown30)
 {
     S_AITask12 *task = g_aiPools.task12.Get();
     task->unknown30 = unknown30;
@@ -644,7 +642,7 @@ void S_AIMoveOrder::Wait()
 {
     flags |= FLAG_WAIT;
     // 5 .. 10 s.
-    unknown34 = static_cast<int>((static_cast<float>(MsRand()) * (1.0f / 32767.0f) + 1.0f) * 5000.0f);
+    unknown34 = static_cast<int>((static_cast<float>(std::rand()) * (1.0f / 32767.0f) + 1.0f) * 5000.0f);
 }
 
 bool S_AIMoveOrder::SaveGame(C_chunk &chunk) const

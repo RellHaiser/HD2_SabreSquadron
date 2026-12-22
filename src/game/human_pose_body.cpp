@@ -12,7 +12,6 @@
 #include "game/human_internal.h"
 #include "game/human_movement.h"
 #include "ls3d/i3d.h"
-#include "common/ms_rand.h"
 
 namespace {
 
@@ -63,7 +62,7 @@ S_vector NotSteeper(S_vector n, float minY, float xz)
 }
 
 // (rand() >> 4) % range, as the original draws its random times and angles.
-int RandomBelow(int range) { return (MsRand() >> 4) % range; }
+int RandomBelow(int range) { return (std::rand() >> 4) % range; }
 
 }  // namespace
 
@@ -441,7 +440,7 @@ void C_HumanWeaponPose::SetLook(uint32_t flags, const S_vector4 *pos)
 // it holds and how long until the next one.
 void C_HumanWeaponPose::PickGlance()
 {
-    const int r = MsRand();
+    const int r = std::rand();
     uint32_t flags = m_lookFlags;
     const bool wide = (flags & LOOK_ONCE) != 0;
     int angle;

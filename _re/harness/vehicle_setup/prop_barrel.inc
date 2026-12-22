@@ -109,7 +109,7 @@
         barrel->m_level = 0.9f;
         barrel->m_empty = false;
         barrel->m_sloshAmount = 0.0f;
-        MsSrand(11);
+        std::srand(11);
         reset();
         // A shot from +x at 0.4 m: in at +x, out at -x (the radius 0.3).
         barrel->Hit(HIT_BULLET, 10.0f, S_vector(bx + 0.3f, 0.4f, bz), S_vector(-3.0f, 0.0f, 0.0f), nullptr, 0);
@@ -122,23 +122,23 @@
                             barrel->m_holes[0]->particle == 500 && barrel->m_holes[1]->particle == 501 &&
                             barrel->m_health == 1e6f - 10.0f);
         // (The slosh: its amount from RandFloat; the two extremes 1 degree either way of level.)
-        MsSrand(11);
+        std::srand(11);
         const float amount = 1.0f - RandFloat() * 0.2f;
         PR(r.barrelSlosh, barrel->m_sloshing && !barrel->m_sloshDamped && barrel->m_sloshPhase == 0.0f &&
                               barrel->m_sloshTime == 400 && barrel->m_sloshAmount == amount);
         // A second slosh adds to it (to 2.5 at most).
-        MsSrand(12);
+        std::srand(12);
         barrel->Hit(HIT_BULLET, 1.0f, S_vector(bx + 0.3f, 0.95f, bz), S_vector(-1.0f, 0.0f, 0.0f), nullptr, 0);
-        MsSrand(12);
+        std::srand(12);
         const float amount2 = RandFloat() * 0.2f + amount;
         PR(r.barrelSlosh, barrel->m_sloshAmount == amount2);
         barrel->m_sloshAmount = 2.5f;
         barrel->Hit(HIT_BULLET, 1.0f, S_vector(bx + 0.3f, 0.95f, bz), S_vector(-1.0f, 0.0f, 0.0f), nullptr, 0);
         PR(r.barrelSlosh, barrel->m_sloshAmount == 2.5f);
         barrel->m_sloshAmount = 0.1f;
-        MsSrand(13);
+        std::srand(13);
         barrel->Hit(HIT_BULLET, 1.0f, S_vector(bx + 0.3f, 0.95f, bz), S_vector(-1.0f, 0.0f, 0.0f), nullptr, 0);
-        MsSrand(13);
+        std::srand(13);
         PR(r.barrelSlosh, barrel->m_sloshAmount == RandFloat() * 0.2f + 0.1f);
         // Holes sorted by height; above the level or under the empty level: none.
         reset();
@@ -198,7 +198,7 @@
             const float sta = (st + sh) * sk;
             const S_vector sa(sta * sthrough.x + local.x, sta * sthrough.y + local.y, sta * sthrough.z + local.z);
             reset();
-            barrel->Hit(HIT_EXPLOSION, 1.0f, pos, dir, nullptr, reinterpret_cast<T_ActorArg>(dekl));
+            barrel->Hit(HIT_EXPLOSION, 1.0f, pos, dir, nullptr, static_cast<int>(reinterpret_cast<intptr_t>(dekl)));
             const bool aLeaks = sa.y < barrel->m_level && sa.y > barrel->m_emptyLevel;
             PR(r.barrelHit, barrel->m_sloshing && g_rbSplashes.size() == 1 && barrel->m_holes.size() == 8 &&
                                 (!aLeaks || RbSame(g_rbSplashes[0].pos, sa * frame->GetMatrix())));
@@ -281,7 +281,7 @@
         g_gameRole = GAME_ROLE_SERVER;
         barrel->m_empty = true;                         // (no leak in the way)
         barrel->m_sloshAmount = 0.0f;
-        MsSrand(21);
+        std::srand(21);
         reset();
         PR(r.barrelSlosh, barrel->OnCollisionEx(other, nullptr, 0, 0, 0, 0, 0) && barrel->m_bodyTipping &&
                               !barrel->m_bodyTippingBack && barrel->m_bodyTipTime == 400 && barrel->m_sloshing);
@@ -481,7 +481,7 @@
         PR(r.barrelNet, g_streams.size() == 1 && g_streams[0]->id == 81 && g_streams[0]->sent && PrBits(0) == bits(0, {pos, dir}) &&
                             barrel->m_holes.empty());
         reset();
-        barrel->Hit(HIT_BULLET, 1.0f, pos, dir, nullptr, reinterpret_cast<T_ActorArg>(dekl));
+        barrel->Hit(HIT_BULLET, 1.0f, pos, dir, nullptr, static_cast<int>(reinterpret_cast<intptr_t>(dekl)));
         PR(r.barrelNet, PrBits(0) == bits(3, {pos, S_vector(-1.0f, 0.0f, 0.0f)}) && !barrel->m_sloshing);
         barrel->m_health = 1.0f;
         reset();
@@ -655,7 +655,7 @@
         barrel->m_sloshDamped = true;
         barrel->m_sloshAmount = 0.0f;
         const S_vector tipAt(0.3f, 0.4f, 0.2f), sloshDir(0.5f, -0.6f, 0.62f);
-        MsSrand(31);
+        std::srand(31);
         g_prSetDirs.clear();
         barrel->Slosh(tipAt, sloshDir, true);
         const std::vector<std::pair<S_vector, float>> setDirs = g_prSetDirs;
@@ -801,7 +801,7 @@
         reset();
         barrel->Hit(HIT_BULLET, 1.0f, S_vector(bx + 0.3f, 0.5f, bz), S_vector(-1, 0, 0), nullptr, 0);
         barrel->Hit(HIT_BULLET, 1.0f, S_vector(bx + 0.3f, 0.5f, bz), S_vector(-1, 0, 0), nullptr,
-                    reinterpret_cast<T_ActorArg>(dekl));
+                    static_cast<int>(reinterpret_cast<intptr_t>(dekl)));
         PR(r.barrelHit, g_streams.empty() && !barrel->m_bodyTipping);
         // The surface hit's other side: the far side above the level, the near one leaks.
         {
@@ -810,7 +810,7 @@
             barrel->m_holes.clear();
             const S_vector pos(bx + 0.3f, 0.5f, bz), dir(-0.6f, 0.8f, 0.0f);
             reset();
-            barrel->Hit(HIT_BULLET, 1.0f, pos, dir, nullptr, reinterpret_cast<T_ActorArg>(dekl));
+            barrel->Hit(HIT_BULLET, 1.0f, pos, dir, nullptr, static_cast<int>(reinterpret_cast<intptr_t>(dekl)));
             PR(r.barrelHit, barrel->m_holes.size() == 1 && std::fabs(barrel->m_holes[0]->height - 0.5f) < 1e-5f &&
                                 g_rbSplashes.size() == 1 && std::fabs(g_rbSplashes[0].pos.x - (bx + 0.3f)) < 1e-5f);
             // (Through the body steeply down: the far side under the barrel, no exit hole; along -z: the
@@ -824,7 +824,7 @@
             // (Straight down: no exit in the xz plane, none.)
             reset();
             barrel->Hit(HIT_BULLET, 1.0f, S_vector(bx, 0.9f, bz), S_vector(0.0f, -1.0f, 0.0f), nullptr,
-                        reinterpret_cast<T_ActorArg>(dekl));
+                        static_cast<int>(reinterpret_cast<intptr_t>(dekl)));
             PR(r.barrelHit, g_rbSplashes.empty());
             for (C_Barrel::S_Hole *h : barrel->m_holes)
                 delete h;
@@ -836,7 +836,7 @@
         g_gameRole = GAME_ROLE_CLIENT;
         reset();
         barrel->Hit(HIT_BULLET, 1.0f, S_vector(bx + 0.3f, 0.5f, bz), S_vector(-1, 0, 0), nullptr,
-                    reinterpret_cast<T_ActorArg>(dekl));
+                    static_cast<int>(reinterpret_cast<intptr_t>(dekl)));
         PR(r.barrelNet, g_streams.size() == 1 && g_streams[0]->reliable && g_streams[0]->sent);
         auto *other = new C_Human();
         I3D_frame *otherFrame = NewFrame(FRAME_DUMMY, "bumper3", nullptr);

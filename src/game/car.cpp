@@ -3,7 +3,6 @@
 // 0x004d1220 CopyFrom, 0x004d1280 WriteProperties, 0x004d55c0 ReadProperties, 0x004d0e30
 // GetSeatCount; 0x004d49f0 / 0x004d4a00 two empty vehicle callbacks; the damage parts:
 // game/car_parts.cpp; the performance timer: game/perf_timer.cpp).
-#include "common/crt.h"
 #include "game/car.h"
 
 #include <algorithm>
@@ -13,7 +12,6 @@
 
 #include "common/chunk.h"
 #include "game/car_effects.h"                           // SetupCarEmitter, ReuseCarEmitter
-#include "game/model_lighting.h"                        // ForgetCar
 #include "game/pending.h"                               // g_texts
 #include "game/vehicle_params.h"
 
@@ -50,7 +48,6 @@ C_Car::C_Car() : C_Actor(ACTOR_CAR)                     // 0x004d0b60 (the timer
 
 C_Car::~C_Car()                                         // 0x004d0f20
 {
-    model_lighting::ForgetCar(this);                    // 1.12-improved (graphics)
     m_parts.Release();
     // Out of the list: the last car takes its place (looked for from the end).
     for (size_t i = g_cars.size(); i-- > 0;) {

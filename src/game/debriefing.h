@@ -69,7 +69,7 @@ protected:
     // are pages), from the start (no control), the page break's (no page yet); the buttons (in)active.
     // True. (Part 9g-vi.)
     static bool OnDiaryPage(void *menu, void *argument, C_Control *control, uint32_t notification,
-                            uintptr_t value);            // 0x0068e160
+                            uint32_t value);            // 0x0068e160
     // The mission won: the operation's end's kind; a tutorial; every required objective neither open nor
     // critically failed and someone of the squad alive. (Part 9g-vi.)
     bool IsMissionWon() const;                          // 0x0068f8f0
@@ -99,7 +99,7 @@ protected:
     // The soldiers' scroll bar moved: its soldier shown (another than the one shown). Without a control:
     // false.
     static bool OnSoldierScroll(void *menu, void *argument, C_Control *control, uint32_t notification,
-                                uintptr_t value);        // 0x0068ff70
+                                uint32_t value);        // 0x0068ff70
 
     int m_diaryPage = -1;                               // +0x1B0 the diary's left page (-1: none yet)
     int m_shownSoldier = -1;                            // +0x1B4 the squad's soldier shown

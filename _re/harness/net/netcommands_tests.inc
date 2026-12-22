@@ -439,8 +439,8 @@ void TestServerSmall()
     CHECK(Logged("execute kick x"));
     // 10 / 11: a vote asked for, a yes.
     net.m_vote = S_NetVote();
-    CHECK(T_Command().Bits(0x2B, 7).Bits(700, 10).Run(10, true) == 0);   // (1.12-improved: a votable one, restart)
-    CHECK(net.m_vote.kind == 0x2B && net.m_vote.arg == 700);
+    CHECK(T_Command().Bits(5, 7).Bits(700, 10).Run(10, true) == 0);
+    CHECK(net.m_vote.kind == 5 && net.m_vote.arg == 700);
     const int yes = net.m_vote.yes;
     T_Command().Run(11, true);
     CHECK(net.m_vote.yes == yes + 1 || net.m_vote.kind == 0x42);
@@ -696,8 +696,8 @@ void TestClientSmall()
     CHECK(T_Command().Bits(0xB3, 8).Run(20, false) == 0 && Logged("temp actors 179"));
     // 22 / 23: a vote begun, its result.
     net.m_vote = S_NetVote();
-    CHECK(T_Command().Bits(0x29, 7).Bits(9, 10).Run(22, false) == 0);    // (1.12-improved: a votable one, kickplayer)
-    CHECK(net.m_vote.kind == 0x29 && net.m_vote.arg == 9);
+    CHECK(T_Command().Bits(3, 7).Bits(9, 10).Run(22, false) == 0);
+    CHECK(net.m_vote.kind == 3 && net.m_vote.arg == 9);
     net.m_vote = S_NetVote();
     g_log.clear();
     CHECK(T_Command().Bits(1, 1).Run(23, false) == 0 && Logged("print 50 150 50 T22E3"));

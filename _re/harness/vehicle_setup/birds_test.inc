@@ -8,9 +8,9 @@ namespace {
 
 struct S_BdTexture {
     void **vtable;
-    uint8_t unknown04[LS3D_OFFSET(0x14, 0x24) - sizeof(void *)];
-    int refs;                                           // +0x14 (64-bit +0x24)
-    const char *name;                                   // +0x18 (64-bit +0x28)
+    uint8_t unknown04[0x10];
+    int refs;                                           // +0x14
+    const char *name;                                   // +0x18
 };
 void *g_bdTextureVt[SLOTS], *g_bdStreamVt[SLOTS];
 S_BdTexture *g_bdVideo;                                 // the stream's picture
@@ -95,12 +95,12 @@ S_quat BdWing(float phase)
 void BdSeed(int count, unsigned from = 1)
 {
     for (unsigned seed = from;; ++seed) {
-        MsSrand(seed);
+        std::srand(seed);
         bool all = true;
         for (int i = 0; i < count; ++i)
-            all = all && MsRand() >= 20000;
+            all = all && std::rand() >= 20000;
         if (all) {
-            MsSrand(seed);
+            std::srand(seed);
             return;
         }
     }
@@ -128,17 +128,17 @@ void BirdsTest()
     void *sceneSlots[SCENE_SLOTS], *igraphSlots[SLOTS];
     std::memcpy(sceneSlots, g_sceneVtable, sizeof sceneSlots);
     std::memcpy(igraphSlots, g_igraphVtable, sizeof igraphSlots);
-    g_sceneVtable[I3D_SLOT_INDEX(0x7C, 0x5C)] = reinterpret_cast<void *>(&F_GfSceneFind);
+    g_sceneVtable[0x7C / 4] = reinterpret_cast<void *>(&F_GfSceneFind);
     g_sceneVtable[0x44 / 4] = reinterpret_cast<void *>(&F_GfSceneEnum);
-    g_sceneVtable[I3D_SLOT_INDEX(0x84, 0x5C)] = reinterpret_cast<void *>(&F_BdSceneRemove);
+    g_sceneVtable[0x84 / 4] = reinterpret_cast<void *>(&F_BdSceneRemove);
     g_igraphVtable[0x38 / 4] = reinterpret_cast<void *>(&F_BdCreateStream);
     uint8_t *scene = reinterpret_cast<uint8_t *>(GetGame()->GetScene());
-    I3D_frame *const oldPrimary = WmField<I3D_frame *>(scene, LS3D_OFFSET(0x1F8, 0x258));
+    I3D_frame *const oldPrimary = WmField<I3D_frame *>(scene, 0x1F8);
     I3D_frame *primary = GfFrame(FRAME_SECTOR, "primary");
-    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x1F8, 0x258)) = primary;
+    WmField<I3D_frame *>(scene, 0x1F8) = primary;
     I3D_frame *cam = GfFrame(FRAME_CAMERA, "cam");
-    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x15C, 0x1B8)) = cam;
-    WmField<int>(scene, LS3D_OFFSET(0x11C, 0x150)) = 40;
+    WmField<I3D_frame *>(scene, 0x15C) = cam;
+    WmField<int>(scene, 0x11C) = 40;
     GetGame()->m_farClip = 300.0f;
     GetGame()->m_missionName = "GFX";
     g_gfScene.clear();
@@ -153,7 +153,7 @@ void BirdsTest()
         m->m_rot = S_quat(0.70710678f, 0.0f, 0.70710678f, 0.0f);
         m->m_frameFlags |= FRMFLAGS_ROT_DIRTY;
         BdSeed(2);
-        const int r1 = MsRand(), r2 = MsRand();
+        const int r1 = std::rand(), r2 = std::rand();
         BdSeed(2);
         g_gfLog.clear();
         auto *b = new C_Bird(m, false);
@@ -229,7 +229,7 @@ void BirdsTest()
         // Below the start: landed (20..40 s), the wings still.
         b->m_pos.y = 0.99f;
         BdSeed(1, 8);
-        const int wait = MsRand() % 20000 + 20000;
+        const int wait = std::rand() % 20000 + 20000;
         BdSeed(1, 8);
         g_gfRandoms = {0.0009f};
         g_gfLog.clear();
@@ -250,9 +250,9 @@ void BirdsTest()
         I3D_frame *f = BdModel("f", S_vector(0, 0, 0));
         auto *fb = new C_Bird(f, true);
         g_gfRandoms = {1.0f, 0.1f, 0.2f};
-        MsSrand(4);
-        const int pick = MsRand() % 100 + 1;
-        MsSrand(4);
+        std::srand(4);
+        const int pick = std::rand() % 100 + 1;
+        std::srand(4);
         g_gfLog.clear();
         fb->FlyAway();
         S_vector v(0.2f, 1.0f, 1.1f);
@@ -484,7 +484,7 @@ void BirdsTest()
         I3D_frame *plain = GfSkinned("plain", GfMesh("pm", {GfLevel({GfGroup("p0", GfMaterial("pmat", nullptr))})}), nullptr,
                                      I3DVISUAL_OBJECT, false);
         I3D_frame *dummy = GfFrame(FRAME_DUMMY, "dummy");
-        WmField<uint32_t>(dummy, LS3D_OFFSET(0x1D0, 0x20C)) = VISFLAGS_OBJECT_PARAMS;
+        WmField<uint32_t>(dummy, 0x1D0) = VISFLAGS_OBJECT_PARAMS;
         I3D_frame *bare = GfSkinned("bare", GfMesh("bm", {GfLevel({})}), nullptr, I3DVISUAL_OBJECT);
         g_gfScene = {{"screen", screen}, {"plain", plain}, {"dummy", dummy}, {"bare", bare}};
         C_MeshPlayer p;
@@ -501,22 +501,22 @@ void BirdsTest()
         g_bdStreamState = 0;
         p.Update(16);
         WM(r.bdMovieUpdate, g_gfLog.empty());
-        WmField<int>(screen, LS3D_OFFSET(0x11C, 0x150)) = 40;
+        WmField<int>(screen, 0x11C) = 40;
         p.Update(16);
         WM(r.bdMovieUpdate, GfLogIs({"stream video 0"}));
-        WmField<int>(screen, LS3D_OFFSET(0x11C, 0x150)) = 0;
-        WmField<int>(bare, LS3D_OFFSET(0x11C, 0x150)) = 40;
-        WmField<int>(screen, LS3D_OFFSET(0x11C, 0x150)) = 40;
+        WmField<int>(screen, 0x11C) = 0;
+        WmField<int>(bare, 0x11C) = 40;
+        WmField<int>(screen, 0x11C) = 40;
         g_bdStreamState = 1;
         g_gfLog.clear();
         p.Update(16);
         WM(r.bdMovieUpdate, GfLogIs({"stream play", "stream video 0"}));
         g_bdStreamState = 2;
-        WmField<int>(screen, LS3D_OFFSET(0x11C, 0x150)) = 0;
+        WmField<int>(screen, 0x11C) = 0;
         g_gfLog.clear();
         p.Update(16);
         WM(r.bdMovieUpdate, GfLogIs({"stream video 0"}));
-        WmField<int>(bare, LS3D_OFFSET(0x11C, 0x150)) = 0;
+        WmField<int>(bare, 0x11C) = 0;
         // Freed: the own textures back.
         g_gfLog.clear();
         p.Free();
@@ -597,7 +597,7 @@ void BirdsTest()
         g_gfLog.clear();
         m.LoadMissionData(false);
         WM(r.bdEffects, GfHas({"stream open GameMovie\\news 0", "settex tm video", "stream play"}));
-        WmField<int>(tv, LS3D_OFFSET(0x11C, 0x150)) = 40;
+        WmField<int>(tv, 0x11C) = 40;
         g_gfLog.clear();
         m.Update(16);
         WM(r.bdEffects, GfHas({"stream video 0"}));
@@ -610,8 +610,8 @@ void BirdsTest()
 
     std::memcpy(g_sceneVtable, sceneSlots, sizeof sceneSlots);
     std::memcpy(g_igraphVtable, igraphSlots, sizeof igraphSlots);
-    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x1F8, 0x258)) = oldPrimary;
-    WmField<I3D_frame *>(scene, LS3D_OFFSET(0x15C, 0x1B8)) = nullptr;
+    WmField<I3D_frame *>(scene, 0x1F8) = oldPrimary;
+    WmField<I3D_frame *>(scene, 0x15C) = nullptr;
     std::printf("birds: bdMake %d bdDelete %d bdSit %d bdHop %d bdFlyAway %d bdTakeOff %d bdClimb %d bdGlide %d bdModule %d "
                 "bdMovie %d bdMovieFile %d bdMovieUpdate %d bdEffects %d\n",
                 r.bdMake, r.bdDelete, r.bdSit, r.bdHop, r.bdFlyAway, r.bdTakeOff, r.bdClimb, r.bdGlide, r.bdModule, r.bdMovie,

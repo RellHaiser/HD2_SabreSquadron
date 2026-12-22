@@ -1,5 +1,4 @@
 // C_SupplyBox: see supply_box.h.
-#include "common/crt.h"
 #include "game/supply_box.h"
 
 #include <cmath>
