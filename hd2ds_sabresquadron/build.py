@@ -4,7 +4,7 @@ It uses _re/tools/build_game.py's compiler and linker flags. The differences:
 - /DHD2_DEDICATED, and objects in %TEMP%\\hd2ds_game, so the client build's objects stay.
 - The engine is LS3DRF.dll (ls3drf/, the engine without sound, input or video) instead of LS3DF.dll.
 - The .cpp files in CLIENT_ONLY are not built. hd2ds_sabresquadron/src/*_ds.cpp stand in for them (stubs).
-- No icon or title resource.
+- The game's icon, but no title resource.
 
 The sources, flags and libraries are the "dedicated_server" target of tools/build/targets.json (which inherits "game").
 
@@ -28,7 +28,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "_re", "tools"))
 from build_check import ROOT, SRC, collect                                   # noqa: E402
-from build_game import COMMON, RELEASE, LINK, LAA, dll_lib, run_bat, compile_files, REFERENCE, links, libs_for, link_gnu  # noqa: E402,F401
+from build_game import COMMON, RELEASE, LINK, LAA, dll_lib, run_bat, compile_files, REFERENCE, links, libs_for, link_gnu, build_resources  # noqa: E402,F401
 import toolchain                                                              # noqa: E402
 from toolchain import Toolchain                                               # noqa: E402
 
@@ -100,8 +100,11 @@ def main():
         return link_gnu(tc, out, sorted(known), TARGET, "release", args.copy, args.unresolved)
     exe = os.path.join(out, TARGET["outputs"]["binary"])
     rsp = os.path.join(out, "link.rsp")
+    res = build_resources(out, title=False)
     with open(rsp, "w") as fh:
         fh.write("\n".join('"%s"' % o for o in sorted(known)) + "\n")
+        if res:
+            fh.write('"%s"\n' % res)
         fh.write("\n".join('"%s"' % l if "\\" in l else l for l in libs_for(tc, TARGET)) + "\n")
     r = tc.run_bat(os.path.join(out, "link.bat"), ['link %s %s /STACK:%s /OUT:"%s" /MAP:"%s" @"%s"' % (
         " ".join(tc.link_flags(TARGET)), LAA, args.stack, exe, exe[:-4] + ".map", rsp)])

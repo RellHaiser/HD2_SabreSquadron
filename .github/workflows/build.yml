@@ -87,8 +87,7 @@ jobs:
         if: ${{ !cancelled() }}
         continue-on-error: true
         run: python ijoy/build.py dll
-      # The Windows release: HD2_Port.exe and LS3DF.dll with their PDBs (the exe without the game's icon,
-      # which is taken from an installed copy and never kept here), and the DLLs LS3DF's optional backends load
+      # The Windows release: HD2_Port.exe and LS3DF.dll with their PDBs, and the DLLs LS3DF's optional backends load
       # (SDL3, OpenAL Soft, FFmpeg) with their licences.
       - name: FFmpeg x86 DLLs
         uses: actions/download-artifact@v4

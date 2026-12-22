@@ -92,9 +92,8 @@ minute.
   on the x87 floats.
 - `--checked` builds `/Od /MTd /RTC1` in `%TEMP%\hd2_game_checked`. It stops at wrong call conventions and
   stack overruns, and is the first thing to try when something goes wrong.
-- The window title and the icon are added at link time, the icon read from an installed copy of the game
-  (`ICON_SOURCE` in `build_game.py`, a path on the author's machine). Without it the executable builds with
-  neither, and works.
+- The window title and the icon are added at link time. The icon, `src/resources/hd2.ico`, is the port's own,
+  not the original game's. The dedicated server has the same icon.
 
 `python _re/tools/build_check.py` and `python _re/tools/link_check.py` are the quick checks: every source
 compiled with diagnostics, then the link.
