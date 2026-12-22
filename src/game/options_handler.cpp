@@ -932,6 +932,14 @@ unsigned RunningBackend()
     return settings_keys::BACKEND_D3D8;
 }
 
+// The key has a word in settings.ini (not missing, not empty before a comment).
+bool HasWord(const settings_keys::S_SettingKey &key)
+{
+    settings::S_Value stored;
+    return settings::Store().Get(key.section, key.name, stored) &&
+           !settings::Trimmed(stored.data.substr(0, stored.data.find(';'))).empty();
+}
+
 // A key's word in settings.ini (up to a comment, without blanks; missing: empty). An empty PresentMode is the game's
 // own: vsync in a window, in full screen [Display] VSync's (the engine's ChoosePresentMode).
 std::string StoredWord(const settings_keys::S_SettingKey &key)
@@ -1563,9 +1571,16 @@ void C_OptionsHandler::SavePortRows()
         section->values.push_back({key.name, settings::TYPE_TEXT, value});
         live |= key.apply == settings_keys::APPLY_LIVE;
     };
+    // An empty PresentMode follows the window mode in the engine (vsync in a window, [Display] VSync in full screen):
+    // with the window mode changed, the vsync the row shows is written too, so it stays what the row says.
+    const bool windowChanged = std::any_of(m_rows.begin(), m_rows.end(), [](const S_PortRow &row) {
+        return row.key == &WINDOW_KEY && row.value != row.stored;
+    });
     for (const S_PortRow &row : m_rows) {
+        const bool followsWindow = windowChanged && !row.choices.empty() &&
+                                   settings::SameName(row.key->name, "PresentMode") && !HasWord(*row.key);
         // (The profile's rows are written as they change; the profile saves them.)
-        if (row.value == row.stored || row.profile != PROFILE_NONE)
+        if ((row.value == row.stored && !followsWindow) || row.profile != PROFILE_NONE)
             continue;
         if (row.choices.empty()) {
             put(*row.key, C_fstr("%ld", row.value).c_str());
