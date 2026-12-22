@@ -1,7 +1,9 @@
-// The game's settings store: the values the original keeps in the registry (the CD key, the language, LS3D_setup,
-// GameSpy's unique id), in an INI file of the user data directory (common/user_data.h), settings.ini.
+// The game's settings store, settings.ini in the user data directory (common/user_data.h): the port's settings (its own
+// sections: [Display] [Sound] [Game] of game/setup_settings.h, the engine's and the game's options of LS3DF.ini and
+// HD2_Improved.ini) and the values the game's registry calls keep (GameSpy's unique id; common/registry.h).
 //
-// One section per registry key, named as the key's full path, and one line per value, the way .reg files write them:
+// The registry calls' values: one section per registry key, named as the key's full path, and one line per value, the
+// way .reg files write them:
 //
 //   [HKEY_LOCAL_MACHINE\Software\Illusion Softworks\Hidden & Dangerous 2]
 //   key=ABCD-EFGH-...            a string (REG_SZ) that fits on a line
@@ -13,12 +15,9 @@
 // lines it must (Merge): comments, blank lines, the order and the spelling of the rest stay as the player wrote them. The
 // new text goes to a file beside it that then replaces it, so a crash or a full disk never leaves half a file.
 //
-// On Windows the registry stays the source the installer and setup.exe write to. The store's first run (no
-// settings.ini yet) imports the game's keys from it, in its 32-bit view (where the 32-bit installer writes, also for a
-// 64-bit build): HKLM\Software\Illusion Softworks\Hidden & Dangerous 2 and HKCU\Software\GameSpy\GameSpy 3D\Registration.
-// Later, a key or value the file does not have is looked for in the registry too and kept when found (setup.exe, run by
-// the game when LS3D_setup is missing, writes it after the first run). Values in the file win: the store never writes
-// to the registry.
+// The registry is neither read nor written, on Windows too: the file is the only store. (A former build copied the
+// game's registry keys in on its first run; their values stay, and game/setup_settings.h converts the set-up and the
+// language to its own keys.)
 //
 // Portable builds only (LS3D_PORTABLE); common/registry.h gives the game's registry calls over it. Included by
 // common/win_shim.h: include that instead.
@@ -340,104 +339,21 @@ inline bool ReplaceFile(const std::string &path, const std::string &text)
     return false;
 }
 
-// ---------------------------------------------------------------- the registry (Windows)
-
-#if !LS3D_POSIX
-// The keys the first run imports.
-constexpr const char *const kImportedKeys[] = {
-    "HKEY_LOCAL_MACHINE\\Software\\Illusion Softworks\\Hidden & Dangerous 2",
-    "HKEY_CURRENT_USER\\Software\\GameSpy\\GameSpy 3D\\Registration",
-};
-
-// A section's registry key: its root and the path under it; false for a root the store does not know.
-inline bool RegistryKeyOf(const std::string &section, HKEY &root, std::string &subKey)
-{
-    static const std::pair<const char *, HKEY> roots[] = {{"HKEY_LOCAL_MACHINE", HKEY_LOCAL_MACHINE},
-                                                          {"HKEY_CURRENT_USER", HKEY_CURRENT_USER}};
-    for (const auto &r : roots) {
-        const size_t n = std::strlen(r.first);
-        if (section.size() >= n && SameName(section.substr(0, n), r.first) && (section.size() == n || section[n] == '\\')) {
-            root = r.second;
-            subKey = section.size() == n ? std::string() : section.substr(n + 1);
-            return true;
-        }
-    }
-    return false;
-}
-
-// The value as stored: a string without its terminator (nor anything after a first NUL).
-inline S_Value ValueFromRegistry(const char *name, DWORD type, const BYTE *data, DWORD size)
-{
-    S_Value value{name, type, std::string(reinterpret_cast<const char *>(data), size)};
-    if (IsText(type) && value.data.find('\0') != std::string::npos)
-        value.data.resize(value.data.find('\0'));
-    return value;
-}
-
-// Reads the key of `section` (its every value, in the 32-bit view) into `out`; false when the registry has no such key.
-// (Called as `(::RegOpenKeyExA)`: common/registry.h redirects the game's calls of these names to the store.)
-inline bool ReadRegistryKey(const std::string &section, S_Section &out)
-{
-    HKEY root, key;
-    std::string subKey;
-    if (!RegistryKeyOf(section, root, subKey) ||
-        (::RegOpenKeyExA)(root, subKey.c_str(), 0, KEY_READ | KEY_WOW64_32KEY, &key) != ERROR_SUCCESS)
-        return false;
-    out = {section, {}};
-    DWORD nameMax = 0, dataMax = 0;
-    (::RegQueryInfoKeyA)(key, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, &nameMax, &dataMax, nullptr,
-                         nullptr);
-    std::vector<char> name(nameMax + 1);
-    std::vector<BYTE> data(dataMax + 1);
-    for (DWORD index = 0;; ++index) {
-        DWORD nameSize = static_cast<DWORD>(name.size()), dataSize = static_cast<DWORD>(data.size()), type = 0;
-        const LSTATUS status =
-            (::RegEnumValueA)(key, index, name.data(), &nameSize, nullptr, &type, data.data(), &dataSize);
-        if (status != ERROR_SUCCESS)
-            break;
-        out.values.push_back(ValueFromRegistry(name.data(), type, data.data(), dataSize));
-    }
-    (::RegCloseKey)(key);
-    return true;
-}
-
-// Reads one value of the key of `section`; false when it is not there.
-inline bool ReadRegistryValue(const std::string &section, const std::string &name, S_Value &out)
-{
-    HKEY root, key;
-    std::string subKey;
-    if (!RegistryKeyOf(section, root, subKey) ||
-        (::RegOpenKeyExA)(root, subKey.c_str(), 0, KEY_QUERY_VALUE | KEY_WOW64_32KEY, &key) != ERROR_SUCCESS)
-        return false;
-    DWORD type = 0, size = 0;
-    bool found = (::RegQueryValueExA)(key, name.c_str(), nullptr, &type, nullptr, &size) == ERROR_SUCCESS;
-    std::vector<BYTE> data(size + 1);
-    found = found && (::RegQueryValueExA)(key, name.c_str(), nullptr, &type, data.data(), &size) == ERROR_SUCCESS;
-    if (found)
-        out = ValueFromRegistry(name.c_str(), type, data.data(), size);
-    (::RegCloseKey)(key);
-    return found;
-}
-#endif
-
 // ---------------------------------------------------------------- the store
 
 class C_Store {
 public:
-    // `path`: the file. `imported`: the keys a first run copies from the registry, which a missing key or value is then
-    // looked up in too (Windows only; none: the registry is never read).
-    C_Store(std::string path, std::vector<std::string> imported) : m_path(std::move(path)), m_imported(std::move(imported))
-    {
-    }
+    // `path`: the file.
+    explicit C_Store(std::string path) : m_path(std::move(path)) {}
 
     const std::string &FilePath() const { return m_path; }
 
-    // The section exists (in the file, or found in the registry).
+    // The section exists.
     bool HasSection(const std::string &section)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         Load();
-        return FindOrImport(section) != nullptr;
+        return Find(section) != nullptr;
     }
 
     // Makes the section if it does not exist; true when it was made. (Written with its first value.)
@@ -445,7 +361,7 @@ public:
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         Load();
-        if (FindOrImport(section))
+        if (Find(section))
             return false;
         m_sections.push_back({section, {}});
         return true;
@@ -456,7 +372,7 @@ public:
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         Load();
-        S_Section *found = FindOrImport(section);
+        const S_Section *found = Find(section);
         if (!found)
             return false;
         for (const S_Value &value : found->values)
@@ -464,13 +380,6 @@ public:
                 out = value;
                 return true;
             }
-#if !LS3D_POSIX
-        if (!m_imported.empty() && ReadRegistryValue(section, name, out)) {
-            found->values.push_back(out);
-            Save();
-            return true;
-        }
-#endif
         return false;
     }
 
@@ -479,7 +388,7 @@ public:
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         Load();
-        S_Section *found = FindOrImport(section);
+        S_Section *found = Find(section);
         if (!found) {
             m_sections.push_back({section, {}});
             found = &m_sections.back();
@@ -497,8 +406,7 @@ public:
         return Save();
     }
 
-    // Adds the values of `sections` the file does not have yet (the registry is not asked) and rewrites it once; false when
-    // it could not be written.
+    // Adds the values of `sections` the file does not have yet and rewrites it once; false when it could not be written.
     bool AddMissing(const std::vector<S_Section> &sections)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -543,21 +451,7 @@ private:
             std::fclose(file);
             m_sections = Parse(text);
             m_text = text;
-            return;
         }
-#if !LS3D_POSIX
-        // The first run: the registry's values.
-        bool any = false;
-        for (const std::string &key : m_imported) {
-            S_Section section;
-            if (ReadRegistryKey(key, section)) {
-                m_sections.push_back(section);
-                any = true;
-            }
-        }
-        if (any)
-            Save();
-#endif
     }
 
     bool Save()
@@ -577,24 +471,8 @@ private:
         return nullptr;
     }
 
-    S_Section *FindOrImport(const std::string &section)
-    {
-        if (S_Section *found = Find(section))
-            return found;
-#if !LS3D_POSIX
-        S_Section read;
-        if (!m_imported.empty() && ReadRegistryKey(section, read)) {
-            m_sections.push_back(read);
-            Save();
-            return &m_sections.back();
-        }
-#endif
-        return nullptr;
-    }
-
     std::mutex m_mutex;
     std::string m_path;
-    std::vector<std::string> m_imported;
     std::vector<S_Section> m_sections;
     std::string m_text;   // the file's text as last read or written (Merge keeps its lines)
     bool m_loaded = false;
@@ -654,11 +532,7 @@ inline std::string TakeInLegacyFiles(C_Store &store, const std::string &folder)
 // The game's store: settings.ini in the user data directory.
 inline C_Store &Store()
 {
-#if !LS3D_POSIX
-    static C_Store store(user_data::Path(kFileName), std::vector<std::string>(std::begin(kImportedKeys), std::end(kImportedKeys)));
-#else
-    static C_Store store(user_data::Path(kFileName), {});
-#endif
+    static C_Store store(user_data::Path(kFileName));
     return store;
 }
 

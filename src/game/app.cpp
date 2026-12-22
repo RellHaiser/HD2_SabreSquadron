@@ -38,6 +38,9 @@
 // crosses the DLL boundary). Off unless LS3DF.ini [Diagnostics] Events=1.
 #include "../../ls3df/src/diag/events.h"
 #include "common/ms_rand.h"
+#if LS3D_PORTABLE
+#include "game/setup_settings.h"
+#endif
 namespace diag = ls3d::diag;
 
 static void LoadStringResource(HINSTANCE module, UINT id, LPSTR buffer, int size)    // 0x006ed840 (DS 0x00738bd0)
@@ -118,7 +121,8 @@ void SetCurrentDirectoryToExe()
     SetCurrentDirectoryA(path);
 }
 
-#ifndef HD2_DEDICATED   // (the server never reads it: the defaults above are its set-up)
+#if !defined(HD2_DEDICATED) && !LS3D_PORTABLE   // (the server never reads it: the defaults above are its set-up; the
+                                                 // port's builds read settings.ini: game/setup_settings.h)
 // Reads the LS3D_setup registry blob into `setup`; false if missing or invalid.
 bool ReadSetupFromRegistry(S_LS3DSetup &setup)
 {
@@ -386,19 +390,21 @@ bool InitGame(HINSTANCE instance)                  // 0x006dc390 (DS 0x00725690)
         return false;
 
 #ifndef HD2_DEDICATED   // the server keeps the default set-up: no registry, no setup.exe
+#if LS3D_PORTABLE
+    // (Port) The set-up of settings.ini's [Display] and [Sound] keys (game/setup_settings.h): no registry, no setup.exe;
+    // what the file does not set keeps the defaults above. (Logged once the engine's log is open.)
+    const std::string setupConverted =
+        setup_settings::ReadSetup(settings::Store(), g_setup, !settings::LegacyFilesOnly(), g_setup);
+#else
     S_LS3DSetup setup;
     if (!ReadSetupFromRegistry(setup)) {
-#if !LS3D_POSIX
         // No (valid) configuration yet: run the setup program and try again.
         _spawnl(_P_WAIT, "setup.exe", "setup.exe", nullptr);
         if (!ReadSetupFromRegistry(setup))
             return false;
-#else
-        // No setup.exe elsewhere: the defaults above, until settings.ini (common/settings_store.h) has an LS3D_setup.
-        setup = g_setup;
-#endif
     }
     g_setup = setup;
+#endif
 #endif
 
     g_netGame.Init();
@@ -407,6 +413,8 @@ bool InitGame(HINSTANCE instance)                  // 0x006dc390 (DS 0x00725690)
 #if LS3D_PORTABLE && !defined(HD2_DEDICATED)
     if (!settingsTaken.empty())
         dbgPrintf("Settings: %s", settingsTaken.c_str());
+    if (!setupConverted.empty())
+        dbgPrintf("Settings: %s", setupConverted.c_str());
 #endif
 
 #if !defined(HD2_DEDICATED) && !LS3D_POSIX   // no window (no icon resource elsewhere)

@@ -23,8 +23,8 @@
 #include <windows.h>
 #if LS3D_PORTABLE
 // A 64-bit build keeps its settings in the settings store too, as the portable builds do: common/registry.h sends the
-// game's registry calls there (its first run imports the registry's values, from the 32-bit view where the installer
-// and setup.exe write them). The 32-bit reference build calls the registry itself.
+// game's registry calls there, and the registry is not read (the set-up and the language: game/setup_settings.h). The
+// 32-bit reference build calls the registry itself.
 #include "common/registry.h"
 #endif
 #else

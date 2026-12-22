@@ -6,7 +6,8 @@
 #include "common/win_shim.h"
 
 // Video/audio configuration written by setup.exe into the registry value
-// HKLM\Software\Illusion Softworks\Hidden & Dangerous 2\LS3D_setup (0x23 bytes).
+// HKLM\Software\Illusion Softworks\Hidden & Dangerous 2\LS3D_setup (0x23 bytes). (The port's builds read it from
+// settings.ini's [Display] and [Sound] keys instead: game/setup_settings.h.)
 #pragma pack(push, 1)
 struct S_LS3DSetup {
     uint8_t version;              // +0x00 must be 0x0C
