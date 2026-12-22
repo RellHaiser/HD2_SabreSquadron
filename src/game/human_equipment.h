@@ -118,6 +118,8 @@ public:
     uint32_t GetFlags() const { return m_flags; }
     // Renames the models for the body's shadow refresh and back.
     void UpdateModelNames();                            // 0x00792510
+    // (Port: UpdateModelNames' test of the seat, for the shadow.)
+    bool HasShadowInSeat() const;
     // Takes the joints of the human's model (after a model change).
     // (The frame argument, the model or the human's frame, is not used.)
     void FindJoints(I3D_frame *unused);                 // 0x0078d0f0
