@@ -71,7 +71,8 @@ struct S_SettingKey {
 
 constexpr S_SettingKey kKeys[] = {
     // ---- the game's improvements (game/improved_options.cpp; HD2_Improved.ini before)
-    {"Fixes", "Simulation", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_MISSION, BACKEND_ANY, PAGE_GAME, nullptr, NO_FIELD},
+    // (Read once, when the game starts: every machine of a multiplayer game must agree on it.)
+    {"Fixes", "Simulation", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_RESTART, BACKEND_ANY, PAGE_GAME, nullptr, NO_FIELD},
     {"Graphics", "VehicleLighting", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_GRAPHICS, nullptr, NO_FIELD},
     {"Graphics", "SoldierLighting", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_GRAPHICS, nullptr, NO_FIELD},
     {"Graphics", "SeatedShadows", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_LIVE, BACKEND_NEW, PAGE_GRAPHICS, "Render/SunShadows",

@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <string>
+#include <initializer_list>
 #include <vector>
 
 #include "common/c_str.h"
@@ -147,10 +148,18 @@ private:
     void BuildPortPages(S_ScreenDesc *desc, I3D_frame *model, S_ControlDesc *buttons, I3D_frame *buttonGroup);
     bool BuildDisplayPage(S_ScreenDesc *desc, S_ControlDesc *buttons, I3D_frame *buttonGroup, const S_PortTemplates &t);
     bool BuildGraphicsPage(S_ScreenDesc *desc, S_ControlDesc *buttons, I3D_frame *buttonGroup, const S_PortTemplates &t);
-    // A page's list (a control of its own after the page; shown and hidden with it) below its title, with its scroll
-    // bar (under `pageFrames`); false without its frames.
+    // A page's list (a control of its own after the page; shown and hidden with it) from `top` down, `visible` lines
+    // shown, with a scroll bar (under `pageFrames`) when `scroll`; false without its frames.
     bool AddList(S_ScreenDesc *desc, S_ControlDesc *page, I3D_frame *pageFrames, const char *prefix,
-                 const S_PortTemplates &t, S_PortList &list);
+                 const S_PortTemplates &t, S_PortList &list, float top, int visible, bool scroll);
+    // The settings.ini rows under the sound, controls and game pages' own controls (each a list of its own, as many
+    // lines as fit above the port pages' lists' bottom).
+    void BuildPageRows(S_ScreenDesc *desc, const S_PortTemplates &t);
+    // One original page's rows: `keys` ("Section/Name"), and the languages' choice when `language`, below the lowest
+    // of the frames `below`; false: none made.
+    bool AddPageRows(S_ScreenDesc *desc, uint32_t page, const char *pageName, uint32_t listId, const char *prefix,
+                     std::initializer_list<const char *> below, std::initializer_list<const char *> keys,
+                     const S_PortTemplates &t, bool language);
     // A line of the list: a copy of `source` (from `sourceParent`) at the list's top, at its right edge or across as
     // its template, under a dummy of its own (the list places the dummy). Its frame's name; empty: none.
     C_str AddLine(S_PortList &list, I3D_frame *source, I3D_frame *sourceParent, bool alignRight);

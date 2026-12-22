@@ -19,6 +19,7 @@
 
 #if LS3D_PORTABLE && !defined(HD2_DEDICATED)
 #include "common/win_shim.h"   // (first: common/user_data.h's GetModuleFileNameA)
+#include "common/os_files.h"
 #include "common/settings_store.h"
 #include "game/camera_module.h"
 #include "game/game_texts.h"
@@ -57,10 +58,12 @@ constexpr uint32_t TEXT_UNBOUND_KEY = 0x2530;
 // (Port) The settings.ini pages' groups, each followed by its list (a place of its own: its lines' controls have
 // parts): after the original's controls (the version's text is the 12th).
 constexpr uint32_t DISPLAY_PAGE = 0xD00000, DISPLAY_LIST = 0xE00000, GRAPHICS_PAGE = 0xF00000, GRAPHICS_LIST = 0x1000000;
+// (Port) The lists of settings.ini rows under the sound, controls and game pages' own controls.
+constexpr uint32_t SOUND_ROWS = 0x1100000, CONTROLS_ROWS = 0x1200000, GAME_ROWS = 0x1300000;
 // The screen's pages and their controls (below the screen's index).
 constexpr uint32_t PAGES[] = {0x600000, 0x700000, 0x800000, 0x900000, 0xA00000, 0xB00000,
 #if LS3D_PORTABLE && !defined(HD2_DEDICATED)
-                              DISPLAY_PAGE, DISPLAY_LIST, GRAPHICS_PAGE, GRAPHICS_LIST,
+                              DISPLAY_PAGE, DISPLAY_LIST, GRAPHICS_PAGE, GRAPHICS_LIST, SOUND_ROWS, CONTROLS_ROWS, GAME_ROWS,
 #endif
 };
 constexpr uint32_t KEYS_PAGE = 0x900000;
@@ -745,6 +748,13 @@ const S_PortLabel PORT_LABELS[] = {
     {"Render", "BloomStrength", 24045, "BLOOM STRENGTH %"},
     {"Render", "ToneCurve", 24046, "TONE CURVE"},
     {"Render", "ToneCurveStrength", 24047, "TONE CURVE %"},
+    {"Sound", "Disabled", 24069, "SOUND OFF"},
+    {"Sound", "OpenAL", 24070, "OPENAL SOUND (EAX)"},
+    {"Mouse", "SensitivityPercent", 24071, "SENSITIVITY SCALE %"},
+    {"Mouse", "FullTurns", 24072, "FULL FAST TURNS"},
+    {"Mouse", "ZoomMatched", 24073, "ZOOM-MATCHED AIMING"},
+    {"Fixes", "Simulation", 24074, "SIMULATION FIXES"},
+    {"Game", "Language", 24075, "LANGUAGE"},
 };
 // The display page's keys after its choices: the picture's and the window's ("Section/Name"), then (after the gamma)
 // the view's ([Graphics]).
@@ -980,6 +990,44 @@ long StoredChoice(const std::vector<C_OptionsHandler::S_PortChoice> &choices)
         }
     }
     return best;
+}
+
+// The languages: the folders of Text with the game's texts, english first (the game's when the file names none), the
+// others by name.
+std::vector<C_OptionsHandler::S_PortChoice> LanguageChoices()
+{
+    std::vector<C_OptionsHandler::S_PortChoice> choices;
+    const settings_keys::S_SettingKey *key = settings_keys::Find(setup_settings::kGameSection, setup_settings::kLanguageKey);
+    if (!key)
+        return choices;
+    std::vector<std::string> names;
+    _finddata_t found;
+    const intptr_t find = FileFindFirst("Text\\*", &found);
+    if (find != -1) {
+        do {
+            const std::string name = found.name;
+            if ((found.attrib & _A_SUBDIR) && name != "." && name != ".." &&
+                FileExists(C_fstr("Text\\%s\\TEXTY.txt", name.c_str())))
+                names.push_back(name);
+        } while (FileFindNext(find, &found) == 0);
+        FileFindClose(find);
+    }
+    const auto lower = [](std::string text) {
+        for (char &c : text)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return text;
+    };
+    std::sort(names.begin(), names.end(), [&](const std::string &a, const std::string &b) {
+        const bool aFirst = settings::SameName(a, "english"), bFirst = settings::SameName(b, "english");
+        return aFirst != bFirst ? aFirst : lower(a) < lower(b);
+    });
+    for (const std::string &name : names) {
+        std::string text = name;
+        for (char &c : text)
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        choices.push_back({text, {{key, name, true}}});
+    }
+    return choices;
 }
 
 // The renderers (the portable builds': no Direct3D 8): OpenGL (the default, also with neither key), or SDL_GPU with
@@ -1242,12 +1290,86 @@ void C_OptionsHandler::BuildPortPages(S_ScreenDesc *desc, I3D_frame *model, S_Co
     const bool graphics = desc->controls.size() + 1 == GRAPHICS_PAGE >> 20 && BuildGraphicsPage(desc, buttons, buttonGroup, t);
     if (display && graphics)
         ArrangeButtons(model, buttons);
+    BuildPageRows(desc, t);
     dbgPrintf("Options: port pages, %u rows%s", static_cast<unsigned>(m_rows.size()),
               t.box ? "" : " (no number boxes: this \"create server\" model has no bshort00)");
 }
 
+void C_OptionsHandler::BuildPageRows(S_ScreenDesc *desc, const S_PortTemplates &t)
+{
+    // (OpenAL: the Windows builds' choice; the others always play through it.)
+#if LS3D_POSIX
+    AddPageRows(desc, 0x700000, "sound setup", SOUND_ROWS, "PS", {"scrollbar02", "text_min norm max01"}, {"Sound/Disabled"},
+                t, false);
+#else
+    AddPageRows(desc, 0x700000, "sound setup", SOUND_ROWS, "PS", {"scrollbar02", "text_min norm max01"},
+                {"Sound/Disabled", "Sound/OpenAL"}, t, false);
+#endif
+    AddPageRows(desc, 0x800000, "keysscreen", CONTROLS_ROWS, "PC", {"scrollbar", "text_minimal normal maximal"},
+                {"Mouse/SensitivityPercent", "Mouse/FullTurns", "Mouse/ZoomMatched"}, t, false);
+    AddPageRows(desc, 0xA00000, "gameoptions", GAME_ROWS, "PO", {"subtitles", "parental lock"}, {"Fixes/Simulation"}, t,
+                true);
+}
+
+bool C_OptionsHandler::AddPageRows(S_ScreenDesc *desc, uint32_t page, const char *pageName, uint32_t listId,
+                                   const char *prefix, std::initializer_list<const char *> below,
+                                   std::initializer_list<const char *> keys, const S_PortTemplates &t, bool language)
+{
+    // (The list's id is its place among the screen's controls: the lists before it made.)
+    if (desc->controls.size() + 1 != listId >> 20 || desc->controls.size() < page >> 20)
+        return false;
+    S_ControlDesc *pageDesc = desc->controls[(page >> 20) - 1];
+    I3D_frame *pageFrames = t.model->FindChildFrame(pageName, FRAME_MASK_DUMMY);
+    float top = 0.0f;
+    bool found = false;
+    for (const char *name : below) {
+        if (I3D_frame *frame = Visual(t.model, name)) {
+            const float y = Bound(frame).min.y;
+            top = found ? std::min(top, y) : y;
+            found = true;
+        }
+    }
+    if (!pageDesc || !pageFrames || !found)
+        return false;
+    top -= LIST_GAP;
+    std::vector<const settings_keys::S_SettingKey *> rows;
+    int lines = 0;
+    for (const char *path : keys) {
+        if (const settings_keys::S_SettingKey *key = KeyByPath(path)) {
+            rows.push_back(key);
+            lines += key->kind == settings_keys::KIND_NUMBER ? 2 : 1;
+        }
+    }
+    std::vector<S_PortChoice> languages;
+    const settings_keys::S_SettingKey *languageKey = nullptr;
+    if (language) {
+        languages = LanguageChoices();
+        languageKey = settings_keys::Find(setup_settings::kGameSection, setup_settings::kLanguageKey);
+        if (languages.size() > 1 && languageKey)
+            ++lines;
+        else
+            languages.clear();
+    }
+    if (lines == 0)
+        return false;
+    // Down to the port pages' lists' last line.
+    const float bottom = Bound(t.title).min.y - LIST_GAP - LINE_STEP * static_cast<float>(LIST_LINES);
+    const int room = std::max(1, static_cast<int>((top - bottom) / LINE_STEP));
+    S_PortList list;
+    if (!AddList(desc, pageDesc, pageFrames, prefix, t, list, top, std::min(lines, room), lines > room)) {
+        dbgPrintf("Options: no rows under the %s page (their list not made)", pageName);
+        return false;
+    }
+    for (const settings_keys::S_SettingKey *key : rows)
+        AddKeyRow(list, *key, t, S_PortRow());
+    if (!languages.empty())
+        AddChoiceRow(list, *languageKey, std::move(languages), t);
+    AddDescMessage(list.desc, 0, CONTROL_MSG_REFRESH, 0);
+    return true;
+}
+
 bool C_OptionsHandler::AddList(S_ScreenDesc *desc, S_ControlDesc *page, I3D_frame *pageFrames, const char *prefix,
-                               const S_PortTemplates &t, S_PortList &list)
+                               const S_PortTemplates &t, S_PortList &list, float top, int visible, bool scroll)
 {
     const S_vector none(0.0f, 0.0f, 0.0f);
     const C_fstr name("%s list", page->name.c_str());
@@ -1256,23 +1378,28 @@ bool C_OptionsHandler::AddList(S_ScreenDesc *desc, S_ControlDesc *page, I3D_fram
     list.frame = m_menu->AddFrame(name, FRAME_DUMMY, t.model, none);
     if (!list.frame)
         return false;
-    // The list's column: the gamma slider's (to its right arrow), from below the title.
+    // The list's column: the gamma slider's (to its right arrow).
     I3D_frame *rightArrow = Part(t.slider, "normaldown*");
     list.right = rightArrow ? Bound(rightArrow).max.x : Bound(t.slider).max.x;
-    list.top = Bound(t.title).min.y - LIST_GAP;
+    list.top = top;
     // The scroll bar right of the column, as tall as the list's lines.
-    const C_fstr barName("%s_scroll", prefix);
-    if (I3D_frame *bar = CopyFrame(barName.c_str(), t.scroll, t.scroll->GetParent(), pageFrames, none)) {
-        const I3D_bbox bound = Bound(bar);
-        const float barRight = list.right + LIST_GAP * 0.5f + (bound.max.x - bound.min.x);
-        Align(bar, bar, list.top, &barRight);
-        StretchBar(bar, LINE_STEP * LIST_LINES - LIST_GAP * 0.5f);
+    S_ControlDesc *bar = nullptr;
+    if (scroll) {
+        const C_fstr barName("%s_scroll", prefix);
+        if (I3D_frame *barFrame = CopyFrame(barName.c_str(), t.scroll, t.scroll->GetParent(), pageFrames, none)) {
+            const I3D_bbox bound = Bound(barFrame);
+            const float barRight = list.right + LIST_GAP * 0.5f + (bound.max.x - bound.min.x);
+            Align(barFrame, barFrame, list.top, &barRight);
+            StretchBar(barFrame, LINE_STEP * static_cast<float>(visible) - LIST_GAP * 0.5f);
+        }
+        bar = page->AddChild(CONTROL_SLIDER, barName.c_str());
     }
-    S_ControlDesc *bar = page->AddChild(CONTROL_SLIDER, barName.c_str());
     list.desc = desc->AddControl(CONTROL_HIDING_LIST, name.c_str());
-    AddDescMessage(bar, 0, CONTROL_MSG_SET_VALUE, list.desc->id);
-    AddDescMessage(list.desc, 0, CONTROL_MSG_SET_VALUE, bar->id);
-    AddDescMessage(list.desc, 0, CONTROL_MSG_SET_VISIBLE, static_cast<uint32_t>(LIST_LINES));
+    if (bar) {
+        AddDescMessage(bar, 0, CONTROL_MSG_SET_VALUE, list.desc->id);
+        AddDescMessage(list.desc, 0, CONTROL_MSG_SET_VALUE, bar->id);
+    }
+    AddDescMessage(list.desc, 0, CONTROL_MSG_SET_VISIBLE, static_cast<uint32_t>(visible));
     AddDescMessage(list.desc, 0, CONTROL_MSG_SET_DOWN_STEP, 0, FloatBits(LINE_STEP));
     if (auto *origin = static_cast<S_vector4 *>(_aligned_malloc(sizeof(S_vector4), 16))) {
         std::memset(origin, 0, sizeof *origin);
@@ -1375,7 +1502,7 @@ bool C_OptionsHandler::BuildDisplayPage(S_ScreenDesc *desc, S_ControlDesc *butto
     AddDescMessage(page->AddChild(CONTROL_TEXT, "PD_title"), 0, CONTROL_MSG_SET_TEXT, TITLE_STYLE,
                    PortText(TEXT_DISPLAY_TITLE, "Display options:  (R) = requires restart"));
     S_PortList list;
-    if (!AddList(desc, page, frames, "PD", t, list)) {
+    if (!AddList(desc, page, frames, "PD", t, list, Bound(t.title).min.y - LIST_GAP, LIST_LINES, true)) {
         dbgPrintf("Options: no display page (its list not made)");
         return false;
     }
@@ -1419,7 +1546,7 @@ bool C_OptionsHandler::BuildGraphicsPage(S_ScreenDesc *desc, S_ControlDesc *butt
     AddDescMessage(page->AddChild(CONTROL_TEXT, "PG_title"), 0, CONTROL_MSG_SET_TEXT, TITLE_STYLE,
                    PortText(TEXT_GRAPHICS_TITLE, "Graphics options:  (R) = requires restart"));
     S_PortList list;
-    if (!AddList(desc, page, frames, "PG", t, list)) {
+    if (!AddList(desc, page, frames, "PG", t, list, Bound(t.title).min.y - LIST_GAP, LIST_LINES, true)) {
         dbgPrintf("Options: no graphics page (its list not made)");
         return false;
     }
