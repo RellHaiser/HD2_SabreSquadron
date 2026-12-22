@@ -39,7 +39,12 @@
 #include "../../ls3df/src/diag/events.h"
 #include "common/ms_rand.h"
 #if LS3D_PORTABLE
+#include <string>
+#include <vector>
 #include "game/setup_settings.h"
+#if LS3D_POSIX && !defined(_WIN32)
+#include <dlfcn.h>
+#endif
 #endif
 namespace diag = ls3d::diag;
 
@@ -373,6 +378,59 @@ struct S_RegisterActivateMessage {                 // static initializer 0x006dd
 
 } // namespace
 
+#if LS3D_PORTABLE && !defined(HD2_DEDICATED)
+// (Port) The port's first start on this machine: no settings file yet and neither legacy file (a GOG tool's or an
+// earlier port's settings are kept as they are).
+static bool IsFirstStart()
+{
+    if (settings::LegacyFilesOnly())
+        return false;
+    const auto exists = [](const std::string &path) {
+        FILE *file = std::fopen(path.c_str(), "rb");
+        if (file)
+            std::fclose(file);
+        return file != nullptr;
+    };
+    if (exists(settings::Store().FilePath()))
+        return false;
+    for (const char *name : settings::kLegacyFiles) {
+        if (exists(user_data::GameDirectory() + name))
+            return false;
+    }
+    return true;
+}
+
+// The first start's settings where the original's defaults are dated: the view widened for a wide screen with the menus
+// kept 4:3 (the Widescreen choice 4:3 MENUS), and full screen at the display's own size (the engine's LS3DF_DisplayModes,
+// the desktop's first). Returns what was written, for the log.
+static std::string WriteFirstStartSettings()
+{
+    std::vector<settings::S_Section> sections = {
+        {"Graphics", {{"HorPlus", settings::TYPE_TEXT, "1"}, {"MenuBars", settings::TYPE_TEXT, "1"}}}};
+    std::string done = "first start: the view widened, the menus 4:3";
+    using T_modes = int (*)(int *, int);
+#if !LS3D_POSIX
+    const HMODULE engine = GetModuleHandleA("LS3DF.dll");
+    const auto modes = engine ? reinterpret_cast<T_modes>(GetProcAddress(engine, "LS3DF_DisplayModes")) : nullptr;
+#elif !defined(_WIN32)
+    const auto modes = reinterpret_cast<T_modes>(dlsym(RTLD_DEFAULT, "LS3DF_DisplayModes"));
+#else
+    const T_modes modes = nullptr;      // (a LS3D_FORCE_POSIX check build on Windows)
+#endif
+    int size[2] = {};
+    if (modes && modes(size, 1) == 1 && size[0] >= 640 && size[1] >= 480) {
+        sections.push_back({"Display",
+                            {{"Fullscreen", settings::TYPE_TEXT, "1"},
+                             {"Width", settings::TYPE_TEXT, std::to_string(size[0])},
+                             {"Height", settings::TYPE_TEXT, std::to_string(size[1])}}});
+        done += ", full screen at " + std::to_string(size[0]) + "x" + std::to_string(size[1]);
+    }
+    if (!settings::Store().AddMissing(sections))
+        return std::string();
+    return done;
+}
+#endif
+
 bool InitGame(HINSTANCE instance)                  // 0x006dc390 (DS 0x00725690)
 {
 #if !LS3D_POSIX
@@ -384,7 +442,10 @@ bool InitGame(HINSTANCE instance)                  // 0x006dc390 (DS 0x00725690)
     // The port's settings in one file: the first run takes LS3DF.ini and HD2_Improved.ini into settings.ini, before the
     // engine or the game reads them (common/settings_store.h).
     // (Logged once the engine's log is open.)
+    const bool firstStart = IsFirstStart();
     const std::string settingsTaken = settings::TakeInLegacyFiles(settings::Store(), user_data::GameDirectory());
+    // (Before the set-up is read: it starts with them.)
+    const std::string firstSettings = firstStart ? WriteFirstStartSettings() : std::string();
 #endif
     if (!TEV("Game.exe :", 0x22F))
         return false;
@@ -413,6 +474,8 @@ bool InitGame(HINSTANCE instance)                  // 0x006dc390 (DS 0x00725690)
 #if LS3D_PORTABLE && !defined(HD2_DEDICATED)
     if (!settingsTaken.empty())
         dbgPrintf("Settings: %s", settingsTaken.c_str());
+    if (!firstSettings.empty())
+        dbgPrintf("Settings: %s", firstSettings.c_str());
     if (!setupConverted.empty())
         dbgPrintf("Settings: %s", setupConverted.c_str());
 #endif

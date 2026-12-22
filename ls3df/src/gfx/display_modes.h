@@ -3,8 +3,8 @@
 // LS3DF_DisplayModes (a named export the original DLL lacks, as LS3DF_GpuReport): the sizes the render device lists for
 // its display, each once (the device lists one per format and refresh rate), the desktop's first, then the others from
 // the largest. SDL_GPU and OpenGL list their primary display's full-screen modes (they keep the desktop's mode in full
-// screen and scale the picture into it); Direct3D 8 its adapter's. Nothing before the device has a display (no window
-// yet): 0.
+// screen and scale the picture into it); Direct3D 8 its adapter's. Asked before IGraph::Init (the game's first start,
+// for the size to start at), the device is chosen and opened first, as Init would (no window is needed); 0 if it cannot be.
 #pragma once
 
 #include "platform/win_types.h"

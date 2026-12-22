@@ -10,7 +10,10 @@
 extern "C" LS3D_EXPORT int LS3DF_DisplayModes(int *sizes, int count)
 {
     using namespace ls3d::gfx;
-    if (!sizes || count <= 0 || !g_pGfx)
+    if (!sizes || count <= 0)
+        return 0;
+    ChooseDevice();
+    if (!g_pGfx || !g_pGfx->Open())
         return 0;
     std::vector<std::pair<int, int>> found;
     D3DDISPLAYMODE mode = {};
