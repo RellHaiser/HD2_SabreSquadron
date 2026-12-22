@@ -88,6 +88,10 @@ private:
     // the gamma, the volumes (the sound's with a click; the music's below 1 off), the mouse, the voice.
     static bool OnSlider(void *handler, void *argument, C_Control *control, uint32_t notification,
                          uintptr_t value);               // 0x00620300 (__thiscall)
+    // (Its body:) a slider's position taken into the options and applied; false: not one of the sliders.
+    bool ApplySlider(uint32_t id, float position) const;
+    // A slider's value in the options (0: not one of them).
+    float SliderValue(uint32_t id) const;
     // The detail level (the switches shown by it, active at level 3 only) and the switches.
     static bool OnDetail(void *handler, void *argument, C_Control *control, uint32_t notification,
                          uintptr_t value);               // 0x0061fd00 (__thiscall)
@@ -155,6 +159,14 @@ private:
     // The settings.ini rows under the sound, controls and game pages' own controls (each a list of its own, as many
     // lines as fit above the port pages' lists' bottom).
     void BuildPageRows(S_ScreenDesc *desc, const S_PortTemplates &t);
+    // The original sliders' number boxes (the volumes', the mouse's, the voice's): each at its title's line's right,
+    // showing the slider's position and taking a typed one.
+    void AddSliderBoxes(S_ScreenDesc *desc, const S_PortTemplates &t);
+    // A slider's box shown its position, or sent `message` (activate / deactivate); none: nothing.
+    void ShowSliderNumber(uint32_t slider, float position) const;
+    void PostSliderBox(uint32_t slider, uint32_t message) const;
+    // A box's number typed (CONTROL_NOTIFY_0B): its slider moved there and applied.
+    static bool OnSliderBox(void *handler, void *argument, C_Control *control, uint32_t notification, uintptr_t value);
     // One original page's rows: `keys` ("Section/Name"), and the languages' choice when `language`, below the lowest
     // of the frames `below`; false: none made.
     bool AddPageRows(S_ScreenDesc *desc, uint32_t page, const char *pageName, uint32_t listId, const char *prefix,
@@ -208,5 +220,9 @@ private:
     bool m_fillOnOpen = true;                           // +0x08
     uint8_t m_screen = 0;                               // +0x09 the options screen's index
     std::vector<S_PortRow> m_rows;                      // (port)
+    struct S_SliderBox {
+        uint32_t slider, box;
+    };
+    std::vector<S_SliderBox> m_sliderBoxes;             // (port) the original sliders' boxes
     unsigned m_backend = 1;                             // (port) the engine's back end, settings_keys::BACKEND_*
 };

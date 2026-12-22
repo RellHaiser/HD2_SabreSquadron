@@ -258,6 +258,11 @@ void C_OptionsHandler::Fill()
     Post(Id(VOICE_VALUE), CONTROL_MSG_SET_POSITION, static_cast<uint32_t>(static_cast<int>(options->voiceValue)));
     Post(Id(CROSSHAIR), CONTROL_MSG_SET_CHECKED_QUIET, options->crosshair);
     Post(Id(VOICE_VALUE), options->voiceChat ? CONTROL_MSG_ACTIVATE : CONTROL_MSG_DEACTIVATE);
+#if LS3D_PORTABLE && !defined(HD2_DEDICATED)
+    for (const S_SliderBox &pair : m_sliderBoxes)
+        ShowSliderNumber(pair.slider, SliderValue(pair.slider));
+    PostSliderBox(Id(VOICE_VALUE), options->voiceChat ? CONTROL_MSG_ACTIVATE : CONTROL_MSG_DEACTIVATE);
+#endif
     RefreshKeyGroups();
 }
 
@@ -583,10 +588,20 @@ bool C_OptionsHandler::OnSlider(void *handler, void *, C_Control *control, uint3
     if (!control)
         return false;
     const auto *self = static_cast<C_OptionsHandler *>(handler);
-    float position = SliderPosition(control);
+    const float position = SliderPosition(control);
+    if (!self->ApplySlider(control->GetId(), position))
+        return false;
+#if LS3D_PORTABLE && !defined(HD2_DEDICATED)
+    self->ShowSliderNumber(control->GetId(), position);
+#endif
+    return true;
+}
+
+bool C_OptionsHandler::ApplySlider(uint32_t id, float position) const
+{
+    const C_OptionsHandler *self = this;
     C_PlayerProfile *player = g_gameProfile.m_player;
     auto *options = player->GetOptions();
-    const uint32_t id = control->GetId();
     if (id == self->Id(GAMMA)) {
         options->gamma = position;
         player->ApplyGamma();
@@ -610,6 +625,22 @@ bool C_OptionsHandler::OnSlider(void *handler, void *, C_Control *control, uint3
         return false;
     }
     return true;
+}
+
+float C_OptionsHandler::SliderValue(uint32_t id) const
+{
+    const auto *options = g_gameProfile.GetDetailSettings();
+    if (id == Id(GAMMA))
+        return options->gamma;
+    if (id == Id(SOUND_VOLUME))
+        return options->soundVolume;
+    if (id == Id(MUSIC_VOLUME))
+        return options->musicVolume;
+    if (id == Id(MOUSE_SENSITIVITY))
+        return options->mouseSensitivity;
+    if (id == Id(VOICE_VALUE))
+        return options->voiceValue;
+    return 0.0f;
 }
 
 bool C_OptionsHandler::OnDetail(void *handler, void *, C_Control *control, uint32_t, uintptr_t value)
@@ -662,6 +693,9 @@ bool C_OptionsHandler::OnVoiceChat(void *handler, void *, C_Control *, uint32_t,
     // (The switch the value's low byte; its volume by the whole value.)
     g_gameProfile.GetDetailSettings()->voiceChat = static_cast<uint8_t>(value) != 0;
     Post(self->Id(VOICE_VALUE), value ? CONTROL_MSG_ACTIVATE : CONTROL_MSG_DEACTIVATE);
+#if LS3D_PORTABLE && !defined(HD2_DEDICATED)
+    self->PostSliderBox(self->Id(VOICE_VALUE), value ? CONTROL_MSG_ACTIVATE : CONTROL_MSG_DEACTIVATE);
+#endif
     return true;
 }
 
@@ -752,7 +786,7 @@ const S_PortLabel PORT_LABELS[] = {
     {"Sound", "OpenAL", 24070, "OPENAL SOUND (EAX)"},
     {"Mouse", "SensitivityPercent", 24071, "SENSITIVITY SCALE %"},
     {"Mouse", "FullTurns", 24072, "FULL FAST TURNS"},
-    {"Mouse", "ZoomMatched", 24073, "ZOOM-MATCHED AIMING"},
+    {"Mouse", "ZoomMatched", 24073, "MOUSE SPEED FOLLOWS ZOOM"},
     {"Fixes", "Simulation", 24074, "SIMULATION FIXES"},
     {"Game", "Language", 24075, "LANGUAGE"},
 };
@@ -1291,6 +1325,7 @@ void C_OptionsHandler::BuildPortPages(S_ScreenDesc *desc, I3D_frame *model, S_Co
     if (display && graphics)
         ArrangeButtons(model, buttons);
     BuildPageRows(desc, t);
+    AddSliderBoxes(desc, t);
     dbgPrintf("Options: port pages, %u rows%s", static_cast<unsigned>(m_rows.size()),
               t.box ? "" : " (no number boxes: this \"create server\" model has no bshort00)");
 }
@@ -1309,6 +1344,89 @@ void C_OptionsHandler::BuildPageRows(S_ScreenDesc *desc, const S_PortTemplates &
                 {"Mouse/SensitivityPercent", "Mouse/FullTurns", "Mouse/ZoomMatched"}, t, false);
     AddPageRows(desc, 0xA00000, "gameoptions", GAME_ROWS, "PO", {"subtitles", "parental lock"}, {"Fixes/Simulation"}, t,
                 true);
+}
+
+void C_OptionsHandler::AddSliderBoxes(S_ScreenDesc *desc, const S_PortTemplates &t)
+{
+    m_sliderBoxes.clear();
+    if (!t.box)
+        return;
+    const S_vector none(0.0f, 0.0f, 0.0f);
+    const struct {
+        uint32_t page, slider;
+        const char *pageName, *sliderName, *titleName, *boxName;
+    } sliders[] = {
+        {0x700000, SOUND_VOLUME, "sound setup", "scrollbar01", "text_sound volume", "PS_box_sound"},
+        {0x700000, MUSIC_VOLUME, "sound setup", "scrollbar02", "text_music volume", "PS_box_music"},
+        {0x800000, MOUSE_SENSITIVITY, "keysscreen", "scrollbar", "text_mouse sensitivity", "PC_box_mouse"},
+        {0xB00000, VOICE_VALUE, "network settings", "scrollbar04", "text_voice-chat volume", "PM_box_voice"},
+    };
+    for (const auto &entry : sliders) {
+        I3D_frame *pageFrames = t.model->FindChildFrame(entry.pageName, FRAME_MASK_DUMMY);
+        I3D_frame *slider = Visual(t.model, entry.sliderName);
+        I3D_frame *title = Visual(t.model, entry.titleName);
+        if (!pageFrames || !slider || !title || desc->controls.size() < entry.page >> 20)
+            continue;
+        I3D_frame *copy = CopyFrame(entry.boxName, t.box, t.box->GetParent(), pageFrames, none);
+        I3D_frame *part = copy ? PlacingPart(copy) : nullptr;
+        if (!part)
+            continue;
+        // On the title's line, at the slider's right (its right arrow's edge).
+        const I3D_bbox titleBound = Bound(title);
+        const I3D_bbox partBound = Bound(part);
+        I3D_frame *rightArrow = Part(slider, "normaldown*");
+        const float right = rightArrow ? Bound(rightArrow).max.x : Bound(slider).max.x;
+        Align(copy, part, (titleBound.min.y + titleBound.max.y + partBound.max.y - partBound.min.y) * 0.5f, &right);
+        S_ControlDesc *edit = desc->controls[(entry.page >> 20) - 1]->AddChild(CONTROL_TITLED_EDIT, entry.boxName);
+        AddDescMessage(edit, 0, CONTROL_MSG_SET_TEXT, VALUE_STYLE, C_str(""));
+        AddDescMessage(edit, 0, CONTROL_MSG_SET_DIGITS_ONLY, 1);
+        AddDescMessage(edit, 0, CONTROL_MSG_SET_MAX_LENGTH, static_cast<uint32_t>(C_fstr("%u", SLIDER_POSITIONS - 1).Size()));
+        AddDescMessage(edit, 0, CONTROL_MSG_ADD_CALLBACK, CONTROL_NOTIFY_0B, reinterpret_cast<uintptr_t>(this),
+                       reinterpret_cast<uintptr_t>(&C_OptionsHandler::OnSliderBox));
+        m_sliderBoxes.push_back({Id(entry.slider), edit->id});
+    }
+}
+
+void C_OptionsHandler::ShowSliderNumber(uint32_t slider, float position) const
+{
+    for (const S_SliderBox &pair : m_sliderBoxes) {
+        if (pair.slider == slider)
+            PostValues(pair.box, CONTROL_MSG_SET_NUMBER, VALUE_STYLE,
+                       static_cast<uintptr_t>(std::lround(std::max(position, 0.0f))));
+    }
+}
+
+void C_OptionsHandler::PostSliderBox(uint32_t slider, uint32_t message) const
+{
+    for (const S_SliderBox &pair : m_sliderBoxes) {
+        if (pair.slider == slider)
+            Post(pair.box, message);
+    }
+}
+
+bool C_OptionsHandler::OnSliderBox(void *handler, void *, C_Control *control, uint32_t notification, uintptr_t)
+{
+    const auto *self = static_cast<C_OptionsHandler *>(handler);
+    if (!control || notification != CONTROL_NOTIFY_0B)
+        return false;
+    const uint32_t id = control->GetId() & ~CHILD_PART_MASK;
+    for (const S_SliderBox &pair : self->m_sliderBoxes) {
+        if (pair.box != id)
+            continue;
+        // A number typed, kept to the slider's positions; none: the value it had.
+        S_ControlMessage ask;
+        ask.id = CONTROL_MSG_GET_TEXT;
+        control->HandleMessage(&ask);
+        long typed = 0;
+        float position = self->SliderValue(pair.slider);
+        if (setup_settings::ParseNumber(std::string(ask.text.c_str()), typed))
+            position = static_cast<float>(std::clamp(typed, 0L, static_cast<long>(SLIDER_POSITIONS - 1)));
+        Post(pair.slider, CONTROL_MSG_SET_POSITION, static_cast<uint32_t>(position));
+        self->ApplySlider(pair.slider, position);
+        self->ShowSliderNumber(pair.slider, position);
+        return true;
+    }
+    return false;
 }
 
 bool C_OptionsHandler::AddPageRows(S_ScreenDesc *desc, uint32_t page, const char *pageName, uint32_t listId,
