@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "common/c_str.h"
@@ -46,6 +47,16 @@ public:
     // The screen shown: the player's name (none: its text) on the screen's third control.
     static bool OnShown(void *handler, void *argument, C_Control *control, uint32_t notification,
                         uintptr_t value);                // 0x00620530 (__thiscall)
+    // (Port) A choice of a settings.ini row of choices (below): its text and the keys it writes.
+    struct S_PortWrite {
+        const settings_keys::S_SettingKey *key;
+        std::string value;
+        bool match;             // false: written, but not looked at to find the choice the file has
+    };
+    struct S_PortChoice {
+        std::string text;
+        std::vector<S_PortWrite> writes;
+    };
 
 private:
     // The controls of the screen's pages from the player's options.
@@ -101,6 +112,9 @@ private:
     // settings.ini has taken in the old files: the game would not read what they write). A row: a key of
     // settings_keys::kKeys, its controls (a number: its slider and its box; a choice: its spin; on / off: its check
     // box), the list it is on, its value shown and the one in the file, whether it is active (-1: not known).
+    // A row of choices (the renderer, the resolution, ...) has a label key of its own and writes one or more keys: its
+    // value is the choice's index, and the one shown when the screen opens is the choice the file has (none exactly:
+    // the one with the most of its keys), so opening and leaving writes nothing.
     struct S_PortRow {
         const settings_keys::S_SettingKey *key = nullptr;
         uint32_t control = 0;   // the slider, the spin, the check box
@@ -111,18 +125,41 @@ private:
         int active = -1;
         int profile = 0;        // not 0: the profile's own option (the gamma, the detail level, a switch), not the file's
         int index = 0;          // a switch's
+        std::vector<S_PortChoice> choices;
     };
     struct S_PortTemplates;
+    // A page's scrolling list as it is built: its control, its lines' frames, where its lines start.
+    struct S_PortList {
+        S_ControlDesc *desc = nullptr;
+        I3D_frame *frame = nullptr;
+        const char *prefix = "";
+        int lines = 0;
+        float top = 0.0f, right = 0.0f;
+    };
     // The pages after the version's text (so no control of the original's moves), their buttons after "bback" in
-    // `buttons` (copies of the multiplayer page's, a step below each other). The display page: the gamma, the field of
-    // view, the weapon's, the sights' original angles, the cutscenes' fill. The graphics page: the detail level and its
-    // switches, then its keys, on a scrolling list. With both: their buttons first, the video page's hidden (its
+    // `buttons` (copies of the multiplayer page's, a step below each other); each page's rows on a scrolling list.
+    // The display page: the renderer, the resolution, the window, the widescreen choice and the display's keys, then
+    // the gamma, the field of view, the weapon's, the sights' original angles, the cutscenes' fill. The graphics page:
+    // the detail level and its switches, then its keys. With both: their buttons first, the video page's hidden (its
     // options are on them). False: the page not built.
     // Rows are copies of the options model's frames (the list's scroll bar: the keys page's) and of "create server"'s
     // bshort00 (the model loaded again, hidden).
     void BuildPortPages(S_ScreenDesc *desc, I3D_frame *model, S_ControlDesc *buttons, I3D_frame *buttonGroup);
     bool BuildDisplayPage(S_ScreenDesc *desc, S_ControlDesc *buttons, I3D_frame *buttonGroup, const S_PortTemplates &t);
     bool BuildGraphicsPage(S_ScreenDesc *desc, S_ControlDesc *buttons, I3D_frame *buttonGroup, const S_PortTemplates &t);
+    // A page's list (a control of its own after the page; shown and hidden with it) below its title, with its scroll
+    // bar (under `pageFrames`); false without its frames.
+    bool AddList(S_ScreenDesc *desc, S_ControlDesc *page, I3D_frame *pageFrames, const char *prefix,
+                 const S_PortTemplates &t, S_PortList &list);
+    // A line of the list: a copy of `source` (from `sourceParent`) at the list's top, at its right edge or across as
+    // its template, under a dummy of its own (the list places the dummy). Its frame's name; empty: none.
+    C_str AddLine(S_PortList &list, I3D_frame *source, I3D_frame *sourceParent, bool alignRight);
+    // A key's row on the list (a number: its box titled `title`, none: the key's text, and its slider; a choice: a
+    // spin; on / off: a check box), or a row of choices; false: not made.
+    bool AddKeyRow(S_PortList &list, const settings_keys::S_SettingKey &key, const S_PortTemplates &t, S_PortRow row,
+                   const C_str &title = C_str());
+    bool AddChoiceRow(S_PortList &list, const settings_keys::S_SettingKey &label, std::vector<S_PortChoice> choices,
+                      const S_PortTemplates &t);
     // A scroll bar made `height` tall (world): its track and its knob's run stretched from the top, its arrows at the
     // ends (they and the knob keep their size).
     void StretchBar(I3D_frame *bar, float height);
@@ -147,6 +184,8 @@ private:
     // The rows' controls: the inactive ones (another back end's options, an option whose parent is off, the sights'
     // angles at 80 degrees).
     void RefreshPortRows();
+    // A key's value as the rows have it (a row of choices: its choice's), else as the file has it.
+    long RowValue(const settings_keys::S_SettingKey &key) const;
     // A row's slider moved, box edited or check box changed: its value, its other control shown it.
     static bool OnPortRow(void *handler, void *argument, C_Control *control, uint32_t notification, uintptr_t value);
     // The id of the options screen's control (the screen's index in the top 6 bits).

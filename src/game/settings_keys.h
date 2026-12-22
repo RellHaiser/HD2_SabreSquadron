@@ -73,9 +73,9 @@ constexpr S_SettingKey kKeys[] = {
     {"Graphics", "SoldierLighting", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_GRAPHICS, nullptr, NO_FIELD},
     {"Graphics", "SeatedShadows", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_LIVE, BACKEND_NEW, PAGE_GRAPHICS, "Render/SunShadows",
      NO_FIELD},
-    // (Shown as part of Display's widescreen mode, with MenuBars and Stretch.)
+    // (Shown as one choice on the display page, Widescreen, with MenuBars.)
     {"Graphics", "HorPlus", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_DISPLAY, nullptr, NO_FIELD},
-    {"Graphics", "MenuBars", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_MENU, BACKEND_ANY, PAGE_DISPLAY, nullptr, NO_FIELD},
+    {"Graphics", "MenuBars", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_RESTART, BACKEND_ANY, PAGE_DISPLAY, nullptr, NO_FIELD},
     {"Graphics", "CutsceneFill", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_VIEW, nullptr, NO_FIELD},
     {"Graphics", "FieldOfView", KIND_NUMBER, 60, 120, 1, 80, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_VIEW, nullptr, NO_FIELD},
     {"Graphics", "WeaponFieldOfView", KIND_NUMBER, 60, 120, 1, 80, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_VIEW, nullptr, NO_FIELD},
@@ -107,8 +107,9 @@ constexpr S_SettingKey kKeys[] = {
     {"Render", "PresentMode", KIND_TEXT_CHOICE, 0, 0, 0, 0, "|vsync|mailbox|immediate", APPLY_RESTART, BACKEND_NEW, PAGE_DISPLAY,
      nullptr, NO_FIELD},
     {"Render", "LowLatency", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_RESTART, BACKEND_NEW, PAGE_DISPLAY, nullptr, NO_FIELD},
-    {"Render", "MinimizeOnFocusLoss", KIND_BOOL, 0, 1, 1, 1, nullptr, APPLY_RESTART, BACKEND_NEW, PAGE_DISPLAY, nullptr, NO_FIELD},
-    {"Render", "Stretch", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_RESTART, BACKEND_NEW, PAGE_DISPLAY, nullptr, NO_FIELD},
+    {"Render", "MinimizeOnFocusLoss", KIND_BOOL, 0, 1, 1, 1, nullptr, APPLY_RESTART, BACKEND_NEW, PAGE_DISPLAY,
+     "Display/Fullscreen", NO_FIELD},
+    {"Render", "Stretch", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_RESTART, BACKEND_NEW, PAGE_DISPLAY, "Display/Fullscreen", NO_FIELD},
     {"Render", "MSAA", KIND_CHOICE, 0, 8, 1, 0, "0|2|4|8", APPLY_RESTART, BACKEND_NEW, PAGE_GRAPHICS, nullptr, NO_FIELD},
     {"Render", "AlphaToCoverage", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_RESTART, BACKEND_NEW, PAGE_GRAPHICS, "Render/MSAA",
      NO_FIELD},

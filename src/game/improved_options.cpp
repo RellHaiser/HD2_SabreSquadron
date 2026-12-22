@@ -212,9 +212,10 @@ bool MenuBars()
 #ifdef HD2_DEDICATED
     return false;   // (no menus on the server)
 #else
-    static bool on;
-    static unsigned seen;
-    return Cached(on, seen, [] { return ReadOption("Graphics", "MenuBars", 0) != 0; });
+    // (Read once, not again after Reload: the open menus are placed in their band, and every menu, text and the cursor
+    // must agree on it until the game starts again.)
+    static const bool on = ReadOption("Graphics", "MenuBars", 0) != 0;
+    return on;
 #endif
 }
 
