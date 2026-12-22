@@ -34,7 +34,10 @@ enum E_Apply {
     APPLY_RESTART,   // when the game starts again (the engine's options, the set-up, the language)
 };
 
-enum E_Page { PAGE_VIEW, PAGE_DISPLAY, PAGE_GRAPHICS, PAGE_ADVANCED, PAGE_SOUND, PAGE_MOUSE, PAGE_GAME, PAGE_HIDDEN };
+// (PAGE_PROFILE: the profile's options, shown by the original pages' controls and the port's profile rows, never as a
+// row of their own.)
+enum E_Page { PAGE_VIEW, PAGE_DISPLAY, PAGE_GRAPHICS, PAGE_ADVANCED, PAGE_SOUND, PAGE_MOUSE, PAGE_GAME, PAGE_HIDDEN,
+              PAGE_PROFILE };
 
 // The renderers a key matters on.
 constexpr unsigned BACKEND_D3D8 = 1;     // the original's Direct3D 8 path
@@ -194,6 +197,33 @@ constexpr S_SettingKey kKeys[] = {
 
     // ---- the language (game/setup_settings.h; the registry's before): a folder of Text, listed when shown
     {"Game", "Language", KIND_TEXT_CHOICE, 0, 0, 0, 0, nullptr, APPLY_RESTART, BACKEND_ANY, PAGE_GAME, nullptr, NO_FIELD},
+
+    // ---- the profile's options (game/player_profile.cpp; each profile's Options.bin before, which still gets them):
+    // every profile's, a missing key taken from the profile loaded. Defaults = C_PlayerOptions::SetDefaults'.
+    {"Display", "Gamma", KIND_NUMBER, 0, 100, 1, 50, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_PROFILE, nullptr, NO_FIELD},
+    {"Graphics", "DetailLevel", KIND_CHOICE, 0, 3, 1, 2, "0|1|2|3", APPLY_LIVE, BACKEND_ANY, PAGE_PROFILE, nullptr,
+     NO_FIELD},
+    // (The custom level's switches, level 3; the others' are fixed.)
+    {"Graphics", "CustomShadows", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_PROFILE, nullptr, NO_FIELD},
+    {"Graphics", "CustomMorphing", KIND_BOOL, 0, 1, 1, 1, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_PROFILE, nullptr, NO_FIELD},
+    {"Graphics", "CustomDecals", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_PROFILE, nullptr, NO_FIELD},
+    {"Graphics", "CustomBloodStains", KIND_BOOL, 0, 1, 1, 1, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_PROFILE, nullptr,
+     NO_FIELD},
+    {"Graphics", "CustomGrass", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_PROFILE, nullptr, NO_FIELD},
+    {"Graphics", "CustomDynamics", KIND_BOOL, 0, 1, 1, 1, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_PROFILE, nullptr, NO_FIELD},
+    {"Graphics", "CustomHighModels", KIND_BOOL, 0, 1, 1, 1, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_PROFILE, nullptr,
+     NO_FIELD},
+    {"Sound", "Volume", KIND_NUMBER, 0, 100, 1, 50, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_PROFILE, nullptr, NO_FIELD},
+    {"Sound", "MusicVolume", KIND_NUMBER, 0, 100, 1, 50, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_PROFILE, nullptr, NO_FIELD},
+    // (The original's slider; SensitivityPercent scales what it gives.)
+    {"Mouse", "Sensitivity", KIND_NUMBER, 0, 100, 1, 67, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_PROFILE, nullptr, NO_FIELD},
+    {"Mouse", "Invert", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_PROFILE, nullptr, NO_FIELD},
+    {"Game", "Subtitles", KIND_BOOL, 0, 1, 1, 1, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_PROFILE, nullptr, NO_FIELD},
+    {"Game", "Crosshair", KIND_BOOL, 0, 1, 1, 1, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_PROFILE, nullptr, NO_FIELD},
+    // (VoiceValue: the voice chat's slider, its meaning not identified.)
+    {"Multiplayer", "VoiceChat", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_PROFILE, nullptr, NO_FIELD},
+    {"Multiplayer", "VoiceValue", KIND_NUMBER, 0, 100, 1, 50, nullptr, APPLY_LIVE, BACKEND_ANY, PAGE_PROFILE,
+     "Multiplayer/VoiceChat", NO_FIELD},
 };
 
 #undef SETUP_FIELD

@@ -20,6 +20,15 @@
 #include "ls3d/i3d.h"
 #include "ls3d/igraph.h"
 #include "script/script_module.h"
+#if LS3D_PORTABLE && !defined(HD2_DEDICATED)
+#include <climits>
+#include <cmath>
+#include <string>
+#include <vector>
+#include "common/settings_store.h"
+#include "game/settings_keys.h"
+#include "game/setup_settings.h"
+#endif
 
 std::map<std::string, std::string> g_profileDirectories;   // 0x008ae9e8 (static init 0x006ae670)
 
@@ -626,8 +635,132 @@ bool C_PlayerProfile::UseMissionSave(int mission)       // 0x006b07d0
 
 // --- options --------------------------------------------------------------------------
 
+#if LS3D_PORTABLE && !defined(HD2_DEDICATED)
+namespace {
+
+// (Port) The profile's options are every profile's: settings.ini's keys (game/settings_keys.h, PAGE_PROFILE) take the
+// place of the profile's when it is loaded, and the profile's fill the keys the file lacks; a change is written to both.
+// The key bindings stay the profile's. The numbers are whole in the file (the sliders give whole ones; a profile's
+// 66.6, the default mouse sensitivity, is kept until the file says otherwise).
+struct S_ProfileKey {
+    const char *section;
+    const char *name;
+    long (*get)(const C_PlayerOptions &);
+    void (*set)(C_PlayerOptions &, long);
+};
+long Whole(float value) { return static_cast<long>(std::lround(value)); }
+constexpr int CUSTOM_LEVEL = 3;
+#define PROFILE_FLOAT(section, name, field)                                                                    \
+    {section, name, [](const C_PlayerOptions &o) { return Whole(o.field); },                                  \
+     [](C_PlayerOptions &o, long v) { o.field = static_cast<float>(v); }}
+#define PROFILE_BOOL(section, name, field)                                                                     \
+    {section, name, [](const C_PlayerOptions &o) { return o.field ? 1L : 0L; },                                \
+     [](C_PlayerOptions &o, long v) { o.field = v != 0; }}
+#define PROFILE_SWITCH(name, index)                                                                            \
+    {"Graphics", name, [](const C_PlayerOptions &o) { return o.switches[CUSTOM_LEVEL][index] ? 1L : 0L; },     \
+     [](C_PlayerOptions &o, long v) { o.switches[CUSTOM_LEVEL][index] = v != 0; }}
+const S_ProfileKey PROFILE_KEYS[] = {
+    PROFILE_FLOAT("Display", "Gamma", gamma),
+    {"Graphics", "DetailLevel", [](const C_PlayerOptions &o) { return static_cast<long>(o.level); },
+     [](C_PlayerOptions &o, long v) { o.level = static_cast<int>(v); }},
+    PROFILE_SWITCH("CustomShadows", 0),
+    PROFILE_SWITCH("CustomMorphing", 1),
+    PROFILE_SWITCH("CustomDecals", 2),
+    PROFILE_SWITCH("CustomBloodStains", 3),
+    PROFILE_SWITCH("CustomGrass", 4),
+    PROFILE_SWITCH("CustomDynamics", 5),
+    PROFILE_SWITCH("CustomHighModels", 6),
+    PROFILE_FLOAT("Sound", "Volume", soundVolume),
+    PROFILE_FLOAT("Sound", "MusicVolume", musicVolume),
+    PROFILE_FLOAT("Mouse", "Sensitivity", mouseSensitivity),
+    PROFILE_BOOL("Mouse", "Invert", invertMouse),
+    PROFILE_BOOL("Game", "Subtitles", subtitles),
+    PROFILE_BOOL("Game", "Crosshair", crosshair),
+    PROFILE_BOOL("Multiplayer", "VoiceChat", voiceChat),
+    PROFILE_FLOAT("Multiplayer", "VoiceValue", voiceValue),
+};
+#undef PROFILE_FLOAT
+#undef PROFILE_BOOL
+#undef PROFILE_SWITCH
+constexpr size_t PROFILE_KEY_COUNT = sizeof(PROFILE_KEYS) / sizeof(PROFILE_KEYS[0]);
+
+// What settings.ini holds of each key (as the options give it), so that only a change is written: the menus save on
+// leaving them, Escape too, and an unchanged line keeps its comments.
+long g_profileKeysInFile[PROFILE_KEY_COUNT];
+bool g_profileKeysRead = false;
+
+// The file's keys into `options`; the keys it lacks written from them when `fill` (a profile read from its file: not
+// the defaults of one that has none, which would take the place of a real profile's).
+void TakeProfileKeys(C_PlayerOptions &options, bool fill)
+{
+    if (settings::LegacyFilesOnly())
+        return;
+    std::vector<settings::S_Section> missing;
+    for (size_t i = 0; i < PROFILE_KEY_COUNT; ++i) {
+        const S_ProfileKey &entry = PROFILE_KEYS[i];
+        const settings_keys::S_SettingKey *key = settings_keys::Find(entry.section, entry.name);
+        settings::S_Value value;
+        long number = 0;
+        if (key && settings::Store().Get(entry.section, entry.name, value) && settings::IsText(value.type) &&
+            setup_settings::ParseNumber(value.data, number)) {
+            number = settings_keys::Clamped(*key, number);
+            if (number != entry.get(options))
+                entry.set(options, number);
+            g_profileKeysInFile[i] = number;
+            continue;
+        }
+        g_profileKeysInFile[i] = LONG_MIN;
+        if (!fill)
+            continue;
+        auto section = std::find_if(missing.begin(), missing.end(),
+                                    [&](const settings::S_Section &s) { return s.name == entry.section; });
+        if (section == missing.end()) {
+            missing.push_back({entry.section, {}});
+            section = missing.end() - 1;
+        }
+        section->values.push_back({entry.name, settings::TYPE_TEXT, std::to_string(entry.get(options))});
+    }
+    g_profileKeysRead = true;
+    if (missing.empty() || !settings::Store().AddMissing(missing))
+        return;
+    for (size_t i = 0; i < PROFILE_KEY_COUNT; ++i) {
+        if (g_profileKeysInFile[i] == LONG_MIN)
+            g_profileKeysInFile[i] = PROFILE_KEYS[i].get(options);
+    }
+}
+
+// The options' changes since the file was read or written, into the file.
+void PutProfileKeys(const C_PlayerOptions &options)
+{
+    if (settings::LegacyFilesOnly() || !g_profileKeysRead)
+        return;
+    std::vector<settings::S_Section> sections;
+    for (size_t i = 0; i < PROFILE_KEY_COUNT; ++i) {
+        const S_ProfileKey &entry = PROFILE_KEYS[i];
+        if (entry.get(options) == g_profileKeysInFile[i])
+            continue;
+        auto section = std::find_if(sections.begin(), sections.end(),
+                                    [&](const settings::S_Section &s) { return s.name == entry.section; });
+        if (section == sections.end()) {
+            sections.push_back({entry.section, {}});
+            section = sections.end() - 1;
+        }
+        section->values.push_back({entry.name, settings::TYPE_TEXT, std::to_string(entry.get(options))});
+    }
+    if (sections.empty() || !settings::Store().SetAll(sections))
+        return;
+    for (size_t i = 0; i < PROFILE_KEY_COUNT; ++i)
+        g_profileKeysInFile[i] = PROFILE_KEYS[i].get(options);
+}
+
+}  // namespace
+#endif
+
 bool C_PlayerProfile::SaveOptions()                     // 0x006b2c70
 {
+#if LS3D_PORTABLE && !defined(HD2_DEDICATED)
+    PutProfileKeys(m_options);
+#endif
     C_chunk chunk;
     const C_str directory = GetProfileDirectoryName(m_name);
     if (!chunk.Open(C_fstr("%s\\%s\\%s", PROFILES_DIRECTORY, directory.c_str(), "Options.bin").c_str(), true))
@@ -685,6 +818,9 @@ bool C_PlayerProfile::ReadOptions()                     // 0x006b30a0
 bool C_PlayerProfile::LoadOptions()                     // 0x006b3060 (DS 0x006f5250)
 {
     const bool ok = ReadOptions();
+#if LS3D_PORTABLE && !defined(HD2_DEDICATED)
+    TakeProfileKeys(m_options, ok);
+#endif
     ApplyHardwareOption();
     ApplyGamma();
 #ifndef HD2_DEDICATED   // the server sets no sound volumes
