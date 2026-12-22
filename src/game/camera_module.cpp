@@ -395,6 +395,16 @@ float C_CameraModule::GetFov()
     return fov == s_fovSet ? s_fovAsked : fov;
 }
 
+void C_CameraModule::ReapplyFovs()
+{
+    if (!m_gameCamera)
+        return;
+    if (s_fovSet >= 0.0f && m_gameCamera->GetFOV() == s_fovSet)
+        SetFov(s_fovAsked);
+    if (s_nearFovSet >= 0.0f && m_gameCamera->GetNearSectorFOV() == s_nearFovSet)
+        SetNearSectorFov(s_nearFovAsked);
+}
+
 void C_CameraModule::SetViewDir(const S_vector4 &dir)
 {
     if (!(m_viewSettings->flags & CAMERA_SETTINGS_FIXED_DIR) && m_view != 10)

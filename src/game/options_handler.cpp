@@ -894,13 +894,11 @@ void C_OptionsHandler::SavePortRows()
             row.stored = row.value;
     }
     improved::Reload();
-    // In a mission: the view's angles asked again (the camera takes the options when one is set: a change of view,
-    // the sights), the ones asked for kept.
+    // In a mission: the view's angles set again (the camera takes the options only when one is set: a change of
+    // view, the sights).
     if (GetGame()) {
-        if (C_CameraModule *camera = GetCameraModule()) {
-            camera->SetFov(camera->GetFov());
-            camera->SetNearSectorFov(camera->GetNearSectorFov());
-        }
+        if (C_CameraModule *camera = GetCameraModule())
+            camera->ReapplyFovs();
     }
 }
 
