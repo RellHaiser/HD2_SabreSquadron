@@ -166,17 +166,24 @@ inline std::string ReadSetup(settings::C_Store &store, S_LS3DSetup defaults, boo
            std::to_string(out.width) + "x" + std::to_string(out.height) + (out.fullscreen ? ", full screen)" : ", window)");
 }
 
+// A text key's value up to a comment (';': no language's name has one), trimmed. (Windows' profile functions keep a
+// comment on the value's line: the numbers above stop at their last digit instead.)
+inline std::string Uncommented(const std::string &text)
+{
+    return settings::Trimmed(text.substr(0, text.find(';')));
+}
+
 // The language: [Game] Language, else the language value a former build copied into the file from the registry (written
 // as [Game] Language, with `write`); empty when neither is there.
 inline std::string ReadLanguage(settings::C_Store &store, bool write)
 {
     settings::S_Value value;
-    if (store.Get(kGameSection, kLanguageKey, value) && settings::IsText(value.type) && !settings::Trimmed(value.data).empty())
-        return settings::Trimmed(value.data);
+    if (store.Get(kGameSection, kLanguageKey, value) && settings::IsText(value.type) && !Uncommented(value.data).empty())
+        return Uncommented(value.data);
     if (!store.Get(kRegistrySection, kLanguageValue, value) || !settings::IsText(value.type) ||
-        settings::Trimmed(value.data).empty())
+        Uncommented(value.data).empty())
         return std::string();
-    const std::string language = settings::Trimmed(value.data);
+    const std::string language = Uncommented(value.data);
     if (write)
         store.AddMissing({{kGameSection, {{kLanguageKey, settings::TYPE_TEXT, language}}}});
     return language;

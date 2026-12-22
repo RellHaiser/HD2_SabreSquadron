@@ -540,6 +540,10 @@ void TestSetup(const std::string &dir)
         Check(out.width == 1920 && out.height == 1080, "Setup: the player's size");
         Check(out.fullscreen == 1, "Setup: a key that is not a number: the blob's value");
         CheckEqual(setup_settings::ReadLanguage(store, true), "czech", "Language: [Game] Language wins, trimmed");
+        store.Set("Game", "Language", settings::TYPE_TEXT, "german   ; a folder of Text");
+        CheckEqual(setup_settings::ReadLanguage(store, true), "german", "Language: a comment on its line left out");
+        store.Set("Game", "Language", settings::TYPE_TEXT, " ; none");
+        CheckEqual(setup_settings::ReadLanguage(store, true), "EnglishUS", "Language: only a comment: the old value");
     }
 
     // A partial [Display] and no blob: the defaults for the rest, nothing written.
