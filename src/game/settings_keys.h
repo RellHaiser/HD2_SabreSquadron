@@ -100,13 +100,15 @@ constexpr S_SettingKey kKeys[] = {
     {"Graphics", "NearPortalDistance", KIND_NUMBER, 0, 1000, 10, 0, nullptr, APPLY_RESTART, BACKEND_ANY, PAGE_ADVANCED, nullptr,
      NO_FIELD},
     {"Sound", "OpenAL", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_RESTART, BACKEND_ANY, PAGE_SOUND, nullptr, NO_FIELD},
-    {"Video", "FFmpeg", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_RESTART, BACKEND_ANY, PAGE_ADVANCED, nullptr, NO_FIELD},
+    // (Not offered: the portable builds, the menu's, always play videos through FFmpeg.)
+    {"Video", "FFmpeg", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_RESTART, BACKEND_ANY, PAGE_HIDDEN, nullptr, NO_FIELD},
     {"Platform", "SDL3", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_RESTART, BACKEND_ANY, PAGE_DISPLAY, nullptr, NO_FIELD},
     {"Render", "SDLGPU", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_RESTART, BACKEND_ANY, PAGE_DISPLAY, "Platform/SDL3", NO_FIELD},
     {"Render", "OpenGL", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_RESTART, BACKEND_ANY, PAGE_DISPLAY, "Platform/SDL3", NO_FIELD},
     {"Render", "SDLGPUDriver", KIND_TEXT_CHOICE, 0, 0, 0, 0, "|direct3d12|vulkan", APPLY_RESTART, BACKEND_SDLGPU, PAGE_DISPLAY,
      "Render/SDLGPU", NO_FIELD},
-    {"Render", "OpenGLStreaming", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_RESTART, BACKEND_OPENGL, PAGE_ADVANCED, "Render/OpenGL",
+    // (OpenGL's: its back end says it, not [Render] OpenGL, which the portable builds' default does without.)
+    {"Render", "OpenGLStreaming", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_RESTART, BACKEND_OPENGL, PAGE_ADVANCED, nullptr,
      NO_FIELD},
     {"Render", "PresentMode", KIND_TEXT_CHOICE, 0, 0, 0, 0, "|vsync|mailbox|immediate", APPLY_RESTART, BACKEND_NEW, PAGE_DISPLAY,
      nullptr, NO_FIELD},

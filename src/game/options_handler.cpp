@@ -730,7 +730,8 @@ constexpr int TEXT_DISPLAY_BUTTON = 24000, TEXT_DISPLAY_TITLE = 24001, TEXT_GRAP
               TEXT_GRAPHICS_TITLE = 24007, TEXT_RESTART_NOTE = 24008, TEXT_CHOICE_OFF = 24009;
 // The display page's choices.
 constexpr int TEXT_WINDOWED = 24060, TEXT_FULL_SCREEN = 24061, TEXT_MENU_BARS = 24062, TEXT_STRETCHED_MENUS = 24063,
-              TEXT_PILLARBOX = 24064, TEXT_ON = 24066, TEXT_MAILBOX = 24067, TEXT_RESTART_QUESTION = 24068;
+              TEXT_PILLARBOX = 24064, TEXT_ON = 24066, TEXT_MAILBOX = 24067, TEXT_RESTART_QUESTION = 24068,
+              TEXT_ADVANCED = 24090;
 constexpr uint32_t TEXT_DETAIL_LEVELS = 0x96E, TEXT_DETAIL_SWITCHES = 0x972;
 // The rows' labels by key (a number's: its box's title), in capitals as the original's check boxes.
 struct S_PortLabel {
@@ -789,6 +790,19 @@ const S_PortLabel PORT_LABELS[] = {
     {"Mouse", "ZoomMatched", 24073, "MOUSE SPEED FOLLOWS ZOOM"},
     {"Fixes", "Simulation", 24074, "SIMULATION FIXES"},
     {"Game", "Language", 24075, "LANGUAGE"},
+    {"Graphics", "TrilinearFiltering", 24077, "TRILINEAR FILTERING"},
+    {"Graphics", "TrueColorTextures", 24078, "32-BIT IMAGE TEXTURES"},
+    {"Graphics", "TrueColorLightmaps", 24079, "32-BIT LIGHTMAPS"},
+    {"Graphics", "NearPortalDistance", 24080, "NEAR PORTAL REACH CM"},
+    {"Render", "OpenGLStreaming", 24081, "OPENGL BUFFER STREAMING"},
+    {"Render", "AmbientOcclusionRadius", 24082, "OCCLUSION RADIUS CM"},
+    {"Render", "SoftParticlesDistance", 24083, "PARTICLE FADE CM"},
+    {"Render", "WaterShorelineDistance", 24084, "SHORELINE FADE CM"},
+    {"Render", "LodFadeTime", 24085, "DETAIL FADE TIME MS"},
+    {"Render", "BloomThreshold", 24086, "BLOOM THRESHOLD %"},
+    {"Display", "TrueColorTextures", 24087, "32-BIT TEXTURES"},
+    {"Display", "HalfSizeTextures", 24088, "HALF-SIZE TEXTURES"},
+    {"Display", "CompressedTextures", 24089, "COMPRESSED TEXTURES"},
 };
 // The display page's keys after its choices: the picture's and the window's ("Section/Name"), then (after the gamma)
 // the view's ([Graphics]).
@@ -1756,6 +1770,15 @@ bool C_OptionsHandler::BuildGraphicsPage(S_ScreenDesc *desc, S_ControlDesc *butt
     // The keys (none of another back end's: they take effect only with it, after a restart).
     for (const settings_keys::S_SettingKey &key : settings_keys::kKeys) {
         if (key.page == settings_keys::PAGE_GRAPHICS && (key.backends & m_backend) != 0)
+            AddKeyRow(list, key, t, S_PortRow());
+    }
+    // Under a title, the advanced keys: the effects' tuning, the textures' formats (the original setup's three among
+    // them), OpenGL's buffers.
+    if (const C_str name = AddLine(list, t.label, t.label->GetParent(), false); !name.IsEmpty())
+        AddDescMessage(list.desc->AddChild(CONTROL_TEXT, name.c_str()), 0, CONTROL_MSG_SET_TEXT, TITLE_STYLE,
+                       PortText(TEXT_ADVANCED, "Advanced:"));
+    for (const settings_keys::S_SettingKey &key : settings_keys::kKeys) {
+        if (key.page == settings_keys::PAGE_ADVANCED && (key.backends & m_backend) != 0)
             AddKeyRow(list, key, t, S_PortRow());
     }
     AddDescMessage(list.desc, 0, CONTROL_MSG_REFRESH, 0);
