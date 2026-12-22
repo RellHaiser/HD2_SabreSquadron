@@ -109,16 +109,25 @@ private:
         long value = 0;
         long stored = 0;
         int active = -1;
+        int profile = 0;        // not 0: the profile's own option (the gamma, the detail level, a switch), not the file's
+        int index = 0;          // a switch's
     };
     struct S_PortTemplates;
     // The pages after the version's text (so no control of the original's moves), their buttons after "bback" in
-    // `buttons` (copies of the multiplayer page's, a step below each other). The view page: the field of view, the
-    // weapon's, the sights' original angles, the cutscenes' fill. The graphics page: its keys on a scrolling list.
+    // `buttons` (copies of the multiplayer page's, a step below each other). The display page: the gamma, the field of
+    // view, the weapon's, the sights' original angles, the cutscenes' fill. The graphics page: the detail level and its
+    // switches, then its keys, on a scrolling list. With both: their buttons first, the video page's hidden (its
+    // options are on them). False: the page not built.
     // Rows are copies of the options model's frames (the list's scroll bar: the keys page's) and of "create server"'s
     // bshort00 (the model loaded again, hidden).
     void BuildPortPages(S_ScreenDesc *desc, I3D_frame *model, S_ControlDesc *buttons, I3D_frame *buttonGroup);
-    void BuildViewPage(S_ScreenDesc *desc, S_ControlDesc *buttons, I3D_frame *buttonGroup, const S_PortTemplates &t);
-    void BuildGraphicsPage(S_ScreenDesc *desc, S_ControlDesc *buttons, I3D_frame *buttonGroup, const S_PortTemplates &t);
+    bool BuildDisplayPage(S_ScreenDesc *desc, S_ControlDesc *buttons, I3D_frame *buttonGroup, const S_PortTemplates &t);
+    bool BuildGraphicsPage(S_ScreenDesc *desc, S_ControlDesc *buttons, I3D_frame *buttonGroup, const S_PortTemplates &t);
+    // A scroll bar made `height` tall (world): its track and its knob's run stretched from the top, its arrows at the
+    // ends (they and the knob keep their size).
+    void StretchBar(I3D_frame *bar, float height);
+    // A profile row's value written to the profile (the original video page's way: at once).
+    void ApplyProfileRow(S_PortRow &row, long previous);
     // A row's controls (their ids): a slider, a number's box (`title`: its label on a list), a check box; a page's
     // button.
     uint32_t AddSliderRow(S_ControlDesc *parent, const char *name, const settings_keys::S_SettingKey &key);

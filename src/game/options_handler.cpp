@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <string>
 #endif
@@ -54,11 +55,11 @@ constexpr uint32_t TEXT_UNBOUND_KEY = 0x2530;
 
 // (Port) The settings.ini pages' groups: after the original's controls (the version's text is the 12th); the
 // graphics page's list (a place of its own: its lines' controls have parts).
-constexpr uint32_t VIEW_PAGE = 0xD00000, GRAPHICS_PAGE = 0xE00000, GRAPHICS_LIST = 0xF00000;
+constexpr uint32_t DISPLAY_PAGE = 0xD00000, GRAPHICS_PAGE = 0xE00000, GRAPHICS_LIST = 0xF00000;
 // The screen's pages and their controls (below the screen's index).
 constexpr uint32_t PAGES[] = {0x600000, 0x700000, 0x800000, 0x900000, 0xA00000, 0xB00000,
 #if LS3D_PORTABLE && !defined(HD2_DEDICATED)
-                              VIEW_PAGE, GRAPHICS_PAGE, GRAPHICS_LIST,
+                              DISPLAY_PAGE, GRAPHICS_PAGE, GRAPHICS_LIST,
 #endif
 };
 constexpr uint32_t KEYS_PAGE = 0x900000;
@@ -104,7 +105,7 @@ constexpr int DETAIL_MORPHING = 3, DETAIL_HIGH_MODELS = 6, DETAIL_CUSTOM = 3;
 constexpr uint32_t DETAIL_LIST_INDEX = 5, DETAIL_SWITCHES = 7;
 const uint32_t PAGES_ALL[] = {0x600000, 0x700000, 0x800000, 0x900000, 0xA00000, 0xB00000,
 #if LS3D_PORTABLE && !defined(HD2_DEDICATED)
-                              VIEW_PAGE, GRAPHICS_PAGE,
+                              DISPLAY_PAGE, GRAPHICS_PAGE,
 #endif
 };
 // The keys page: the layouts' buttons, the key lists' and the bindings' controls, their rows' spacing.
@@ -670,7 +671,7 @@ bool C_OptionsHandler::RefreshKeyGroups()
 
 #if LS3D_PORTABLE && !defined(HD2_DEDICATED)
 
-// ---- (port) the settings.ini pages: the view page ------------------------------------------------------------------
+// ---- (port) the settings.ini pages: the display and graphics pages --------------------------------------------------
 
 namespace {
 
@@ -678,9 +679,10 @@ constexpr int CONTROL_TITLED_EDIT = 0xE, CONTROL_SPIN = 0x10, CONTROL_HIDING_LIS
 constexpr uint32_t VALUE_STYLE = 0xD;
 constexpr uint32_t CHILD_PART_MASK = 0xF;
 // The port's texts (24000..24999; until the text files have them, English).
-constexpr int TEXT_VIEW_BUTTON = 24000, TEXT_VIEW_TITLE = 24001, TEXT_GRAPHICS_BUTTON = 24006,
+constexpr int TEXT_DISPLAY_BUTTON = 24000, TEXT_DISPLAY_TITLE = 24001, TEXT_GRAPHICS_BUTTON = 24006,
               TEXT_GRAPHICS_TITLE = 24007, TEXT_RESTART_NOTE = 24008, TEXT_CHOICE_OFF = 24009;
-// The rows' labels by key (the view page's numbers: a title above the slider, as the gamma's; the others: the row's
+constexpr uint32_t TEXT_GAMMA = 0x96C, TEXT_DETAIL_LEVELS = 0x96E, TEXT_DETAIL_SWITCHES = 0x972;
+// The rows' labels by key (the display page's numbers: a title above the slider, as the gamma's; the others: the row's
 // own text, in capitals as the original's).
 struct S_PortLabel {
     const char *section;
@@ -709,7 +711,7 @@ const S_PortLabel PORT_LABELS[] = {
     {"Render", "SunShadows", 24033, "SUN SHADOWS"},
     {"Render", "DetailedShadows", 24034, "DETAILED SHADOWS"},
     {"Render", "WaterReflections", 24035, "WATER REFLECTIONS"},
-    {"Render", "WaterReflectionStrength", 24036, "REFLECTION STRENGTH %"},
+    {"Render", "WaterReflectionStrength", 24036, "REFLECTIONS %"},
     {"Render", "WaterShoreline", 24037, "SOFT SHORELINES"},
     {"Render", "WaterMotion", 24038, "MOVING WATER"},
     {"Render", "WaterGlint", 24039, "SUN GLINT ON WATER"},
@@ -720,10 +722,10 @@ const S_PortLabel PORT_LABELS[] = {
     {"Render", "Bloom", 24044, "BLOOM"},
     {"Render", "BloomStrength", 24045, "BLOOM STRENGTH %"},
     {"Render", "ToneCurve", 24046, "TONE CURVE"},
-    {"Render", "ToneCurveStrength", 24047, "TONE CURVE STRENGTH %"},
+    {"Render", "ToneCurveStrength", 24047, "TONE CURVE %"},
 };
-// The view page's keys ([Graphics]), the numbers first.
-const char *const VIEW_KEYS[] = {"FieldOfView", "WeaponFieldOfView", "OriginalSightsFov", "CutsceneFill"};
+// The display page's view keys ([Graphics]), the numbers first.
+const char *const DISPLAY_KEYS[] = {"FieldOfView", "WeaponFieldOfView", "OriginalSightsFov", "CutsceneFill"};
 constexpr const char VIEW_SECTION[] = "Graphics";
 // A number's box: its gap above its slider (world units: about 6 pixels at 768 lines).
 constexpr float BOX_GAP = 0.006f;
@@ -732,6 +734,68 @@ constexpr float LINE_STEP = 0.036f;
 constexpr float LIST_GAP = 0.012f;
 // OriginalSightsFov changes nothing at the original's field of view.
 constexpr long ORIGINAL_FOV = 80;
+// A list's lines shown.
+constexpr int LIST_LINES = 13;
+// The profile's own options on the port's pages (Options.bin's, the original video page's): the gamma (50: linear), the
+// detail level (DETAIL_CUSTOM: its switches settable), a switch.
+enum E_ProfileRow { PROFILE_NONE, PROFILE_GAMMA, PROFILE_LEVEL, PROFILE_SWITCH };
+constexpr settings_keys::S_SettingKey GAMMA_KEY = {"Profile", "Gamma", settings_keys::KIND_NUMBER, 0, 100, 1, 50, nullptr,
+                                                   settings_keys::APPLY_LIVE, settings_keys::BACKEND_ANY,
+                                                   settings_keys::PAGE_DISPLAY, nullptr, settings_keys::kNoField, 0, false};
+constexpr settings_keys::S_SettingKey LEVEL_KEY = {"Profile", "DetailLevel", settings_keys::KIND_CHOICE, 0, 3, 1, 2,
+                                                   "0|1|2|3", settings_keys::APPLY_LIVE, settings_keys::BACKEND_ANY,
+                                                   settings_keys::PAGE_GRAPHICS, nullptr, settings_keys::kNoField, 0, false};
+constexpr settings_keys::S_SettingKey SWITCH_KEY = {"Profile", "DetailSwitch", settings_keys::KIND_BOOL, 0, 1, 1, 0,
+                                                    nullptr, settings_keys::APPLY_LIVE, settings_keys::BACKEND_ANY,
+                                                    settings_keys::PAGE_GRAPHICS, nullptr, settings_keys::kNoField, 0, false};
+
+// A profile row's value in the profile.
+long ProfileValue(int profile, int index)
+{
+    const C_PlayerOptions *options = g_gameProfile.GetDetailSettings();
+    if (!options)
+        return 0;
+    switch (profile) {
+    case PROFILE_GAMMA:
+        return settings_keys::Clamped(GAMMA_KEY, std::lround(options->gamma));
+    case PROFILE_LEVEL:
+        return options->level;
+    default:
+        return options->IsEnabled(index) ? 1 : 0;
+    }
+}
+
+// The local axis of `frame` the nearest the world's up.
+int UpAxis(I3D_frame *frame)
+{
+    const S_matrix &m = frame->GetMatrix();
+    int axis = 0;
+    for (int i = 1; i < 3; ++i) {
+        if (std::fabs(m.m[i][1]) > std::fabs(m.m[axis][1]))
+            axis = i;
+    }
+    return axis;
+}
+
+// The frame's scale along its local axis the nearest the world's up multiplied by `factor`.
+void ScaleUp(I3D_frame *frame, float factor)
+{
+    S_vector scale = frame->GetScale();
+    float *const parts[] = {&scale.x, &scale.y, &scale.z};
+    *parts[UpAxis(frame)] *= factor;
+    frame->SetScale(scale);
+    frame->Update();
+}
+
+// The original's label without its colon ("Gamma correction:").
+C_str OriginalLabel(uint32_t textId, const char *english)
+{
+    std::string text = g_texts.Has(static_cast<int>(textId)) ? g_texts.Get(static_cast<int>(textId)).c_str() : english;
+    while (!text.empty() && (text.back() == ':' || text.back() == ' '))
+        text.pop_back();
+    return C_str(text.c_str());
+}
+
 
 C_str PortText(int id, const char *english)
 {
@@ -858,13 +922,10 @@ uintptr_t FloatBits(float value)
     return bits;
 }
 
-// The frame moved by `offset` in the world.
+// The frame moved by `offset` in the world (its virtual SetPos takes a world position).
 void MoveWorld(I3D_frame *frame, const S_vector &offset)
 {
-    S_matrix inverse;
-    if (!frame->GetParent() || !inverse.Inverse(frame->GetParent()->GetMatrix()))
-        return;
-    frame->SetPos((frame->GetWorldPos() + offset) * inverse);
+    frame->SetPos(frame->GetWorldPos() + offset);
     frame->Update();
 }
 
@@ -905,6 +966,34 @@ void Align(I3D_frame *frame, I3D_frame *part, float top, const float *right = nu
         return;
     const I3D_bbox &bound = Bound(part);
     MoveWorld(frame, S_vector(right ? *right - bound.max.x : 0.0f, top - bound.max.y, 0.0f));
+}
+
+// The port's pages' buttons first (where the video page's was: its options are on them), the others below in their
+// order, the video page's hidden.
+void ArrangeButtons(I3D_frame *model, S_ControlDesc *buttons)
+{
+    const char *const now[] = {"bvideo setup", "bsound setup", "bcontrols", "bgame setup", "bmultiplayer setup",
+                               "bport display", "bport graphics"};
+    const int order[] = {5, 6, 1, 2, 3, 4};
+    // (By their faces' corners: the buttons' frames are not where their faces are.)
+    I3D_frame *frames[7], *faces[7];
+    S_vector slots[7];
+    for (int i = 0; i < 7; ++i) {
+        frames[i] = model->FindChildFrame(now[i], FRAME_MASK_DUMMY);
+        faces[i] = Part(frames[i], "normal*");
+        if (!faces[i])
+            return;
+        const I3D_bbox &bound = Bound(faces[i]);
+        slots[i] = S_vector(bound.min.x, bound.max.y, 0.0f);
+    }
+    for (int slot = 0; slot < 6; ++slot) {
+        const I3D_bbox &bound = Bound(faces[order[slot]]);
+        MoveWorld(frames[order[slot]], slots[slot] - S_vector(bound.min.x, bound.max.y, 0.0f));
+    }
+    for (S_ControlDesc *child : buttons->children) {
+        if (std::strcmp(child->name.c_str(), now[0]) == 0)
+            AddDescMessage(child, 0, CONTROL_MSG_HIDE, 0);
+    }
 }
 
 } // namespace
@@ -977,44 +1066,51 @@ void C_OptionsHandler::BuildPortPages(S_ScreenDesc *desc, I3D_frame *model, S_Co
     // The number boxes' template ("create server"'s copy with it: the Sabre Squadron and patch archives').
     if (I3D_frame *templates = m_menu->LoadHiddenModel("OPTIONS TEMPLATES", "create server"))
         t.box = templates->FindChildFrame("bshort00", FRAME_MASK_DUMMY);
-    if (desc->controls.size() + 1 == VIEW_PAGE >> 20)
-        BuildViewPage(desc, buttons, buttonGroup, t);
-    if (desc->controls.size() + 1 == GRAPHICS_PAGE >> 20)
-        BuildGraphicsPage(desc, buttons, buttonGroup, t);
+    m_backend = RunningBackend();
+    const bool display = desc->controls.size() + 1 == DISPLAY_PAGE >> 20 && BuildDisplayPage(desc, buttons, buttonGroup, t);
+    const bool graphics = desc->controls.size() + 1 == GRAPHICS_PAGE >> 20 && BuildGraphicsPage(desc, buttons, buttonGroup, t);
+    if (display && graphics)
+        ArrangeButtons(model, buttons);
     dbgPrintf("Options: port pages, %u rows%s", static_cast<unsigned>(m_rows.size()),
               t.box ? "" : " (no number boxes: this \"create server\" model has no bshort00)");
 }
 
-void C_OptionsHandler::BuildViewPage(S_ScreenDesc *desc, S_ControlDesc *buttons, I3D_frame *buttonGroup,
+bool C_OptionsHandler::BuildDisplayPage(S_ScreenDesc *desc, S_ControlDesc *buttons, I3D_frame *buttonGroup,
                                      const S_PortTemplates &t)
 {
     const S_vector row = t.check2->GetWorldPos() - t.check->GetWorldPos();
     const S_vector none(0.0f, 0.0f, 0.0f);
-    I3D_frame *frames = m_menu->AddFrame(C_str("port view"), FRAME_DUMMY, t.model, none);
-    if (!frames || !CopyButton("bport view", t, buttonGroup, 1) ||
-        !CopyFrame("PV_title", t.title, t.title->GetParent(), frames, none)) {
-        dbgPrintf("Options: no view page (its frames not copied)");
-        return;
+    I3D_frame *frames = m_menu->AddFrame(C_str("port display"), FRAME_DUMMY, t.model, none);
+    if (!frames || !CopyButton("bport display", t, buttonGroup, 1) ||
+        !CopyFrame("PD_title", t.title, t.title->GetParent(), frames, none)) {
+        dbgPrintf("Options: no display page (its frames not copied)");
+        return false;
     }
-    S_ControlDesc *page = AddPage(desc, "port view", VIEW_PAGE);
-    AddDescMessage(page->AddChild(CONTROL_TEXT, "PV_title"), 0, CONTROL_MSG_SET_TEXT, TITLE_STYLE,
-                   PortText(TEXT_VIEW_TITLE, "View options:"));
+    S_ControlDesc *page = AddPage(desc, "port display", DISPLAY_PAGE);
+    AddDescMessage(page->AddChild(CONTROL_TEXT, "PD_title"), 0, CONTROL_MSG_SET_TEXT, TITLE_STYLE,
+                   PortText(TEXT_DISPLAY_TITLE, "Display options:"));
+    // The profile's gamma first, then the view's keys.
+    std::vector<const settings_keys::S_SettingKey *> keys = {&GAMMA_KEY};
+    for (const char *name : DISPLAY_KEYS) {
+        if (const settings_keys::S_SettingKey *key = settings_keys::Find(VIEW_SECTION, name))
+            keys.push_back(key);
+    }
     int numbers = 0, checks = 0;
-    for (const char *name : VIEW_KEYS) {
-        const settings_keys::S_SettingKey *key = settings_keys::Find(VIEW_SECTION, name);
-        if (!key)
-            continue;
+    for (const settings_keys::S_SettingKey *key : keys) {
         S_PortRow portRow;
         portRow.key = key;
+        if (key == &GAMMA_KEY)
+            portRow.profile = PROFILE_GAMMA;
         if (key->kind == settings_keys::KIND_NUMBER) {
             const S_vector offset = row * static_cast<float>(numbers);
-            const C_fstr labelName("PV_label%d", numbers), sliderName("PV_slider%d", numbers), boxName("PV_box%d", numbers);
+            const C_fstr labelName("PD_label%d", numbers), sliderName("PD_slider%d", numbers), boxName("PD_box%d", numbers);
             I3D_frame *sliderCopy = nullptr;
             if (!CopyFrame(labelName.c_str(), t.label, t.label->GetParent(), frames, offset) ||
                 !(sliderCopy = CopyFrame(sliderName.c_str(), t.slider, t.slider->GetParent(), frames, offset)))
                 continue;
             AddDescMessage(page->AddChild(CONTROL_TEXT, labelName.c_str()), 0, CONTROL_MSG_SET_TEXT, TITLE_STYLE,
-                           KeyLabel(*key));
+                           portRow.profile == PROFILE_GAMMA ? OriginalLabel(TEXT_GAMMA, "Gamma correction")
+                                                            : KeyLabel(*key));
             portRow.control = AddSliderRow(page, sliderName.c_str(), *key);
             // The box on the label's line: its right edge at the slider's (its right arrow's), a little above it.
             if (I3D_frame *box = CopyFrame(boxName.c_str(), t.box, t.box ? t.model : nullptr, frames, none)) {
@@ -1031,18 +1127,20 @@ void C_OptionsHandler::BuildViewPage(S_ScreenDesc *desc, S_ControlDesc *buttons,
             ++numbers;
         } else {
             // On / off: below the numbers, one row each.
-            const C_fstr checkName("PV_check%d", checks);
-            if (!CopyFrame(checkName.c_str(), t.check, t.check->GetParent(), frames, row * static_cast<float>(2 + checks)))
+            const C_fstr checkName("PD_check%d", checks);
+            if (!CopyFrame(checkName.c_str(), t.check, t.check->GetParent(), frames,
+                           row * static_cast<float>(numbers + checks)))
                 continue;
             portRow.control = AddCheckRow(page, checkName.c_str(), *key);
             ++checks;
         }
         m_rows.push_back(portRow);
     }
-    AddPageButton(buttons, "bport view", PortText(TEXT_VIEW_BUTTON, "VIEW SETUP"), VIEW_PAGE);
+    AddPageButton(buttons, "bport display", PortText(TEXT_DISPLAY_BUTTON, "DISPLAY SETUP"), DISPLAY_PAGE);
+    return true;
 }
 
-void C_OptionsHandler::BuildGraphicsPage(S_ScreenDesc *desc, S_ControlDesc *buttons, I3D_frame *buttonGroup,
+bool C_OptionsHandler::BuildGraphicsPage(S_ScreenDesc *desc, S_ControlDesc *buttons, I3D_frame *buttonGroup,
                                          const S_PortTemplates &t)
 {
     const S_vector none(0.0f, 0.0f, 0.0f);
@@ -1051,7 +1149,7 @@ void C_OptionsHandler::BuildGraphicsPage(S_ScreenDesc *desc, S_ControlDesc *butt
     if (!frames || !listFrame || !t.box || !CopyButton("bport graphics", t, buttonGroup, 2) ||
         !CopyFrame("PG_title", t.title, t.title->GetParent(), frames, none)) {
         dbgPrintf("Options: no graphics page (its frames not copied)");
-        return;
+        return false;
     }
     // The list's column: the gamma slider's (to its right arrow), from below the title.
     I3D_frame *rightArrow = Part(t.slider, "normaldown*");
@@ -1060,19 +1158,18 @@ void C_OptionsHandler::BuildGraphicsPage(S_ScreenDesc *desc, S_ControlDesc *butt
     S_ControlDesc *page = AddPage(desc, "port graphics", GRAPHICS_PAGE);
     AddDescMessage(page->AddChild(CONTROL_TEXT, "PG_title"), 0, CONTROL_MSG_SET_TEXT, TITLE_STYLE,
                    PortText(TEXT_GRAPHICS_TITLE, "Graphics options:  (R): when the game starts again"));
-    // The scroll bar right of the column; as many lines as it is tall.
-    int shown = 9;
+    // The scroll bar right of the column, as tall as the list's lines.
     if (I3D_frame *bar = CopyFrame("PG_scroll", t.scroll, t.scroll->GetParent(), frames, none)) {
         const I3D_bbox bound = Bound(bar);
         const float barRight = right + LIST_GAP * 0.5f + (bound.max.x - bound.min.x);
         Align(bar, bar, top, &barRight);
-        shown = std::max(1, static_cast<int>((bound.max.y - bound.min.y) / LINE_STEP + 0.5f));
+        StretchBar(bar, LINE_STEP * LIST_LINES - LIST_GAP * 0.5f);
     }
     S_ControlDesc *bar = page->AddChild(CONTROL_SLIDER, "PG_scroll");
     S_ControlDesc *list = desc->AddControl(CONTROL_HIDING_LIST, "port graphics list");
     AddDescMessage(bar, 0, CONTROL_MSG_SET_VALUE, list->id);
     AddDescMessage(list, 0, CONTROL_MSG_SET_VALUE, bar->id);
-    AddDescMessage(list, 0, CONTROL_MSG_SET_VISIBLE, static_cast<uint32_t>(shown));
+    AddDescMessage(list, 0, CONTROL_MSG_SET_VISIBLE, static_cast<uint32_t>(LIST_LINES));
     AddDescMessage(list, 0, CONTROL_MSG_SET_DOWN_STEP, 0, FloatBits(LINE_STEP));
     if (auto *origin = static_cast<S_vector4 *>(_aligned_malloc(sizeof(S_vector4), 16))) {
         std::memset(origin, 0, sizeof *origin);
@@ -1100,8 +1197,38 @@ void C_OptionsHandler::BuildGraphicsPage(S_ScreenDesc *desc, S_ControlDesc *butt
         ++lines;
         return name;
     };
+    // The profile's detail level and its switches first (the original video page's, its texts), the morphing's not
+    // in a game; the high models' not shown (as the original).
+    if (const C_fstr name = line(t.spin, t.spin->GetParent(), false); !name.IsEmpty()) {
+        S_ControlDesc *spin = list->AddChild(CONTROL_SPIN, name.c_str());
+        for (uint32_t i = 0; i < 4; ++i)
+            AddDescMessage(spin, 0, CONTROL_MSG_ADD_ENTRY, TEXT_DETAIL_LEVELS + i);
+        AddCallback(spin, this, &C_OptionsHandler::OnPortRow);
+        S_PortRow portRow;
+        portRow.key = &LEVEL_KEY;
+        portRow.profile = PROFILE_LEVEL;
+        portRow.list = list->id;
+        portRow.control = spin->id;
+        m_rows.push_back(portRow);
+    }
+    for (int i = 0; i < DETAIL_HIGH_MODELS; ++i) {
+        const C_fstr name = line(t.check, t.check->GetParent(), false);
+        if (name.IsEmpty())
+            continue;
+        S_ControlDesc *box = list->AddChild(CONTROL_CHECK, name.c_str());
+        AddDescMessage(box, 0, CONTROL_MSG_SET_TEXT_ID, CHECK_STYLE, TEXT_DETAIL_SWITCHES + static_cast<uint32_t>(i));
+        AddCallback(box, this, &C_OptionsHandler::OnPortRow);
+        S_PortRow portRow;
+        portRow.key = &SWITCH_KEY;
+        portRow.profile = PROFILE_SWITCH;
+        portRow.index = i;
+        portRow.list = list->id;
+        portRow.control = box->id;
+        m_rows.push_back(portRow);
+    }
+    // The keys (none of another back end's: they take effect only with it, after a restart).
     for (const settings_keys::S_SettingKey &key : settings_keys::kKeys) {
-        if (key.page != settings_keys::PAGE_GRAPHICS)
+        if (key.page != settings_keys::PAGE_GRAPHICS || (key.backends & m_backend) == 0)
             continue;
         S_PortRow portRow;
         portRow.key = &key;
@@ -1135,6 +1262,36 @@ void C_OptionsHandler::BuildGraphicsPage(S_ScreenDesc *desc, S_ControlDesc *butt
     }
     AddDescMessage(list, 0, CONTROL_MSG_REFRESH, 0);
     AddPageButton(buttons, "bport graphics", PortText(TEXT_GRAPHICS_BUTTON, "GRAPHICS SETUP"), GRAPHICS_PAGE);
+    return true;
+}
+
+void C_OptionsHandler::StretchBar(I3D_frame *bar, float height)
+{
+    I3D_frame *up = bar->FindChildFrame("barrow up*", 0x10000 | FRAME_MASK_DUMMY);
+    I3D_frame *down = bar->FindChildFrame("barrow down*", 0x10000 | FRAME_MASK_DUMMY);
+    I3D_frame *slider = bar->FindChildFrame("slider*", 0x10000 | FRAME_MASK_DUMMY);
+    I3D_frame *upFace = Part(up, "normal*"), *downFace = Part(down, "normal*"), *base = Part(slider, "sliderbase*");
+    const I3D_bbox track = Bound(bar);
+    const float grow = height - (track.max.y - track.min.y);
+    if (grow <= 0.0f || !upFace || !downFace || !base)
+        return;
+    const S_vector sliderPlace = slider->GetWorldPos();
+    const float upTop = Bound(upFace).max.y, downBottom = Bound(downFace).min.y;
+    const I3D_bbox run = Bound(base);
+    // The track stretched from its top; its parts kept their size (the slider's world scale 1: it places its knob by
+    // its knob's own offset), the arrows at its ends.
+    const float factor = (track.max.y - track.min.y + grow) / (track.max.y - track.min.y);
+    ScaleUp(bar, factor);
+    MoveWorld(bar, S_vector(0.0f, track.max.y - Bound(bar).max.y, 0.0f));
+    for (I3D_frame *part : {up, down, slider})
+        ScaleUp(part, 1.0f / factor);
+    slider->SetPos(sliderPlace);
+    slider->Update();
+    MoveWorld(up, S_vector(0.0f, upTop - Bound(upFace).max.y, 0.0f));
+    MoveWorld(down, S_vector(0.0f, downBottom - grow - Bound(downFace).min.y, 0.0f));
+    // The knob's run: its base's world bound (the slider's limits), stretched from its top.
+    ScaleUp(base, (run.max.y - run.min.y + grow) / (run.max.y - run.min.y));
+    MoveWorld(base, S_vector(0.0f, run.max.y - Bound(base).max.y, 0.0f));
 }
 
 uint32_t C_OptionsHandler::AddSliderRow(S_ControlDesc *parent, const char *name, const settings_keys::S_SettingKey &key)
@@ -1186,7 +1343,7 @@ void C_OptionsHandler::FillPortRows()
             Post(list, CONTROL_MSG_SET_POSITION, 0);
         }
         const settings_keys::S_SettingKey &key = *row.key;
-        row.value = row.stored = StoredValue(key);
+        row.value = row.stored = row.profile != PROFILE_NONE ? ProfileValue(row.profile, row.index) : StoredValue(key);
         row.active = -1;
         if (key.kind == settings_keys::KIND_NUMBER) {
             Post(row.control, CONTROL_MSG_SET_POSITION, static_cast<uint32_t>(settings_keys::PositionOf(key, row.value)));
@@ -1207,7 +1364,8 @@ void C_OptionsHandler::SavePortRows()
     std::vector<settings::S_Section> sections;
     bool live = false;
     for (const S_PortRow &row : m_rows) {
-        if (row.value == row.stored)
+        // (The profile's rows are written as they change; the profile saves them.)
+        if (row.value == row.stored || row.profile != PROFILE_NONE)
             continue;
         auto section = std::find_if(sections.begin(), sections.end(),
                                     [&](const settings::S_Section &s) { return s.name == row.key->section; });
@@ -1245,15 +1403,23 @@ void C_OptionsHandler::RefreshPortRows()
         return StoredValue(*key);
     };
     const settings_keys::S_SettingKey *fov = settings_keys::Find(VIEW_SECTION, "FieldOfView");
+    // (Only full screen has a gamma ramp.)
+    const bool fullScreen = (GetIGraph()->GetInfo()->flags & IGRAPH_FULLSCREEN) != 0;
+    const long level = valueOf(&LEVEL_KEY);
     std::vector<uint32_t> lists;
     for (S_PortRow &row : m_rows) {
         const settings_keys::S_SettingKey &key = *row.key;
-        // Inactive: a back end's option on another, an option whose parent is off, the sights' angles at 80 degrees.
+        // Inactive: a back end's option on another, an option whose parent is off, the sights' angles at 80 degrees;
+        // the gamma in a window, a detail switch but at the custom level (the morphing's in a game).
         bool active = (key.backends & m_backend) != 0;
         if (const settings_keys::S_SettingKey *parent = KeyByPath(key.parent))
             active = active && valueOf(parent) != 0;
         if (fov && std::strcmp(key.name, "OriginalSightsFov") == 0)
             active = active && valueOf(fov) != ORIGINAL_FOV;
+        if (row.profile == PROFILE_GAMMA)
+            active = fullScreen;
+        else if (row.profile == PROFILE_SWITCH)
+            active = level == DETAIL_CUSTOM && !(row.index == DETAIL_MORPHING && GetGame());
         if (row.active == static_cast<int>(active))
             continue;
         row.active = active;
@@ -1277,6 +1443,7 @@ bool C_OptionsHandler::OnPortRow(void *handler, void *, C_Control *control, uint
     const uint32_t id = control->GetId();
     for (S_PortRow &row : self->m_rows) {
         const settings_keys::S_SettingKey &key = *row.key;
+        const long previous = row.value;
         if (id == row.control && key.kind == settings_keys::KIND_NUMBER) {
             S_ControlMessage ask;
             ask.id = CONTROL_MSG_GET_POSITION;
@@ -1309,10 +1476,40 @@ bool C_OptionsHandler::OnPortRow(void *handler, void *, C_Control *control, uint
         } else {
             continue;
         }
+        if (row.profile != PROFILE_NONE)
+            self->ApplyProfileRow(row, previous);
         self->RefreshPortRows();
         return true;
     }
     return false;
+}
+
+void C_OptionsHandler::ApplyProfileRow(S_PortRow &row, long previous)
+{
+    C_PlayerProfile *player = g_gameProfile.m_player;
+    C_PlayerOptions *options = g_gameProfile.GetDetailSettings();
+    if (!player || !options)
+        return;
+    row.stored = row.value;
+    if (row.profile == PROFILE_GAMMA) {
+        options->gamma = static_cast<float>(row.value);
+        player->ApplyGamma();
+    } else if (row.profile == PROFILE_LEVEL) {
+        if (row.value < 0 || row.value > DETAIL_CUSTOM)
+            return;
+        options->level = static_cast<int>(row.value);
+        // The switches the level's.
+        for (S_PortRow &other : m_rows) {
+            if (other.profile == PROFILE_SWITCH) {
+                other.value = other.stored = options->IsEnabled(other.index) ? 1 : 0;
+                Post(other.control, CONTROL_MSG_SET_CHECKED_QUIET, static_cast<uint32_t>(other.value));
+            }
+        }
+        if (row.value != previous)
+            player->ApplyHardwareOption();
+    } else if (row.profile == PROFILE_SWITCH) {
+        options->SetSwitch(row.index, row.value != 0);
+    }
 }
 
 #endif
