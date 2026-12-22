@@ -22,6 +22,7 @@
 #include "game/pending.h"
 #include "game/resource_cache.h"
 #include "game/sound_module.h"
+#include "game/team.h"
 #include "game/world.h"
 #include "ls3d/i3d.h"
 
@@ -1623,7 +1624,11 @@ void C_HumanEquipment::UpdateModelNames()
     C_HumanMovement *movement = m_owner->GetMovement();
     I3D_frame *body = m_owner->GetFrame();
     const bool wasOn = body->IsOn();
-    const bool shown = wasOn || (m_owner->IsLocalPlayer() && GetGame()->IsFirstPersonView());
+    // Fix (1.12-improved): also the player's soldier before the first key gives it the player's controller
+    // (C_Interface::ReturnControlOnInput): a mission started in first person drew the weapon before, and its shadow
+    // stayed off.
+    const bool players = m_owner->IsLocalPlayer() || g_teamManager.GetPlayerTeam()->GetActivePlayer() == m_owner;
+    const bool shown = wasOn || (players && GetGame()->IsFirstPersonView());
     body->SetOn(true);
     movement->RefreshAttachedModels();
     if (m_handsModel)
@@ -1633,14 +1638,17 @@ void C_HumanEquipment::UpdateModelNames()
     if (m_headModel)
         m_headModel->SetName(headName);
     body->SetOn(wasOn);
-    bool visible = false;
-    if (shown) {
-        const int a44 = movement->GetSeatMode();
-        // (HD2_Improved.ini SeatedShadows: in any seat but a hidden one, also a seat weapon's sat at as a passenger,
-        // ANIM_PASSENGER 0x9F: the SAS jeep's gunner.)
-        visible = a44 < 1 || (a44 >= 6 && movement->GetState() != 0x9F) || movement->KeepsSeatedShadow();
-    }
-    movement->SetModelVisible(visible);
+    movement->SetModelVisible(shown && HasShadowInSeat());
+}
+
+// Whether the body has a shadow where it sits (or on foot).
+bool C_HumanEquipment::HasShadowInSeat() const
+{
+    const C_HumanMovement *movement = m_owner->GetMovement();
+    const int a44 = movement->GetSeatMode();
+    // (HD2_Improved.ini SeatedShadows: in any seat but a hidden one, also a seat weapon's sat at as a passenger,
+    // ANIM_PASSENGER 0x9F: the SAS jeep's gunner.)
+    return a44 < 1 || (a44 >= 6 && movement->GetState() != 0x9F) || movement->KeepsSeatedShadow();
 }
 
 // ------------------------------------------------------------------ the special object's light

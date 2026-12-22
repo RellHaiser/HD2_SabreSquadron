@@ -608,6 +608,12 @@ void C_Team::UpdateCameraTarget()                       // 0x0045dac0
     // Hidden behind the first person weapon view.
     const C_game *game = GetGame();
     active->GetFrame()->SetOn(!game->IsFirstPersonView() && !game->IsBinocularsView());
+#ifndef HD2_DEDICATED   // no shadows on the server
+    // Fix (1.12-improved): its shadow too, if it was made again while the model was hidden (a game saved in first
+    // person and loaded with the third person view).
+    if (active->GetMovement() && active->GetEquipment() && active->GetEquipment()->HasShadowInSeat())
+        active->GetMovement()->SetModelVisible(true);
+#endif
 }
 
 void C_Team::SetWatchedHuman(C_Human *human)            // 0x0045e8f0
