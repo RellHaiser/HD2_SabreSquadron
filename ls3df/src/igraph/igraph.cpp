@@ -1128,8 +1128,21 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
         g_init.menu = nullptr;
     }
 #endif
+#if LS3D_PORTABLE
+    // (Port: the Options menu's monitor choice, [Display] Adapter.) The window on the adapter's display: the position
+    // asked for from that display's corner, full screen there. A missing display: the primary one (the device's).
+    int originX = 0, originY = 0;
+    gfx::ChooseDevice();
+    if (gfx::g_pGfx && gfx::g_pGfx->Open() && g_init.adapter > 0 &&
+        gfx::g_pGfx->DisplayOrigin(static_cast<UINT>(g_init.adapter), &originX, &originY) && (originX || originY))
+        EnhancementLog("Adapter %i: the window on the display at %i, %i", g_init.adapter, originX, originY);
+#else
+    const int originX = 0, originY = 0;
+#endif
     if (!(g_init.flags & IG_FULLSCREEN)) {
         const bool withMenu = (g_init.flags & IG_MENU) != 0;
+        g_init.x += originX;
+        g_init.y += originY;
 #if !LS3D_POSIX
         if (withMenu && !g_init.menu)
             g_init.menu = platform::LoadDefaultMenu();
@@ -1156,8 +1169,8 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
         g_init.flags &= ~IG_CHILD_WINDOW;
         SetRect(reinterpret_cast<RECT *>(&g_init.childX), 0, 0, 0, 0);
         g_init.flags &= ~IG_MENU;
-        g_init.x = 0;
-        g_init.y = 0;
+        g_init.x = originX;
+        g_init.y = originY;
         g_init.menu = nullptr;
         g_mainWnd = platform::CreateMainWindow(g_init.instance, true, g_init.x, g_init.y, g_init.width, g_init.height,
                                                false, g_init.menu);
@@ -1171,6 +1184,19 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
     if (!gfx::g_pGfx->Open()) {
         dbgPrintf("IGraph::Init() - Error create D3D8 object !!");
         return I3DERR_GENERIC;
+    }
+    // (Port: LS3DF.ini [Render] Pillarbox: SDL_GPU and OpenGL draw at 4:3, as tall as asked, and show the picture at its
+    // shape in the window or on the display; the windows, made above, keep the size asked for. Direct3D 8 would need a
+    // display mode.)
+    if (Enhancements().pillarbox && gfx::g_pGfx->DesktopFullScreen()) {
+        const auto narrow = [](int &width, int height) {
+            const int four3 = (height * 4 / 3 + 1) & ~1;
+            if (four3 < width)
+                width = four3;
+        };
+        narrow(g_init.width, g_init.height);
+        narrow(g_init.childWidth, g_init.childHeight);
+        EnhancementLog("LS3DF.ini Pillarbox: drawn at %ix%i, bars at the sides", g_init.width, g_init.height);
     }
 
     // Display modes without refresh rates, newest enumeration index first; and their formats.
@@ -1333,6 +1359,12 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
         g_presentParams.BackBufferFormat = desktop.Format;
         SetBitDepthFromFormat(desktop.Format);
         g_presentParams.hDeviceWindow = (g_init.flags & IG_CHILD_WINDOW) ? g_childWnd : g_mainWnd;
+        // (Port: Pillarbox's 4:3 size, not the window's, shown at its shape in the window.)
+        if (Enhancements().pillarbox && gfx::g_pGfx->DesktopFullScreen()) {
+            const bool child = (g_init.flags & IG_CHILD_WINDOW) != 0;
+            g_presentParams.BackBufferWidth = static_cast<UINT>(child ? g_init.childWidth : g_init.width);
+            g_presentParams.BackBufferHeight = static_cast<UINT>(child ? g_init.childHeight : g_init.height);
+        }
     } else {
         g_bitDepth = g_init.bitDepth;
         g_presentParams.FullScreen_RefreshRateInHz = g_init.refreshRate;
@@ -1526,7 +1558,7 @@ HRESULT __stdcall IGraph::Init(const S_IGraphInit *init)
         const S_enhancements &e = Enhancements();
         if (e.anisotropy || e.trilinear || e.mipmaps || e.trueColorTextures || e.trueColorLightmaps ||
                     e.nearPortalDistance > 0.0f) {
-            EnhancementLog("Port enhancements (LS3DF.ini):");
+            EnhancementLog("Port enhancements (%s):", EnhancementsFile());
             if (e.anisotropy)
                 EnhancementLog("   Anisotropic filtering: %ix asked, %ix used (device maximum %lu%s)", e.anisotropy,
                                g_anisotropy, caps.MaxAnisotropy,

@@ -1,4 +1,4 @@
-// Port enhancements: LS3DF.ini (core/enhance.h).
+// Port enhancements: settings.ini, or LS3DF.ini before it (core/enhance.h).
 #include "core/enhance.h"
 
 #include "platform/module.h"
@@ -13,14 +13,20 @@ namespace ls3d {
 
 namespace {
 
-// LS3DF.ini next to the module this code is linked into (the DLL; a test's executable).
+// The file read (its name, for the log).
+char g_file[32] = "LS3DF.ini";
+
+// The port's settings file (platform::SettingsPath: settings.ini, or LS3DF.ini next to the module this code is linked
+// into, the DLL or a test's executable, until the game has taken it in).
 S_enhancements ReadIni()
 {
     S_enhancements o = {};
     char path[1024];
-    if (!platform::ModuleFilePath(reinterpret_cast<const void *>(&ReadIni), "LS3DF.ini", path, sizeof path) ||
+    if (!platform::SettingsPath(reinterpret_cast<const void *>(&ReadIni), "LS3DF.ini", path, sizeof path) ||
         !platform::FileExists(path))
         return o;
+    const char *name = std::strrchr(path, platform::kPathSeparator);
+    std::snprintf(g_file, sizeof g_file, "%s", name ? name + 1 : path);
     auto get = [&](const char *key) { return platform::IniInt("Graphics", key, 0, path); };
     const int aniso = get("AnisotropicFiltering");
     o.anisotropy = aniso < 2 ? 0 : aniso > 16 ? 16 : aniso;
@@ -45,6 +51,7 @@ S_enhancements ReadIni()
     o.lowLatency = platform::IniInt("Render", "LowLatency", 0, path) != 0;
     o.minimizeOnFocusLoss = platform::IniInt("Render", "MinimizeOnFocusLoss", 1, path) != 0;
     o.stretch = platform::IniInt("Render", "Stretch", 0, path) != 0;
+    o.pillarbox = platform::IniInt("Render", "Pillarbox", 0, path) != 0;
     o.msaa = platform::IniInt("Render", "MSAA", 0, path);
     o.alphaToCoverage = platform::IniInt("Render", "AlphaToCoverage", 0, path) != 0;
     o.occlusion = platform::IniInt("Render", "AmbientOcclusion", 0, path) != 0;
@@ -90,6 +97,12 @@ S_enhancements &Options()
 }  // namespace
 
 const S_enhancements &Enhancements() { return Options(); }
+
+const char *EnhancementsFile()
+{
+    Options();
+    return g_file;
+}
 
 void SetEnhancements(const S_enhancements &options) { Options() = options; }
 

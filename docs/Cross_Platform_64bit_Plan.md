@@ -474,6 +474,12 @@ the existing Windows test tools before any other OS is involved.
       must match their case exactly.
 - **Registry.** Put the four registry users behind a settings store: an INI file in the user data
   directory. On Windows, its first run imports the existing registry values.
+  - **Changed** (2026-12-22, the in-game settings menu's first step): the portable builds no longer read the registry
+    at all, on Windows too, and no longer run setup.exe. `settings.ini` is the only store; the set-up is its
+    `[Display]` and `[Sound]` keys and the language `[Game] Language` (`game/setup_settings.h`); an `LS3D_setup` value
+    an earlier build imported is converted to those keys once. `LS3DF.ini` and `HD2_Improved.ini` are taken into it
+    on the first run (`ls3df/docs/ls3df_ini.md`). GOG's language tool and setup.exe change only the 32-bit build. The
+    import described below is gone.
   - **Done** (2026-12-16). The portable builds (`LS3D_PORTABLE`: 64-bit Windows and POSIX) keep the game's registry
     values in `settings.ini` in the user data directory; the 32-bit reference build calls the registry as before.
     - `common/settings_store.h`: the store. One section per registry key, named as its full path

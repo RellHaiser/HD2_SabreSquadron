@@ -250,7 +250,8 @@ E_presentMode ChoosePresentMode(const D3DPRESENT_PARAMETERS &present)
 
 S_rectangle PictureRectangle(int windowWidth, int windowHeight, UINT backWidth, UINT backHeight)
 {
-    if (windowWidth <= 0 || windowHeight <= 0 || !backWidth || !backHeight || Enhancements().stretch)
+    if (windowWidth <= 0 || windowHeight <= 0 || !backWidth || !backHeight ||
+        (Enhancements().stretch && !Enhancements().pillarbox))
         return {0, 0, windowWidth, windowHeight};
     // (In whole pixels: the side that fills the window exactly, the other rounded.)
     const int64_t a = static_cast<int64_t>(windowWidth) * backHeight, b = static_cast<int64_t>(windowHeight) * backWidth;
@@ -813,29 +814,69 @@ public:
     }
     bool IsOpen() override { return open; }
     void Close() override { open = false; }
-    UINT GetAdapterModeCount(UINT) override
+    UINT GetAdapterModeCount(UINT adapter) override
     {
         Guard g(m);
-        Modes();
+        Modes(adapter);
         return static_cast<UINT>(modes.size());
     }
-    HRESULT EnumAdapterModes(UINT, UINT mode, D3DDISPLAYMODE *displayMode) override
+    HRESULT EnumAdapterModes(UINT adapter, UINT mode, D3DDISPLAYMODE *displayMode) override
     {
         Guard g(m);
-        Modes();
+        Modes(adapter);
         if (mode >= modes.size())
             return D3DERR_INVALIDCALL;
         *displayMode = modes[mode];
         return D3D_OK;
     }
-    HRESULT GetAdapterDisplayMode(UINT, D3DDISPLAYMODE *displayMode) override
+    // The adapter number's display: SDL's list's, the primary display when there is no such one.
+    SDL_DisplayID Display(UINT adapter)
+    {
+        int count = 0;
+        SDL_DisplayID *list = api.SDL_GetDisplays(&count);
+        const SDL_DisplayID id = list && adapter < static_cast<UINT>(count) ? list[adapter] : 0;
+        if (list)
+            api.SDL_free(list);
+        return id ? id : api.SDL_GetPrimaryDisplay();
+    }
+    int DisplayCount() override
+    {
+        if (!open)
+            return 1;
+        int count = 0;
+        if (SDL_DisplayID *list = api.SDL_GetDisplays(&count))
+            api.SDL_free(list);
+        return count > 0 ? count : 1;
+    }
+    bool DisplayName(UINT adapter, char *name, size_t size) override
+    {
+        if (!size)
+            return false;
+        *name = 0;
+        const char *text = open ? api.SDL_GetDisplayName(Display(adapter)) : nullptr;
+        if (!text)
+            return false;
+        std::snprintf(name, size, "%s", text);
+        return true;
+    }
+    bool DisplayOrigin(UINT adapter, int *x, int *y) override
+    {
+        *x = *y = 0;
+        SDL_Rect bounds;
+        if (!open || !api.SDL_GetDisplayBounds(Display(adapter), &bounds))
+            return false;
+        *x = bounds.x;
+        *y = bounds.y;
+        return true;
+    }
+    HRESULT GetAdapterDisplayMode(UINT adapter, D3DDISPLAYMODE *displayMode) override
     {
         displayMode->Width = 1024;
         displayMode->Height = 768;
         displayMode->RefreshRate = 60;
         displayMode->Format = D3DFMT_X8R8G8B8;
         if (open) {
-            if (const SDL_DisplayMode *d = api.SDL_GetDesktopDisplayMode(api.SDL_GetPrimaryDisplay())) {
+            if (const SDL_DisplayMode *d = api.SDL_GetDesktopDisplayMode(Display(adapter))) {
                 displayMode->Width = static_cast<UINT>(d->w);
                 displayMode->Height = static_cast<UINT>(d->h);
                 displayMode->RefreshRate = static_cast<UINT>(d->refresh_rate + 0.5f);
@@ -1941,12 +1982,14 @@ private:
         std::memset(constants, 0, sizeof constants);
     }
 
-    void Modes()
+    void Modes(UINT adapter)
     {
-        if (!modes.empty() || !open)
+        if ((!modes.empty() && modesAdapter == adapter) || !open)
             return;
+        modes.clear();
+        modesAdapter = adapter;
         int count = 0;
-        SDL_DisplayMode **list = api.SDL_GetFullscreenDisplayModes(api.SDL_GetPrimaryDisplay(), &count);
+        SDL_DisplayMode **list = api.SDL_GetFullscreenDisplayModes(Display(adapter), &count);
         for (int i = 0; list && i < count; ++i) {
             for (D3DFORMAT f : {D3DFMT_X8R8G8B8, D3DFMT_R5G6B5}) {
                 D3DDISPLAYMODE d = {static_cast<UINT>(list[i]->w), static_cast<UINT>(list[i]->h),
@@ -1958,7 +2001,7 @@ private:
             api.SDL_free(list);
         if (modes.empty()) {
             D3DDISPLAYMODE d;
-            GetAdapterDisplayMode(0, &d);
+            GetAdapterDisplayMode(adapter, &d);
             modes.push_back(d);
         }
     }
@@ -2994,6 +3037,7 @@ private:
     D3DPRESENT_PARAMETERS present = {};
     S_surface backSurface, depthSurface;
     std::vector<D3DDISPLAYMODE> modes;
+    UINT modesAdapter = 0;              // the adapter `modes` lists
     D3DGAMMARAMP gamma = IdentityRamp();
     bool rampActive = false;
     bool occlusionDone = false;         // ambient occlusion has been done in this frame

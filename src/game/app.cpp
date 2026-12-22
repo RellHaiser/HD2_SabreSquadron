@@ -38,6 +38,14 @@
 // crosses the DLL boundary). Off unless LS3DF.ini [Diagnostics] Events=1.
 #include "../../ls3df/src/diag/events.h"
 #include "common/ms_rand.h"
+#if LS3D_PORTABLE
+#include <string>
+#include <vector>
+#include "game/setup_settings.h"
+#if LS3D_POSIX && !defined(_WIN32)
+#include <dlfcn.h>
+#endif
+#endif
 namespace diag = ls3d::diag;
 
 static void LoadStringResource(HINSTANCE module, UINT id, LPSTR buffer, int size)    // 0x006ed840 (DS 0x00738bd0)
@@ -118,7 +126,8 @@ void SetCurrentDirectoryToExe()
     SetCurrentDirectoryA(path);
 }
 
-#ifndef HD2_DEDICATED   // (the server never reads it: the defaults above are its set-up)
+#if !defined(HD2_DEDICATED) && !LS3D_PORTABLE   // (the server never reads it: the defaults above are its set-up; the
+                                                 // port's builds read settings.ini: game/setup_settings.h)
 // Reads the LS3D_setup registry blob into `setup`; false if missing or invalid.
 bool ReadSetupFromRegistry(S_LS3DSetup &setup)
 {
@@ -369,6 +378,59 @@ struct S_RegisterActivateMessage {                 // static initializer 0x006dd
 
 } // namespace
 
+#if LS3D_PORTABLE && !defined(HD2_DEDICATED)
+// (Port) The port's first start on this machine: no settings file yet and neither legacy file (a GOG tool's or an
+// earlier port's settings are kept as they are).
+static bool IsFirstStart()
+{
+    if (settings::LegacyFilesOnly())
+        return false;
+    const auto exists = [](const std::string &path) {
+        FILE *file = std::fopen(path.c_str(), "rb");
+        if (file)
+            std::fclose(file);
+        return file != nullptr;
+    };
+    if (exists(settings::Store().FilePath()))
+        return false;
+    for (const char *name : settings::kLegacyFiles) {
+        if (exists(user_data::GameDirectory() + name))
+            return false;
+    }
+    return true;
+}
+
+// The first start's settings where the original's defaults are dated: the view widened for a wide screen with the menus
+// kept 4:3 (the Widescreen choice 4:3 MENUS), and full screen at the display's own size (the engine's LS3DF_DisplayModes,
+// the desktop's first). Returns what was written, for the log.
+static std::string WriteFirstStartSettings()
+{
+    std::vector<settings::S_Section> sections = {
+        {"Graphics", {{"HorPlus", settings::TYPE_TEXT, "1"}, {"MenuBars", settings::TYPE_TEXT, "1"}}}};
+    std::string done = "first start: the view widened, the menus 4:3";
+    using T_modes = int (*)(int *, int);
+#if !LS3D_POSIX
+    const HMODULE engine = GetModuleHandleA("LS3DF.dll");
+    const auto modes = engine ? reinterpret_cast<T_modes>(GetProcAddress(engine, "LS3DF_DisplayModes")) : nullptr;
+#elif !defined(_WIN32)
+    const auto modes = reinterpret_cast<T_modes>(dlsym(RTLD_DEFAULT, "LS3DF_DisplayModes"));
+#else
+    const T_modes modes = nullptr;      // (a LS3D_FORCE_POSIX check build on Windows)
+#endif
+    int size[2] = {};
+    if (modes && modes(size, 1) == 1 && size[0] >= 640 && size[1] >= 480) {
+        sections.push_back({"Display",
+                            {{"Fullscreen", settings::TYPE_TEXT, "1"},
+                             {"Width", settings::TYPE_TEXT, std::to_string(size[0])},
+                             {"Height", settings::TYPE_TEXT, std::to_string(size[1])}}});
+        done += ", full screen at " + std::to_string(size[0]) + "x" + std::to_string(size[1]);
+    }
+    if (!settings::Store().AddMissing(sections))
+        return std::string();
+    return done;
+}
+#endif
+
 bool InitGame(HINSTANCE instance)                  // 0x006dc390 (DS 0x00725690)
 {
 #if !LS3D_POSIX
@@ -376,28 +438,47 @@ bool InitGame(HINSTANCE instance)                  // 0x006dc390 (DS 0x00725690)
 #endif
     g_instance = instance;
     SetCurrentDirectoryToExe();
+#if LS3D_PORTABLE && !defined(HD2_DEDICATED)
+    // The port's settings in one file: the first run takes LS3DF.ini and HD2_Improved.ini into settings.ini, before the
+    // engine or the game reads them (common/settings_store.h).
+    // (Logged once the engine's log is open.)
+    const bool firstStart = IsFirstStart();
+    const std::string settingsTaken = settings::TakeInLegacyFiles(settings::Store(), user_data::GameDirectory());
+    // (Before the set-up is read: it starts with them.)
+    const std::string firstSettings = firstStart ? WriteFirstStartSettings() : std::string();
+#endif
     if (!TEV("Game.exe :", 0x22F))
         return false;
 
 #ifndef HD2_DEDICATED   // the server keeps the default set-up: no registry, no setup.exe
+#if LS3D_PORTABLE
+    // (Port) The set-up of settings.ini's [Display] and [Sound] keys (game/setup_settings.h): no registry, no setup.exe;
+    // what the file does not set keeps the defaults above. (Logged once the engine's log is open.)
+    const std::string setupConverted =
+        setup_settings::ReadSetup(settings::Store(), g_setup, !settings::LegacyFilesOnly(), g_setup);
+#else
     S_LS3DSetup setup;
     if (!ReadSetupFromRegistry(setup)) {
-#if !LS3D_POSIX
         // No (valid) configuration yet: run the setup program and try again.
         _spawnl(_P_WAIT, "setup.exe", "setup.exe", nullptr);
         if (!ReadSetupFromRegistry(setup))
             return false;
-#else
-        // No setup.exe elsewhere: the defaults above, until settings.ini (common/settings_store.h) has an LS3D_setup.
-        setup = g_setup;
-#endif
     }
     g_setup = setup;
+#endif
 #endif
 
     g_netGame.Init();
     if (!InitGraphics())
         return false;
+#if LS3D_PORTABLE && !defined(HD2_DEDICATED)
+    if (!settingsTaken.empty())
+        dbgPrintf("Settings: %s", settingsTaken.c_str());
+    if (!firstSettings.empty())
+        dbgPrintf("Settings: %s", firstSettings.c_str());
+    if (!setupConverted.empty())
+        dbgPrintf("Settings: %s", setupConverted.c_str());
+#endif
 
 #if !defined(HD2_DEDICATED) && !LS3D_POSIX   // no window (no icon resource elsewhere)
     HWND window = GetIGraph()->GetHWND();
@@ -494,13 +575,14 @@ void SetKeyboardPolling(bool enable)
 }
 
 #ifndef HD2_DEDICATED   // (the server draws nothing: its loop stays the original's)
-// (Port enhancement, LS3DF.ini [Render] LowLatency, read from the LS3DF.ini next to the executable as the diagnostics'
-// keys are) The loop draws each frame after the update that used the frame's input: see RunGame.
+// (Port enhancement, [Render] LowLatency, read from the settings file as the diagnostics' keys are: settings.ini, or the
+// LS3DF.ini next to the executable before it) The loop draws each frame after the update that used the frame's input:
+// see RunGame.
 static bool LowLatencyLoop()
 {
     static const bool on = [] {
         char ini[diag::kPathSize];
-        return diag::ModuleFilePath("LS3DF.ini", ini, sizeof ini) && ls3d::platform::FileExists(ini) &&
+        return diag::SettingsFile(ini, sizeof ini) && ls3d::platform::FileExists(ini) &&
                ls3d::platform::IniInt("Render", "LowLatency", 0, ini) != 0;
     }();
     return on;
@@ -603,6 +685,8 @@ void ExecutePendingCommand(C_GameApp &app)
 }
 
 } // namespace
+
+bool g_restartRequested = false;
 
 int RunGame()
 {
@@ -843,7 +927,7 @@ int RunGame()
     RunExitSequence();
     ShutdownGame();
     CloseHandle(g_frameTimerEvent);
-    return 1;
+    return g_restartRequested ? 2 : 1;
 }
 
 #if !LS3D_POSIX
@@ -921,9 +1005,14 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE /*prevInstance*/, LPSTR cmdLine
 
     if (result == 2) {
         // Restart requested (e.g. after changing the video setup).
+        // Fix: the single instance's mutex let go first; the original closed it after the spawn, so the new process
+        // could find this one still running, wake it and quit.
+        if (g_instanceMutex && CloseHandle(g_instanceMutex))
+            g_instanceMutex = nullptr;
         char exePath[MAX_PATH + 4];
         GetModuleFileNameA(instance, exePath, MAX_PATH);
-        const C_fstr command("%s %s", exePath, cmdLine);
+        // Fix: the path quoted (a folder with spaces split it into arguments).
+        const C_fstr command("\"%s\" %s", exePath, cmdLine);
         _spawnl(_P_NOWAIT, exePath, static_cast<const char *>(command), nullptr);
     }
     if (g_instanceMutex && !CloseHandle(g_instanceMutex))

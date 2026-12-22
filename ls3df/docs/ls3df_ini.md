@@ -4,6 +4,16 @@ The port can do a few things the original engine cannot. They are all **off by d
 an `LS3DF.ini` the DLL behaves exactly like the original (the differential tests run this way). To
 turn them on, put an `LS3DF.ini` in the same folder as `LS3DF.dll`:
 
+> **One settings file.** With the port's 64-bit (and other portable) `HD2_Port.exe`, the first run takes
+> `LS3DF.ini` and `HD2_Improved.ini` into `settings.ini` in the user data folder (the game's folder when
+> it can write there, else `%APPDATA%\HD2SabreSquadron`, `~/.local/share/HD2SabreSquadron` or
+> `~/Library/Application Support/HD2SabreSquadron`), with the same sections and keys, and marks it
+> (`[Settings] Version=1`). From then on the DLL and the game read `settings.ini` and these two files
+> no more: change the keys there (comments and order are kept when the game writes it). Without a
+> marked `settings.ini` (the original executable, the 32-bit build, a first run) the DLL reads
+> `LS3DF.ini` as below. `HD2_SETTINGS=none` in the environment keeps to `LS3DF.ini` and
+> `HD2_Improved.ini` (tests, scripts that write them); the dedicated server always does.
+
 ```ini
 [Graphics]
 AnisotropicFiltering=16
@@ -140,6 +150,7 @@ CaptureFrames=1
 | `LowLatency` | 0 / 1 | For `SDLGPU` and `OpenGL`: shows each frame as soon after the game reads its input as it can. SDL_GPU keeps one frame in flight instead of two, and after each present waits for the next swapchain image before the game reads its input, so the wait for the display comes before the input, not after it. OpenGL waits for the GPU to finish after each swap (the emulators' "hard GPU sync"); where the driver's swap already waits for the display (Intel's), that changes nothing. `HD2_Port.exe` also draws each frame after the update that read its input (the original draws first, so its picture is always one update old) and reads input after the frame-rate floor's sleep instead of before it. With vsync at 60 Hz, the time from reading the input to submitting the frame that shows it went from 34 ms to 2-3 ms on SDL_GPU (Direct3D 12 and Vulkan) and to 16 ms on OpenGL (Intel UHD 750); the frame rate is unchanged. With Direct3D 8 the engine presents as before, but `HD2_Port.exe`'s loop change still applies; the dedicated server runs as before. `HD2_Port.exe` reads the key from the `LS3DF.ini` next to it (the engine's is next to the DLL: the same file in the game folder). Missing: off. |
 | `MinimizeOnFocusLoss` | 0 / 1 | For `SDLGPU` and `OpenGL` in full screen, whose window is borderless and covers the display in the desktop's mode: 0 keeps it on the display when another program takes the focus (alt-tab, a second monitor's window, a notification); it only stops being on top, and is on top again when it gets the focus back. The game pauses while it has no focus, as before, so the last picture stays. 1 or missing: minimised, as Direct3D 8's exclusive full screen leaves the display. Windowed and Direct3D 8: no effect. |
 | `Stretch` | 0 / 1 | For `SDLGPU` and `OpenGL` in full screen, which keep the desktop's display mode and scale the game's picture into it: 1 stretches the picture over the whole display. 0 or missing: the picture keeps its shape, with black bars at the sides or at the top and bottom. With a 4:3 size in the setup (1440x1080 on a 1920x1080 display, say), 0 gives the original 4:3 picture with bars at the sides and 1 the same picture stretched to the display. These backends accept a full-screen size the display does not list. Windowed: no effect (the window is the picture's size). Direct3D 8 switches the display to the size asked for, as the original does: no effect. |
+| `Pillarbox` | 0 / 1 | For `SDLGPU` and `OpenGL`: 1 draws the game at 4:3, as tall as the size in the setup (1440x1080 for 1920x1080), and shows that picture at its shape with black bars at the sides, in a window or full screen, so the game, its menus and its HUD look as on a 4:3 screen. `Stretch` is then ignored. A size no wider than 4:3 is kept. The game's own Options set it with the Widescreen choice 4:3 WITH BARS. Direct3D 8: no effect. |
 | `MSAA` | 0, 2, 4, 8 | Antialiasing for `SDLGPU` and `OpenGL`: that many samples a pixel, or as many as the GPU can do. 0 or missing: what the game's setup asks for. 4 is a good choice: on the game's captures 8 is hardly different. Direct3D 8 ignores it (there, the setup or a wrapper such as dgVoodoo decides). |
 | `AlphaToCoverage` | 0 / 1 | With `MSAA`: the edges of 3D alpha-tested textures (leaves, fences, wire) are smoothed too, which MSAA alone leaves stepped. 2D drawing is left as the game drew it. |
 | `AmbientOcclusion` | 0 / 1 | For `SDLGPU` and `OpenGL`: soft darkening where the opaque 3D scene's surfaces meet, such as the folds of a uniform, under a hat's brim, or where a wall meets the ground. Leaves and the like, what is blended, the weapon in the hand and the HUD are left as they were. Direct3D 8 ignores it. |

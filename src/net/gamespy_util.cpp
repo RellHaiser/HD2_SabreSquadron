@@ -1011,7 +1011,9 @@ char s_uniqueId[0x104];                                 // 0x00982bb8
 const char *GetUniqueId()                               // 0x00737fd0 (DS 0x007949e0)
 {
     static const char KEY[] = "Software\\GameSpy\\GameSpy 3D\\Registration";
-    HKEY key;
+    // Fix: no key when the open fails (the original queried an unset handle, which Windows refuses; the settings store's
+    // calls, common/registry.h, refuse a null one).
+    HKEY key = nullptr;
     DWORD type = REG_SZ;
     DWORD size = sizeof(s_uniqueId);
     DWORD disposition;

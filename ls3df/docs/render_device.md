@@ -686,6 +686,12 @@ Direct3D 8 windowed always waits): the mission captures take 5 - 7 ms a frame on
   gives the identity, the frames presented, the repeated failures and the breadcrumbs as text. `HD2_Port.exe`'s crash
   report appends it to `HD2_Port.RPT`; with the original DLL, or the server's LS3DRF, there is no GPU part. The text is
   made when each event happens, so the export only copies it (safe in a crash handler).
+- **Display sizes:** `LS3DF_DisplayModes`, another such export, gives the game's Options menu the sizes the device lists
+  for its display, each once, the desktop's first (SDL_GPU and OpenGL: the primary display's full-screen modes). With
+  the original DLL the menu offers only the size the settings already have. `LS3DF_DisplayModesOf` gives them for an
+  adapter number, and `LS3DF_Displays` the displays' count and names, for the menu's MONITOR row: with SDL_GPU and
+  OpenGL the adapter numbers are SDL's displays in its order, `[Display] Adapter` puts the window (and full screen) on
+  that display, and a number with no display means the primary one.
 - `test_gpu_report`: the ring (the last 32 kept, oldest first), failures counted, the text cut to the caller's buffer.
   In the game (Intel UHD 750): the line on Direct3D 12, Vulkan and OpenGL; a crash of a Vulkan and an OpenGL run
   writes the GPU part (none with the original DLL); a failure at run time was not provoked.

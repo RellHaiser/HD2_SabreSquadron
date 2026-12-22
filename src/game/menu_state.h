@@ -160,6 +160,8 @@ public:
     // The menus' models and frames (the store lists add theirs, part 9e-iii-b).
     std::vector<I3D_frame *> &GetModels() { return m_models; }
     std::vector<I3D_frame *> &GetFrames() { return m_frames; }
+    // (Port) A model loaded hidden, freed with the menu's (the options screen's templates).
+    I3D_frame *LoadHiddenModel(const char *name, const char *file) { return LoadModel(name, file); }
 
 protected:
     // A model of the scene (off, linked to its sector, kept in m_models; not loaded: none).

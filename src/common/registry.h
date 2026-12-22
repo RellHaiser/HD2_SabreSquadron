@@ -1,6 +1,6 @@
-// The registry calls the game makes (the CD key, the language, the video set-up, GameSpy's unique id), over the
-// settings store (common/settings_store.h: settings.ini in the user data directory, which a Windows build's first run
-// fills from the registry).
+// The registry calls the game makes (the CD key and GameSpy's unique id; the set-up and the language are read from
+// their own keys, game/setup_settings.h), over the settings store (common/settings_store.h: settings.ini in the user
+// data directory). Windows' registry is not read or written.
 //
 // Portable builds only (LS3D_PORTABLE: off Windows, and 64-bit Windows); the 32-bit reference build calls Windows'
 // registry itself. The game's calls keep their Win32 names: these macros send them here. Off Windows this header
@@ -89,6 +89,8 @@ inline LSTATUS CloseKey(HKEY key)
 inline LSTATUS QueryValueEx(HKEY key, const char *name, DWORD *, DWORD *type, BYTE *data, DWORD *size)
 {
     settings::S_Value value;
+    if (!key)
+        return ERROR_FILE_NOT_FOUND;
     if (!settings::Store().Get(reinterpret_cast<S_Handle *>(key)->path, name ? name : "", value))
         return ERROR_FILE_NOT_FOUND;
     const DWORD needed = static_cast<DWORD>(value.data.size() + (settings::IsText(value.type) ? 1 : 0));
@@ -107,6 +109,8 @@ inline LSTATUS QueryValueEx(HKEY key, const char *name, DWORD *, DWORD *type, BY
 
 inline LSTATUS SetValueEx(HKEY key, const char *name, DWORD, DWORD type, const BYTE *data, DWORD size)
 {
+    if (!key)
+        return ERROR_FILE_NOT_FOUND;
     const std::string bytes(reinterpret_cast<const char *>(data), size);
     return settings::Store().Set(reinterpret_cast<S_Handle *>(key)->path, name ? name : "", type, bytes)
                ? ERROR_SUCCESS
@@ -115,7 +119,7 @@ inline LSTATUS SetValueEx(HKEY key, const char *name, DWORD, DWORD type, const B
 
 }  // namespace win_shim::registry
 
-// Function-like, so `(::RegOpenKeyExA)(...)` still names Windows' own (settings_store.h's import, the tests).
+// Function-like, so `(::RegOpenKeyExA)(...)` still names Windows' own (the tests).
 #define RegOpenKeyExA(...) win_shim::registry::OpenKeyEx(__VA_ARGS__)
 #define RegOpenKeyA(...) win_shim::registry::OpenKey(__VA_ARGS__)
 #define RegCreateKeyExA(...) win_shim::registry::CreateKeyEx(__VA_ARGS__)

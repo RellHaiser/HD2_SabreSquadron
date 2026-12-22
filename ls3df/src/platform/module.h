@@ -1,6 +1,6 @@
 // What a module (the DLL, or an executable that includes this) needs of the system to find and
-// read its settings, and to stamp time: its own file, an INI file next to it, the high-resolution
-// counter. Header only, so that the game's code that includes LS3DF's diagnostics
+// read its settings, and to stamp time: its own file, an INI file next to it, the port's settings
+// file (SettingsPath), the high-resolution counter. Header only, so that the game's code that includes LS3DF's diagnostics
 // (diag/events.h) gets the same functions without linking the engine's platform.
 //
 // On Windows these are the Win32 calls the engine always made (GetModuleHandleExA, GetModuleFileNameA,
@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 #include "win_types.h"
 
@@ -237,6 +238,77 @@ inline void IniString(const char *section, const char *key, const char *fallback
 #else
     GetPrivateProfileStringA(section, key, fallback, value, static_cast<DWORD>(size), path);
 #endif
+}
+
+// ---------------------------------------------------------------- the port's settings file
+
+// The port's settings are in one file, settings.ini, which the game writes (its Options, and its first run, which takes in
+// the LS3DF.ini and HD2_Improved.ini that held them before). HD2_SETTINGS=none in the environment keeps to those two
+// files instead: the tests (no file must stay the original's behaviour) and runs that write them.
+inline bool LegacySettingsOnly()
+{
+    const char *value = std::getenv("HD2_SETTINGS");
+    if (!value)
+        return false;
+    const char none[] = "none";
+    for (size_t i = 0; i < sizeof none; ++i)
+        if ((value[i] | 0x20) != (none[i] | 0x20) && !(value[i] == 0 && none[i] == 0))
+            return false;
+    return true;
+}
+
+// The folder of settings.ini, with its separator: where the game writes it (common/user_data.h): the game's folder, here
+// that of the module that contains `address`, when a file can be made there; else the platform's user data directory
+// (%APPDATA%\HD2SabreSquadron, ~/Library/Application Support/HD2SabreSquadron, $XDG_DATA_HOME or ~/.local/share
+// /HD2SabreSquadron). Chosen once.
+inline const std::string &SettingsDirectory(const void *address)
+{
+    static const std::string dir = [address] {
+        char path[1024];
+        const std::string game = ModuleFilePath(address, "", path, sizeof path) ? std::string(path) : std::string();
+        if (!game.empty()) {
+            const std::string probe = game + ".hd2_write_test";
+            if (FILE *file = std::fopen(probe.c_str(), "wb")) {
+                std::fclose(file);
+                std::remove(probe.c_str());
+                return game;
+            }
+        }
+        const auto under = [](const char *base, const char *rest) {
+            if (!base || !*base)
+                return std::string();
+            std::string d = base;
+            if (d.back() != '/' && d.back() != '\\')
+                d += kPathSeparator;
+            return d + rest;
+        };
+        std::string fallback;
+#if !LS3D_POSIX || defined(_WIN32)
+        fallback = under(std::getenv("APPDATA"), "HD2SabreSquadron\\");
+#elif defined(__APPLE__)
+        fallback = under(std::getenv("HOME"), "Library/Application Support/HD2SabreSquadron/");
+#else
+        const char *xdg = std::getenv("XDG_DATA_HOME");
+        fallback = xdg && xdg[0] == '/' ? under(xdg, "HD2SabreSquadron/") : under(std::getenv("HOME"), ".local/share/HD2SabreSquadron/");
+#endif
+        return fallback.empty() ? game : fallback;
+    }();
+    return dir;
+}
+
+// The file to read the port's settings from: settings.ini (SettingsDirectory) once it holds them, which its [Settings]
+// Version says; until the game's first run has taken them in, or with LegacySettingsOnly, `legacy` (LS3DF.ini,
+// HD2_Improved.ini) next to the module that contains `address`, as before. False when no path fits.
+inline bool SettingsPath(const void *address, const char *legacy, char *path, size_t size)
+{
+    if (!LegacySettingsOnly()) {
+        const std::string file = SettingsDirectory(address) + "settings.ini";
+        if (file.size() < size && FileExists(file.c_str()) && IniInt("Settings", "Version", 0, file.c_str()) > 0) {
+            std::memcpy(path, file.c_str(), file.size() + 1);
+            return true;
+        }
+    }
+    return ModuleFilePath(address, legacy, path, size);
 }
 
 }  // namespace ls3d::platform

@@ -196,6 +196,9 @@ public:
     float GetViewDistance();                            // +0x58 0x00465de0 (DS 0x004831b0)
     bool SetNearSectorFov(float fov);                   // +0x5C 0x00465e00
     float GetNearSectorFov();                           // +0x60 0x00465e30
+    // (Port) The options read again (the Options menu's): the angles SetFov and SetNearSectorFov set, if the camera
+    // still has them, set again from what was asked; one the game set itself (a cutscene's, a vehicle's) stays.
+    void ReapplyFovs();
     // Position and view direction of camera `index` (0: the scene's camera, 1: the game camera;
     // false without one; 2 and 3: the module's, CAMERA_POS_*). They write a whole S_vector4.
     bool GetCameraPos(int index, S_vector4 *pos);       // +0x64 0x00465a10 (DS 0x00482d20)

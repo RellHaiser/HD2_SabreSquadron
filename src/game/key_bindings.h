@@ -80,6 +80,9 @@ public:
     bool Load(C_chunk &chunk);                          // 0x006a8bb0
     // Layout 0: the arrow keys, 1: W A S D.
     void SetDefaults(int layout);                       // 0x006a8e90
+    // (Port) The layout a new profile gets, and one whose bindings are missing or of another version: W A S D in the
+    // portable builds, the arrow keys (the original's) otherwise.
+    static int DefaultLayout();
 
     // What the menus show for a binding: the key's name, or the mouse's with "+"/"-".
     C_str GetBindingName(int index) const;              // 0x006ab840

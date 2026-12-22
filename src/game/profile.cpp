@@ -4,6 +4,9 @@
 
 #include <cstring>
 #include "common/win_shim.h"
+#if LS3D_PORTABLE
+#include "game/setup_settings.h"
+#endif
 
 #include "common/chunk.h"
 #include "common/os_files.h"
@@ -139,7 +142,13 @@ C_str C_GameProfile::GetLanguage()                      // 0x006b6ad0 (DS 0x006f
 #else
     if (!m_language.IsEmpty())
         return m_language;
-    // (The portable builds' registry is the settings store: common/registry.h.)
+#if LS3D_PORTABLE
+    // (Port) settings.ini's [Game] Language (game/setup_settings.h): no registry. English when it has none.
+    {
+        const std::string language = setup_settings::ReadLanguage(settings::Store(), !settings::LegacyFilesOnly());
+        m_language = language.empty() ? "english" : language.c_str();
+    }
+#else
     HKEY key;
     if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, REGISTRY_KEY, 0, KEY_QUERY_VALUE, &key) == ERROR_SUCCESS) {
         char value[128] = {};
@@ -153,6 +162,7 @@ C_str C_GameProfile::GetLanguage()                      // 0x006b6ad0 (DS 0x006f
     } else {
         m_language = "english";
     }
+#endif
     // The menus' unicode font: Japanese, Russian, or where the language's texts configure a
     // font.
     m_unicodeFont = IsLanguage("Japan") || IsLanguage("Russian") ||

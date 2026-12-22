@@ -2,7 +2,10 @@
 // (see improved_options.h).
 #include "game/improved_options.h"
 
+#include <atomic>
+
 #include "common/win_shim.h"
+#include "../../ls3df/src/platform/module.h"
 #if LS3D_POSIX && !defined(_WIN32)
 #include <dlfcn.h>
 #endif
@@ -16,9 +19,14 @@ namespace improved {
 
 namespace {
 
-// HD2_Improved.ini in the executable's folder.
+// The port's settings file: settings.ini, or HD2_Improved.ini in the executable's folder until the game's first run has
+// taken it in (ls3d::platform::SettingsPath). The dedicated server keeps to its HD2_Improved.ini: its folder may be a
+// client's, and its [Fixes] are the server's rule, not a player's choice.
 bool IniPath(char (&path)[MAX_PATH])
 {
+#ifndef HD2_DEDICATED
+    return ls3d::platform::SettingsPath(reinterpret_cast<const void *>(&IniPath), "HD2_Improved.ini", path, MAX_PATH);
+#else
     const DWORD length = GetModuleFileNameA(nullptr, path, MAX_PATH);
     if (length == 0 || length >= MAX_PATH)
         return false;
@@ -30,6 +38,7 @@ bool IniPath(char (&path)[MAX_PATH])
         return false;
     std::memcpy(slash + 1, name, sizeof name);
     return true;
+#endif
 }
 
 int ReadOption(const char *section, const char *key, int fallback)
@@ -40,46 +49,72 @@ int ReadOption(const char *section, const char *key, int fallback)
     return static_cast<int>(GetPrivateProfileIntA(section, key, fallback, path));
 }
 
+// (Port) Each option is read on its first use and again after Reload (the in-game Options menu's writes). Asked from the
+// game's thread only (the console's and the network's threads never ask), so a value and its generation need no lock.
+std::atomic<unsigned> g_generation{1};
+
+template <typename T, typename F>
+T Cached(T &value, unsigned &seen, F read)
+{
+    const unsigned now = g_generation.load(std::memory_order_acquire);
+    if (seen != now) {
+        value = read();
+        seen = now;
+    }
+    return value;
+}
+
 }  // namespace
+
+void Reload()
+{
+    g_generation.fetch_add(1, std::memory_order_acq_rel);
+}
 
 bool SimulationFixes()
 {
+    // (Read once, not again after Reload: every machine of a multiplayer game must agree on it.)
     static const bool on = ReadOption("Fixes", "Simulation", 0) != 0;
     return on;
 }
 
 bool VehicleLighting()
 {
-    static const bool on = ReadOption("Graphics", "VehicleLighting", 0) != 0;
-    return on;
+    static bool on;
+    static unsigned seen;
+    return Cached(on, seen, [] { return ReadOption("Graphics", "VehicleLighting", 0) != 0; });
 }
 
 bool SoldierLighting()
 {
-    static const bool on = ReadOption("Graphics", "SoldierLighting", 0) != 0;
-    return on;
+    static bool on;
+    static unsigned seen;
+    return Cached(on, seen, [] { return ReadOption("Graphics", "SoldierLighting", 0) != 0; });
 }
 
 bool MouseFullTurns()
 {
-    static const bool on = ReadOption("Mouse", "FullTurns", 0) != 0;
-    return on;
+    static bool on;
+    static unsigned seen;
+    return Cached(on, seen, [] { return ReadOption("Mouse", "FullTurns", 0) != 0; });
 }
 
 float MouseSensitivity()
 {
-    static const float scale = [] {
+    static float scale;
+    static unsigned seen;
+    return Cached(scale, seen, [] {
         int percent = ReadOption("Mouse", "SensitivityPercent", 100);
         percent = percent < 1 ? 1 : percent > 1000 ? 1000 : percent;
         return static_cast<float>(percent) / 100.0f;
-    }();
-    return scale;
+    });
 }
 
 bool MouseZoomMatched()
 {
-    static const bool on = ReadOption("Mouse", "ZoomMatched", 0) != 0;
-    return on;
+    static bool on;
+    static unsigned seen;
+    return Cached(on, seen, [] { return ReadOption("Mouse", "ZoomMatched", 0) != 0; });
 }
 
 bool HorPlus()
@@ -87,8 +122,9 @@ bool HorPlus()
 #ifdef HD2_DEDICATED
     return false;   // (no view on the server)
 #else
-    static const bool on = ReadOption("Graphics", "HorPlus", 0) != 0;
-    return on;
+    static bool on;
+    static unsigned seen;
+    return Cached(on, seen, [] { return ReadOption("Graphics", "HorPlus", 0) != 0; });
 #endif
 }
 
@@ -122,14 +158,16 @@ float FovFactor(const char *key)
 
 float ViewFactor()
 {
-    static const float factor = FovFactor("FieldOfView");
-    return factor;
+    static float factor;
+    static unsigned seen;
+    return Cached(factor, seen, [] { return FovFactor("FieldOfView"); });
 }
 
 float WeaponFactor()
 {
-    static const float factor = FovFactor("WeaponFieldOfView");
-    return factor;
+    static float factor;
+    static unsigned seen;
+    return Cached(factor, seen, [] { return FovFactor("WeaponFieldOfView"); });
 }
 
 float Scaled(float fov, float factor)
@@ -162,7 +200,9 @@ float SightsFov(float fov)
 #ifdef HD2_DEDICATED
     return fov;
 #else
-    static const bool original = ReadOption("Graphics", "OriginalSightsFov", 0) != 0;
+    static bool originalOn;
+    static unsigned seen;
+    const bool original = Cached(originalOn, seen, [] { return ReadOption("Graphics", "OriginalSightsFov", 0) != 0; });
     return original && fov > 0.0f ? Scaled(fov, 1.0f / ViewFactor()) : fov;
 #endif
 }
@@ -172,6 +212,8 @@ bool MenuBars()
 #ifdef HD2_DEDICATED
     return false;   // (no menus on the server)
 #else
+    // (Read once, not again after Reload: the open menus are placed in their band, and every menu, text and the cursor
+    // must agree on it until the game starts again.)
     static const bool on = ReadOption("Graphics", "MenuBars", 0) != 0;
     return on;
 #endif
@@ -182,8 +224,9 @@ bool CutsceneFill()
 #ifdef HD2_DEDICATED
     return false;   // (no picture on the server)
 #else
-    static const bool on = ReadOption("Graphics", "CutsceneFill", 0) != 0;
-    return on;
+    static bool on;
+    static unsigned seen;
+    return Cached(on, seen, [] { return ReadOption("Graphics", "CutsceneFill", 0) != 0; });
 #endif
 }
 
@@ -213,7 +256,9 @@ bool SeatedShadows()
 #ifdef HD2_DEDICATED
     return false;   // (no shadows on the server)
 #else
-    static const bool on = ReadOption("Graphics", "SeatedShadows", 0) != 0;
+    static bool asked;
+    static unsigned seen;
+    const bool on = Cached(asked, seen, [] { return ReadOption("Graphics", "SeatedShadows", 0) != 0; });
     if (!on)
         return false;
     // Asked each time: the engine's device can change (LS3DF_SunShadows; none in the original's DLL).

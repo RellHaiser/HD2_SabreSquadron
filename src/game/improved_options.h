@@ -3,7 +3,9 @@
 // The fixes of crashes, hangs and the network's trust need no option: what original clients and servers send is
 // checked, not changed. The fixes of simulation bugs whose results other machines in a multiplayer game also compute
 // (vehicles, dogs, aircraft, AI targeting) would make a fixed machine disagree with an original one, so they are off
-// unless the player or the server's admin turns them on, in HD2_Improved.ini next to the executable:
+// unless the player or the server's admin turns them on, in HD2_Improved.ini next to the executable (the 64-bit and
+// other portable builds: in settings.ini, the port's one settings file, which takes HD2_Improved.ini in on the first
+// run, ls3d::platform::SettingsPath; the dedicated server keeps to its HD2_Improved.ini):
 //
 //   [Fixes]
 //   Simulation=1      ; the simulation fixes (default 0: the original's behaviour)
@@ -49,8 +51,11 @@ namespace improved {
 
 // Whether the simulation fixes are on (read once, on first use).
 bool SimulationFixes();
+// (Port) The options below are read again on their next use (the in-game Options menu calls it after writing them);
+// SimulationFixes keeps the value it was first read with.
+void Reload();
 
-// The [Graphics] options (read once, on first use).
+// The [Graphics] options (read on first use, and again after Reload).
 bool VehicleLighting();
 bool SoldierLighting();
 bool SeatedShadows();   // (and only while the engine draws the sun's shadows: asked each time)
@@ -91,7 +96,7 @@ inline int MenuWidth(int screenWidth)
     return menu_screen::g_width ? menu_screen::g_width : screenWidth;
 }
 
-// The [Mouse] options (read once, on first use).
+// The [Mouse] options (read on first use, and again after Reload).
 bool MouseFullTurns();
 float MouseSensitivity();   // SensitivityPercent / 100, within 0.01 - 10
 bool MouseZoomMatched();
