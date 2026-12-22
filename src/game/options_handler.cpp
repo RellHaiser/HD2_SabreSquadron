@@ -683,7 +683,7 @@ constexpr int TEXT_DISPLAY_BUTTON = 24000, TEXT_DISPLAY_TITLE = 24001, TEXT_GRAP
               TEXT_GRAPHICS_TITLE = 24007, TEXT_RESTART_NOTE = 24008, TEXT_CHOICE_OFF = 24009;
 // The display page's choices.
 constexpr int TEXT_WINDOWED = 24060, TEXT_FULL_SCREEN = 24061, TEXT_MENU_BARS = 24062, TEXT_STRETCHED_MENUS = 24063,
-              TEXT_ON = 24066, TEXT_MAILBOX = 24067;
+              TEXT_PILLARBOX = 24064, TEXT_ON = 24066, TEXT_MAILBOX = 24067;
 constexpr uint32_t TEXT_DETAIL_LEVELS = 0x96E, TEXT_DETAIL_SWITCHES = 0x972;
 // The rows' labels by key (a number's: its box's title), in capitals as the original's check boxes.
 struct S_PortLabel {
@@ -1040,19 +1040,22 @@ std::vector<C_OptionsHandler::S_PortChoice> WindowChoices()
             {PortText(TEXT_FULL_SCREEN, "FULL SCREEN").c_str(), {{full, "1", true}}}};
 }
 
-// Widescreen: the view widened for the screen (HorPlus) with the menus kept 4:3 (MenuBars) or stretched across it, or
-// the original (neither). (The original's view with 4:3 menus is not offered: a hand-made one shows the nearest.)
+// Widescreen: the view widened for the screen (HorPlus) with the menus kept 4:3 (MenuBars) or stretched across it, the
+// original (neither), or the game drawn at 4:3 with bars at the sides (the engine's Pillarbox). (The original's view
+// with 4:3 menus is not offered: a hand-made one shows the nearest.)
 std::vector<C_OptionsHandler::S_PortChoice> WidescreenChoices()
 {
     const settings_keys::S_SettingKey *view = settings_keys::Find("Graphics", "HorPlus");
     const settings_keys::S_SettingKey *menus = settings_keys::Find("Graphics", "MenuBars");
-    if (!view || !menus)
+    const settings_keys::S_SettingKey *bars = settings_keys::Find("Render", "Pillarbox");
+    if (!view || !menus || !bars)
         return {};
-    const auto choice = [&](int text, const char *english, const char *v, const char *m) {
-        return C_OptionsHandler::S_PortChoice{PortText(text, english).c_str(), {{view, v, true}, {menus, m, true}}};
+    const auto choice = [&](int text, const char *english, const char *v, const char *m, const char *b) {
+        return C_OptionsHandler::S_PortChoice{PortText(text, english).c_str(),
+                                              {{view, v, true}, {menus, m, true}, {bars, b, true}}};
     };
-    return {choice(TEXT_MENU_BARS, "4:3 MENUS", "1", "1"), choice(TEXT_STRETCHED_MENUS, "STRETCH MENUS", "1", "0"),
-            choice(TEXT_CHOICE_OFF, "OFF", "0", "0")};
+    return {choice(TEXT_MENU_BARS, "4:3 MENUS", "1", "1", "0"), choice(TEXT_STRETCHED_MENUS, "STRETCH MENUS", "1", "0", "0"),
+            choice(TEXT_CHOICE_OFF, "OFF", "0", "0", "0"), choice(TEXT_PILLARBOX, "4:3 WITH BARS", "0", "0", "1")};
 }
 
 // The presents: waiting for the display (vsync), the newest frame each refresh (mailbox), or at once.
@@ -1618,19 +1621,22 @@ void C_OptionsHandler::RefreshPortRows()
 {
     const auto valueOf = [&](const settings_keys::S_SettingKey *key) { return RowValue(*key); };
     const settings_keys::S_SettingKey *fov = settings_keys::Find(VIEW_SECTION, "FieldOfView");
+    const settings_keys::S_SettingKey *bars = settings_keys::Find("Render", "Pillarbox");
     // (Only full screen has a gamma ramp.)
     const bool fullScreen = (GetIGraph()->GetInfo()->flags & IGRAPH_FULLSCREEN) != 0;
     const long level = valueOf(&LEVEL_KEY);
     std::vector<uint32_t> lists;
     for (S_PortRow &row : m_rows) {
         const settings_keys::S_SettingKey &key = *row.key;
-        // Inactive: a back end's option on another, an option whose parent is off, the sights' angles at 80 degrees;
-        // the gamma in a window, a detail switch but at the custom level (the morphing's in a game).
+        // Inactive: a back end's option on another, an option whose parent is off, the sights' angles at 80 degrees,
+        // the stretch with the picture drawn at 4:3 (the engine keeps its shape); the gamma in a window, a detail switch but at the custom level (the morphing's in a game).
         bool active = (key.backends & m_backend) != 0;
         if (const settings_keys::S_SettingKey *parent = KeyByPath(key.parent))
             active = active && valueOf(parent) != 0;
         if (fov && std::strcmp(key.name, "OriginalSightsFov") == 0)
             active = active && valueOf(fov) != ORIGINAL_FOV;
+        if (bars && std::strcmp(key.section, "Render") == 0 && std::strcmp(key.name, "Stretch") == 0)
+            active = active && valueOf(bars) == 0;
         if (row.profile == PROFILE_GAMMA)
             active = fullScreen;
         else if (row.profile == PROFILE_SWITCH)

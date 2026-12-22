@@ -110,6 +110,8 @@ constexpr S_SettingKey kKeys[] = {
     {"Render", "MinimizeOnFocusLoss", KIND_BOOL, 0, 1, 1, 1, nullptr, APPLY_RESTART, BACKEND_NEW, PAGE_DISPLAY,
      "Display/Fullscreen", NO_FIELD},
     {"Render", "Stretch", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_RESTART, BACKEND_NEW, PAGE_DISPLAY, "Display/Fullscreen", NO_FIELD},
+    // (Shown on the display page as the Widescreen choice 4:3 WITH BARS.)
+    {"Render", "Pillarbox", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_RESTART, BACKEND_NEW, PAGE_DISPLAY, nullptr, NO_FIELD},
     {"Render", "MSAA", KIND_CHOICE, 0, 8, 1, 0, "0|2|4|8", APPLY_RESTART, BACKEND_NEW, PAGE_GRAPHICS, nullptr, NO_FIELD},
     {"Render", "AlphaToCoverage", KIND_BOOL, 0, 1, 1, 0, nullptr, APPLY_RESTART, BACKEND_NEW, PAGE_GRAPHICS, "Render/MSAA",
      NO_FIELD},
