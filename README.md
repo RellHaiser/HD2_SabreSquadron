@@ -1,146 +1,173 @@
-# Hidden & Dangerous 2: Sabre Squadron — C++ source port
+<div align="center">
 
-A reconstruction of the game client of *Hidden & Dangerous 2: Sabre Squadron* (Illusion Softworks)
-as readable, compilable C++, written from the decompiled 32-bit executable. The engine is LS3D; the
-port keeps its structure, names and data formats so that it can stand in for the original code.
+# HD2_SabreSquadron
 
-This repository holds no files of the game. Running anything built from it needs an installed copy
-of the game and its data.
+**A decompilation of *Hidden & Dangerous 2: Sabre Squadron***
+
+The game, its dedicated server and its engine as readable C++ that you can build and run,<br>
+kept as close to the original as it can be.
+
+[![Last commit](https://img.shields.io/github/last-commit/RellHaiser/HD2_SabreSquadron/main?style=flat-square)](https://github.com/RellHaiser/HD2_SabreSquadron/commits/main)
+[![Issues](https://img.shields.io/github/issues/RellHaiser/HD2_SabreSquadron?style=flat-square)](https://github.com/RellHaiser/HD2_SabreSquadron/issues)
+[![Pull requests](https://img.shields.io/github/issues-pr/RellHaiser/HD2_SabreSquadron?style=flat-square)](https://github.com/RellHaiser/HD2_SabreSquadron/pulls)
+[![Remaster](https://img.shields.io/badge/remaster-OpenHD2-4B5320?style=flat-square&logo=github&logoColor=white)](https://github.com/RellHaiser/OpenHD2_game)
+
+[![Functions](https://img.shields.io/badge/functions-10%2C777%20ported-2EA043?style=flat-square)](#status)
+[![Test suites](https://img.shields.io/badge/test%20suites-246-2EA043?style=flat-square)](#how-it-is-checked)
+![Windows](https://img.shields.io/badge/Windows-x86-0078D6?style=flat-square)
+![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat-square&logo=cplusplus&logoColor=white)
+![Visual Studio](https://img.shields.io/badge/Visual%20Studio-MSVC-5C2D91?style=flat-square)
+![Needs the original game](https://img.shields.io/badge/needs-the%20original%20game-8B0000?style=flat-square)
+
+[Status](#status) · [What is kept](#what-is-kept-and-what-is-not) · [Checks](#how-it-is-checked) · [Building](#building) · [Running](#running) · [Repository](#repository) · [Documentation](#documentation) · [Contributing](#contributing)
+
+</div>
+
+---
+
+> [!TIP]
+> **Looking for a remaster to play?** That is [OpenHD2](https://github.com/RellHaiser/OpenHD2_game): it is built on this
+> code and adds widescreen, modern renderers, 64-bit and Linux builds, custom campaigns, mod support and more.
+
+## About
+
+*Hidden & Dangerous 2* is Illusion Softworks' squad shooter about the SAS in the Second World War. This repository has the
+program of its expansion, *Sabre Squadron*, version 1.12, written again as C++ from the decompiled original.
+It is for reading how the game works, for preserving it, and for building on.
+
+It has no files of the game in it. To run what you build, you need your own copy of *Sabre Squadron*, for example from GOG
+or Steam.
 
 ## Status
 
-**Runnable (2026-11-06).** The port builds into `HD2_Port.exe`, a drop-in replacement for the original
-executable, entirely from the hand-ported sources. It has been played from the main menu to the end of
-missions, in single player and as a multiplayer client. In play, its combat against the AI has so far
-seemed identical to the original's.
+| The original | Its source here | State |
+|---|---|---|
+| **`HD2_SabreSquadron.exe`**<br>the game | [`src`](src) | Playable, alone and in multiplayer. 10,777 functions are ported, and no game logic is known to be missing |
+| **`HD2DS_SabreSquadron.exe`**<br>the dedicated server | [`src`](src), [`hd2ds_sabresquadron`](hd2ds_sabresquadron/README.md) | Hosts games that the original's clients can join |
+| **`LS3DF.dll`**<br>the LS3D engine | [`ls3df`](ls3df/README.md) | Complete. The game needs this one: it crashes with the original's |
+| **`LS3DRF.dll`**<br>the server's engine | [`ls3drf`](ls3drf/README.md) | Complete |
+| **`rw_data.dll`**<br>the game's archives | [`rw_data`](rw_data/README.md) | Complete, and works in place of the original's |
+| **`IJoy.dll`**<br>joysticks | [`ijoy`](ijoy/README.md) | Complete, and works in place of the original's |
 
-No live game logic is known to be left unported: 10,777 of the executable's functions are ported, and what
-remains is compiler library code, small helpers the port keeps inline, or code the original cannot reach.
-That rests on a sweep of the remaining functions, not on a proof (see `_re/TRIAGE.md`).
+`setup.exe` and `ServerLauncher.exe` are not ported. What is still open is in the [run notes](_re/RUNNING.md) and under
+"Port issues" in the [list of known bugs](docs/HD2_Known_Bugs_and_Quirks.md).
 
-Tested by playing:
+## What is kept, and what is not
 
-- **Single player:** every mission loads. Africa1, Africa2 and Africa6 played to the end, with the
-  end-of-mission screen and stat increases. Part of the Tutorial's training, Africa5 and Operation Snowball.
-- **Gameplay:** infantry weapons, grenades, launchers, explosives, fixed machine guns, vehicles and their
-  weapons, the aqualung and submarines, squad orders, the tactical map, stealth and disguise, the
-  inventory, saving and loading in a mission.
-- **Multiplayer, as a client:** an internet server and a LAN server, in deathmatch, cooperative, occupation
-  and objectives; a cooperative game with other people on the original's dedicated server.
-- **Other:** full screen and windowed, sound, the video settings' gamma slider.
+- **The behaviour is the original's,** its oddities included. They are marked `Quirk kept` in the code.
+- **Crashes and memory bugs are fixed,** each one marked `Fix:`. There are about 600.
+- **The copy protection is left out.**
+- **New features do not go here.** They belong in [OpenHD2](https://github.com/RellHaiser/OpenHD2_game).
 
-Not tested yet:
+The code follows the style of the original: `C_Class`, `S_Struct`, `m_member`. Functions have the original's address beside
+them, first the game's and then the server's (`DS`), so that you can find them in a disassembler:
 
-- Hosting from the game with another player joined. (LAN and internet listen servers have been started and spawned in;
-  no report yet of another player joining.) The port's dedicated server has hosted a client: see
-  [hd2ds_sabresquadron](hd2ds_sabresquadron/README.md).
-- The other missions past loading, the few squad orders that need particular gear, and a side-by-side
-  measurement against the original of how the fights balance.
+```cpp
+void C_AirAttack::StartMission(bool server)             // 0x005e4090 (DS 0x00602aa0)
+```
 
-Known problem: one crash while healing a teammate in a cooperative game, not explained yet.
+## How it is checked
 
-`_re/RUNNING.md` keeps the details: the bugs found by running, the tools and what was exercised.
-
-## Running
-
-You need an installed copy of the game, *Hidden & Dangerous 2: Sabre Squadron* version 1.12, and a build of
-[LS3DF](https://github.com/RellHaiser/LS3DF), the engine port (its `main` branch is in `ls3df/`). Work in a
-copy of the game's folder.
-
-1. Build `LS3DF.dll` (`python ls3df/build.py`, below) and put it in the folder. **The game's original
-   `LS3DF.dll` does not work with the port**: it writes 16 bytes through 12-byte results, which a modern
-   compiler's stack layout does not survive, so it crashes loading a mission. An older LS3DF build lacks
-   the fixes for rain, loading a saved game and the sky.
-2. Build the port (below) and put `HD2_Port.exe` in the folder, with `HD2_Port.pdb` if you want crash
-   reports with names.
-3. Run `HD2_Port.exe`. It uses the folder's `rw_data.dll`, `IJoy.dll`, Bink and Vorbis libraries, and the
-   installed game's settings and data as they are.
-
-- `-window` runs in a window whatever the game's setup says. This is the port's own switch.
-- Do not use `-c`: it is the console mode, and hides the window. The game looks for ` -c` and `-cmd` with a
-  plain text search, so avoid them in folder names too.
-- A crash writes `HD2_Port.RPT` next to the executable, with the call stack. The next crash overwrites it.
+- **The game:** 246 test suites run the port, most of them beside the original's own code, with the same input. They cover the AI,
+  physics, vehicles, soldiers, scripts, menus, saved games and the network. More in [COVERAGE.md](_re/COVERAGE.md).
+- **The server:** 193 of the suites pass against the original server too. Both servers were also run side by side with
+  original clients on them. More in [DS_REVIEW.md](_re/DS_REVIEW.md).
+- **The engines:** random operations on the original and the port must give the same results, and what the tests do not
+  reach was read against the disassembly. More in the reviews of [LS3DF](_re/LS3DF_REVIEW.md) and
+  [LS3DRF](_re/LS3DRF_REVIEW.md).
+- **By playing:** every single player mission loads, and several were played to the end. It was also played in multiplayer with
+  other people. More in [RUNNING.md](_re/RUNNING.md).
 
 ## Building
 
-Needs Visual Studio with the C++ x86 tools, and Python; the engine DLLs also need MinGW's 32-bit `dlltool`
-(MSYS2's mingw32 package, for instance). From the repository root, the DLLs the executable links against
-first, then the executable:
+You need Windows, Visual Studio with the C++ x86 tools, Python 3, and the 32-bit `dlltool` of MinGW (for example from MSYS2's
+`mingw32` packages). No game files are needed.
+
+**The game,** from the repository's folder. The two DLLs come first, as the game links against them:
 
 ```bash
 python ls3df/build.py
-```
-
-```bash
 python _re/tools/build_rw_data.py
+python _re/tools/build_game.py --copy "C:\path\to\the\game"
 ```
+
+**The dedicated server** (after `build_rw_data.py`):
 
 ```bash
-python _re/tools/build_game.py
+python ls3drf/build.py
+python hd2ds_sabresquadron/build.py --copy "C:\path\to\the\game"
 ```
 
-`ls3df/build.py` makes `ls3df\build\msvc\LS3DF.dll` and `build_rw_data.py` makes `rw_data\build\msvc\rw_data.dll`,
-each with its import library; `build_game.py` links against those, or against sibling clones of the two
-repositories (`..\LS3DF`, `..\RW_DATA`) when they are not built here. `python ls3drf/build.py` makes
-`LS3DRF.dll`, the dedicated server's engine (not needed by the game).
+`--copy` puts `HD2_Port.exe` or `HD2DS_Port.exe` in that folder; the DLLs are in `build\msvc` of their own folders. After a
+change in a header, add `--all`.
 
-The executable and its symbols land in `%TEMP%\hd2_game`; add `--copy DIR` to copy them to the game's
-folder. Only changed sources are compiled, so use `--all` after a header change. A full build takes about a
-minute.
+<details>
+<summary><b>More about the builds</b></summary>
 
-- The default build, `/O2 /MT` with x87 floats (`/arch:IA32`), is the one to play: the game's math depends
-  on the x87 floats.
-- `--checked` builds `/Od /MTd /RTC1` in `%TEMP%\hd2_game_checked`. It stops at wrong call conventions and
-  stack overruns, and is the first thing to try when something goes wrong.
-- The window title and the icon are added at link time, the icon read from an installed copy of the game
-  (`ICON_SOURCE` in `build_game.py`, a path on the author's machine). Without it the executable builds with
-  neither, and works.
+- **Floating point:** the game is built with x87 floats (`/arch:IA32`), because its math depends on them.
+- **`--checked`** makes a slow build of the game that stops at wrong calls and stack overruns. Try it first when something goes wrong.
+- **Quick checks:** `python _re/tools/build_check.py` compiles every source, and `python _re/tools/link_check.py` tries the link.
+- **The joystick DLL:** `python ijoy/build.py` makes `ijoy\build\IJoy.dll`, and needs `dlltool` on the `PATH`. The game also works with
+  the original's.
+- **The icon** is read from an installed copy of the game (`ICON_SOURCE` in `build_game.py`). Without one the game has none, and works.
+- **The tests:** `python _re/harness/run_suites.py --list` shows them and what each needs: MinGW, the unpacked game, the original
+  executable.
 
-`python _re/tools/build_check.py` and `python _re/tools/link_check.py` are the quick checks: every source
-compiled with diagnostics, then the link.
+</details>
 
-## Approach
+## Running
 
-- **Hand ports (`src/`, except `src/tier1`).** Each subsystem is rewritten from the decompilation and the
-  assembly into C++ that follows the original's naming style: `C_Class`, `S_Struct`, PascalCase methods,
-  `m_` members. Declarations carry the original address as a `// 0x00XXXXXX` comment.
-- **Tier 1 (`src/tier1`).** A generated, mechanical translation of the whole program, which kept every
-  function present while the hand port proceeded. It is not part of the executable, and is kept for
-  reference.
-- **Behaviour.** The original's behaviour is kept, including its oddities (commented `Quirk kept`). Plain
-  crash and memory bugs are fixed (commented `Fix:`). Copy protection is dropped.
-- **Validation.** Ported code is checked against the original's assembly and, for engine-heavy parts, run in
-  test harnesses against stub engines and the game's own data (vehicle models, scripts, tables), with
-  mutation testing of the tests. Since it became runnable, the port has also been tested by playing it,
-  comparing with the original where something looks wrong.
+1. **Copy the game's folder** and work in the copy.
+2. **Put your build in it:** `HD2_Port.exe` and the port's `LS3DF.dll`. For the server, `HD2DS_Port.exe` and the port's
+   `LS3DRF.dll`.
+3. **Run** `HD2_Port.exe`, or the server with a configuration: `HD2DS_Port.exe -cmd -exec ServerConfigs\NAME.cfg`.
 
-Related ports, each a drop-in for the game's own DLL: [LS3DF](https://github.com/RellHaiser/LS3DF) (the
-engine), [rw_data](https://github.com/RellHaiser/rw_data) (the archives), [IJOY](https://github.com/RellHaiser/IJOY)
-(joystick input). The port needs LS3DF; the other two are optional. All three are included here as
-subtrees (`ls3df/`, `rw_data/`, `ijoy/`). `ls3drf/` holds LS3DRF, the engine without sound or rendering that the
-dedicated server loads; it is maintained here (its old repository, readher/LS3DRF, is archived).
+- **In a window:** start the game with `-window`.
+- **Folder names:** avoid ` -c` and `-cmd` in them. The game looks for these switches anywhere in the command line, and starts
+  as a console without a window.
+- **After a crash,** `HD2_Port.RPT` beside the executable says where it was. The `.pdb` file of the build gives it the
+  names. The next crash overwrites it.
 
-## Layout
+## Repository
 
 | Path | Contents |
 |---|---|
-| `src/common` | Strings (`C_str`), chunked data files (`C_chunk`), configuration files, file wrappers |
-| `src/ls3d` | The LS3D engine interfaces the game uses: math, `I3D_*` (scene, frames, visuals), `IGraph`, `rw_data` |
-| `src/game` | The game: app core and modules, actors (humans, vehicles, items, ...), AI, physics, interface, sound |
-| `src/net` | Multiplayer: the network game, transport, replication, console commands, GameSpy, the firewall |
-| `src/script` | The mission script language |
-| `src/tier1` | Generated code (see above), not built into the executable |
-| `_re` | The reverse-engineering workspace: build and analysis tools, test harnesses, notes (`RUNNING.md`, `TRIAGE.md`, `PROGRESS.md`), patches for LS3DF |
-| `tools` | Model and animation (`.4ds`, `.5ds`) tools and statistics |
-| `ls3df` | The LS3D engine DLL, `LS3DF.dll` ([RellHaiser/LS3DF](https://github.com/RellHaiser/LS3DF), kept in sync with `git subtree --prefix=ls3df`); built and tested with its own `build.py` |
-| `rw_data` | The virtual file system DLL, `rw_data.dll` ([RellHaiser/rw_data](https://github.com/RellHaiser/rw_data), kept in sync with `git subtree --prefix=rw_data`); `src/ls3d/rw_data.h` forwards to its header; built by `_re/tools/build_rw_data.py` |
-| `ijoy` | The joystick DLL, `IJoy.dll` ([RellHaiser/IJOY](https://github.com/RellHaiser/IJOY), kept in sync with `git subtree --prefix=ijoy`); built and tested against the original with its own `build.py` (MSVC only) |
-| `ls3drf` | The dedicated server's engine DLL, `LS3DRF.dll`: LS3DF's port without sound, video, input or the render device (began as [readher/LS3DRF](https://github.com/readher/LS3DRF), now archived: this folder is its source); built and tested with its own `build.py`. Its code began as a copy of LS3DF's, so LS3DF's fixes are carried over by hand ([how](ls3drf/README.md#source-and-ls3df)) |
-| `hd2ds_sabresquadron` | The dedicated server, `HD2DS_SabreSquadron.exe`: built from `src/` with `HD2_DEDICATED`; hosts maps and a client has played on it ([status](hd2ds_sabresquadron/README.md#status)) |
-| `docs` | [Mission scripting language reference](docs/HD2_Mission_Scripting_Language.md) |
+| [`src/game`](src/game) | The game: actors, AI, physics, menus, sound |
+| [`src/net`](src/net) | Multiplayer |
+| [`src/script`](src/script) | The missions' script language |
+| [`src/common`](src/common), [`src/ls3d`](src/ls3d) | Strings, files and settings; the engine's interfaces |
+| [`src/tier1`](src/tier1) | A machine translation of the whole program, for reference. It is not built |
+| [`hd2ds_sabresquadron`](hd2ds_sabresquadron/README.md) | What only the dedicated server has; the rest of it is `src` |
+| [`ls3df`](ls3df/README.md), [`ls3drf`](ls3drf/README.md), [`rw_data`](rw_data/README.md), [`ijoy`](ijoy/README.md) | The DLLs. Their old repositories are archived: the source is here |
+| [`_re`](_re) | The workshop: decompiled code, names, types, analysis and build tools, tests, notes |
+| [`tools`](tools) | Tools for models and animations, and statistics |
+| [`docs`](docs) | Documentation |
+
+## Documentation
+
+**The game and its files**
+
+- [Mission scripting language](docs/HD2_Mission_Scripting_Language.md)
+- [`.4ds` models and scenes](ls3df/docs/4ds_format.md), [`.5ds` animations](ls3df/docs/5ds_format.md) and
+  [`.dta` archives](rw_data/docs/rw_data_functions.md)
+- [Game data that is fixed in the code](docs/HD2_Hardcoded_Game_Data.md)
+- Known bugs and quirks of [the game](docs/HD2_Known_Bugs_and_Quirks.md) and [the server](docs/HD2DS_Known_Bugs_and_Quirks.md)
+
+**The port**
+
+- [Working notes and conventions](_re/PROGRESS.md)
+- [What was not ported, and why](_re/TRIAGE.md)
+- [The engine's modules, quirks and fixes](ls3df/docs/porting_notes.md)
+
+## Contributing
+
+- **Where the port differs from the original:** open an [issue](https://github.com/RellHaiser/HD2_SabreSquadron/issues) or a pull
+  request. Say how the original behaves, with an address or a way to see it, and add `HD2_Port.RPT` if it crashed.
+- **Code:** pull requests go to `main`. Follow the style around you, keep the original's behaviour, and give new functions
+  their address.
+- **Improvements, new features and other systems** belong in [OpenHD2](https://github.com/RellHaiser/OpenHD2_game).
 
 ## Legal
 
-This is an unofficial, non-commercial reconstruction for preservation and study, not affiliated
-with the game's developers or publishers. *Hidden & Dangerous 2* and its content belong to their
-respective owners.
+This is an unofficial, non-commercial project for preservation and study. It is not affiliated with the developers or
+publishers of *Hidden & Dangerous 2*. The game, its name and its content belong to their respective owners.
